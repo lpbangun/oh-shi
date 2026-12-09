@@ -1,11 +1,11 @@
 import { classifyRole, isUsEligible, summarizeCanonicalJob } from "./job-normalization";
 import { parsePersonioPositions } from "./personio-xml";
-import { boundedText } from "./public-web";
+import { boundedText, linksFromHtml } from "./public-web";
 import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
 
 export const ATS_ADAPTER_VERSION = "1.0";
-export const ATS_DETECTION_VERSION = "1.1";
+export const ATS_DETECTION_VERSION = "1.2";
 
 export type NormalizedJob = {
   externalId: string;
@@ -156,6 +156,41 @@ export function detectAtsCandidatesFromLinks(links: string[]) {
 export function detectAtsFromLinks(links: string[]): AtsDetection | null {
   const candidates = detectAtsCandidatesFromLinks(links);
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+const ATS_HOST_URL =
+  /https:\/\/(?:(?:job-boards|boards)\.greenhouse\.io|jobs\.ashbyhq\.com|jobs\.lever\.co|apply\.workable\.com|(?:jobs|careers)\.smartrecruiters\.com|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.jobs\.personio\.(?:de|com))\/[^\s"'<>\\]*/gi;
+
+function addHttpsUrl(urls: Set<string>, raw: string, baseUrl: string) {
+  try {
+    const url = new URL(raw, baseUrl);
+    if (url.protocol === "https:") urls.add(url.href);
+  } catch {
+    // Malformed fragments are not board evidence.
+  }
+}
+
+/**
+ * Career pages often mount a supported board in an iframe, script src, or
+ * inline JS string rather than an <a href>. Those are still existing-adapter
+ * URLs; this does not invent providers.
+ */
+export function atsEvidenceUrlsFromHtml(html: string, baseUrl: string) {
+  const urls = new Set<string>();
+  for (const link of linksFromHtml(html, baseUrl)) urls.add(link);
+  for (const match of html.matchAll(
+    /\b(?:src|data-src|data-url|data-href)\s*=\s*["']([^"'#]+)["']/gi
+  )) {
+    addHttpsUrl(urls, match[1], baseUrl);
+  }
+  for (const match of html.matchAll(ATS_HOST_URL)) {
+    addHttpsUrl(urls, match[0].replace(/[),.;]+$/, ""), baseUrl);
+  }
+  return [...urls];
+}
+
+export function detectAtsCandidatesFromHtml(html: string, baseUrl: string) {
+  return detectAtsCandidatesFromLinks(atsEvidenceUrlsFromHtml(html, baseUrl));
 }
 
 function normalized(input: {

@@ -1,7 +1,9 @@
 import { env } from "cloudflare:workers";
-import { CanonicalHttpError, fetchCanonicalBoard, type AtsDetection } from "./ats-adapters";
-import { probeCanonicalSource } from "./canonical-source-discovery";
-import { probeAtsBySlug } from "./ats-slug-probe";
+import { type AtsDetection } from "./ats-adapters";
+import {
+  classifyCanonicalDiscoveryAttempt,
+  resolveCanonicalSourceResult,
+} from "./canonical-discovery-attempt";
 import { YC_SOURCE_KIND } from "./startup-directory";
 import {
   ensureDatabase,
@@ -21,10 +23,8 @@ import { linksFromHtml, permittedFetch } from "./public-web";
 import { normalizeDomain, sourceKey } from "./source-registry";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import {
-  discoveryActivationDueAt,
   discoveryRetryAt,
   discoveryRunnableSql,
-  isTransientDiscoveryError,
 } from "./discovery-policy";
 import { normalizeSector } from "./types";
 
@@ -225,53 +225,18 @@ async function discoverInvestorSource(source: {
   return { discovered, nextCursor, status: "completed" as const };
 }
 
-async function resolveCanonicalSourceResult(
+async function resolveCandidateSource(
   candidate: Candidate,
   fetcher: typeof fetch
-): Promise<{
-  detection: AtsDetection | null;
-  outcome: "ambiguous" | "no_ats_detected" | "unsupported" | null;
-}> {
-  const probe = await probeCanonicalSource(candidate.websiteUrl, { fetcher });
-  if (probe.detection) return { detection: probe.detection, outcome: null };
-  // An ambiguous crawl means the site advertises more than one board; guessing
-  // from the slug would only add a third answer, so leave it for review.
-  if (probe.detectionStatus === "ambiguous") {
-    return { detection: null, outcome: "ambiguous" };
-  }
-  const slugMatch = await probeAtsBySlug(
-    candidate.normalizedDomain,
-    candidate.companyName,
-    { fetcher, extraSlugs: await registryBoardSlugs(candidate.normalizedDomain) }
-  );
-  if (!slugMatch || slugMatch.provider === "manual") {
-    const allWebsiteFetchesBlocked = probe.pages.length > 0 && probe.pages.every(
-      (page) => page.status === "robots_or_network_error"
-    );
-    if (allWebsiteFetchesBlocked) {
-      const robotsBlocked = probe.pages.every((page) =>
-        /robots_policy_disallows_discovery/i.test(page.error || "")
-      );
-      if (robotsBlocked) throw new Error("robots_policy_disallows_all_website_probes");
-      throw new TypeError("website_probe_network_failure");
-    }
-    if (probe.externalCareerLinks.length > 0) {
-      return { detection: null, outcome: "unsupported" };
-    }
-    return { detection: null, outcome: "no_ats_detected" };
-  }
-  return { detection: {
-    provider: slugMatch.provider,
-    boardId: slugMatch.boardId,
-    careersUrl: slugMatch.careersUrl,
-  }, outcome: null };
+) {
+  return resolveCanonicalSourceResult(candidate, fetcher, await registryBoardSlugs(candidate.normalizedDomain));
 }
 
 export async function resolveCanonicalSource(
   candidate: Candidate,
   fetcher: typeof fetch
 ): Promise<AtsDetection | null> {
-  return (await resolveCanonicalSourceResult(candidate, fetcher)).detection;
+  return (await resolveCandidateSource(candidate, fetcher)).detection;
 }
 
 /**
@@ -367,92 +332,28 @@ async function processCandidate(
   await env.DB.prepare(`UPDATE startup_domains SET
     last_discovery_attempt_at=?, last_seen_at=? WHERE canonical_domain=?`)
     .bind(now, now, candidate.normalizedDomain).run();
-  let resolution: Awaited<ReturnType<typeof resolveCanonicalSourceResult>>;
-  try {
-    resolution = await resolveCanonicalSourceResult(candidate, fetcher);
-  } catch (error) {
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-    const blocked = /robots|permission|disallow/i.test(message);
-    const retryable = !blocked && isTransientDiscoveryError(error);
-    await env.DB.prepare(`UPDATE discovery_queue SET status=?, discovery_version=?,
-      last_outcome=?, next_attempt_at=?, last_error=?, review_notes=? WHERE id=?`).bind(
-        retryable ? "discovered" : "needs_review",
-        DISCOVERY_PIPELINE_VERSION,
-        blocked ? "probe_blocked" : "probe_failed",
-        retryable ? discoveryRetryAt(now, attemptCount) : null,
-        message,
-        retryable
-          ? "Transient board-discovery failure; retry deferred with exponential backoff."
-          : "Automatic board discovery was blocked or failed non-transiently; manual review required.",
-        candidate.id
-      ).run();
-    return { activated: false, boardDetected: false };
-  }
-  const detection = resolution.detection;
-  if (!detection) {
-    await env.DB.prepare(`UPDATE discovery_queue SET status=?,
-      discovery_version=?, last_outcome=?, next_attempt_at=NULL,
-      last_error=?, review_notes=? WHERE id=?`)
-        .bind(
-          resolution.outcome === "unsupported" ? "unsupported" : "needs_review",
-          DISCOVERY_PIPELINE_VERSION,
-          resolution.outcome,
-          resolution.outcome === "ambiguous"
-            ? "multiple_canonical_ats_candidates"
-            : resolution.outcome === "unsupported"
-              ? "unsupported_external_career_system"
-              : "canonical_ats_not_detected",
-          resolution.outcome === "ambiguous"
-            ? "Official website advertised multiple canonical boards; manual review is required."
-            : resolution.outcome === "unsupported"
-              ? "Official website linked to an external career system without a supported canonical adapter."
-            : "Official website checked; no supported public ATS or actionable first-party career page was detected.",
-          candidate.id).run();
-    return { activated: false, boardDetected: false };
-  }
-  try {
-    const canonical = await fetchCanonicalBoard(detection.provider, detection.boardId, fetcher);
-    if (!canonical.jobs.length) {
-      await env.DB.prepare(`UPDATE discovery_queue SET status='needs_review',
-        discovery_version=?, last_outcome='no_us_openings', next_attempt_at=NULL,
-        last_error='no_verified_us_open_jobs', review_notes=? WHERE id=?`)
-        .bind(DISCOVERY_PIPELINE_VERSION,
-          "Canonical board fetched successfully but had no US-eligible open roles.", candidate.id).run();
-      return { activated: false, boardDetected: true };
-    }
-    if (!allowActivation) {
-      await env.DB.prepare(`UPDATE discovery_queue SET status='canonical_source_found',
-        discovery_version=?, last_outcome='canonical_source_found', last_error=NULL,
-        next_attempt_at=?,
-        review_notes='Canonical source verified; queued for a later activation slot.'
-        WHERE id=?`).bind(
-          DISCOVERY_PIPELINE_VERSION,
-          discoveryActivationDueAt(now),
-          candidate.id
-        ).run();
-      return { activated: false, boardDetected: true };
-    }
-    await activateDiscoveredCandidate(candidate, detection, now);
+  const attempt = await classifyCanonicalDiscoveryAttempt(candidate, fetcher, {
+    extraSlugs: await registryBoardSlugs(candidate.normalizedDomain),
+    allowActivation,
+    now,
+    attemptCount,
+  });
+  if (attempt.activatedEligible && allowActivation && attempt.detection) {
+    await activateDiscoveredCandidate(candidate, attempt.detection, now);
     return { activated: true, boardDetected: true };
-  } catch (error) {
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-    const retryable = isTransientDiscoveryError(error);
-    const retryAfter = error instanceof CanonicalHttpError ? error.retryAfterMs : null;
-    await env.DB.prepare(`UPDATE discovery_queue SET status=?,
-      discovery_version=?, last_outcome='canonical_fetch_failed', next_attempt_at=?, last_error=?,
-      review_notes=? WHERE id=?`)
-      .bind(
-        retryable ? "discovered" : "needs_review",
-        DISCOVERY_PIPELINE_VERSION,
-        retryable ? discoveryRetryAt(now, attemptCount, retryAfter) : null,
-        message,
-        retryable
-          ? "Transient canonical verification failure; retry deferred with exponential backoff."
-          : "ATS detected but canonical verification failed non-transiently; manual review required.",
-        candidate.id
-      ).run();
-    return { activated: false, boardDetected: true };
   }
+  await env.DB.prepare(`UPDATE discovery_queue SET status=?,
+    discovery_version=?, last_outcome=?, next_attempt_at=?, last_error=?,
+    review_notes=? WHERE id=?`).bind(
+      attempt.queueStatus,
+      DISCOVERY_PIPELINE_VERSION,
+      attempt.lastOutcome,
+      attempt.nextAttemptAt,
+      attempt.lastError,
+      attempt.reviewNotes,
+      candidate.id
+    ).run();
+  return { activated: false, boardDetected: attempt.boardDetected };
 }
 
 /**
