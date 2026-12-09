@@ -14,6 +14,7 @@ import {
   selectCanonicalJobMatch,
   type CanonicalJobCandidate,
 } from "./job-canonicalization";
+import { retainCanonicalPostingBody } from "./job-normalization";
 import type { AtsProvider } from "./source-registry";
 
 export type CanonicalCompanySource = {
@@ -90,10 +91,13 @@ export async function persistCanonicalSource(
     externalId: string;
     canonicalUrl: string;
     status: string;
+    description: string | null;
+    summary: string;
   };
   const observations = await database.prepare(`SELECT id, job_id as jobId, provider,
     source_id as sourceId, external_id as externalId, canonical_url as canonicalUrl,
-    status FROM job_observations WHERE company_id=?`).bind(source.companyId)
+    status, description, summary FROM job_observations WHERE company_id=?`)
+    .bind(source.companyId)
     .all<ObservationRow>();
   const existing = observations.results
     .filter((item) => item.provider === source.provider && item.sourceId === source.id)
@@ -177,13 +181,15 @@ export async function persistCanonicalSource(
     roleFamily: string;
     remoteStatus: string;
     compensation: string;
+    description: string | null;
     lastVerifiedAt: string;
   };
   const canonical = await database.prepare(`SELECT id, company_id as companyId,
     provider, source_id as sourceId, external_id as externalId,
     canonical_url as canonicalUrl, title, location, employment_type as employmentType,
     role_family as roleFamily, remote_status as remoteStatus, compensation,
-    summary, published_at as publishedAt, status, last_verified_at as lastVerifiedAt
+    description, summary, published_at as publishedAt, status,
+    last_verified_at as lastVerifiedAt
     FROM jobs WHERE company_id=?`)
     .bind(source.companyId)
     .all<CanonicalMaterial>();
@@ -216,11 +222,15 @@ export async function persistCanonicalSource(
     const id = match?.jobId || stableJobId(source, job.externalId);
     const primary = canonicalById.get(id);
     if (primary && primary.lastVerifiedAt > now) continue;
-    const wasOpen = primary?.status === "verified_open";
     const ownsCanonical = primary &&
       primary.provider === source.provider &&
       primary.sourceId === source.id &&
       primary.externalId === job.externalId;
+    const posting = retainCanonicalPostingBody(
+      job,
+      (current?.description || "").trim() ? current : ownsCanonical ? primary : null
+    );
+    const wasOpen = primary?.status === "verified_open";
     if (!primary) {
       statements.push(database.prepare(`INSERT OR IGNORE INTO jobs (
         id, company_id, external_id, provider, source_id, title, role_family, location,
@@ -228,32 +238,33 @@ export async function persistCanonicalSource(
         first_seen_at, last_seen_at, source_updated_at, published_at, last_verified_at,
         closed_at, raw_url, discovery_channel, evidence_url, parser_version,
         snapshot_run_id, linkedin_presence_state, linkedin_evidence_url,
-        linkedin_checked_at, summary
+        linkedin_checked_at, description, summary
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified_open', ?, ?, ?, ?, ?,
-        NULL, ?, ?, ?, ?, ?, 'unknown', NULL, NULL, ?)`).bind(
-          id, source.companyId, job.externalId, source.provider, source.id, job.title,
-          job.roleFamily, job.location, job.remoteStatus, job.employmentType,
-          job.compensation, job.canonicalUrl, source.provider, now, now,
-          job.publishedAt, job.publishedAt, now, job.canonicalUrl,
-          discoveryChannelFor(source.provider), job.canonicalUrl,
-          parserVersionFor(source.provider), runId, job.summary
+        NULL, ?, ?, ?, ?, ?, 'unknown', NULL, NULL, ?, ?)`).bind(
+          id, source.companyId, posting.externalId, source.provider, source.id, posting.title,
+          posting.roleFamily, posting.location, posting.remoteStatus, posting.employmentType,
+          posting.compensation, posting.canonicalUrl, source.provider, now, now,
+          posting.publishedAt, posting.publishedAt, now, posting.canonicalUrl,
+          discoveryChannelFor(source.provider), posting.canonicalUrl,
+          parserVersionFor(source.provider), runId, posting.description, posting.summary
         ));
       const added: CanonicalMaterial = {
         id,
         companyId: source.companyId,
         provider: source.provider,
         sourceId: source.id,
-        externalId: job.externalId,
-        canonicalUrl: job.canonicalUrl,
-        title: job.title,
-        location: job.location,
-        employmentType: job.employmentType,
-        summary: job.summary,
-        publishedAt: job.publishedAt,
+        externalId: posting.externalId,
+        canonicalUrl: posting.canonicalUrl,
+        title: posting.title,
+        location: posting.location,
+        employmentType: posting.employmentType,
+        description: posting.description,
+        summary: posting.summary,
+        publishedAt: posting.publishedAt,
         status: "verified_open",
-        roleFamily: job.roleFamily,
-        remoteStatus: job.remoteStatus,
-        compensation: job.compensation,
+        roleFamily: posting.roleFamily,
+        remoteStatus: posting.remoteStatus,
+        compensation: posting.compensation,
         lastVerifiedAt: now,
       };
       canonicalById.set(id, added);
@@ -261,20 +272,20 @@ export async function persistCanonicalSource(
     } else if (ownsCanonical) {
       const materialBefore = [primary.title, primary.roleFamily, primary.location,
         primary.remoteStatus, primary.employmentType, primary.compensation,
-        primary.canonicalUrl, primary.summary];
-      const materialAfter = [job.title, job.roleFamily, job.location,
-        job.remoteStatus, job.employmentType, job.compensation,
-        job.canonicalUrl, job.summary];
+        primary.canonicalUrl, primary.description, primary.summary];
+      const materialAfter = [posting.title, posting.roleFamily, posting.location,
+        posting.remoteStatus, posting.employmentType, posting.compensation,
+        posting.canonicalUrl, posting.description, posting.summary];
       if (materialBefore.some((value, index) => value !== materialAfter[index])) {
         const changed = ["title", "roleFamily", "location", "remoteStatus",
-          "employmentType", "compensation", "canonicalUrl", "summary"]
+          "employmentType", "compensation", "canonicalUrl", "description", "summary"]
           .filter((_, index) => materialBefore[index] !== materialAfter[index]);
         statements.push(database.prepare(`INSERT OR IGNORE INTO changes (
           id, entity_type, entity_id, change_type, title, description, occurred_at, source_url
         ) VALUES (?, 'job', ?, 'job_updated', ?, ?, ?, ?)`).bind(
           changeEventId("update", id, `${runId}\u0000${materialAfter.join("\u0000")}`),
-          id, `${job.title} updated`, `Material fields changed: ${changed.join(", ")}.`,
-          now, job.canonicalUrl
+          id, `${posting.title} updated`, `Material fields changed: ${changed.join(", ")}.`,
+          now, posting.canonicalUrl
         ));
       }
       statements.push(database.prepare(`UPDATE jobs SET title=?, role_family=?,
@@ -284,12 +295,13 @@ export async function persistCanonicalSource(
           WHEN source_updated_at IS NULL OR ? > source_updated_at THEN ? ELSE source_updated_at END,
         published_at=COALESCE(published_at, ?), last_verified_at=?, closed_at=NULL,
         raw_url=?, discovery_channel=?, evidence_url=?, parser_version=?,
-        snapshot_run_id=?, summary=? WHERE id=?`).bind(
-          job.title, job.roleFamily, job.location, job.remoteStatus,
-          job.employmentType, job.compensation, job.canonicalUrl, now,
-          job.publishedAt, job.publishedAt, job.publishedAt, job.publishedAt, now, job.canonicalUrl,
-          discoveryChannelFor(source.provider), job.canonicalUrl,
-          parserVersionFor(source.provider), runId, job.summary, id
+        snapshot_run_id=?, description=?, summary=? WHERE id=?`).bind(
+          posting.title, posting.roleFamily, posting.location, posting.remoteStatus,
+          posting.employmentType, posting.compensation, posting.canonicalUrl, now,
+          posting.publishedAt, posting.publishedAt, posting.publishedAt, posting.publishedAt, now,
+          posting.canonicalUrl,
+          discoveryChannelFor(source.provider), posting.canonicalUrl,
+          parserVersionFor(source.provider), runId, posting.description, posting.summary, id
         ));
     } else {
       statements.push(database.prepare(`UPDATE jobs SET status='verified_open',
@@ -299,18 +311,19 @@ export async function persistCanonicalSource(
     const method = match?.method || "new";
     statements.push(database.prepare(`INSERT INTO job_observations (
       id, job_id, company_id, provider, source_id, external_id, canonical_url,
-      normalized_canonical_url, title, location, employment_type, summary,
+      normalized_canonical_url, title, location, employment_type, description, summary,
       published_at, status, first_seen_at, last_seen_at, last_verified_at,
       closed_at, raw_url, evidence_url, parser_version, snapshot_run_id,
       match_method, match_score_bps
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified_open', ?, ?, ?,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified_open', ?, ?, ?,
       NULL, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(provider, source_id, external_id) DO UPDATE SET
       job_id=excluded.job_id, company_id=excluded.company_id,
       canonical_url=excluded.canonical_url,
       normalized_canonical_url=excluded.normalized_canonical_url,
       title=excluded.title, location=excluded.location,
-      employment_type=excluded.employment_type, summary=excluded.summary,
+      employment_type=excluded.employment_type, description=excluded.description,
+      summary=excluded.summary,
       published_at=COALESCE(job_observations.published_at, excluded.published_at),
       status='verified_open', last_seen_at=excluded.last_seen_at,
       last_verified_at=excluded.last_verified_at, closed_at=NULL,
@@ -318,10 +331,11 @@ export async function persistCanonicalSource(
       parser_version=excluded.parser_version,
       snapshot_run_id=excluded.snapshot_run_id`).bind(
         current?.id || observationId(source, job.externalId),
-        id, source.companyId, source.provider, source.id, job.externalId,
-        job.canonicalUrl, normalizeCanonicalJobUrl(job.canonicalUrl), job.title,
-        job.location, job.employmentType, job.summary, job.publishedAt,
-        now, now, now, job.canonicalUrl, job.canonicalUrl,
+        id, source.companyId, source.provider, source.id, posting.externalId,
+        posting.canonicalUrl, normalizeCanonicalJobUrl(posting.canonicalUrl), posting.title,
+        posting.location, posting.employmentType, posting.description, posting.summary,
+        posting.publishedAt,
+        now, now, now, posting.canonicalUrl, posting.canonicalUrl,
         parserVersionFor(source.provider), runId, method,
         Math.round((match?.score || 1) * 10_000)
       ));

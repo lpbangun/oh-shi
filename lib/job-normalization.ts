@@ -7,6 +7,63 @@ export type CanonicalJobInput = {
   address?: { postalAddress?: { addressCountry?: string } };
 };
 
+export const ROLE_FAMILIES = [
+  "People operations",
+  "GTM",
+  "Operations",
+  "Data and research",
+  "Engineering",
+  "Product",
+  "Other",
+] as const;
+
+export type RoleFamily = (typeof ROLE_FAMILIES)[number];
+
+export const ROLE_FAMILY_ALIASES: Readonly<Record<string, RoleFamily>> = {
+  people: "People operations",
+  people_operations: "People operations",
+  human_resources: "People operations",
+  hr: "People operations",
+  recruiter: "People operations",
+  recruiting: "People operations",
+  talent: "People operations",
+  workplace: "People operations",
+  gtm: "GTM",
+  sales: "GTM",
+  marketing: "GTM",
+  growth: "GTM",
+  revenue: "GTM",
+  operations: "Operations",
+  ops: "Operations",
+  chief_of_staff: "Operations",
+  data: "Data and research",
+  data_research: "Data and research",
+  data_and_research: "Data and research",
+  research: "Data and research",
+  scientist: "Data and research",
+  analytics: "Data and research",
+  analyst: "Data and research",
+  engineering: "Engineering",
+  engineer: "Engineering",
+  developer: "Engineering",
+  dev: "Engineering",
+  software: "Engineering",
+  product: "Product",
+  designer: "Product",
+  design: "Product",
+  other: "Other",
+};
+
+export function normalizeRoleFamily(value: string): RoleFamily | null {
+  const trimmed = value.trim();
+  const canonical = ROLE_FAMILIES.find(
+    (family) => family.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (canonical) return canonical;
+  const slug = trimmed.toLowerCase().replace(/[\s-]+/g, "_");
+  return ROLE_FAMILY_ALIASES[slug] || null;
+}
+
 export function isUsEligible(job: CanonicalJobInput) {
   const country = (job.address?.postalAddress?.addressCountry || "").trim();
   const location = (job.location || "").trim();
@@ -35,6 +92,32 @@ export function classifyRole(title: string, department = "") {
 }
 
 export function summarizeCanonicalJob(job: CanonicalJobInput) {
-  const plain = (job.descriptionPlain || "").replace(/\s+/g, " ").trim();
-  return plain ? plain.slice(0, 220) : `Canonical posting for ${job.title}.`;
+  const description = normalizeCanonicalJobDescription(job);
+  return description ? description.slice(0, 220) : `Canonical posting for ${job.title}.`;
+}
+
+export function normalizeCanonicalJobDescription(job: CanonicalJobInput) {
+  return (job.descriptionPlain || "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Keep the last stored posting body when a later complete snapshot omits it.
+ * Ashby, Greenhouse, and Lever completeness checks do not require description
+ * fields, so an empty body must not wipe previously verified text.
+ */
+export function retainCanonicalPostingBody<T extends {
+  description: string | null;
+  summary: string;
+}>(
+  incoming: T,
+  existing?: { description?: string | null; summary?: string } | null
+): T {
+  if ((incoming.description || "").trim()) return incoming;
+  const storedDescription = existing?.description ?? "";
+  if (!storedDescription.trim()) return incoming;
+  return {
+    ...incoming,
+    description: storedDescription,
+    summary: existing?.summary || incoming.summary,
+  };
 }

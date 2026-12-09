@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { facetValues, type MarketMovement, type SectorStat } from "@/lib/derive";
 import type {
-  ChangeEvent,
   Company,
   DashboardJob,
+  HomepageChangeEvent,
 } from "@/lib/types";
 import type { HomepageCoverageMetrics } from "@/lib/data";
+import { parseNaturalLanguageJobSearch } from "@/lib/natural-language-job-search";
 import { ColumnMenu, type MenuGroup } from "./ColumnMenu";
 import { CompanyLogo } from "./CompanyLogo";
 import { CompanyModal, JobModal } from "./RecordModal";
@@ -17,7 +18,7 @@ import { Ticker } from "./Ticker";
 type Props = {
   companies: Company[];
   jobs: DashboardJob[];
-  changes: ChangeEvent[];
+  changes: HomepageChangeEvent[];
   sectors: SectorStat[];
   movements: MarketMovement[];
   deltas: Record<string, number>;
@@ -260,6 +261,10 @@ export function JobBoard({
   const pageEnd = Math.min(pageStart + jobs.length, jobTotal);
   const uniqueCompanies = new Set(pageRows.map((job) => job.companyId)).size;
   const filtersActive = Boolean(query || status !== "verified_open" || sector || dept || loc || companyFilter || investor || provider || newOnly) || sort !== "signal";
+  const queryInterpretation = useMemo(
+    () => query.trim() ? parseNaturalLanguageJobSearch(query).interpretation : "",
+    [query]
+  );
 
   const clearFilters = useCallback(() => {
     setQuery(""); setStatus("verified_open"); setSector(""); setDept(""); setLoc("");
@@ -331,11 +336,12 @@ export function JobBoard({
   const changeStart = safeChangePage * CHANGE_PAGE_SIZE;
   const changeRows = changes.slice(changeStart, changeStart + CHANGE_PAGE_SIZE);
   const changeEnd = Math.min(changeStart + CHANGE_PAGE_SIZE, changes.length);
-  const companyForChange = (change: ChangeEvent) => {
-    const companyId = change.entityType === "company"
+  const companyNameForChange = (change: HomepageChangeEvent) => {
+    if (change.companyName) return change.companyName;
+    const companyId = change.companyId || (change.entityType === "company"
       ? change.entityId
-      : jobs.find((job) => job.id === change.entityId)?.companyId;
-    return companyId ? companyById.get(companyId) : undefined;
+      : jobs.find((job) => job.id === change.entityId)?.companyId);
+    return companyId ? companyById.get(companyId)?.name : undefined;
   };
 
   function sortTable(key: TableKey) {
@@ -450,6 +456,9 @@ export function JobBoard({
             />
             {query ? <button className="search-clear" type="button" onClick={() => { setQuery(""); setPage(0); }}>Clear</button> : null}
           </div>
+          {queryInterpretation ? (
+            <p className="search-interpretation" aria-live="polite">{queryInterpretation}</p>
+          ) : null}
 
           <div className="breadth-filters" aria-label="Job breadth filters">
             <label>Company
@@ -963,8 +972,7 @@ export function JobBoard({
             </div>
             {changeRows.map((change) => {
               const date = change.occurredAt.slice(0, 10);
-              const company = companyForChange(change);
-              const companyName = company?.name || "Company unavailable";
+              const companyName = companyNameForChange(change) || "Company unavailable";
               return (
                 <a
                   className={`change ${change.changeType}`}

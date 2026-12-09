@@ -6,6 +6,25 @@ Notable changes to OH SHI are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Deterministic natural-language job search across the public API and job board.
+- A persistent GitHub repository link in the site header.
+
+### Fixed
+
+- Preserve verified job descriptions when later ATS snapshots omit posting bodies.
+- Treat duplicate in-progress refresh responses as a bounded replay wait so completed
+  scheduled refreshes no longer report false failures.
+- Bound each discovery batch so the combined discovery and canonical refresh persists
+  its completion receipt within the hosted request window.
+- Release unread HTTP response bodies during discovery and canonical retries so the
+  Worker cannot exhaust its concurrent fetch slots during scheduled refreshes.
+- Run discovery and canonical verification as separate idempotent requests so each
+  phase stays within the hosted request deadline as source coverage grows.
+- Use the Worker's full six-connection budget for canonical source verification so
+  the 440-source pass completes within its independent request window.
+
 ## [0.1.0] - 2026-08-07
 
 ### Added

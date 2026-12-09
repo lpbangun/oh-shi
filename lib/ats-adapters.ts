@@ -1,6 +1,11 @@
-import { classifyRole, isUsEligible, summarizeCanonicalJob } from "./job-normalization";
+import {
+  classifyRole,
+  isUsEligible,
+  normalizeCanonicalJobDescription,
+  summarizeCanonicalJob,
+} from "./job-normalization";
 import { parsePersonioPositions } from "./personio-xml";
-import { boundedText, linksFromHtml } from "./public-web";
+import { boundedText, discardResponseBody, linksFromHtml } from "./public-web";
 import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
 
@@ -17,6 +22,7 @@ export type NormalizedJob = {
   compensation: string;
   canonicalUrl: string;
   publishedAt: string | null;
+  description: string;
   summary: string;
 };
 
@@ -221,6 +227,7 @@ function normalized(input: {
     compensation: text(input.compensation) || "See posting",
     canonicalUrl,
     publishedAt: iso(input.publishedAt),
+    description: normalizeCanonicalJobDescription(jobInput),
     summary: summarizeCanonicalJob(jobInput),
   };
 }
@@ -913,8 +920,9 @@ async function fetchSmartRecruitersBoard(
       }
       if (!response.ok) {
         const retryable = response.status === 429 || response.status >= 500;
+        const retryAfter = retryAfterMilliseconds(response);
+        await discardResponseBody(response);
         if (retryable && attempt < 3) {
-          const retryAfter = retryAfterMilliseconds(response);
           await new Promise((resolve) =>
             setTimeout(resolve, Math.min(10_000, retryAfter ?? 250 * 2 ** (attempt - 1)))
           );
@@ -923,6 +931,7 @@ async function fetchSmartRecruitersBoard(
         smartRecruitersIncomplete(boardId, `${label} returned ${response.status}`);
       }
       if (!/\bjson\b/i.test(response.headers.get("content-type") || "")) {
+        await discardResponseBody(response);
         smartRecruitersIncomplete(boardId, `${label} returned a non-JSON response`);
       }
       let body: string;
@@ -1034,6 +1043,7 @@ export async function fetchCanonicalBoard(
   });
   if (!response.ok) {
     const retryAfterMs = retryAfterMilliseconds(response);
+    await discardResponseBody(response);
     throw new CanonicalHttpError(
       response.status,
       retryAfterMs,
@@ -1043,6 +1053,7 @@ export async function fetchCanonicalBoard(
   let payload: unknown;
   if (provider === "personio") {
     if (!/\bxml\b/i.test(response.headers.get("content-type") || "")) {
+      await discardResponseBody(response);
       throw new Error(`personio board ${boardId} returned an incomplete payload: non-XML response`);
     }
     try {
@@ -1056,6 +1067,7 @@ export async function fetchCanonicalBoard(
     }
   } else if (provider === "workable") {
     if (!/\bjson\b/i.test(response.headers.get("content-type") || "")) {
+      await discardResponseBody(response);
       throw new Error(`workable board ${boardId} returned an incomplete payload: non-JSON response`);
     }
     try {

@@ -135,7 +135,12 @@ test("discovery backlog exposes actionable stages and rechecks stale detector re
   assert.match(data, /outcomeCounts/);
   assert.match(policy, /status='needs_review'[\s\S]*discovery_version/);
   assert.match(policy, /permission_status='permitted'/);
+  assert.match(policy, /first_discovered_at DESC/);
+  assert.match(policy, /first_seen_at DESC/);
+  assert.match(discovery, /discoveryQueueOrderSql/);
+  assert.match(discovery, /discoveryPromotionOrderSql/);
   assert.match(discovery, /discoveryRetryAt/);
+  assert.match(discovery, /DEFAULT_PROCESS_LIMIT = 10/);
   assert.match(schema, /discoveryVersion: text\("discovery_version"\)/);
   assert.match(schema, /nextAttemptAt: text\("next_attempt_at"\)/);
   assert.match(migration, /ALTER TABLE discovery_queue ADD COLUMN discovery_version TEXT/);
@@ -143,14 +148,21 @@ test("discovery backlog exposes actionable stages and rechecks stale detector re
 });
 
 test("canonical refresh is protected", async () => {
-  const source = await read("app/api/internal/refresh/route.ts");
+  const [source, refresh] = await Promise.all([
+    read("app/api/internal/refresh/route.ts"),
+    read("lib/refresh.ts"),
+  ]);
   assert.match(source, /export function GET/);
   assert.match(source, /export async function POST/);
   assert.match(source, /authorization/i);
   assert.match(source, /INGEST_TOKEN/);
   assert.match(source, /status:\s*401/);
   assert.match(source, /idempotency-key/i);
+  assert.match(source, /phase !== "discovery" && phase !== "canonical"/);
+  assert.match(source, /phase === "discovery"/);
+  assert.match(source, /phaseRefreshRunKey/);
   assert.match(source, /executeRefreshOnce/);
+  assert.match(refresh, /DEFAULT_REFRESH_CONCURRENCY = 6/);
 });
 
 test("daily funding discovery is protected, idempotent, and scheduled", async () => {
@@ -165,6 +177,7 @@ test("daily funding discovery is protected, idempotent, and scheduled", async ()
   assert.match(route, /idempotency-key/i);
   assert.match(route, /executeRefreshOnce/);
   assert.match(route, /persistFundingDiscoveries/);
+  assert.match(route, /company_leads_added/);
   assert.match(workflow, /cron:\s*["']20 11 \* \* \*["']/);
   assert.match(workflow, /run-funding-discovery\.mjs/);
   assert.match(board, /movement\.type === "funding"/);
@@ -287,7 +300,8 @@ test("all public job surfaces use the shared bounded server query", async () => 
   assert.match(compatibility, /searchJobs\(query\)/);
   assert.match(search, /ROW_NUMBER\(\) OVER/);
   assert.match(search, /jobs\.id ASC/);
-  assert.match(search, /statusRaw \|\| "verified_open"/);
+  assert.match(search, /natural\?\.filters\.status \|\| "verified_open"/);
+  assert.match(search, /includeClosedRaw !== null/);
   assert.doesNotMatch(board, /const rows = jobs\.filter\(/);
   assert.match(board, /\/api\/v1\/dashboard\/jobs\?/);
 });
