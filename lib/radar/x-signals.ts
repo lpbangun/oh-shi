@@ -1,0 +1,188 @@
+/**
+ * X (Twitter) signals through Treg's getxapi search ($0.00033 a page of ~20).
+ *
+ * Two query families, both with -filter:replies (without it, 14 of 20 results
+ * in testing were replies):
+ * 1. Keyword sweeps for founders posting about hiring or raises.
+ * 2. Company-account batches: (from:a OR from:b ...) up to 20 handles a query.
+ *
+ * A cheap rules pass drops obvious non-signals before anything reaches the
+ * LLM, and the LLM sees posts in batches of 20 to keep token cost down.
+ */
+import { completeJson, type LlmDeps } from "./llm";
+import { amountUsdFromText, roundTypeFromText, type RaiseRecord } from "./raises";
+
+export type XPost = {
+  id: string;
+  url: string;
+  text: string;
+  authorHandle: string;
+  authorName: string;
+  authorBio: string;
+  authorWebsite: string | null;
+  postedAt: string;
+  links: string[];
+  isReply: boolean;
+};
+
+export type XPostClass = {
+  id: string;
+  kind: "hiring" | "raise" | "other";
+  roles: string[];
+  companyName: string | null;
+  confidence: number;
+  classifier: "rules" | "llm";
+};
+
+export const X_KEYWORD_QUERIES = [
+  `("we're hiring" OR "we are hiring" OR "now hiring") (startup OR founding OR "series a" OR seed) lang:en -filter:replies -filter:retweets`,
+  `("founding engineer" OR "first engineer" OR "founding designer" OR "first hire") (hiring OR join OR dm) lang:en -filter:replies -filter:retweets`,
+  `("join us" OR "come work with us" OR "join our team") (startup OR yc OR "series a") lang:en -filter:replies -filter:retweets`,
+  `("we raised" OR "excited to announce our" OR "announcing our") ("pre-seed" OR seed OR "series a" OR "series b") lang:en -filter:replies -filter:retweets`,
+];
+
+export function handleBatchQueries(handles: string[], sinceDate: string, batchSize = 20) {
+  const clean = [...new Set(handles.map((handle) => handle.replace(/^@/, "").trim()).filter((handle) => /^[A-Za-z0-9_]{1,15}$/.test(handle)))].sort();
+  const queries: string[] = [];
+  for (let index = 0; index < clean.length; index += batchSize) {
+    const group = clean.slice(index, index + batchSize).map((handle) => `from:${handle}`).join(" OR ");
+    queries.push(`(${group}) -filter:replies since:${sinceDate}`);
+  }
+  return queries;
+}
+
+type RawTweet = {
+  id?: string; url?: string; text?: string; createdAt?: string; isReply?: boolean;
+  entities?: { urls?: Array<{ expanded_url?: string }> };
+  author?: { userName?: string; name?: string; description?: string; website?: string | null };
+};
+
+export function parseGetXApiSearch(payload: unknown): { posts: XPost[]; nextCursor: string | null } {
+  const data = payload as { tweets?: RawTweet[]; next_cursor?: string; has_more?: boolean };
+  const posts: XPost[] = [];
+  for (const tweet of data?.tweets || []) {
+    if (!tweet?.id || !tweet.text || !tweet.author?.userName) continue;
+    const posted = Date.parse(tweet.createdAt || "");
+    posts.push({
+      id: String(tweet.id),
+      url: tweet.url || `https://x.com/${tweet.author.userName}/status/${tweet.id}`,
+      text: tweet.text,
+      authorHandle: tweet.author.userName,
+      authorName: tweet.author.name || tweet.author.userName,
+      authorBio: tweet.author.description || "",
+      authorWebsite: tweet.author.website || null,
+      postedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : new Date(0).toISOString(),
+      links: (tweet.entities?.urls || []).map((item) => item.expanded_url || "").filter((link) => /^https:\/\//.test(link)),
+      isReply: Boolean(tweet.isReply),
+    });
+  }
+  return { posts, nextCursor: data?.has_more && data.next_cursor ? data.next_cursor : null };
+}
+
+const HIRING_HINT = /\b(hiring|we'?re looking for|join (us|our team)|open roles?|founding (engineer|designer|pm|ae)|first (engineer|hire)|apply|careers|jobs?\b|dm me)/i;
+const RAISE_HINT = /\b(raised|raising|funding|pre-?seed|seed round|series [a-f]|led by|backed by)\b/i;
+const ATS_LINK = /(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|personio\.|smartrecruiters\.com|ycombinator\.com\/companies\/[^/]+\/jobs|wellfound\.com|\/careers|\/jobs)/i;
+
+/** Free first pass. Returns a class for clear cases and null for "ask the LLM". */
+export function classifyByRules(post: XPost): XPostClass | null {
+  if (post.isReply) return { id: post.id, kind: "other", roles: [], companyName: null, confidence: 90, classifier: "rules" };
+  const hiring = HIRING_HINT.test(post.text) || post.links.some((link) => ATS_LINK.test(link));
+  const raise = RAISE_HINT.test(post.text) && amountUsdFromText(post.text) !== null;
+  if (!hiring && !raise) return { id: post.id, kind: "other", roles: [], companyName: null, confidence: 80, classifier: "rules" };
+  if (post.links.some((link) => ATS_LINK.test(link)) && /\bhiring\b/i.test(post.text)) {
+    return { id: post.id, kind: "hiring", roles: [], companyName: null, confidence: 75, classifier: "rules" };
+  }
+  return null;
+}
+
+export function jobLinks(post: XPost) {
+  return post.links.filter((link) => ATS_LINK.test(link));
+}
+
+function validateClasses(ids: Set<string>) {
+  return (value: unknown): XPostClass[] | null => {
+    const items = (value as { posts?: unknown })?.posts;
+    if (!Array.isArray(items)) return null;
+    const out: XPostClass[] = [];
+    for (const item of items as Array<Record<string, unknown>>) {
+      const id = String(item.id || "");
+      if (!ids.has(id)) continue;
+      const kind = item.kind === "hiring" || item.kind === "raise" ? item.kind : "other";
+      out.push({
+        id,
+        kind,
+        roles: Array.isArray(item.roles) ? item.roles.map(String).slice(0, 6) : [],
+        companyName: typeof item.company === "string" && item.company.trim() ? item.company.trim() : null,
+        confidence: Math.max(0, Math.min(100, Number(item.confidence) || 50)),
+        classifier: "llm",
+      });
+    }
+    return out;
+  };
+}
+
+/**
+ * Classify posts: rules first, LLM for the ambiguous rest in batches of 20.
+ * Without an LLM the ambiguous posts are kept as low-confidence "other".
+ */
+export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
+  const results = new Map<string, XPostClass>();
+  const ambiguous: XPost[] = [];
+  for (const post of posts) {
+    const ruled = classifyByRules(post);
+    if (ruled) results.set(post.id, ruled);
+    else ambiguous.push(post);
+  }
+  for (let index = 0; index < ambiguous.length; index += 20) {
+    const batch = ambiguous.slice(index, index + 20);
+    const ids = new Set(batch.map((post) => post.id));
+    const result = await completeJson({
+      task: "x_classify_v1",
+      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company is hiring now; kind=raise only when the author's company announces its own funding round; otherwise other. roles = job titles named. company = the hiring or raising company's name.",
+      user: JSON.stringify({
+        schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","confidence":0}]}',
+        posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
+      }),
+      maxTokens: 1200,
+      validate: validateClasses(ids),
+    }, deps);
+    for (const item of result.value || []) results.set(item.id, item);
+    for (const post of batch) {
+      if (!results.has(post.id)) {
+        results.set(post.id, { id: post.id, kind: "other", roles: [], companyName: null, confidence: 30, classifier: "rules" });
+      }
+    }
+  }
+  return results;
+}
+
+export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | null {
+  if (label.kind !== "raise") return null;
+  const company = label.companyName || post.authorName;
+  return {
+    companyName: company,
+    companyDomain: domainFromUrl(post.authorWebsite),
+    roundType: roundTypeFromText(post.text),
+    roundInferred: false,
+    amountUsd: amountUsdFromText(post.text),
+    announcedOn: post.postedAt.slice(0, 10),
+    sourceKind: "x",
+    sourceUrl: post.url,
+    evidenceUrl: post.url,
+    investors: [],
+    industry: null,
+    region: null,
+    country: null,
+    confidence: Math.min(60, label.confidence),
+  };
+}
+
+export function domainFromUrl(url: string | null | undefined) {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    return /\.(com|io|ai|co|dev|app|xyz|tech|so|sh|org|net|ca|us)$/.test(host) && !/^(x|twitter|linkedin|t|bit|linktr|lnkd)\./.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
