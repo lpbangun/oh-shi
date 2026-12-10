@@ -18,8 +18,8 @@ import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/l
 import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
-import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "../../lib/radar/form-d";
-import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, handleBatchQueries, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
+import { eftsFormDUrl, formDToRaise, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
+import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
@@ -183,37 +183,59 @@ async function runFormD(companies: Company[]) {
   const byName = companiesByName(companies);
   const raises: RaiseRecord[] = [];
   const days = Number(flag("days")) || (probe ? 1 : 3);
+  const limit = probe ? 40 : (maxCalls || 400);
   let filings = 0;
+  let listedVia = "daily-index";
+  const entries: FormDIndexEntry[] = [];
   for (let back = 1; back <= days + 2; back += 1) {
     const day = new Date(now.getTime() - back * 86_400_000);
     if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
     const stamp = day.toISOString().slice(0, 10).replaceAll("-", "");
     const quarter = Math.floor(day.getUTCMonth() / 3) + 1;
-    let index: string;
     try {
-      index = await getText(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${quarter}/form.${stamp}.idx`, userAgent);
+      const index = await getText(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${quarter}/form.${stamp}.idx`, userAgent);
+      entries.push(...parseDailyFormIndex(index).filter((item) => item.formType === "D"));
     } catch (error) {
-      console.warn(`form-d index ${stamp}: ${(error as Error).message}`); // holiday, not yet published, or refused
-      continue;
-    }
-    for (const entry of parseDailyFormIndex(index).filter((item) => item.formType === "D").slice(0, probe ? 40 : (maxCalls || 400))) {
-      const url = primaryDocUrl(entry);
-      if (!url) continue;
-      await sleep(150); // well under SEC's 10 requests/second
-      try {
-        const filing = parseFormD(await getText(url, userAgent));
-        filings += 1;
-        const raise = formDToRaise(filing, { filedOn: entry.filedOn, url, currentYear: now.getUTCFullYear() });
-        note(`FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
-        if (!raise) continue;
-        raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
-        raises.push(raise);
-      } catch {
-        // One bad filing never stops the run.
-      }
+      console.warn(`form-d index ${stamp}: ${(error as Error).message.slice(0, 160)}`); // holiday, not yet published, or refused
     }
   }
-  return { filings, raises: raises.length, matched: raises.filter((raise) => raise.companyDomain).length, stored: await write("raises", raises) };
+  if (!entries.length) {
+    // The daily index files can be refused (S3 AccessDenied); EDGAR search lists the same filings.
+    listedVia = "efts";
+    const start = new Date(now.getTime() - (days + 2) * 86_400_000).toISOString().slice(0, 10);
+    const end = now.toISOString().slice(0, 10);
+    for (let from = 0; entries.length < limit && from < 2_000; from += 100) {
+      try {
+        const page = parseEftsFormD(JSON.parse(await getText(eftsFormDUrl(start, end, from), userAgent)));
+        entries.push(...page.entries.filter((item) => item.formType === "D"));
+        if (from === 0) console.log(`form-d efts: ${page.total} filings ${start}..${end}`);
+        if (!page.entries.length || from + 100 >= page.total) break;
+      } catch (error) {
+        console.warn(`form-d efts: ${(error as Error).message.slice(0, 200)}`);
+        break;
+      }
+      await sleep(150);
+    }
+  }
+  let firstError = "";
+  for (const entry of entries.slice(0, limit)) {
+    const url = primaryDocUrl(entry);
+    if (!url) continue;
+    await sleep(150); // well under SEC's 10 requests/second
+    try {
+      const filing = parseFormD(await getText(url, userAgent));
+      filings += 1;
+      const raise = formDToRaise(filing, { filedOn: entry.filedOn, url, currentYear: now.getUTCFullYear() });
+      note(`FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
+      if (!raise) continue;
+      raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
+      raises.push(raise);
+    } catch (error) {
+      firstError ||= (error as Error).message.slice(0, 200); // one bad filing never stops the run
+    }
+  }
+  if (firstError) console.warn(`form-d first filing error: ${firstError}`);
+  return { listed_via: listedVia, listed: entries.length, filings, raises: raises.length, matched: raises.filter((raise) => raise.companyDomain).length, stored: await write("raises", raises) };
 }
 
 const DEFAULT_FEEDS = ["https://techcrunch.com/category/venture/feed/", "https://news.crunchbase.com/feed/"];
@@ -230,7 +252,7 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     for (const item of items) {
       headlines += 1;
       const result = await headlineToRaise(item, feed, llm, now);
-      note(`NEWS ${result.raise ? "RAISE" : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
+      note(`NEWS ${result.raise ? "RAISE" : result.outside ? `non-US/CA(${result.outside})` : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
       if (!result.raise) continue;
       via[result.via] += 1;
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
@@ -264,13 +286,14 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   const labels = await classifyPosts([...posts.values()], llm);
   const rows = [...posts.values()].map((post) => {
     const label = labels.get(post.id)!;
-    const companyDomain = handleToDomain.get(post.authorHandle.toLowerCase()) || domainFromUrl(post.authorWebsite);
+    const companyDomain = handleToDomain.get(post.authorHandle.toLowerCase()) || domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
     return { post, label, companyDomain, jobLinks: jobLinks(post) };
   });
   for (const row of rows) {
-    if (!row.post.isReply) note(`X ${row.label.kind.padEnd(6)} [${row.label.classifier}] @${row.post.authorHandle}: ${row.post.text}${row.label.companyName ? ` => ${row.label.companyName}` : ""}`);
+    if (!row.post.isReply) note(`X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
   }
-  const signals = rows.filter((row) => row.label.kind !== "other");
+  // US/Canada focus: drop signals the model places elsewhere.
+  const signals = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
   const raises = signals.map((row) => raiseFromPost(row.post, row.label)).filter((raise): raise is RaiseRecord => Boolean(raise));
   return {
     llm_fallback_batches: labels.llmFallbackBatches,

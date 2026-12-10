@@ -306,3 +306,26 @@ test("LinkedIn name collisions need the LLM or a distinctive name", async () => 
   assert.equal(verdict.accepted.length, 0);
   assert.equal(verdict.via, "llm");
 });
+
+test("probe-4 fixes: EFTS listing, confidence scale, founder domains, US/CA filter, sane rounds", async () => {
+  const { parseEftsFormD, primaryDocUrl } = await import("../lib/radar/form-d");
+  const { confidence100, domainMatchesCompany, outsideUsCanada } = await import("../lib/radar/x-signals");
+  const { saneRound } = await import("../lib/radar/news");
+  const page = parseEftsFormD({ hits: { total: { value: 2 }, hits: [
+    { _id: "0001234567-26-000123:primary_doc.xml", _source: { ciks: ["0001234567"], display_names: ["Acme Robotics, Inc.  (CIK 0001234567)"], file_date: "2026-12-09", form: "D", adsh: "0001234567-26-000123" } },
+    { _id: "0001234567-26-000123:other.xml", _source: { ciks: ["0001234567"], display_names: ["dup"], file_date: "2026-12-09", form: "D", adsh: "0001234567-26-000123" } },
+  ] } });
+  assert.equal(page.entries.length, 1);
+  assert.equal(page.entries[0].companyName, "Acme Robotics, Inc.");
+  assert.equal(primaryDocUrl(page.entries[0]), "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000123/primary_doc.xml");
+  assert.equal(confidence100(0.99), 99);
+  assert.equal(confidence100(85), 85);
+  assert.equal(domainMatchesCompany("talperetz.com", "Runlayer"), null, "founder's personal site");
+  assert.equal(domainMatchesCompany("runlayer.com", "Runlayer"), "runlayer.com");
+  assert.equal(domainMatchesCompany("dyeus.app", "Dyeus"), "dyeus.app");
+  assert.equal(outsideUsCanada("JP"), true);
+  assert.equal(outsideUsCanada("CA"), false);
+  assert.equal(outsideUsCanada(null), false, "unknown stays in");
+  assert.deepEqual(saneRound("growth", 7_500_000), { round: "series_a", inferred: true });
+  assert.deepEqual(saneRound("growth", 280_000_000), { round: "growth", inferred: false });
+});

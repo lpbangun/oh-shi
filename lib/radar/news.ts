@@ -4,7 +4,7 @@
  * rules drop funds, public companies and descriptor-prefixed names.
  */
 import { completeJson, type LlmDeps } from "./llm";
-import { amountUsdFromText, roundTypeFromText, type RaiseRecord, type RoundType } from "./raises";
+import { amountUsdFromText, roundFromAmount, roundTypeFromText, type RaiseRecord, type RoundType } from "./raises";
 import { companyNameFromFundingTitle } from "../funding-discovery";
 
 export type RssItem = { title: string; link: string; pubDate: string; description: string };
@@ -31,19 +31,25 @@ export function companyFromHeadlineRules(title: string) {
   return stripped;
 }
 
-type Verdict = { isStartupRound: boolean; company: string | null; round: RoundType | null; amountUsd: number | null };
+type Verdict = { isStartupRound: boolean; company: string | null; round: RoundType | null; amountUsd: number | null; country: string | null };
+
+/** Late-stage labels on small rounds are model guesses: fall back to size. */
+export function saneRound(round: RoundType, amountUsd: number | null): { round: RoundType; inferred: boolean } {
+  if ((round === "growth" || round === "series_d_plus") && amountUsd && amountUsd < 40_000_000) return { round: roundFromAmount(amountUsd), inferred: true };
+  return { round, inferred: false };
+}
 
 const ROUND_VALUES = new Set(["pre_seed", "seed", "series_a", "series_b", "series_c", "series_d_plus", "growth", "unknown"]);
 
-export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDeps, now: Date): Promise<{ raise: RaiseRecord | null; via: "llm" | "rules" }> {
+export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDeps, now: Date): Promise<{ raise: RaiseRecord | null; via: "llm" | "rules"; outside?: string }> {
   const text = `${item.title}. ${item.description}`;
   if (!/^https:\/\//.test(item.link)) return { raise: null, via: "rules" };
   if (!/\b(raise|raises|raised|funding|round|seed|series|backed|valuation)\b/i.test(text)) return { raise: null, via: "rules" };
   const verdict = await completeJson<Verdict>({
-    task: "news_raise_v2",
-    system: "Decide if this headline announces a private startup's own equity funding round (not a VC fund raising money, not a public company, not an acquisition or debt). Give the startup's bare name without descriptors.",
+    task: "news_raise_v3",
+    system: "Decide if this headline announces a private startup's own equity funding round (not a VC fund raising money, not a public company, not an acquisition or debt, not a roundup of several deals). Give the startup's bare name without descriptors. round = the stated round label, or unknown if none is stated (do not guess growth). country = ISO 3166 alpha-2 of the startup's HQ if stated or well known, else null.",
     user: JSON.stringify({
-      schema: '{"is_startup_round":true,"company":"name or null","round":"pre_seed|seed|series_a|series_b|series_c|series_d_plus|growth|unknown","amount_usd":0}',
+      schema: '{"is_startup_round":true,"company":"name or null","round":"pre_seed|seed|series_a|series_b|series_c|series_d_plus|growth|unknown","amount_usd":0,"country":"US|null"}',
       headline: item.title, summary: item.description.slice(0, 400),
     }),
     maxTokens: 120,
@@ -56,6 +62,7 @@ export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDe
         company: typeof item.company === "string" && item.company.trim() ? item.company.trim() : null,
         round: ROUND_VALUES.has(String(item.round)) ? item.round as RoundType : null,
         amountUsd: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null,
+        country: typeof item.country === "string" && /^[A-Za-z]{2}$/.test(item.country) ? item.country.toUpperCase() : null,
       };
     },
   }, llm);
@@ -68,9 +75,12 @@ export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDe
   };
   if (verdict.value) {
     if (!verdict.value.isStartupRound || !verdict.value.company) return { raise: null, via: "llm" };
-    return { via: "llm", raise: { ...base, companyName: verdict.value.company,
-      roundType: verdict.value.round && verdict.value.round !== "unknown" ? verdict.value.round : roundTypeFromText(text),
-      amountUsd: amountUsdFromText(text) ?? verdict.value.amountUsd, confidence: 70 } };
+    if (verdict.value.country && !/^(US|CA)$/.test(verdict.value.country)) return { raise: null, via: "llm", outside: verdict.value.country };
+    const amountUsd = amountUsdFromText(text) ?? verdict.value.amountUsd;
+    const stated = verdict.value.round && verdict.value.round !== "unknown" ? verdict.value.round : roundTypeFromText(text);
+    const round = saneRound(stated, amountUsd);
+    return { via: "llm", raise: { ...base, companyName: verdict.value.company, roundType: round.round, roundInferred: round.inferred,
+      country: verdict.value.country as "US" | "CA" | null, amountUsd, confidence: 70 } };
   }
   const amount = amountUsdFromText(text);
   const company = companyFromHeadlineRules(item.title);

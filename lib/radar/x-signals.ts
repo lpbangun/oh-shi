@@ -32,7 +32,31 @@ export type XPostClass = {
   companyName: string | null;
   confidence: number;
   classifier: "rules" | "llm";
+  /** ISO country of the company or role, when the LLM can tell. */
+  country?: string | null;
 };
+
+/** LLMs reply on 0-1 or 0-100; store 0-100. */
+export function confidence100(value: unknown, fallback = 50) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.round(Math.max(0, Math.min(100, parsed > 0 && parsed <= 1 ? parsed * 100 : parsed)));
+}
+
+/** US/Canada focus: drop only when a country is known and outside both. */
+export function outsideUsCanada(country: string | null | undefined) {
+  return Boolean(country) && !/^(US|CA)$/i.test(country!);
+}
+
+/** A founder's personal site is not the company's domain. */
+export function domainMatchesCompany(domain: string | null, companyName: string | null) {
+  if (!domain) return null;
+  if (!companyName) return domain;
+  const root = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
+  const name = companyName.toLowerCase().replace(/\b(inc|labs?|ai|hq|technologies|the)\b/g, "").replace(/[^a-z0-9]/g, "");
+  if (root.length < 3 || name.length < 3) return null;
+  return root.includes(name) || name.includes(root) ? domain : null;
+}
 
 export const X_KEYWORD_QUERIES = [
   `("we're hiring" OR "we are hiring" OR "now hiring") (startup OR founding OR "series a" OR seed) lang:en -filter:replies -filter:retweets`,
@@ -113,8 +137,9 @@ function validateClasses(ids: Set<string>) {
         kind,
         roles: Array.isArray(item.roles) ? item.roles.map(String).slice(0, 6) : [],
         companyName: typeof item.company === "string" && item.company.trim() ? item.company.trim() : null,
-        confidence: Math.max(0, Math.min(100, Number(item.confidence) || 50)),
+        confidence: confidence100(item.confidence),
         classifier: "llm",
+        country: typeof item.country === "string" && /^[A-Za-z]{2}$/.test(item.country) ? item.country.toUpperCase() : null,
       });
     }
     return out;
@@ -144,10 +169,10 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
     const batch = ambiguous.slice(index, index + 20);
     const ids = new Set(batch.map((post) => post.id));
     const result = await completeJson({
-      task: "x_classify_v1",
-      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards or people seeking work; kind=raise only when the author's company announces its own funding round; otherwise other. roles = job titles named. company = the hiring or raising company's name.",
+      task: "x_classify_v2",
+      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. confidence 0-100.",
       user: JSON.stringify({
-        schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","confidence":0}]}',
+        schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","country":"US|null","confidence":0}]}',
         posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
       }),
       maxTokens: 1200,
@@ -169,7 +194,7 @@ export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | nul
   const company = label.companyName || post.authorName;
   return {
     companyName: company,
-    companyDomain: domainFromUrl(post.authorWebsite),
+    companyDomain: domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName),
     roundType: roundTypeFromText(post.text),
     roundInferred: false,
     amountUsd: amountUsdFromText(post.text),
@@ -180,7 +205,7 @@ export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | nul
     investors: [],
     industry: null,
     region: null,
-    country: null,
+    country: label.country === "US" || label.country === "CA" ? label.country : label.country ? "other" : null,
     confidence: Math.min(60, label.confidence),
   };
 }

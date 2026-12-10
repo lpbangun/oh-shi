@@ -30,6 +30,31 @@ export function primaryDocUrl(entry: FormDIndexEntry) {
   return `https://www.sec.gov/Archives/edgar/data/${match[1]}/${match[2].replaceAll("-", "")}/primary_doc.xml`;
 }
 
+/**
+ * EDGAR full-text search (efts.sec.gov) lists Form D filings for a date range
+ * as JSON. Used when the daily index files are refused.
+ */
+export function parseEftsFormD(payload: unknown): { entries: FormDIndexEntry[]; total: number } {
+  const hits = (payload as { hits?: { hits?: unknown[]; total?: { value?: number } } })?.hits;
+  const entries: FormDIndexEntry[] = [];
+  const seen = new Set<string>();
+  for (const hit of (hits?.hits || []) as Array<{ _id?: string; _source?: Record<string, unknown> }>) {
+    const source = hit._source || {};
+    const form = String(source.form || source.root_form || "");
+    const accession = String(source.adsh || String(hit._id || "").split(":")[0] || "");
+    const cik = String(((source.ciks as string[] | undefined) || [])[0] || "").replace(/^0+/, "");
+    if (!/^D(\/A)?$/.test(form) || !/^\d{10}-\d{2}-\d{6}$/.test(accession) || !cik || seen.has(accession)) continue;
+    seen.add(accession);
+    const name = String(((source.display_names as string[] | undefined) || [])[0] || "").replace(/\s*\(CIK \d+\)\s*$/, "").replace(/\s*\([A-Z0-9, -]+\)\s*$/, "").trim();
+    entries.push({ formType: form, companyName: name, cik, filedOn: String(source.file_date || ""), path: `edgar/data/${cik}/${accession}.txt` });
+  }
+  return { entries, total: Number(hits?.total?.value) || entries.length };
+}
+
+export function eftsFormDUrl(startDate: string, endDate: string, from = 0) {
+  return `https://efts.sec.gov/LATEST/search-index?forms=D&dateRange=custom&startdt=${startDate}&enddt=${endDate}&from=${from}`;
+}
+
 function tag(xml: string, name: string) {
   const match = xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i"));
   return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
