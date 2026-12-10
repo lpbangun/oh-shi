@@ -20,13 +20,13 @@ type Fixture = {
 
 const DEFAULT_CANDIDATES = [
   "ds-v4.1-flash-max=^deepseek/deepseek-v4\\.1-flash-1017$@max",
-  "ds-v4.1-flash-low=^deepseek/deepseek-v4\\.1-flash-1017$@low",
   "ds-v4.1-flash-off=^deepseek/deepseek-v4\\.1-flash-1017$@none",
   "gpt-6-luna=^openai/gpt-6(\\.\\d)?-luna$@default",
   "minimax-m3.1-flash=^minimax/minimax-m3\\.1-flash$@default",
   "mimo-v2.6-pro=mimo-v2\\.6-pro$@default",
   "ling-3.2-flash=ling-3\\.2-flash$@default",
-  "gemini-3.5-flash-lite=^google/gemini-3\\.5-flash-lite$@default",
+  // Run 1 (2026-12-10): ds-low matched ds-off at 4x the cost; gemini-3.5-flash-lite
+  // scored 84/91 but projects to ~$4.30/mo. Re-add with BENCH_MODELS if needed.
 ];
 
 // Monthly volumes at the current schedules (see docs/radar.md): X every 2 days
@@ -98,7 +98,7 @@ async function main() {
     const price = found.pricing || {};
     rows.push([
       `${candidate.label} (${found.id} @${candidate.effort}; list $${(Number(price.prompt || 0) * 1e6).toFixed(3)}/$${(Number(price.completion || 0) * 1e6).toFixed(3)} per M)`,
-      `  X exact ${exact}/${scored.length} | hiring P ${hiring.p.toFixed(2)} R ${hiring.r.toFixed(2)} | raise P ${raise.p.toFixed(2)} R ${raise.r.toFixed(2)} | location ${locOk}/${located.length}`,
+      `  X exact ${exact}/${scored.length} (failed batches ${labels.llmFallbackBatches}) | hiring P ${hiring.p.toFixed(2)} R ${hiring.r.toFixed(2)} | raise P ${raise.p.toFixed(2)} R ${raise.r.toFixed(2)} | location ${locOk}/${located.length}`,
       `  news ${newsOk}/${fixture.headlines.length} correct, names ${newsNames}/3, location ${newsLoc}/2`,
       `  hiring FP ${hiring.fp.join(" ") || "-"} | FN ${hiring.fn.join(" ") || "-"}`,
       `  raise FP ${raise.fp.join(" ") || "-"} | FN ${raise.fn.join(" ") || "-"}`,

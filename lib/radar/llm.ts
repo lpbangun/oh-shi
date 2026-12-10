@@ -167,8 +167,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     return { value: null, source: "fallback", reason: "budget", costUsd: 0 };
   }
   const fetcher = deps.fetcher || fetch;
-  // Headroom only when the model may think; "none" is sent explicitly to OpenRouter.
-  const reasoning = config.reasoningEffort !== "none" && config.reasoningEffort !== "default";
+  // Many models think by default, so only "none" goes without headroom.
+  const reasoning = config.reasoningEffort !== "none";
   let response: Response;
   try {
     response = await fetcher(`${config.baseUrl}/chat/completions`, {
@@ -195,7 +195,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
           { role: "user", content: job.user },
         ],
       }),
-      signal: AbortSignal.timeout(60_000),
+      // A 20-post batch at max reasoning can take over a minute.
+      signal: AbortSignal.timeout(reasoning ? 240_000 : 60_000),
     });
   } catch (error) {
     deps.onError?.(`network: ${(error as Error).message}`);
@@ -208,7 +209,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
   }
   let payload: {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     provider?: string;
     usage?: {
       prompt_tokens?: number; completion_tokens?: number; cost?: number;
@@ -242,7 +243,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     await deps.cache.set(key, job.task, model, JSON.stringify(parsed));
     return { value, source: "llm", costUsd };
   } catch {
-    deps.onError?.("unparseable_output");
+    const choice = payload.choices?.[0];
+    deps.onError?.(`unparseable_output (finish=${choice?.finish_reason || "?"}): ${(choice?.message?.content || "").slice(0, 80)}`);
     return { value: null, source: "fallback", reason: "invalid_output", costUsd };
   }
 }
