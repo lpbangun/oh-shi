@@ -31,7 +31,11 @@ const env = process.env;
 const args = process.argv.slice(2);
 const job = args.find((arg) => !arg.startsWith("--")) || "";
 const flag = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
-const dryRun = args.includes("--dry-run");
+// --probe: hit the live sources without the app's radar routes (works before
+// deploy). Companies come from the public API, nothing is written, results are
+// printed with samples. Implies --dry-run.
+const probe = args.includes("--probe") || job === "probe";
+const dryRun = args.includes("--dry-run") || probe;
 const maxCalls = Number(flag("max-calls")) || 0;
 const runKey = `radar:${job}:${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const now = new Date();
@@ -56,6 +60,7 @@ async function api<T>(pathname: string, init?: RequestInit): Promise<T> {
 }
 
 async function context<T>(part: string): Promise<T[]> {
+  if (probe) return part === "companies" ? await publicCompanies() as T[] : [];
   const rows: T[] = [];
   let offset: number | null = 0;
   while (offset !== null) {
@@ -66,10 +71,24 @@ async function context<T>(part: string): Promise<T[]> {
   return rows;
 }
 
+async function publicCompanies(): Promise<Company[]> {
+  const response = await fetch(`${baseUrl()}/api/v1/companies`, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`/api/v1/companies -> HTTP ${response.status}`);
+  const payload = await response.json() as { data: Array<Record<string, unknown>> };
+  return payload.data.map((item) => ({
+    id: String(item.id), name: String(item.name), domain: String(item.domain),
+    industry: String(item.industry || ""), sector: String(item.sector || ""), stage: String(item.stage || ""),
+    latestFundingLabel: String(item.latestFundingLabel || ""),
+    latestFundingDate: (item.latestFundingDate as string | null) || null,
+    openJobCount: Number(item.openJobCount) || 0, careersUrl: String(item.careersUrl || ""),
+    xHandle: null, linkedinUrl: null, profileCheckedAt: null,
+  }));
+}
+
 async function write(kind: string, records: unknown[]) {
   if (!records.length) return 0;
   if (dryRun) {
-    console.log(`[dry-run] would write ${records.length} ${kind}`);
+    console.log(`[dry-run] would write ${records.length} ${kind}; samples:\n${JSON.stringify(records.slice(0, 3), null, 1).slice(0, 2500)}`);
     return records.length;
   }
   let stored = 0;
@@ -86,6 +105,7 @@ async function write(kind: string, records: unknown[]) {
 // --------------------------------------------------------------- spend + cache
 
 async function openingLedger(): Promise<SpendLedger & { entries: ReturnType<typeof memorySpendLedger>["entries"] }> {
+  if (probe) return memorySpendLedger();
   try {
     const spend: { totals: { llm: number; treg: number } } = await api("/api/internal/radar/context?part=spend");
     return memorySpendLedger(spend.totals);
@@ -156,7 +176,7 @@ async function runFormD(companies: Company[]) {
   const userAgent = required("SEC_USER_AGENT");
   const byName = companiesByName(companies);
   const raises: RaiseRecord[] = [];
-  const days = Number(flag("days")) || 3;
+  const days = Number(flag("days")) || (probe ? 1 : 3);
   let filings = 0;
   for (let back = 1; back <= days + 2; back += 1) {
     const day = new Date(now.getTime() - back * 86_400_000);
@@ -169,7 +189,7 @@ async function runFormD(companies: Company[]) {
     } catch {
       continue; // holiday or not yet published
     }
-    for (const entry of parseDailyFormIndex(index).filter((item) => item.formType === "D").slice(0, maxCalls || 400)) {
+    for (const entry of parseDailyFormIndex(index).filter((item) => item.formType === "D").slice(0, probe ? 40 : (maxCalls || 400))) {
       const url = primaryDocUrl(entry);
       if (!url) continue;
       await sleep(150); // well under SEC's 10 requests/second
@@ -337,7 +357,7 @@ async function runTrackers(companies: Company[], llm: LlmDeps) {
 }
 
 async function main() {
-  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "all-free"];
+  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
   const ledger = await openingLedger();
   const cache = await fileCache();
@@ -348,6 +368,17 @@ async function main() {
     return { config: tregConfig, ledger };
   };
   const companies = await context<Company>("companies");
+  if (probe) {
+    // Fill X and LinkedIn links for the busiest companies so paid probes have targets.
+    for (const company of [...companies].sort((a, b) => b.openJobCount - a.openJobCount).slice(0, 25)) {
+      try {
+        const found = socialProfilesFromHtml(await getText(`https://${company.domain}/`));
+        company.xHandle = found.xHandle;
+        company.linkedinUrl = found.linkedinUrl;
+      } catch { /* skip */ }
+    }
+    console.log(`probe: ${companies.length} companies, ${companies.filter((c) => c.xHandle).length} X handles, ${companies.filter((c) => c.linkedinUrl).length} LinkedIn pages found`);
+  }
   const results: Record<string, unknown> = {};
   const run = async (name: string, fn: () => Promise<unknown>) => {
     try { results[name] = await fn(); } catch (error) { results[name] = { error: (error as Error).message }; process.exitCode = 1; }
@@ -355,13 +386,17 @@ async function main() {
   if (job === "profiles" || job === "all-free") await run("profiles", () => runProfiles(companies));
   if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies));
   if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
-  if (job === "x") await run("x", () => runX(companies, llm, treg()));
-  if (job === "linkedin") await run("linkedin", () => runLinkedIn(companies, treg()));
-  if (job === "headcount") await run("headcount", () => runHeadcount(companies, treg()));
+  if (job === "probe") {
+    await run("form-d", () => runFormD(companies));
+    await run("news", () => runNews(companies, llm));
+  }
+  if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
+  if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg()));
+  if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
-  if (spend.length) await write("spend", spend);
+  if (spend.length && !dryRun) await write("spend", spend);
   console.log(JSON.stringify({ run_key: runKey, results, spend }, null, 2));
 }
 

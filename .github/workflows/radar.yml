@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "profiles | form-d | news | x | linkedin | headcount | trackers | all-free"
+        description: "probe (live sources, writes nothing) | profiles | form-d | news | x | linkedin | headcount | trackers | all-free"
         required: true
         default: all-free
       max_calls:
@@ -75,7 +75,7 @@ jobs:
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
-          case "$RADAR_JOB" in profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac
+          case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac
           extra=""
           if [[ "$MAX_CALLS" =~ ^[0-9]+$ ]]; then extra="--max-calls=$MAX_CALLS"; fi
           pnpm exec tsx scripts/radar/run.ts "$RADAR_JOB" $extra
