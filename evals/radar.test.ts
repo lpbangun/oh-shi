@@ -121,6 +121,7 @@ test("X search parsing, rules pass and batched LLM classification", async () => 
 
 test("LLM layer falls back without a key, over budget, and on garbage", async () => {
   const job = { task: "t", system: "s", user: "u", validate: (value: unknown) => (value as { ok?: boolean })?.ok ? value : null };
+  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "" })!.monthlyBudgetUsd, 3, "empty GitHub variable means unset");
   const noKey = await completeJson(job, { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
   assert.equal(noKey.reason, "no_key");
   const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "1" });

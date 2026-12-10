@@ -42,6 +42,8 @@ export type LlmResult<T> = {
 type Env = Record<string, string | undefined>;
 
 function positive(value: string | undefined, fallback: number) {
+  // Unset GitHub variables arrive as empty strings; treat them as unset.
+  if (value === undefined || value.trim() === "") return fallback;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }

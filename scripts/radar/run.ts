@@ -186,8 +186,9 @@ async function runFormD(companies: Company[]) {
     let index: string;
     try {
       index = await getText(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${quarter}/form.${stamp}.idx`, userAgent);
-    } catch {
-      continue; // holiday or not yet published
+    } catch (error) {
+      console.warn(`form-d index ${stamp}: ${(error as Error).message}`); // holiday, not yet published, or refused
+      continue;
     }
     for (const entry of parseDailyFormIndex(index).filter((item) => item.formType === "D").slice(0, probe ? 40 : (maxCalls || 400))) {
       const url = primaryDocUrl(entry);
