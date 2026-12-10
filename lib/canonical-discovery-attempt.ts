@@ -12,6 +12,8 @@ import {
   isTransientDiscoveryError,
 } from "./discovery-policy";
 
+export const WEBSITE_ROBOTS_BLOCKED = "robots_policy_disallows_all_website_probes";
+
 export type DiscoveryCandidateInput = {
   websiteUrl: string;
   normalizedDomain: string;
@@ -87,7 +89,7 @@ export async function resolveCanonicalSourceResult(
       const robotsBlocked = probe.pages.every((page) =>
         /robots_policy_disallows_discovery/i.test(page.error || "")
       );
-      if (robotsBlocked) throw new Error("robots_policy_disallows_all_website_probes");
+      if (robotsBlocked) throw new Error(WEBSITE_ROBOTS_BLOCKED);
       throw new TypeError("website_probe_network_failure");
     }
     if (probe.externalCareerLinks.length > 0) {
@@ -136,7 +138,9 @@ export async function classifyCanonicalDiscoveryAttempt(
     );
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-    const blocked = /robots|permission|disallow/i.test(message);
+    // Only a refusal that covered every page of the employer's own website
+    // counts as blocked; robots redirects or ATS-host refusals stay retryable.
+    const blocked = message === WEBSITE_ROBOTS_BLOCKED;
     const retryable = !blocked && isTransientDiscoveryError(error);
     return {
       detection: null,
