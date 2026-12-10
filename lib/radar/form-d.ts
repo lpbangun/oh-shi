@@ -135,6 +135,7 @@ export function formDToRaise(
   if (!sold || sold < 250_000) return null;
   const state = filing.state.toUpperCase();
   const country = CA_PROVINCES.has(state) ? "CA" : /^[A-Z]{2}$/.test(state) ? "US" : "other";
+  if (country === "other") return null; // US/Canada focus
   return {
     companyName: filing.companyName.replace(/\s+/g, " ").trim(),
     companyDomain: null,
