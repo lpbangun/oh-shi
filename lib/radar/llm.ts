@@ -25,6 +25,10 @@ export type LlmConfig = {
   priceInPerM: number;
   priceOutPerM: number;
   userAgent: string;
+  /** OpenRouter reasoning effort; "none" sends no reasoning field. */
+  reasoningEffort: ReasoningEffort;
+  /** Extra max_tokens headroom for reasoning when it is on. */
+  reasoningTokenBudget: number;
 };
 
 export type LlmCache = {
@@ -41,6 +45,15 @@ export type LlmResult<T> = {
 
 type Env = Record<string, string | undefined>;
 
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+
+export type LlmUsage = {
+  task: string; model: string; provider: string | null;
+  promptTokens: number; completionTokens: number; reasoningTokens: number;
+  costUsd: number; costReported: boolean;
+};
+
 function positive(value: string | undefined, fallback: number) {
   // Unset GitHub variables arrive as empty strings; treat them as unset.
   if (value === undefined || value.trim() === "") return fallback;
@@ -55,7 +68,9 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
   // Flash id so only LLM_API_KEY needs setting.
   const openRouterKey = apiKey.startsWith("sk-or-");
   const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
-  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash" : "deepseek-flash";
+  // deepseek-flash on DeepSeek's own API is served by V4.1-Flash-1017.
+  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : "deepseek-flash";
+  const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "none"));
   return {
     baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
     apiKey,
@@ -68,6 +83,8 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
     priceInPerM: positive(env.LLM_PRICE_IN_PER_M, 0.3),
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
+    reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "none",
+    reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
   };
 }
 
@@ -120,6 +137,8 @@ export type LlmDeps = {
   cache: LlmCache;
   ledger: SpendLedger;
   fetcher?: typeof fetch;
+  /** Called after every billed call, for run logs. */
+  onUsage?: (usage: LlmUsage) => void;
   /** Called with a short reason when a provider call fails, for run logs. */
   onError?: (reason: string) => void;
 };
@@ -147,6 +166,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     return { value: null, source: "fallback", reason: "budget", costUsd: 0 };
   }
   const fetcher = deps.fetcher || fetch;
+  const reasoning = config.reasoningEffort !== "none";
   let response: Response;
   try {
     response = await fetcher(`${config.baseUrl}/chat/completions`, {
@@ -159,10 +179,13 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
       },
       body: JSON.stringify({
         model,
-        // OpenRouter: route to the cheapest provider serving this model.
-        ...(isOpenRouter(config) ? { provider: { sort: "price" } } : {}),
+        // OpenRouter: route to the cheapest provider serving this model, and
+        // keep the reasoning trace out of the reply (it is still billed).
+        ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
+        ...(isOpenRouter(config) && reasoning ? { reasoning: { effort: config.reasoningEffort, exclude: true } } : {}),
         temperature: 0,
-        max_tokens: job.maxTokens || 800,
+        // Reasoning tokens share max_tokens with the answer, so leave room.
+        max_tokens: (job.maxTokens || 800) + (reasoning ? config.reasoningTokenBudget : 0),
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: `${job.system}\nReply with one JSON object only.` },
@@ -183,7 +206,11 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
   }
   let payload: {
     choices?: Array<{ message?: { content?: string } }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    provider?: string;
+    usage?: {
+      prompt_tokens?: number; completion_tokens?: number; cost?: number;
+      completion_tokens_details?: { reasoning_tokens?: number };
+    };
   };
   try {
     payload = await response.json();
@@ -191,8 +218,15 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
   }
   const usage = payload.usage || {};
-  const costUsd = ((usage.prompt_tokens || 0) * config.priceInPerM +
+  // OpenRouter reports the billed cost; otherwise estimate from list prices.
+  const costReported = typeof usage.cost === "number" && Number.isFinite(usage.cost);
+  const costUsd = costReported ? usage.cost! : ((usage.prompt_tokens || 0) * config.priceInPerM +
     (usage.completion_tokens || 0) * config.priceOutPerM) / 1_000_000;
+  deps.onUsage?.({
+    task: job.task, model, provider: payload.provider || null,
+    promptTokens: usage.prompt_tokens || 0, completionTokens: usage.completion_tokens || 0,
+    reasoningTokens: usage.completion_tokens_details?.reasoning_tokens || 0, costUsd, costReported,
+  });
   await deps.ledger.record({ kind: "llm", provider: model, usd: costUsd, units: 1, note: job.task });
   try {
     const parsed = parseJsonReply(payload.choices?.[0]?.message?.content || "");

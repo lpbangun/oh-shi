@@ -133,15 +133,25 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
   assert.deepEqual(parseJsonReply("```json\n{\"a\":1}\n```"), { a: 1 });
   const openRouter = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!;
   assert.equal(openRouter.baseUrl, "https://openrouter.ai/api/v1");
-  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash");
+  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash-1017");
+  assert.equal(openRouter.reasoningEffort, "max");
   let routed: Record<string, unknown> = {};
+  let seen = 0;
+  let reasoningTokens = 0;
   await completeJson(job, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(),
     fetcher: (async (url: string | URL | Request, init?: RequestInit) => {
       assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
       routed = JSON.parse(String(init?.body));
-      return Response.json({ choices: [{ message: { content: "{\"ok\":true}" } }] });
-    }) as typeof fetch });
+      return Response.json({ provider: "DeepInfra", choices: [{ message: { content: "{\"ok\":true}" } }],
+        usage: { prompt_tokens: 100, completion_tokens: 900, cost: 0.00021, completion_tokens_details: { reasoning_tokens: 880 } } });
+    }) as typeof fetch, onUsage: (item) => { seen = item.costUsd; reasoningTokens = item.reasoningTokens; } });
   assert.deepEqual(routed.provider, { sort: "price" });
+  assert.deepEqual(routed.reasoning, { effort: "max", exclude: true });
+  assert.equal(routed.max_tokens, 800 + 12_000, "reasoning gets headroom");
+  assert.equal(seen, 0.00021, "reported cost wins over list prices");
+  assert.equal(reasoningTokens, 880);
+  const flat = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test", LLM_REASONING_EFFORT: "none" })!;
+  assert.equal(flat.reasoningEffort, "none");
   assert.equal(isDeepSeekPeak(new Date("2026-12-10T07:00:00Z")), true);
   assert.equal(isDeepSeekPeak(new Date("2026-12-12T07:00:00Z")), false, "weekend is off-peak");
 });

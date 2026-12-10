@@ -39,6 +39,9 @@ const dryRun = args.includes("--dry-run") || probe;
 const maxCalls = Number(flag("max-calls")) || 0;
 const runKey = `radar:${job}:${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const now = new Date();
+// Probe runs print every decision so precision can be checked by hand.
+const audit: string[] = [];
+const note = (line: string) => { if (probe) audit.push(line.replace(/\s+/g, " ").slice(0, 300)); };
 
 function required(name: string) {
   const value = env[name]?.trim();
@@ -138,8 +141,9 @@ const UA = "OH-SHI/1.0 radar (https://ohshi.work/about)";
 async function getText(url: string, userAgent = UA) {
   const response = await fetch(url, { headers: { "User-Agent": userAgent, Accept: "text/html,application/xml,text/plain,*/*" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
   if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`HTTP ${response.status} ${url}`);
+    let detail = "";
+    try { detail = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240); } catch { /* released */ }
+    throw new Error(`HTTP ${response.status} ${url}${detail ? ` :: ${detail}` : ""}`);
   }
   return (await response.text()).slice(0, 3_000_000);
 }
@@ -173,7 +177,9 @@ async function runProfiles(companies: Company[]) {
 }
 
 async function runFormD(companies: Company[]) {
-  const userAgent = required("SEC_USER_AGENT");
+  const userAgent = required("SEC_USER_AGENT").replace(/^["']|["']$/g, "");
+  // Shape only, never the value: SEC wants "Name contact@email".
+  console.log(`sec ua: ${userAgent.length} chars, ${userAgent.split(/\s+/).length} words, email=${/\S+@\S+\.\S+/.test(userAgent)}, quotes_stripped=${userAgent !== required("SEC_USER_AGENT")}, source=${env.SEC_UA_SOURCE || "?"}`);
   const byName = companiesByName(companies);
   const raises: RaiseRecord[] = [];
   const days = Number(flag("days")) || (probe ? 1 : 3);
@@ -198,6 +204,7 @@ async function runFormD(companies: Company[]) {
         const filing = parseFormD(await getText(url, userAgent));
         filings += 1;
         const raise = formDToRaise(filing, { filedOn: entry.filedOn, url, currentYear: now.getUTCFullYear() });
+        note(`FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
         if (!raise) continue;
         raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
         raises.push(raise);
@@ -223,6 +230,7 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     for (const item of items) {
       headlines += 1;
       const result = await headlineToRaise(item, feed, llm, now);
+      note(`NEWS ${result.raise ? "RAISE" : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
       if (!result.raise) continue;
       via[result.via] += 1;
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
@@ -259,6 +267,9 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
     const companyDomain = handleToDomain.get(post.authorHandle.toLowerCase()) || domainFromUrl(post.authorWebsite);
     return { post, label, companyDomain, jobLinks: jobLinks(post) };
   });
+  for (const row of rows) {
+    if (!row.post.isReply) note(`X ${row.label.kind.padEnd(6)} [${row.label.classifier}] @${row.post.authorHandle}: ${row.post.text}${row.label.companyName ? ` => ${row.label.companyName}` : ""}`);
+  }
   const signals = rows.filter((row) => row.label.kind !== "other");
   const raises = signals.map((row) => raiseFromPost(row.post, row.label)).filter((raise): raise is RaiseRecord => Boolean(raise));
   return {
@@ -325,17 +336,63 @@ async function runTrackers(companies: Company[], llm: LlmDeps) {
   };
 }
 
+/** Public list of who serves the model, at what price (probe runs only). */
+async function printOpenRouterEndpoints(model: string) {
+  try {
+    const response = await fetch(`https://openrouter.ai/api/v1/models/${model}/endpoints`, { signal: AbortSignal.timeout(20_000) });
+    const payload = await response.json() as { data?: { endpoints?: Array<{ provider_name?: string; tag?: string; quantization?: string; pricing?: Record<string, string>; supported_parameters?: string[] }> } };
+    const perM = (value?: string) => (Number(value || 0) * 1_000_000).toFixed(3);
+    for (const endpoint of payload.data?.endpoints || []) {
+      const price = endpoint.pricing || {};
+      console.log(`openrouter endpoint: ${endpoint.tag || endpoint.provider_name} in=$${perM(price.prompt)}/M out=$${perM(price.completion)}/M quant=${endpoint.quantization || "?"} reasoning=${endpoint.supported_parameters?.includes("reasoning") ?? "?"} json=${endpoint.supported_parameters?.includes("response_format") ?? "?"}`);
+    }
+    if (!payload.data?.endpoints?.length) console.log(`openrouter endpoints for ${model}: none listed (HTTP ${response.status})`);
+  } catch (error) {
+    console.warn(`openrouter endpoints lookup failed: ${(error as Error).message}`);
+  }
+}
+
+/** Probe: is SEC refusing one host or all of them? */
+async function probeSec() {
+  const userAgent = env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
+  if (!userAgent) return;
+  const urls = [
+    "https://www.sec.gov/files/company_tickers.json",
+    "https://efts.sec.gov/LATEST/search-index?forms=D&dateRange=custom&startdt=2026-12-01&enddt=2026-12-09",
+    "https://data.sec.gov/submissions/CIK0000320193.json",
+  ];
+  for (const url of urls) {
+    const where = `${new URL(url).host}${new URL(url).pathname}`;
+    try {
+      const response = await fetch(url, { headers: { "User-Agent": userAgent, "Accept-Encoding": "gzip, deflate" }, signal: AbortSignal.timeout(20_000) });
+      const body = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      console.log(`sec check ${where}: HTTP ${response.status}${response.ok ? "" : ` :: ${body.slice(0, 200)}`}`);
+    } catch (error) {
+      console.log(`sec check ${where}: ${(error as Error).message}`);
+    }
+  }
+}
+
 async function main() {
   const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
   const ledger = await openingLedger();
   const cache = await fileCache();
   const llmErrors = new Map<string, number>();
+  const usage = { calls: 0, prompt: 0, completion: 0, reasoning: 0, usd: 0, reported: 0, providers: {} as Record<string, number>, byTask: {} as Record<string, number> };
   const llm: LlmDeps = {
     config: llmConfigFromEnv(env), cache, ledger,
+    onUsage: (item) => {
+      usage.calls += 1; usage.prompt += item.promptTokens; usage.completion += item.completionTokens;
+      usage.reasoning += item.reasoningTokens; usage.usd += item.costUsd; usage.reported += item.costReported ? 1 : 0;
+      const provider = item.provider || "?";
+      usage.providers[provider] = (usage.providers[provider] || 0) + 1;
+      usage.byTask[item.task] = (usage.byTask[item.task] || 0) + item.costUsd;
+    },
     onError: (reason) => llmErrors.set(reason.slice(0, 160), (llmErrors.get(reason.slice(0, 160)) || 0) + 1),
   };
-  console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast}` : "not configured (rules only)"}`);
+  console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast} reasoning=${llm.config.reasoningEffort}` : "not configured (rules only)"}`);
+  if (probe && llm.config?.baseUrl.includes("openrouter.ai")) await printOpenRouterEndpoints(llm.config.models.fast);
   const tregConfig = tregConfigFromEnv(env);
   const treg = (): TregDeps => {
     if (!tregConfig) throw new Error("TREG_TOKEN is required for this job");
@@ -361,6 +418,7 @@ async function main() {
   if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies));
   if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
   if (job === "probe") {
+    await probeSec();
     await run("form-d", () => runFormD(companies));
     await run("news", () => runNews(companies, llm));
   }
@@ -371,7 +429,8 @@ async function main() {
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
   if (spend.length && !dryRun) await write("spend", spend);
-  console.log(JSON.stringify({ run_key: runKey, results, llm_errors: Object.fromEntries(llmErrors), spend }, null, 2));
+  if (audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.join("\n")}\n----- end audit -----`);
+  console.log(JSON.stringify({ run_key: runKey, results, llm_errors: Object.fromEntries(llmErrors), llm_usage: usage, spend }, null, 2));
 }
 
 main().catch((error) => {
