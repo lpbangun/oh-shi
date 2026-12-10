@@ -329,3 +329,11 @@ test("probe-4 fixes: EFTS listing, confidence scale, founder domains, US/CA filt
   assert.deepEqual(saneRound("growth", 7_500_000), { round: "series_a", inferred: true });
   assert.deepEqual(saneRound("growth", 280_000_000), { round: "growth", inferred: false });
 });
+
+test("Form D name screen drops funds, SPVs, property and vineyard vehicles", async () => {
+  const { likelyStartupName } = await import("../lib/radar/form-d");
+  for (const name of ["Ritchie Creek Vines, LLC", "Bell Oak Land Venture LLC", "OS FUND I a Series of FOG Ventures Fund III LLC", "Jumeau Holdings, LLC", "UG Maple LP"]) {
+    assert.equal(likelyStartupName(name), false, name);
+  }
+  for (const name of ["Atropos composites, Inc", "I BUILD X, INC.", "Runlayer, Inc."]) assert.equal(likelyStartupName(name), true, name);
+});

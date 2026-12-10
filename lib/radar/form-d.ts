@@ -70,6 +70,14 @@ const TECH_INDUSTRIES = new Set([
 
 const EXCLUDED_INDUSTRIES = /pooled investment fund|reit|real estate|commercial banking|other banking|construction|residential|oil and gas|coal mining|electric utilities|restaurants/i;
 
+/** Venture-backed startups file as corporations; these names are funds, SPVs, property or vineyard vehicles. */
+const NOT_A_STARTUP_NAME = /\b(llc|l\.?l\.?c|l\.?p|lp|lllp|fund|funds|holdings?|estate|vines?|winery|vineyards?|land|properties|realty|capital|partners|spv|investors?|series of|trust|ventures? \d+|a series)\b/i;
+
+/** Cheap name-only screen, applied before fetching each filing. */
+export function likelyStartupName(name: string) {
+  return Boolean(name) && !NOT_A_STARTUP_NAME.test(name);
+}
+
 const CA_PROVINCES = new Set(["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "B0", "Z4"]);
 
 export type FormDFiling = {
@@ -118,6 +126,8 @@ export function formDToRaise(
   context: { filedOn: string; url: string; currentYear: number }
 ): RaiseRecord | null {
   if (!filing.companyName || filing.isAmendment || !filing.isEquity) return null;
+  if (!likelyStartupName(filing.companyName)) return null;
+  if (filing.entityType && !/corporation/i.test(filing.entityType)) return null;
   if (EXCLUDED_INDUSTRIES.test(filing.industryGroup)) return null;
   if (filing.industryGroup && !TECH_INDUSTRIES.has(filing.industryGroup.toLowerCase())) return null;
   if (filing.yearOfInc && context.currentYear - filing.yearOfInc > 15) return null;

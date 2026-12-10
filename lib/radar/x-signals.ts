@@ -179,10 +179,14 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
       validate: validateClasses(ids),
     }, deps);
     for (const item of result.value || []) results.set(item.id, item);
-    fallbacks += result.source === "fallback" ? 1 : 0;
+    const failed = result.source === "fallback";
+    fallbacks += failed ? 1 : 0;
     for (const post of batch) {
       if (!results.has(post.id)) {
-        results.set(post.id, ruleGuess.get(post.id) || { id: post.id, kind: "other", roles: [], companyName: null, confidence: 30, classifier: "rules" });
+        // A post the model answered for but skipped is not a signal; only a
+        // failed batch falls back to the rules guess, at low confidence.
+        const guess = failed ? ruleGuess.get(post.id) : undefined;
+        results.set(post.id, guess ? { ...guess, confidence: Math.min(guess.confidence, 40) } : { id: post.id, kind: "other", roles: [], companyName: null, confidence: 30, classifier: "rules" });
       }
     }
   }

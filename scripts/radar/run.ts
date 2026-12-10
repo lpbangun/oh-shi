@@ -18,7 +18,7 @@ import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/l
 import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
-import { eftsFormDUrl, formDToRaise, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
+import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
@@ -207,7 +207,7 @@ async function runFormD(companies: Company[]) {
     for (let from = 0; entries.length < limit && from < 2_000; from += 100) {
       try {
         const page = parseEftsFormD(JSON.parse(await getText(eftsFormDUrl(start, end, from), userAgent)));
-        entries.push(...page.entries.filter((item) => item.formType === "D"));
+        entries.push(...page.entries.filter((item) => item.formType === "D" && likelyStartupName(item.companyName)));
         if (from === 0) console.log(`form-d efts: ${page.total} filings ${start}..${end}`);
         if (!page.entries.length || from + 100 >= page.total) break;
       } catch (error) {

@@ -214,7 +214,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
   };
   try {
     payload = await response.json();
-  } catch {
+  } catch (error) {
+    deps.onError?.(`bad_json_body: ${(error as Error).message.slice(0, 80)}`);
     return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
   }
   const usage = payload.usage || {};
