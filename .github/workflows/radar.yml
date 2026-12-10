@@ -9,6 +9,11 @@ on:
     - cron: "0 13 */2 * *"   # X signals
     - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
     - cron: "45 13 1 * *"    # headcount snapshots
+  # Temporary: one live probe from the PR branch (workflow_dispatch only works
+  # once this file is on main). Remove before merge.
+  push:
+    branches: [claude/project-thread-a0842r]
+    paths: [".github/radar-probe.txt"]
   workflow_dispatch:
     inputs:
       job:
@@ -52,7 +57,9 @@ jobs:
         env:
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_JOB: ${{ inputs.job }}
+          EVENT: ${{ github.event_name }}
         run: |
+          if [ "$EVENT" = "push" ]; then echo "job=probe" >> "$GITHUB_OUTPUT"; exit 0; fi
           case "$SCHEDULE" in
             "0 13 */2 * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
             "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
@@ -72,7 +79,7 @@ jobs:
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
-          MAX_CALLS: ${{ inputs.max_calls }}
+          MAX_CALLS: ${{ inputs.max_calls || '5' }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
           case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac
