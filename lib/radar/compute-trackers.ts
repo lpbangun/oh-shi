@@ -15,6 +15,7 @@ const DAY = 86_400_000;
 export type ContextCompany = {
   id: string; name: string; domain: string; industry: string; sector: string; stage: string;
   latestFundingLabel: string; latestFundingDate: string | null; openJobCount: number;
+  description?: string;
 };
 export type ContextJob = {
   id: string; companyDomain: string; title: string; status: string;

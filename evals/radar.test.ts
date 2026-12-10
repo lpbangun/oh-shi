@@ -265,3 +265,33 @@ test("radar migration matches the bootstrap schema and the D1 store round-trips"
   const spend = await monthSpend(db, new Date("2026-12-10T00:00:00Z"));
   assert.equal(spend.totals.treg, 0.0033, "replaying a run does not double count");
 });
+
+test("news headlines: funds and descriptors are dropped, LLM verdict wins when present", async () => {
+  const { companyFromHeadlineRules, headlineToRaise } = await import("../lib/radar/news");
+  assert.equal(companyFromHeadlineRules("Khosla Ventures files to raise $6B across new funds"), null);
+  assert.equal(companyFromHeadlineRules("AI rollup startup Aries Global raises $500M"), "Aries Global");
+  assert.equal(companyFromHeadlineRules("Acme raises $12M Series A"), "Acme");
+  const item = { title: "T. Rowe Price raises $880M for growth fund", link: "https://news.example/a", pubDate: "Thu, 04 Dec 2026 10:00:00 GMT", description: "" };
+  const deps = { config: llmConfigFromEnv({ LLM_API_KEY: "k" }), cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: '{"is_startup_round":false,"company":null,"round":"unknown","amount_usd":0}' } }] })) as typeof fetch };
+  assert.equal((await headlineToRaise(item, "https://feed", deps, new Date())).raise, null);
+  const startup = { ...item, title: "Fintech startup Ledgerly raises $8M seed round" };
+  const yes = { ...deps, cache: memoryLlmCache(), fetcher: (async () => Response.json({ choices: [{ message: { content: '{"is_startup_round":true,"company":"Ledgerly","round":"seed","amount_usd":8000000}' } }] })) as typeof fetch };
+  const result = await headlineToRaise(startup, "https://feed", yes, new Date());
+  assert.equal(result.raise?.companyName, "Ledgerly");
+  assert.equal(result.raise?.roundType, "seed");
+  assert.equal(result.via, "llm");
+});
+
+test("LinkedIn name collisions need the LLM or a distinctive name", async () => {
+  const { confirmEmployer } = await import("../lib/radar/linkedin");
+  const postings = [{ jobId: "1", companyName: "Moss", title: "Fleet Safety Specialist", location: "Fort Lauderdale, FL", postedOn: null, url: "https://www.linkedin.com/jobs/view/1" }];
+  const noLlm = { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() };
+  assert.equal((await confirmEmployer({ name: "Moss", domain: "moss.dev" }, postings, noLlm)).accepted.length, 0);
+  assert.equal((await confirmEmployer({ name: "Ledgerly", domain: "ledgerly.com" }, postings, noLlm)).accepted.length, 1);
+  const llm = { config: llmConfigFromEnv({ LLM_API_KEY: "k" }), cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: '{"same":false}' } }] })) as typeof fetch };
+  const verdict = await confirmEmployer({ name: "Ledgerly", domain: "ledgerly.com", description: "Accounting API" }, postings, llm);
+  assert.equal(verdict.accepted.length, 0);
+  assert.equal(verdict.via, "llm");
+});

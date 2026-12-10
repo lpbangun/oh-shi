@@ -118,6 +118,8 @@ export type LlmDeps = {
   cache: LlmCache;
   ledger: SpendLedger;
   fetcher?: typeof fetch;
+  /** Called with a short reason when a provider call fails, for run logs. */
+  onError?: (reason: string) => void;
 };
 
 function isOpenRouter(config: LlmConfig) {
@@ -167,11 +169,14 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
       }),
       signal: AbortSignal.timeout(60_000),
     });
-  } catch {
+  } catch (error) {
+    deps.onError?.(`network: ${(error as Error).message}`);
     return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
   }
   if (!response.ok) {
-    try { await response.body?.cancel(); } catch { /* released */ }
+    let detail = "";
+    try { detail = (await response.text()).slice(0, 200); } catch { /* released */ }
+    deps.onError?.(`HTTP ${response.status}: ${detail}`);
     return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
   }
   let payload: {
@@ -190,10 +195,14 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
   try {
     const parsed = parseJsonReply(payload.choices?.[0]?.message?.content || "");
     const value = job.validate(parsed);
-    if (value === null) return { value: null, source: "fallback", reason: "invalid_output", costUsd };
+    if (value === null) {
+      deps.onError?.("invalid_output");
+      return { value: null, source: "fallback", reason: "invalid_output", costUsd };
+    }
     await deps.cache.set(key, job.task, model, JSON.stringify(parsed));
     return { value, source: "llm", costUsd };
   } catch {
+    deps.onError?.("unparseable_output");
     return { value: null, source: "fallback", reason: "invalid_output", costUsd };
   }
 }

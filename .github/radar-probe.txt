@@ -1,1 +1,1 @@
-probe 1 (max_calls=5)
+probe 2 (max_calls=5): LLM verification for news, X and LinkedIn

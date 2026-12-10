@@ -6,6 +6,7 @@
  * They are only searched for companies with no canonical board found, which
  * keeps the call count low and fills the gap where it matters.
  */
+import { completeJson, type LlmDeps } from "./llm";
 import { normalizeCompanyName } from "./raises";
 
 export type LinkedInPosting = {
@@ -41,6 +42,33 @@ export function postingsForCompany(postings: LinkedInPosting[], companyName: str
   const target = normalizeCompanyName(companyName);
   if (!target) return [];
   return postings.filter((posting) => normalizeCompanyName(posting.companyName) === target);
+}
+
+/**
+ * Same display name does not mean same employer ("Moss" the dev tool vs a
+ * fleet company called Moss). The LLM checks titles and locations against the
+ * company's description; without an LLM only distinctive names (6+ letters)
+ * are accepted.
+ */
+export async function confirmEmployer(
+  company: { name: string; domain: string; description?: string },
+  postings: LinkedInPosting[],
+  llm: LlmDeps
+) {
+  if (!postings.length) return { accepted: [] as LinkedInPosting[], via: "rules" as const };
+  const verdict = await completeJson<{ same: boolean }>({
+    task: "linkedin_employer_v1",
+    system: "Decide whether these LinkedIn job cards belong to the described company or to a different company with the same name.",
+    user: JSON.stringify({
+      schema: '{"same":true}',
+      company: { name: company.name, website: company.domain, description: (company.description || "").slice(0, 400) },
+      jobs: postings.slice(0, 12).map((posting) => `${posting.title} | ${posting.location}`),
+    }),
+    maxTokens: 20,
+    validate: (value) => typeof (value as { same?: unknown })?.same === "boolean" ? value as { same: boolean } : null,
+  }, llm);
+  if (verdict.value) return { accepted: verdict.value.same ? postings : [], via: "llm" as const };
+  return { accepted: normalizeCompanyName(company.name).length >= 6 ? postings : [], via: "rules" as const };
 }
 
 const US_CA = /\b(united states|usa|u\.s\.|remote|canada|[A-Z][a-z]+,\s?(A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]|ON|BC|QC|AB|MB|NS)\b|bay area|new york|toronto|vancouver|montreal)/i;

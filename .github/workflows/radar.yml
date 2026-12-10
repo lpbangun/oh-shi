@@ -78,8 +78,8 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
-          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
-          MAX_CALLS: ${{ inputs.max_calls || '5' }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
+          MAX_CALLS: ${{ github.event_name == 'push' && '5' || inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
           case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac

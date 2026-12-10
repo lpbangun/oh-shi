@@ -9,7 +9,7 @@ export const CONTEXT_PAGE_LIMIT = 2000;
 
 export async function contextCompanies(db: D1Database, offset: number, limit: number) {
   await ensureRadarSchema(db);
-  const rows = await db.prepare(`SELECT c.id, c.name, c.domain, c.industry, c.sector, c.stage,
+  const rows = await db.prepare(`SELECT c.id, c.name, c.domain, c.description, c.industry, c.sector, c.stage,
       c.latest_funding_label AS latestFundingLabel, c.latest_funding_date AS latestFundingDate,
       c.careers_url AS careersUrl, c.open_job_count AS openJobCount,
       p.x_handle AS xHandle, p.linkedin_url AS linkedinUrl, p.checked_at AS profileCheckedAt

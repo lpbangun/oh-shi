@@ -14,16 +14,16 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { completeJson, llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
-import { amountUsdFromText, normalizeCompanyName, roundTypeFromText, type RaiseRecord } from "../../lib/radar/raises";
+import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, handleBatchQueries, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
-import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
+import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
-import { companyNameFromFundingTitle } from "../../lib/funding-discovery";
+import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
 
 type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
 
@@ -76,7 +76,7 @@ async function publicCompanies(): Promise<Company[]> {
   if (!response.ok) throw new Error(`/api/v1/companies -> HTTP ${response.status}`);
   const payload = await response.json() as { data: Array<Record<string, unknown>> };
   return payload.data.map((item) => ({
-    id: String(item.id), name: String(item.name), domain: String(item.domain),
+    id: String(item.id), name: String(item.name), domain: String(item.domain), description: String(item.description || ""),
     industry: String(item.industry || ""), sector: String(item.sector || ""), stage: String(item.stage || ""),
     latestFundingLabel: String(item.latestFundingLabel || ""),
     latestFundingDate: (item.latestFundingDate as string | null) || null,
@@ -210,60 +210,25 @@ async function runFormD(companies: Company[]) {
 
 const DEFAULT_FEEDS = ["https://techcrunch.com/category/venture/feed/", "https://news.crunchbase.com/feed/"];
 
-function rssItems(xml: string) {
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((match) => {
-    const field = (name: string) => (match[1].match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1] || "")
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#8217;|&rsquo;/g, "'").replace(/\s+/g, " ").trim();
-    return { title: field("title"), link: field("link"), pubDate: field("pubDate"), description: field("description").slice(0, 600) };
-  });
-}
-
 async function runNews(companies: Company[], llm: LlmDeps) {
   const byName = companiesByName(companies);
   const feeds = env.RADAR_NEWS_FEEDS ? env.RADAR_NEWS_FEEDS.split(",").map((item) => item.trim()) : DEFAULT_FEEDS;
   const raises: RaiseRecord[] = [];
+  let headlines = 0;
+  const via = { llm: 0, rules: 0 };
   for (const feed of feeds) {
-    let items: ReturnType<typeof rssItems> = [];
+    let items: RssItem[] = [];
     try { items = rssItems(await getText(feed)); } catch (error) { console.warn(`feed failed ${feed}: ${(error as Error).message}`); continue; }
     for (const item of items) {
-      const text = `${item.title}. ${item.description}`;
-      const amount = amountUsdFromText(text);
-      if (!amount || !/\b(raise|raises|raised|funding|round|seed|series)\b/i.test(text) || !/^https:\/\//.test(item.link)) continue;
-      let name = companyNameFromFundingTitle(item.title);
-      if (!name) {
-        const extracted = await completeJson({
-          task: "news_company_v1",
-          system: "Extract the startup that raised money in this headline. company=null if none.",
-          user: JSON.stringify({ schema: '{"company":"name or null"}', headline: item.title, summary: item.description }),
-          maxTokens: 60,
-          validate: (value) => {
-            const company = (value as { company?: unknown })?.company;
-            return typeof company === "string" && company.trim() ? { company: company.trim() } : null;
-          },
-        }, llm);
-        name = extracted.value?.company || null;
-      }
-      if (!name) continue;
-      const published = Date.parse(item.pubDate);
-      raises.push({
-        companyName: name,
-        companyDomain: byName.get(normalizeCompanyName(name))?.domain || null,
-        roundType: roundTypeFromText(text),
-        roundInferred: false,
-        amountUsd: amount,
-        announcedOn: (Number.isFinite(published) ? new Date(published) : now).toISOString().slice(0, 10),
-        sourceKind: "news",
-        sourceUrl: feed,
-        evidenceUrl: item.link,
-        investors: [],
-        industry: null,
-        region: null,
-        country: null,
-        confidence: 60,
-      });
+      headlines += 1;
+      const result = await headlineToRaise(item, feed, llm, now);
+      if (!result.raise) continue;
+      via[result.via] += 1;
+      result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
+      raises.push(result.raise);
     }
   }
-  return { raises: raises.length, stored: await write("raises", raises) };
+  return { headlines, raises: raises.length, decided_by: via, stored: await write("raises", raises) };
 }
 
 async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
@@ -296,30 +261,33 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   const signals = rows.filter((row) => row.label.kind !== "other");
   const raises = signals.map((row) => raiseFromPost(row.post, row.label)).filter((raise): raise is RaiseRecord => Boolean(raise));
   return {
+    llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
     stored_posts: await write("x_posts", signals), stored_raises: await write("raises", raises),
   };
 }
 
-async function runLinkedIn(companies: Company[], treg: TregDeps) {
+async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
   const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
   const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
     .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
     .slice(0, maxCalls || 60);
   const rows = [];
   let calls = 0;
+  let rejected = 0;
   for (const company of targets) {
     try {
       const { data } = await tregCall("crawl4ai.linkedin.search.jobs", { method: "POST", body: { query: `"${company.name}"`, location: "United States", posted: "month", limit: 25 } }, treg);
       calls += 1;
-      for (const posting of postingsForCompany(parseLinkedInJobs(data), company.name)) {
-        if (isUsCanadaLocation(posting.location)) rows.push({ ...posting, companyDomain: company.domain });
-      }
+      const candidates = postingsForCompany(parseLinkedInJobs(data), company.name).filter((posting) => isUsCanadaLocation(posting.location));
+      const confirmed = await confirmEmployer(company, candidates, llm);
+      rejected += candidates.length - confirmed.accepted.length;
+      for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
     } catch (error) {
       if (error instanceof TregBudgetExceeded) break;
     }
   }
-  return { calls, companies: targets.length, postings: rows.length, stored: await write("linkedin", rows) };
+  return { calls, companies: targets.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
 }
 
 async function runHeadcount(companies: Company[], treg: TregDeps) {
@@ -361,7 +329,12 @@ async function main() {
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
   const ledger = await openingLedger();
   const cache = await fileCache();
-  const llm: LlmDeps = { config: llmConfigFromEnv(env), cache, ledger };
+  const llmErrors = new Map<string, number>();
+  const llm: LlmDeps = {
+    config: llmConfigFromEnv(env), cache, ledger,
+    onError: (reason) => llmErrors.set(reason.slice(0, 160), (llmErrors.get(reason.slice(0, 160)) || 0) + 1),
+  };
+  console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast}` : "not configured (rules only)"}`);
   const tregConfig = tregConfigFromEnv(env);
   const treg = (): TregDeps => {
     if (!tregConfig) throw new Error("TREG_TOKEN is required for this job");
@@ -391,13 +364,13 @@ async function main() {
     await run("news", () => runNews(companies, llm));
   }
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
-  if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg()));
+  if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
   if (spend.length && !dryRun) await write("spend", spend);
-  console.log(JSON.stringify({ run_key: runKey, results, spend }, null, 2));
+  console.log(JSON.stringify({ run_key: runKey, results, llm_errors: Object.fromEntries(llmErrors), spend }, null, 2));
 }
 
 main().catch((error) => {

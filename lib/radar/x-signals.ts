@@ -128,17 +128,24 @@ function validateClasses(ids: Set<string>) {
 export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
   const results = new Map<string, XPostClass>();
   const ambiguous: XPost[] = [];
+  let fallbacks = 0;
+  const ruleGuess = new Map<string, XPostClass>();
   for (const post of posts) {
     const ruled = classifyByRules(post);
-    if (ruled) results.set(post.id, ruled);
-    else ambiguous.push(post);
+    // Rules only settle clear non-signals. Anything that looks like hiring
+    // goes to the LLM, which can tell a recruiter from the employer itself.
+    if (ruled && ruled.kind === "other") results.set(post.id, ruled);
+    else {
+      if (ruled) ruleGuess.set(post.id, ruled);
+      ambiguous.push(post);
+    }
   }
   for (let index = 0; index < ambiguous.length; index += 20) {
     const batch = ambiguous.slice(index, index + 20);
     const ids = new Set(batch.map((post) => post.id));
     const result = await completeJson({
       task: "x_classify_v1",
-      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company is hiring now; kind=raise only when the author's company announces its own funding round; otherwise other. roles = job titles named. company = the hiring or raising company's name.",
+      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards or people seeking work; kind=raise only when the author's company announces its own funding round; otherwise other. roles = job titles named. company = the hiring or raising company's name.",
       user: JSON.stringify({
         schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","confidence":0}]}',
         posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
@@ -147,13 +154,14 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
       validate: validateClasses(ids),
     }, deps);
     for (const item of result.value || []) results.set(item.id, item);
+    fallbacks += result.source === "fallback" ? 1 : 0;
     for (const post of batch) {
       if (!results.has(post.id)) {
-        results.set(post.id, { id: post.id, kind: "other", roles: [], companyName: null, confidence: 30, classifier: "rules" });
+        results.set(post.id, ruleGuess.get(post.id) || { id: post.id, kind: "other", roles: [], companyName: null, confidence: 30, classifier: "rules" });
       }
     }
   }
-  return results;
+  return Object.assign(results, { llmFallbackBatches: fallbacks });
 }
 
 export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | null {
