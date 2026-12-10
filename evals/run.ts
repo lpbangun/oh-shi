@@ -29,3 +29,4 @@ import "./discovery-policy-d1.test";
 import "./detect-yield.test";
 import "./robots-scope.test";
 import "./radar.test";
+import "./radar-surface.test";

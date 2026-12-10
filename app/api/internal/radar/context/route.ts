@@ -1,0 +1,33 @@
+import { env } from "cloudflare:workers";
+import { ingestDenied } from "@/lib/radar/auth";
+import {
+  CONTEXT_PAGE_LIMIT, contextCompanies, contextHeadcount, contextJobs,
+  contextLinkedInDomains, contextRaises,
+} from "@/lib/radar/context";
+import { monthSpend } from "@/lib/radar/store";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const runtime = env as typeof env & { INGEST_TOKEN?: string };
+  const denied = ingestDenied(request, runtime.INGEST_TOKEN);
+  if (denied) return denied;
+  const url = new URL(request.url);
+  const part = url.searchParams.get("part") || "";
+  const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+  const limit = Math.min(CONTEXT_PAGE_LIMIT, Math.max(1, Number(url.searchParams.get("limit")) || CONTEXT_PAGE_LIMIT));
+  const db = env.DB;
+  const readers: Record<string, () => Promise<unknown[]>> = {
+    companies: () => contextCompanies(db, offset, limit),
+    jobs: () => contextJobs(db, offset, limit),
+    raises: () => contextRaises(db, offset, limit),
+    headcount: () => contextHeadcount(db, offset, limit),
+    linkedin: () => contextLinkedInDomains(db),
+  };
+  const headers = { "Cache-Control": "no-store" };
+  if (part === "spend") return Response.json(await monthSpend(db), { headers });
+  const reader = readers[part];
+  if (!reader) return Response.json({ error: "Unknown part." }, { status: 400, headers });
+  const rows = await reader();
+  return Response.json({ part, offset, rows, next_offset: rows.length === limit ? offset + limit : null }, { headers });
+}

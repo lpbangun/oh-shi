@@ -1,0 +1,51 @@
+/**
+ * Read-side views the scheduled runner pulls before each job, paged so each
+ * Worker request stays small. Raw facts only; all tracker math runs in the
+ * runner so it is free of Worker CPU limits.
+ */
+import { ensureRadarSchema } from "./store";
+
+export const CONTEXT_PAGE_LIMIT = 2000;
+
+export async function contextCompanies(db: D1Database, offset: number, limit: number) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT c.id, c.name, c.domain, c.industry, c.sector, c.stage,
+      c.latest_funding_label AS latestFundingLabel, c.latest_funding_date AS latestFundingDate,
+      c.careers_url AS careersUrl, c.open_job_count AS openJobCount,
+      p.x_handle AS xHandle, p.linkedin_url AS linkedinUrl, p.checked_at AS profileCheckedAt
+    FROM companies c LEFT JOIN company_profiles p ON p.company_domain = c.domain
+    ORDER BY c.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
+export async function contextJobs(db: D1Database, offset: number, limit: number) {
+  const rows = await db.prepare(`SELECT j.id, c.domain AS companyDomain, j.title, j.role_family AS roleFamily,
+      j.status, j.first_seen_at AS firstSeenAt, j.published_at AS publishedAt, j.closed_at AS closedAt, j.canonical_url AS url
+    FROM jobs j JOIN companies c ON c.id = j.company_id
+    ORDER BY j.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
+export async function contextRaises(db: D1Database, offset: number, limit: number) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT id, company_name AS companyName, company_domain AS companyDomain,
+      round_type AS roundType, round_inferred AS roundInferred, announced_on AS announcedOn, industry
+    FROM raises WHERE announced_on >= date('now', '-730 days')
+    ORDER BY id LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
+export async function contextHeadcount(db: D1Database, offset: number, limit: number) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT company_domain AS companyDomain, observed_on AS observedOn,
+      employee_count AS employeeCount FROM headcount_snapshots
+    ORDER BY company_domain, observed_on LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
+export async function contextLinkedInDomains(db: D1Database) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT company_domain AS companyDomain, MAX(last_seen_at) AS lastSeenAt
+    FROM linkedin_postings GROUP BY company_domain`).all();
+  return rows.results;
+}

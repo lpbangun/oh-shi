@@ -1,0 +1,81 @@
+name: Radar
+
+# Free jobs run daily. Paid jobs (Treg) run on sparse schedules sized to stay
+# under TREG_MONTHLY_CAP_USD (default $5): X every 2 days, LinkedIn weekly,
+# headcount monthly. LLM jobs run at 12:00-14:00 UTC, DeepSeek's off-peak.
+on:
+  schedule:
+    - cron: "15 12 * * *"    # profiles, Form D, news, trackers (free)
+    - cron: "0 13 */2 * *"   # X signals
+    - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
+    - cron: "45 13 1 * *"    # headcount snapshots
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "profiles | form-d | news | x | linkedin | headcount | trackers | all-free"
+        required: true
+        default: all-free
+      max_calls:
+        description: "Optional cap on source calls for this run"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore LLM cache
+        uses: actions/cache@v4
+        with:
+          path: .radar-cache
+          key: radar-llm-${{ github.run_id }}
+          restore-keys: radar-llm-
+      - name: Pick job
+        id: pick
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ inputs.job }}
+        run: |
+          case "$SCHEDULE" in
+            "0 13 */2 * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
+            "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
+            "45 13 1 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
+            "") echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT" ;;
+            *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Run radar job
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+          TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
+          LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          MAX_CALLS: ${{ inputs.max_calls }}
+          RADAR_JOB: ${{ steps.pick.outputs.job }}
+        run: |
+          case "$RADAR_JOB" in profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac
+          extra=""
+          if [[ "$MAX_CALLS" =~ ^[0-9]+$ ]]; then extra="--max-calls=$MAX_CALLS"; fi
+          pnpm exec tsx scripts/radar/run.ts "$RADAR_JOB" $extra

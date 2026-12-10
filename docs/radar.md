@@ -1,0 +1,85 @@
+# Raise radar backend
+
+The radar turns raises into hiring answers: who just raised, whether they are
+hiring, when they probably will, which roles, and whether their open roles look
+live.
+
+```text
+raise in → company resolved → board found → postings verified → signals attached → trackers derived → API + MCP
+```
+
+## Jobs and schedule
+
+All jobs run from `.github/workflows/radar.yml` (free on this public repo) via
+`scripts/radar/run.ts`. The same script runs on any Node 22 box, such as a VPS
+with cron.
+
+| Job | What it does | Schedule (UTC) | Paid calls |
+| --- | --- | --- | --- |
+| `profiles` | Reads company homepages for X and LinkedIn links | daily 12:15 (`all-free`) | none |
+| `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
+| `news` | TechCrunch venture + Crunchbase News RSS → raises | daily 12:15 | LLM only when a headline has no clear company |
+| `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
+| `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
+| `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
+| `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call |
+
+Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
+to $2. Hard caps: `TREG_MONTHLY_CAP_USD` (default 5) and
+`LLM_MONTHLY_BUDGET_USD` (default 3). Every run starts from the stored
+month-to-date spend and stops calling once a cap is reached. If spend cannot be
+read, paid calls are skipped for that run.
+
+## Configuration
+
+Set these in GitHub under Settings → Secrets and variables → Actions. Never
+commit them or paste them into chat.
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `OH_SHI_BASE_URL` | variable | Already used by the refresh workflows |
+| `OH_SHI_INGEST_TOKEN` | secret | Already used; authorizes `/api/internal/radar/*` |
+| `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
+| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5 |
+| `LLM_API_KEY` | secret | DeepSeek key by default; any OpenAI-compatible key works |
+| `LLM_BASE_URL` | variable | Optional. Default `https://api.deepseek.com`. OpenCode Zen or Command Code provider API also work |
+| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek-flash` |
+| `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 3 |
+| `SEC_USER_AGENT` | variable | Required for `form-d`: SEC asks for a name and contact, e.g. `OH SHI radar ops@your-domain` |
+
+As a second backstop, set a daily cap for the `ohshi_radar` customer in Treg
+(`PUT /orgs/<org>/budgets/customer/ohshi_radar` with `daily_cap_micro`).
+
+Without `LLM_API_KEY` every LLM step falls back to rules. Without `TREG_TOKEN`
+the paid jobs fail fast and the free jobs keep running.
+
+## Trackers
+
+- **Expected.** Days from a raise to the first new posting, learned from
+  companies whose board was tracked before the raise (or whose ATS publishes
+  posting dates). Estimates for industry + round are shrunk toward the round,
+  and the round toward stated priors (`TIMING_PRIORS`, an assumption until data
+  accumulates). Output: start, likely and end dates (p25, median, p75), the
+  basis, sample size and confidence. Status is `hiring`, `expected`, `quiet`
+  (window passed, no posting) or `no_recent_raise`.
+- **Predicted roles.** Role mix opened in the 120 days after comparable
+  raises, at the most specific level with at least 10 observations.
+- **Ghost.** Neutral posting-health score from 0 (fresh) to 100, with receipts:
+  share open over 60 and 90 days, reposts within 30 days, days since the last
+  new role, and openings against headcount growth. Needs 3 or more open roles.
+
+## Interfaces
+
+- `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
+- `GET /api/v1/trackers?view=expected|ghost` and `?company=<domain>`.
+- `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
+  `search_jobs`, `get_company`, `list_raises`, `list_changes`, `get_trackers`,
+  `list_x_signals`.
+- Internal, token-protected: `GET /api/internal/radar/context`,
+  `POST /api/internal/radar/import`.
+
+## Storage
+
+`drizzle/0015_radar.sql` adds `raises`, `company_profiles`, `x_posts`,
+`linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
+`spend_ledger`. The app also creates them lazily on first use.
