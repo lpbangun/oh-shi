@@ -4,8 +4,10 @@
  * Configuration comes only from environment variables, never from code or
  * chat: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_SMART,
  * LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
- * Defaults target DeepSeek's API (deepseek-flash). Any OpenAI-compatible
- * gateway works, including OpenCode Zen and the Command Code provider API.
+ * Defaults target DeepSeek's API (deepseek-flash), or OpenRouter's
+ * deepseek/deepseek-v4.1-flash when the key is an OpenRouter key (sk-or-).
+ * Any OpenAI-compatible gateway works, including OpenCode Zen and the
+ * Command Code provider API.
  *
  * Every call is cached by input hash and checked against a spend ledger. With
  * no key, an exhausted budget, or a provider failure, callers get `null` and
@@ -47,12 +49,17 @@ function positive(value: string | undefined, fallback: number) {
 export function llmConfigFromEnv(env: Env): LlmConfig | null {
   const apiKey = env.LLM_API_KEY?.trim();
   if (!apiKey) return null;
+  // OpenRouter keys start with sk-or-: default to OpenRouter and its DeepSeek
+  // Flash id so only LLM_API_KEY needs setting.
+  const openRouterKey = apiKey.startsWith("sk-or-");
+  const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
+  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash" : "deepseek-flash";
   return {
-    baseUrl: (env.LLM_BASE_URL?.trim() || "https://api.deepseek.com").replace(/\/+$/, ""),
+    baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
     apiKey,
     models: {
-      fast: env.LLM_MODEL_FAST?.trim() || "deepseek-flash",
-      smart: env.LLM_MODEL_SMART?.trim() || env.LLM_MODEL_FAST?.trim() || "deepseek-flash",
+      fast: env.LLM_MODEL_FAST?.trim() || defaultModel,
+      smart: env.LLM_MODEL_SMART?.trim() || env.LLM_MODEL_FAST?.trim() || defaultModel,
     },
     monthlyBudgetUsd: positive(env.LLM_MONTHLY_BUDGET_USD, 3),
     // Peak-hour DeepSeek Flash list prices: conservative for budgeting.
@@ -113,6 +120,10 @@ export type LlmDeps = {
   fetcher?: typeof fetch;
 };
 
+function isOpenRouter(config: LlmConfig) {
+  return config.baseUrl.includes("openrouter.ai");
+}
+
 export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<LlmResult<T>> {
   const config = deps.config;
   if (!config) return { value: null, source: "fallback", reason: "no_key", costUsd: 0 };
@@ -140,9 +151,12 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
         "User-Agent": config.userAgent,
+        ...(isOpenRouter(config) ? { "X-Title": "OH SHI radar" } : {}),
       },
       body: JSON.stringify({
         model,
+        // OpenRouter: route to the cheapest provider serving this model.
+        ...(isOpenRouter(config) ? { provider: { sort: "price" } } : {}),
         temperature: 0,
         max_tokens: job.maxTokens || 800,
         response_format: { type: "json_object" },

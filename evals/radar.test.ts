@@ -130,6 +130,17 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
     fetcher: (async () => Response.json({ choices: [{ message: { content: "nope" } }] })) as typeof fetch });
   assert.equal(garbage.reason, "invalid_output");
   assert.deepEqual(parseJsonReply("```json\n{\"a\":1}\n```"), { a: 1 });
+  const openRouter = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!;
+  assert.equal(openRouter.baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash");
+  let routed: Record<string, unknown> = {};
+  await completeJson(job, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async (url: string | URL | Request, init?: RequestInit) => {
+      assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+      routed = JSON.parse(String(init?.body));
+      return Response.json({ choices: [{ message: { content: "{\"ok\":true}" } }] });
+    }) as typeof fetch });
+  assert.deepEqual(routed.provider, { sort: "price" });
   assert.equal(isDeepSeekPeak(new Date("2026-12-10T07:00:00Z")), true);
   assert.equal(isDeepSeekPeak(new Date("2026-12-12T07:00:00Z")), false, "weekend is off-peak");
 });
