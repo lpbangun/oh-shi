@@ -24,7 +24,7 @@ const DEFAULT_CANDIDATES = [
   "ds-v4.1-flash-low=^deepseek/deepseek-v4\\.1-flash-1017$@low",
   "ds-v4.1-flash-off=^deepseek/deepseek-v4\\.1-flash-1017$@none",
   "minimax-m3.1-flash=^minimax/minimax-m3\\.1-flash$@default",
-  "muse-ember-1.1-max=^meta/muse-ember-1\\.1$@max",
+  "muse-ember-1.1-max=^meta/muse-ember-1\\.1(:free)?$@max",
 ];
 
 // Monthly volumes at the current schedules (see docs/radar.md): X every 2 days
