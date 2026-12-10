@@ -18,15 +18,13 @@ type Fixture = {
   headlines: Array<{ id: string; title: string; gold: boolean; gold_company: string | null; gold_country: string | null }>;
 };
 
+// The user's chosen set (2026-12-10). Name any other model to them before adding it.
 const DEFAULT_CANDIDATES = [
   "ds-v4.1-flash-max=^deepseek/deepseek-v4\\.1-flash-1017$@max",
+  "ds-v4.1-flash-low=^deepseek/deepseek-v4\\.1-flash-1017$@low",
   "ds-v4.1-flash-off=^deepseek/deepseek-v4\\.1-flash-1017$@none",
-  "gpt-6-luna=^openai/gpt-6(\\.\\d)?-luna$@default",
   "minimax-m3.1-flash=^minimax/minimax-m3\\.1-flash$@default",
-  "mimo-v2.6-pro=mimo-v2\\.6-pro$@default",
-  "ling-3.2-flash=ling-3\\.2-flash$@default",
-  // Run 1 (2026-12-10): ds-low matched ds-off at 4x the cost; gemini-3.5-flash-lite
-  // scored 84/91 but projects to ~$4.30/mo. Re-add with BENCH_MODELS if needed.
+  "muse-ember-1.1-max=^meta/muse-ember-1\\.1$@max",
 ];
 
 // Monthly volumes at the current schedules (see docs/radar.md): X every 2 days

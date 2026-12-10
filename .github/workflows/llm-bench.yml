@@ -35,5 +35,6 @@ jobs:
       - name: Run bench
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          BENCH_MODELS: ${{ inputs.models }}
+          # Push runs test only what is not yet measured (temporary, with the push trigger).
+          BENCH_MODELS: ${{ github.event_name == 'push' && 'muse-ember-1.1-max=^meta/muse-ember-1\.1$@max' || inputs.models }}
         run: pnpm exec tsx scripts/radar/llm-bench.ts
