@@ -3,11 +3,6 @@ name: LLM bench
 # Compares cheap OpenRouter models on the radar's labeling tasks against hand
 # labels (evals/fixtures/llm-bench.json). Costs a few cents per run.
 on:
-  # Temporary: run from the PR branch (workflow_dispatch only works once this
-  # file is on main). Remove before merge.
-  push:
-    branches: [claude/project-thread-a0842r]
-    paths: ["scripts/radar/llm-bench.ts", "evals/fixtures/llm-bench.json"]
   workflow_dispatch:
     inputs:
       models:
@@ -35,6 +30,5 @@ jobs:
       - name: Run bench
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          # Push runs test only what is not yet measured (temporary, with the push trigger).
-          BENCH_MODELS: ${{ github.event_name == 'push' && 'muse-ember-1.1-max=^meta/muse-ember-1\.1(:free)?$@max' || inputs.models }}
+          BENCH_MODELS: ${{ inputs.models }}
         run: pnpm exec tsx scripts/radar/llm-bench.ts
