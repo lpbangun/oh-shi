@@ -104,14 +104,15 @@ export function parseGetXApiSearch(payload: unknown): { posts: XPost[]; nextCurs
 }
 
 const HIRING_HINT = /\b(hiring|we'?re looking for|join (us|our team)|open roles?|founding (engineer|designer|pm|ae)|first (engineer|hire)|apply|careers|jobs?\b|dm me)/i;
-const RAISE_HINT = /\b(raised|raising|funding|pre-?seed|seed round|series [a-f]|led by|backed by)\b/i;
+const RAISE_HINT = /\b(raised|raising|funding|pre-?seed|seed|series [a-f]|led by|backed by)\b/i;
 const ATS_LINK = /(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|personio\.|smartrecruiters\.com|ycombinator\.com\/companies\/[^/]+\/jobs|wellfound\.com|\/careers|\/jobs)/i;
 
 /** Free first pass. Returns a class for clear cases and null for "ask the LLM". */
 export function classifyByRules(post: XPost): XPostClass | null {
   if (post.isReply) return { id: post.id, kind: "other", roles: [], companyName: null, confidence: 90, classifier: "rules" };
   const hiring = HIRING_HINT.test(post.text) || post.links.some((link) => ATS_LINK.test(link));
-  const raise = RAISE_HINT.test(post.text) && amountUsdFromText(post.text) !== null;
+  // No amount needed: "We raised our Series A, led by a16z" names none.
+  const raise = RAISE_HINT.test(post.text);
   if (!hiring && !raise) return { id: post.id, kind: "other", roles: [], companyName: null, confidence: 80, classifier: "rules" };
   if (post.links.some((link) => ATS_LINK.test(link)) && /\bhiring\b/i.test(post.text)) {
     return { id: post.id, kind: "hiring", roles: [], companyName: null, confidence: 75, classifier: "rules" };
@@ -150,7 +151,7 @@ function validateClasses(ids: Set<string>) {
  * Classify posts: rules first, LLM for the ambiguous rest in batches of 20.
  * Without an LLM the ambiguous posts are kept as low-confidence "other".
  */
-export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
+export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean } = {}) {
   const results = new Map<string, XPostClass>();
   const ambiguous: XPost[] = [];
   let fallbacks = 0;
@@ -159,7 +160,7 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps) {
     const ruled = classifyByRules(post);
     // Rules only settle clear non-signals. Anything that looks like hiring
     // goes to the LLM, which can tell a recruiter from the employer itself.
-    if (ruled && ruled.kind === "other") results.set(post.id, ruled);
+    if (ruled && ruled.kind === "other" && !(options.allToLlm && !post.isReply)) results.set(post.id, ruled);
     else {
       if (ruled) ruleGuess.set(post.id, ruled);
       ambiguous.push(post);

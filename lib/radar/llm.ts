@@ -45,8 +45,9 @@ export type LlmResult<T> = {
 
 type Env = Record<string, string | undefined>;
 
-export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+/** "default" sends no reasoning field (the model's own default); "none" turns reasoning off. */
+export type ReasoningEffort = "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+const REASONING_EFFORTS = new Set(["default", "none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 export type LlmUsage = {
   task: string; model: string; provider: string | null;
@@ -70,7 +71,7 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
   const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
   // deepseek-flash on DeepSeek's own API is served by V4.1-Flash-1017.
   const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : "deepseek-flash";
-  const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "none"));
+  const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "default"));
   return {
     baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
     apiKey,
@@ -83,7 +84,7 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
     priceInPerM: positive(env.LLM_PRICE_IN_PER_M, 0.3),
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
-    reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "none",
+    reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
   };
 }
@@ -166,7 +167,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     return { value: null, source: "fallback", reason: "budget", costUsd: 0 };
   }
   const fetcher = deps.fetcher || fetch;
-  const reasoning = config.reasoningEffort !== "none";
+  // Headroom only when the model may think; "none" is sent explicitly to OpenRouter.
+  const reasoning = config.reasoningEffort !== "none" && config.reasoningEffort !== "default";
   let response: Response;
   try {
     response = await fetcher(`${config.baseUrl}/chat/completions`, {
@@ -182,7 +184,8 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
         ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
-        ...(isOpenRouter(config) && reasoning ? { reasoning: { effort: config.reasoningEffort, exclude: true } } : {}),
+        ...(isOpenRouter(config) && config.reasoningEffort !== "default"
+          ? { reasoning: config.reasoningEffort === "none" ? { effort: "none" } : { effort: config.reasoningEffort, exclude: true } } : {}),
         temperature: 0,
         // Reasoning tokens share max_tokens with the answer, so leave room.
         max_tokens: (job.maxTokens || 800) + (reasoning ? config.reasoningTokenBudget : 0),

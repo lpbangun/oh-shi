@@ -1,0 +1,39 @@
+name: LLM bench
+
+# Compares cheap OpenRouter models on the radar's labeling tasks against hand
+# labels (evals/fixtures/llm-bench.json). Costs a few cents per run.
+on:
+  # Temporary: run from the PR branch (workflow_dispatch only works once this
+  # file is on main). Remove before merge.
+  push:
+    branches: [claude/project-thread-a0842r]
+    paths: ["scripts/radar/llm-bench.ts", "evals/fixtures/llm-bench.json"]
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Optional BENCH_MODELS override: label=regex@effort,..."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run bench
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          BENCH_MODELS: ${{ inputs.models }}
+        run: pnpm exec tsx scripts/radar/llm-bench.ts
