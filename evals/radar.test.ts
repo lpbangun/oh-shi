@@ -440,3 +440,27 @@ test("free blind-spot checks: homepage name, stale rounds, raised without board,
   const rates = bs.providerFailureRates({ Cheap4bit: 10, DeepInfra: 10 }, { "invalid_output [provider:Cheap4bit]": 4, "unparseable_output [provider:DeepInfra] (finish=stop): x": 1 });
   assert.deepEqual(rates.map((item) => [item.provider, item.failed]), [["Cheap4bit", 4], ["DeepInfra", 1]]);
 });
+
+test("roundup recall: extract deals, count what we caught, return US/Canada misses", async () => {
+  const { isRoundup, extractRoundupDeals, roundupCoverage, articleText } = await import("../lib/radar/coverage");
+  assert.equal(isRoundup("The Week's 10 Biggest Funding Rounds: Pair Of $3B AI Megadeals Lead Busy Lineup"), true);
+  assert.equal(isRoundup("Lenora Health Raises $7.5M"), false);
+  assert.equal(articleText("<html><nav>menu</nav><article><p>1. Runlayer &amp; co</p><script>x()</script></article></html>"), "1. Runlayer & co");
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const deals = await extractRoundupDeals("text", { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ deals: [
+      { company: "Runlayer", amount_usd: 90e6, round: "series_b", country: "US", line: "Runlayer $90M B" },
+      { company: "Payhawk", amount_usd: 280e6, round: "growth", country: "GB", line: "Payhawk $280M" },
+      { company: "Nova Robotics", amount_usd: 40e6, round: "series_a", country: null, line: "Nova $40M A" }] }) } }] })) as typeof fetch });
+  assert.equal(deals!.length, 3);
+  const result = roundupCoverage(deals!, ["Runlayer, Inc."]);
+  assert.equal(result.total, 2, "GB deal out of scope");
+  assert.equal(result.outside, 1);
+  assert.deepEqual(result.caught.map((deal) => deal.company), ["Runlayer"]);
+  assert.deepEqual(result.missed.map((deal) => deal.company), ["Nova Robotics"]);
+});
+
+test("LinkedIn company profile gives HQ country", () => {
+  const observation = parseScrapeCreatorsCompany({ success: true, name: "Shopify", url: "u", employeeCount: 29550, website: "https://www.shopify.com", location: { city: "Ottawa", state: "ON", country: "CA" } });
+  assert.equal(observation!.country, "CA");
+});

@@ -82,6 +82,8 @@ export type HeadcountObservation = {
   linkedinUrl: string;
   name: string;
   website: string | null;
+  /** HQ country (ISO alpha-2) when LinkedIn lists one. */
+  country?: string | null;
 };
 
 export function parseScrapeCreatorsCompany(payload: unknown): HeadcountObservation | null {
@@ -93,6 +95,7 @@ export function parseScrapeCreatorsCompany(payload: unknown): HeadcountObservati
     linkedinUrl: String(data.url || ""),
     name: String(data.name || ""),
     website: typeof data.website === "string" ? data.website : null,
+    country: typeof (data.location as { country?: unknown } | undefined)?.country === "string" ? String((data.location as { country: string }).country).toUpperCase().slice(0, 2) : null,
   };
 }
 

@@ -24,6 +24,7 @@ import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCrea
 import { classifyTitles } from "../../lib/radar/roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
+import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
 import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
 import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
@@ -48,7 +49,7 @@ const audit: AuditLine[] = [];
 const note = (task: AuditLine["task"], positive: boolean, line: string) => {
   if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
 };
-const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [] };
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [], located: [] };
 const keptRaises: RaiseRecord[] = [];
 
 /** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
@@ -285,10 +286,11 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   const raises: RaiseRecord[] = [];
   let headlines = 0;
   const newsEvidence = new Map<RaiseRecord, string>();
+  const feedItems: RssItem[] = [];
   const via = { llm: 0, rules: 0 };
   for (const feed of feeds) {
     let items: RssItem[] = [];
-    try { items = rssItems(await getText(feed)); } catch (error) { console.warn(`feed failed ${feed}: ${(error as Error).message}`); continue; }
+    try { items = rssItems(await getText(feed)); feedItems.push(...items); } catch (error) { console.warn(`feed failed ${feed}: ${(error as Error).message}`); continue; }
     for (const item of items) {
       headlines += 1;
       const result = await headlineToRaise(item, feed, llm, now);
@@ -298,6 +300,33 @@ async function runNews(companies: Company[], llm: LlmDeps) {
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
       raises.push(result.raise);
       newsEvidence.set(result.raise, `${item.title}. ${item.description}`);
+    }
+  }
+  // Recall check against roundups ("The Week's 10 Biggest Funding Rounds").
+  const roundups = feedItems.filter((item) => isRoundup(item.title));
+  if (roundups.length && llm.config) {
+    const knownNames = [...(await context<{ companyName: string }>("raises")).map((row) => row.companyName), ...keptRaises.map((raise) => raise.companyName), ...raises.map((raise) => raise.companyName)];
+    counters.coverage = { roundups: 0, total: 0, caught: [], missed: [] };
+    for (const roundup of roundups) {
+      let deals;
+      try { deals = await extractRoundupDeals(articleText(await getText(roundup.link)), llm); } catch (error) { console.warn(`roundup ${roundup.link}: ${(error as Error).message}`); continue; }
+      if (!deals) continue;
+      const result = roundupCoverage(deals, knownNames);
+      counters.coverage.roundups += 1;
+      counters.coverage.total += result.total;
+      counters.coverage.caught.push(...result.caught.map((deal) => `${deal.company} (${deal.line})`));
+      counters.coverage.missed.push(...result.missed.map((deal) => `${deal.company} (${deal.line})`));
+      for (const deal of result.missed) {
+        const raise: RaiseRecord = {
+          companyName: deal.company, companyDomain: byName.get(normalizeCompanyName(deal.company))?.domain || null,
+          roundType: deal.round, roundInferred: deal.round === "unknown", amountUsd: deal.amountUsd,
+          announcedOn: (Number.isFinite(Date.parse(roundup.pubDate)) ? new Date(Date.parse(roundup.pubDate)) : now).toISOString().slice(0, 10),
+          sourceKind: "news", sourceUrl: roundup.link, evidenceUrl: roundup.link, investors: [], industry: null, region: null,
+          country: deal.country === "US" || deal.country === "CA" ? deal.country : null, confidence: 65,
+        };
+        raises.push(raise);
+        newsEvidence.set(raise, `Weekly funding roundup "${roundup.title}": ${deal.line}`);
+      }
     }
   }
   const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
@@ -366,7 +395,24 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   }
   const raiseRows = signals.map((row) => ({ row, raise: raiseFromPost(row.post, row.label) })).filter((item): item is { row: typeof signals[number]; raise: RaiseRecord } => Boolean(item.raise));
   for (const { row, raise } of raiseRows) raise.companyDomain = row.companyDomain;
-  const raises = await checkedRaises(raiseRows.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
+  // New companies the post didn't place: look up LinkedIn HQ (~$0.002 each, 15 a run).
+  const knownDomains = new Set(companies.map((company) => company.domain));
+  const unplaced = raiseRows.filter(({ raise }) => !raise.country && raise.companyDomain && !knownDomains.has(raise.companyDomain)).slice(0, 15);
+  for (const item of unplaced) {
+    try {
+      const linkedinUrl = socialProfilesFromHtml(await getText(`https://${item.raise.companyDomain}/`)).linkedinUrl;
+      if (!linkedinUrl) continue;
+      const { data } = await tregCall("scrapecreators.x.v1-linkedin-company", { method: "GET", query: { url: linkedinUrl } }, treg);
+      const country = parseScrapeCreatorsCompany(data)?.country;
+      if (!country) continue;
+      item.raise.country = country === "US" || country === "CA" ? country : "other";
+      counters.located!.push(`${item.raise.companyName} (${item.raise.companyDomain}): ${country}${item.raise.country === "other" ? ", dropped (outside US/Canada)" : ""}`);
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) break;
+    }
+  }
+  const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
+  const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,

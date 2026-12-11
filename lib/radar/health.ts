@@ -34,6 +34,10 @@ export type RunCounters = {
   raisedNoBoard?: string[];
   oldPostings?: { checked: number; live: string[]; gone: string[] };
   providerRates?: Array<{ provider: string; calls: number; failed: number; rate: number }>;
+  /** Raise recall against news roundups. */
+  coverage?: { roundups: number; total: number; caught: string[]; missed: string[] };
+  /** New companies located through LinkedIn HQ. */
+  located?: string[];
 };
 
 export type Health = { failures: string[]; warnings: string[] };
@@ -79,6 +83,10 @@ export function checkHealth(counters: RunCounters): Health {
   if ((counters.raisedNoBoard?.length || 0) >= 5) warnings.push(`Coverage: ${counters.raisedNoBoard!.length} companies raised 14-120 days ago and still have no job board found`);
   const old = counters.oldPostings;
   if (old && old.checked >= 5 && old.gone.length / old.checked > 0.3) warnings.push(`Ghost check: ${old.gone.length} of ${old.checked} postings we still list as open are gone. Board refresh is lagging`);
+  const coverage = counters.coverage;
+  if (coverage && coverage.total >= 4 && coverage.caught.length / coverage.total < 0.5) {
+    warnings.push(`Raise recall: we already had only ${coverage.caught.length} of ${coverage.total} US/Canada deals in this week's roundups. Missed ones were added from the roundup`);
+  }
   const formDKept = counters.sources["form-d"]?.kept || 0;
   if (formDKept >= 5 && counters.formDMatched === 0) warnings.push(`Form D: none of ${formDKept} raises matched a known company (domain resolution gap)`);
   return { failures, warnings };
@@ -124,6 +132,8 @@ export function renderReport(input: { runKey: string; health: Health; counters: 
   const old = counters.oldPostings;
   if (old?.checked) list(`Ghost check: open postings older than 90 days (${old.live.length} live, ${old.gone.length} gone)`, [...old.gone.map((item) => `gone: ${item}`), ...old.live.map((item) => `live: ${item}`)], "•", "Gone postings still listed as open make the board and the ghost score wrong.");
   if (counters.providerRates?.length) list("LLM providers", counters.providerRates.map((item) => `${item.provider}: ${item.calls} calls, ${item.failed} unusable`), "•", "Cheapest-first routing includes 4-bit providers. Watch for one that fails more.");
+  if (counters.coverage?.total) list(`Raise recall vs news roundups: ${counters.coverage.caught.length} of ${counters.coverage.total} US/Canada deals already caught`, [...counters.coverage.missed.map((item) => `missed: ${item}`), ...counters.coverage.caught.map((item) => `caught: ${item}`)], "•", "Missed deals go through the second check and are added. A pattern in the misses points at a source gap.");
+  list("New companies located via LinkedIn HQ", counters.located, "•", "Country looked up for new companies the posts didn't place.");
   list("3. New companies from raises", newCompanies.sort((a, b) => Number(b.startsWith("⚠️")) - Number(a.startsWith("⚠️"))), "•", "Raises with no company we track yet. Flags mark likely funds and duplicates.");
   for (const task of ["x", "news", "form_d", "linkedin"] as const) {
     const rows = audit.filter((line) => line.task === task);
