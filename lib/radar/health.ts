@@ -29,6 +29,11 @@ export type RunCounters = {
   strongLeads?: string[];
   weakLeads?: string[];
   newCompanies?: Array<{ name: string; sources: string[]; flags: string[] }>;
+  /** Free blind-spot checks (lib/radar/blindspots.ts). */
+  domainsRejected?: string[];
+  raisedNoBoard?: string[];
+  oldPostings?: { checked: number; live: string[]; gone: string[] };
+  providerRates?: Array<{ provider: string; calls: number; failed: number; rate: number }>;
 };
 
 export type Health = { failures: string[]; warnings: string[] };
@@ -67,6 +72,13 @@ export function checkHealth(counters: RunCounters): Health {
   if (weak && weak / (strong + weak) > 0.5) warnings.push(`X hiring: ${weak} of ${strong + weak} leads were weak (operators, recruiters, vague posts) and held back`);
   const flagged = (counters.newCompanies || []).filter((item) => item.flags.length);
   if (flagged.length) warnings.push(`New companies: ${flagged.length} of ${counters.newCompanies!.length} candidates are flagged (fund names, near-duplicates)`);
+  for (const provider of counters.providerRates || []) {
+    if (provider.calls >= 3 && provider.rate > 0.2) warnings.push(`LLM provider ${provider.provider}: ${provider.failed} of ${provider.calls} replies unusable. Consider excluding it`);
+  }
+  if (counters.domainsRejected?.length) warnings.push(`Domains: ${counters.domainsRejected.length} guessed domains did not name the company on their homepage and were dropped`);
+  if ((counters.raisedNoBoard?.length || 0) >= 5) warnings.push(`Coverage: ${counters.raisedNoBoard!.length} companies raised 14-120 days ago and still have no job board found`);
+  const old = counters.oldPostings;
+  if (old && old.checked >= 5 && old.gone.length / old.checked > 0.3) warnings.push(`Ghost check: ${old.gone.length} of ${old.checked} postings we still list as open are gone. Board refresh is lagging`);
   const formDKept = counters.sources["form-d"]?.kept || 0;
   if (formDKept >= 5 && counters.formDMatched === 0) warnings.push(`Form D: none of ${formDKept} raises matched a known company (domain resolution gap)`);
   return { failures, warnings };
@@ -107,6 +119,11 @@ export function renderReport(input: { runKey: string; health: Health; counters: 
   list("2. X hiring leads shown (strong)", counters.strongLeads, "✅", "Named employer posting its own role. A weak lead here is a miss.");
   list("X hiring leads held back (weak)", counters.weakLeads, "⛔", "Operators, recruiters, vague posts. A good lead here is a false rejection.");
   const newCompanies = (counters.newCompanies || []).map((item) => `${item.flags.length ? "⚠️ " : ""}${item.name} [${item.sources.join(", ")}]${item.flags.length ? ` :: ${item.flags.join("; ")}` : ""}`);
+  list("Guessed domains dropped (homepage doesn't name the company)", counters.domainsRejected, "⛔", "A wrong domain would attach a raise to the wrong company.");
+  list("Raised 14-120 days ago, no job board found", counters.raisedNoBoard, "•", "Verified can't see these companies. Add their careers URL or check the LinkedIn fallback.");
+  const old = counters.oldPostings;
+  if (old?.checked) list(`Ghost check: open postings older than 90 days (${old.live.length} live, ${old.gone.length} gone)`, [...old.gone.map((item) => `gone: ${item}`), ...old.live.map((item) => `live: ${item}`)], "•", "Gone postings still listed as open make the board and the ghost score wrong.");
+  if (counters.providerRates?.length) list("LLM providers", counters.providerRates.map((item) => `${item.provider}: ${item.calls} calls, ${item.failed} unusable`), "•", "Cheapest-first routing includes 4-bit providers. Watch for one that fails more.");
   list("3. New companies from raises", newCompanies.sort((a, b) => Number(b.startsWith("⚠️")) - Number(a.startsWith("⚠️"))), "•", "Raises with no company we track yet. Flags mark likely funds and duplicates.");
   for (const task of ["x", "news", "form_d", "linkedin"] as const) {
     const rows = audit.filter((line) => line.task === task);

@@ -9,7 +9,7 @@ import { completeJson, type LlmDeps } from "./llm";
 import { normalizeCompanyName, type RaiseRecord } from "./raises";
 import { likelyStartupName } from "./form-d";
 
-export type RaiseCandidate = { raise: RaiseRecord; evidence: string };
+export type RaiseCandidate = { raise: RaiseRecord; evidence: string; firstSale?: string | null };
 export type RaiseVerdict = { ok: boolean; problem: string | null };
 
 /**

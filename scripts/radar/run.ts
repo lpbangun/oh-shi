@@ -24,6 +24,7 @@ import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCrea
 import { classifyTitles } from "../../lib/radar/roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
+import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
 import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
 
@@ -47,15 +48,22 @@ const audit: AuditLine[] = [];
 const note = (task: AuditLine["task"], positive: boolean, line: string) => {
   if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
 };
-const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [] };
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [] };
 const keptRaises: RaiseRecord[] = [];
 
 /** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
-async function checkedRaises(candidates: RaiseCandidate[], llm: LlmDeps) {
+async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
+  const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${raise.evidenceUrl}`;
+  // Old rounds dressed as new are rejected on dates alone, before the LLM.
+  const candidates = all.filter((candidate) => {
+    const problem = staleRaiseProblem(candidate.raise, now, candidate.firstSale);
+    if (problem) counters.raisesRejected!.push(`${describe(candidate.raise)} :: ${problem}`);
+    return !problem;
+  });
   const verdicts = await verifyRaises(candidates, llm);
   const ok: RaiseRecord[] = [];
   for (const [candidate, verdict] of verdicts) {
-    const label = `${candidate.raise.companyName} | ${candidate.raise.roundType} | ${candidate.raise.amountUsd ? `$${(candidate.raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${candidate.raise.sourceKind} | ${candidate.raise.evidenceUrl}`;
+    const label = describe(candidate.raise);
     if (verdict.ok) {
       ok.push(candidate.raise);
       counters.raisesShown!.push(`${label}${verdict.checked ? "" : " (unchecked: no LLM)"}`);
@@ -243,6 +251,7 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
   }
   let firstError = "";
   const formDEvidence = new Map<RaiseRecord, string>();
+  const formDFirstSale = new Map<RaiseRecord, string | null>();
   for (const entry of entries.slice(0, limit)) {
     const url = primaryDocUrl(entry);
     if (!url) continue;
@@ -255,13 +264,14 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
       if (!raise) continue;
       raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
       raises.push(raise);
+      formDFirstSale.set(raise, filing.dateOfFirstSale);
       formDEvidence.set(raise, `SEC Form D: ${filing.companyName}, ${filing.entityType || "entity ?"}, industry ${filing.industryGroup}, state ${filing.state}, incorporated ${filing.yearOfInc ?? "?"}, equity sold $${filing.totalAmountSold}`);
     } catch (error) {
       firstError ||= (error as Error).message.slice(0, 200); // one bad filing never stops the run
     }
   }
   if (firstError) console.warn(`form-d first filing error: ${firstError}`);
-  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName })), llm);
+  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName, firstSale: formDFirstSale.get(raise) })), llm);
   counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
   counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
   return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
@@ -319,9 +329,22 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   const labels = await classifyPosts([...posts.values()], llm, { recallSample: 20 });
   const rows = [...posts.values()].map((post) => {
     const label = labels.get(post.id)!;
-    const companyDomain = handleToDomain.get(post.authorHandle.toLowerCase()) || domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
-    return { post, label, companyDomain, jobLinks: jobLinks(post) };
+    const known = handleToDomain.get(post.authorHandle.toLowerCase());
+    const guessed = known ? null : domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
+    return { post, label, companyDomain: known || guessed, guessedDomain: Boolean(guessed), jobLinks: jobLinks(post) };
   });
+  // A guessed domain must name the company on its homepage (free fetch).
+  for (const row of rows.filter((item) => item.guessedDomain && item.label.kind !== "other")) {
+    try {
+      if (!homepageNamesCompany(await getText(`https://${row.companyDomain}/`), row.label.companyName || row.post.authorName)) {
+        counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName} (@${row.post.authorHandle})`);
+        row.companyDomain = null;
+      }
+    } catch {
+      counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName}: homepage unreachable`);
+      row.companyDomain = null;
+    }
+  }
   for (const row of rows) {
     if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
   }
@@ -342,6 +365,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
     counters.xRecallChecked = labels.recallChecked;
   }
   const raiseRows = signals.map((row) => ({ row, raise: raiseFromPost(row.post, row.label) })).filter((item): item is { row: typeof signals[number]; raise: RaiseRecord } => Boolean(item.raise));
+  for (const { row, raise } of raiseRows) raise.companyDomain = row.companyDomain;
   const raises = await checkedRaises(raiseRows.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
@@ -401,6 +425,20 @@ async function runTrackers(companies: Company[], llm: LlmDeps) {
   ]);
   const roles = await classifyTitles([...new Set(jobs.map((item) => item.title))], llm);
   const snapshots = computeTrackers({ companies, jobs, raises, headcount, roles, now });
+  counters.raisedNoBoard = raisedWithoutBoard(companies, raises, now);
+  // Ghost check: are a sample of long-open postings really still open?
+  const old = oldPostingSample(jobs, now, 10, runKey.slice(0, 22));
+  counters.oldPostings = { checked: 0, live: [], gone: [] };
+  for (const posting of old) {
+    try {
+      const response = await fetch(posting.url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+      const body = response.ok ? await response.text() : (await response.body?.cancel(), "");
+      const line = `${posting.title} (${posting.companyDomain}) ${posting.url}`;
+      (postingStillLive(response.status, posting.url, response.url || posting.url, body) ? counters.oldPostings.live : counters.oldPostings.gone).push(line);
+      counters.oldPostings.checked += 1;
+    } catch { /* unreachable is not evidence either way */ }
+    await sleep(300);
+  }
   return {
     companies: snapshots.length,
     expected: snapshots.filter((item) => item.expected.status === "expected").length,
@@ -508,6 +546,7 @@ async function main() {
   counters.llmConfigured = Boolean(llm.config);
   counters.llmCalls = usage.calls;
   counters.llmErrors = Object.fromEntries(llmErrors);
+  counters.providerRates = providerFailureRates(usage.providers, counters.llmErrors);
   const health = checkHealth(counters);
   for (const failure of health.failures) console.log(`::error title=Radar::${failure}`);
   for (const warning of health.warnings) console.log(`::warning title=Radar::${warning}`);

@@ -415,3 +415,28 @@ test("X hiring leads carry a strong/weak rating", async () => {
   assert.equal(labels.get("h1")!.lead, "strong");
   assert.equal(labels.get("h2")!.lead, "weak", "anything but an explicit strong is weak");
 });
+
+test("free blind-spot checks: homepage name, stale rounds, raised without board, ghost sample, provider rates", async () => {
+  const bs = await import("../lib/radar/blindspots");
+  assert.equal(bs.homepageNamesCompany("<title>Runlayer | Agents for every company</title>", "Runlayer"), true);
+  assert.equal(bs.homepageNamesCompany("<title>Tal Peretz - personal site</title><p>writing</p>", "Runlayer"), false);
+  const now = new Date("2026-12-11T00:00:00Z");
+  assert.equal(bs.staleRaiseProblem({ announcedOn: "2026-12-09" }, now), null);
+  assert.match(bs.staleRaiseProblem({ announcedOn: "2026-08-01" }, now)!, /announced 132 days ago/);
+  assert.match(bs.staleRaiseProblem({ announcedOn: "2026-12-09" }, now, "2024-06-01")!, /old round, late filing/);
+  const noBoard = bs.raisedWithoutBoard([
+    { name: "Acme", domain: "acme.com", careersUrl: "", openJobCount: 0, latestFundingDate: null },
+    { name: "Board Co", domain: "board.co", careersUrl: "https://board.co/jobs", openJobCount: 3, latestFundingDate: null },
+    { name: "Fresh", domain: "fresh.io", careersUrl: "", openJobCount: 0, latestFundingDate: "2026-12-05" },
+  ], [{ companyDomain: "acme.com", announcedOn: "2026-11-01" }, { companyDomain: "board.co", announcedOn: "2026-11-01" }], now);
+  assert.deepEqual(noBoard, ["Acme (acme.com), raised 40 days ago"]);
+  const job = (id: string, firstSeenAt: string) => ({ id, companyDomain: "a.com", title: "Eng", status: "verified_open", firstSeenAt, publishedAt: null, closedAt: null, url: `https://jobs.ashbyhq.com/a/${id}` });
+  const sample = bs.oldPostingSample([job("old1", "2026-06-01T00:00:00Z"), job("old2", "2026-07-01T00:00:00Z"), job("new", "2026-12-01T00:00:00Z")], now, 10, "seed");
+  assert.deepEqual(sample.map((item) => item.id).sort(), ["old1", "old2"]);
+  assert.equal(bs.postingStillLive(200, "https://jobs.ashbyhq.com/a/123", "https://jobs.ashbyhq.com/a/123", "Senior Engineer"), true);
+  assert.equal(bs.postingStillLive(200, "https://jobs.ashbyhq.com/a/123", "https://jobs.ashbyhq.com/a", "Open roles"), false, "redirected to board");
+  assert.equal(bs.postingStillLive(200, "https://x.co/j/1", "https://x.co/j/1", "This job is no longer available"), false);
+  assert.equal(bs.postingStillLive(404, "https://x.co/j/1", "https://x.co/j/1", ""), false);
+  const rates = bs.providerFailureRates({ Cheap4bit: 10, DeepInfra: 10 }, { "invalid_output [provider:Cheap4bit]": 4, "unparseable_output [provider:DeepInfra] (finish=stop): x": 1 });
+  assert.deepEqual(rates.map((item) => [item.provider, item.failed]), [["Cheap4bit", 4], ["DeepInfra", 1]]);
+});

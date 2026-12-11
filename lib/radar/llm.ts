@@ -237,14 +237,14 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     const parsed = parseJsonReply(payload.choices?.[0]?.message?.content || "");
     const value = job.validate(parsed);
     if (value === null) {
-      deps.onError?.("invalid_output");
+      deps.onError?.(`invalid_output [provider:${payload.provider || "?"}]`);
       return { value: null, source: "fallback", reason: "invalid_output", costUsd };
     }
     await deps.cache.set(key, job.task, model, JSON.stringify(parsed));
     return { value, source: "llm", costUsd };
   } catch {
     const choice = payload.choices?.[0];
-    deps.onError?.(`unparseable_output (finish=${choice?.finish_reason || "?"}): ${(choice?.message?.content || "").slice(0, 80)}`);
+    deps.onError?.(`unparseable_output [provider:${payload.provider || "?"}] (finish=${choice?.finish_reason || "?"}): ${(choice?.message?.content || "").slice(0, 60)}`);
     return { value: null, source: "fallback", reason: "invalid_output", costUsd };
   }
 }

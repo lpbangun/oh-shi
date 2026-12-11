@@ -95,4 +95,7 @@ Every run checks its own health and writes a report to the GitHub run page (the 
 - **Recall check**: each X run sends 20 posts that the rules dropped to the LLM. Anything it calls a signal is kept and listed as a rules blind spot.
 - **Hand-check table**: every kept decision per source, plus 10 sampled drops, so a weekly skim catches false positives and misses. Tested models and hand labels live in `evals/fixtures/llm-bench.json`. Re-run the comparison with the "LLM bench" workflow (name the models you're testing, since each run costs money).
 
+- **Free blind-spot checks**: guessed domains must name the company on their homepage; rounds announced more than 60 days ago, or with a Form D first sale more than a year before the filing, are rejected as old; companies that raised 14-120 days ago with no job board are listed; 10 postings open for more than 90 days are rechecked to see if they're still live (ghost check); unusable replies are counted per OpenRouter provider (cheapest-first routing includes 4-bit providers).
+- **Not built yet, pending a go (small cost)**: weekly recall against the deal roundups in the news feeds; LinkedIn headquarters lookup for new companies with no stated country (~$0.10/mo).
+
 LLM reasoning stays at `max` (the user's choice, 2026-12-11): mistakes matter more than the roughly $1/month it adds.
