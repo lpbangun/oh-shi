@@ -337,3 +337,42 @@ test("Form D name screen drops funds, SPVs, property and vineyard vehicles", asy
   }
   for (const name of ["Atropos composites, Inc", "I BUILD X, INC.", "Runlayer, Inc."]) assert.equal(likelyStartupName(name), true, name);
 });
+
+test("health check fails broken sources and LLMs, warns on drift, and renders a hand-check report", async () => {
+  const { checkHealth, renderReport } = await import("../lib/radar/health");
+  const broken = checkHealth({ llmConfigured: true, llmCalls: 2, llmErrors: { "HTTP 402: no credits": 8 }, sources: { news: { seen: 0, kept: 0 }, "form-d": { seen: 0, kept: 0, error: "SEC refused" } } });
+  assert.equal(broken.failures.length, 3, broken.failures.join("; "));
+  const drifting = checkHealth({
+    llmConfigured: true, llmCalls: 20, llmErrors: { "unparseable_output (finish=length): ": 1 },
+    sources: { x: { seen: 90, kept: 8 }, "form-d": { seen: 40, kept: 6 } },
+    xFailedBatches: 1, xUnknownCountry: 6, xRulesMissed: ["@FormalHQ (raise)"], xRecallChecked: 20, formDMatched: 0,
+  });
+  assert.equal(drifting.failures.length, 0);
+  assert.ok(drifting.warnings.some((line) => line.includes("ran out of tokens")));
+  assert.ok(drifting.warnings.some((line) => line.includes("no country")));
+  assert.ok(drifting.warnings.some((line) => line.includes("@FormalHQ")));
+  assert.ok(drifting.warnings.some((line) => line.includes("domain resolution")));
+  const report = renderReport({ runKey: "r1", health: drifting, costUsd: 0.01, counters: { llmConfigured: true, llmCalls: 20, llmErrors: {}, sources: { x: { seen: 3, kept: 1 } } },
+    audit: [{ task: "x", positive: true, text: "X raise @a: we raised | a seed" }, { task: "x", positive: false, text: "X other @b: hello" }, { task: "x", positive: false, text: "X other @c: hi" }] });
+  assert.match(report, /\| ✅ \| X raise @a: we raised \\\| a seed \|/);
+  assert.match(report, /1 kept, 2 dropped/);
+});
+
+test("X recall check asks the LLM about posts the rules dropped and keeps what they missed", async () => {
+  const { classifyPosts } = await import("../lib/radar/x-signals");
+  const post = (id: string, text: string) => ({ id, url: "", text, authorHandle: id, authorName: id, authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false });
+  const posts = [post("p1", "Big news from the team today"), post("p2", "Our new product is live"), post("p3", "Lovely weather")];
+  const asked: string[][] = [];
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const labels = await classifyPosts(posts, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const ids = JSON.parse(body.messages[1].content).posts.map((item: { id: string }) => item.id);
+      asked.push(ids);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: ids.map((id: string) => ({ id, kind: id === "p1" ? "raise" : "other", company: "Acme", confidence: 0.9 })) }) } }] });
+    }) as typeof fetch }, { recallSample: 20 });
+  assert.equal(asked.length, 1, "only the recall batch reaches the LLM");
+  assert.equal(labels.recallChecked, 3);
+  assert.deepEqual(labels.rulesMissed, ["@p1 (raise)"]);
+  assert.equal(labels.get("p1")?.kind, "raise");
+});

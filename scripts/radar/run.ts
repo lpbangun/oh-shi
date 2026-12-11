@@ -12,7 +12,7 @@
  *      SEC_USER_AGENT (form-d; SEC asks for a contact in the User-Agent)
  *      RADAR_CACHE_DIR (LLM cache file, persisted by actions/cache)
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
@@ -22,6 +22,7 @@ import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, par
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
+import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
 import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
 
@@ -39,9 +40,13 @@ const dryRun = args.includes("--dry-run") || probe;
 const maxCalls = Number(flag("max-calls")) || 0;
 const runKey = `radar:${job}:${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const now = new Date();
-// Probe runs print every decision so precision can be checked by hand.
-const audit: string[] = [];
-const note = (line: string) => { if (probe) audit.push(line.replace(/\s+/g, " ").slice(0, 300)); };
+// Every run keeps its decisions and counters; the health check and run-page
+// report come from them (see lib/radar/health.ts).
+const audit: AuditLine[] = [];
+const note = (task: AuditLine["task"], positive: boolean, line: string) => {
+  if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
+};
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {} };
 
 function required(name: string) {
   const value = env[name]?.trim();
@@ -226,7 +231,7 @@ async function runFormD(companies: Company[]) {
       const filing = parseFormD(await getText(url, userAgent));
       filings += 1;
       const raise = formDToRaise(filing, { filedOn: entry.filedOn, url, currentYear: now.getUTCFullYear() });
-      note(`FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
+      note("form_d", Boolean(raise), `FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
       if (!raise) continue;
       raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
       raises.push(raise);
@@ -235,6 +240,8 @@ async function runFormD(companies: Company[]) {
     }
   }
   if (firstError) console.warn(`form-d first filing error: ${firstError}`);
+  counters.sources["form-d"] = { seen: entries.length, kept: raises.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
+  counters.formDMatched = raises.filter((raise) => raise.companyDomain).length;
   return { listed_via: listedVia, listed: entries.length, filings, raises: raises.length, matched: raises.filter((raise) => raise.companyDomain).length, stored: await write("raises", raises) };
 }
 
@@ -252,13 +259,14 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     for (const item of items) {
       headlines += 1;
       const result = await headlineToRaise(item, feed, llm, now);
-      note(`NEWS ${result.raise ? "RAISE" : result.outside ? `non-US/CA(${result.outside})` : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
+      note("news", Boolean(result.raise), `NEWS ${result.raise ? "RAISE" : result.outside ? `non-US/CA(${result.outside})` : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
       if (!result.raise) continue;
       via[result.via] += 1;
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
       raises.push(result.raise);
     }
   }
+  counters.sources.news = { seen: headlines, kept: raises.length };
   return { headlines, raises: raises.length, decided_by: via, stored: await write("raises", raises) };
 }
 
@@ -283,17 +291,24 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
       console.warn(`x query failed: ${(error as Error).message}`);
     }
   }
-  const labels = await classifyPosts([...posts.values()], llm);
+  const labels = await classifyPosts([...posts.values()], llm, { recallSample: 20 });
   const rows = [...posts.values()].map((post) => {
     const label = labels.get(post.id)!;
     const companyDomain = handleToDomain.get(post.authorHandle.toLowerCase()) || domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
     return { post, label, companyDomain, jobLinks: jobLinks(post) };
   });
   for (const row of rows) {
-    if (!row.post.isReply) note(`X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
+    if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
   }
   // US/Canada focus: drop signals the model places elsewhere.
   const signals = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
+  if (calls > 0) {
+    counters.sources.x = { seen: posts.size, kept: signals.length, ...(failures >= 5 && !posts.size ? { error: "every X search failed" } : {}) };
+    counters.xFailedBatches = labels.llmFallbackBatches;
+    counters.xUnknownCountry = signals.filter((row) => !row.label.country).length;
+    counters.xRulesMissed = labels.rulesMissed;
+    counters.xRecallChecked = labels.recallChecked;
+  }
   const raises = signals.map((row) => raiseFromPost(row.post, row.label)).filter((raise): raise is RaiseRecord => Boolean(raise));
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
@@ -322,6 +337,7 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
       if (error instanceof TregBudgetExceeded) break;
     }
   }
+  if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
   return { calls, companies: targets.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
 }
 
@@ -340,6 +356,7 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
       if (error instanceof TregBudgetExceeded) break;
     }
   }
+  if (targets.length) counters.sources.headcount = { seen: targets.length, kept: rows.length };
   return { companies: targets.length, snapshots: rows.length, stored: await write("headcount", rows) };
 }
 
@@ -452,7 +469,18 @@ async function main() {
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
   if (spend.length && !dryRun) await write("spend", spend);
-  if (audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.join("\n")}\n----- end audit -----`);
+  if (probe && audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.map((line) => line.text).join("\n")}\n----- end audit -----`);
+  counters.llmConfigured = Boolean(llm.config);
+  counters.llmCalls = usage.calls;
+  counters.llmErrors = Object.fromEntries(llmErrors);
+  const health = checkHealth(counters);
+  for (const failure of health.failures) console.log(`::error title=Radar::${failure}`);
+  for (const warning of health.warnings) console.log(`::warning title=Radar::${warning}`);
+  if (env.GITHUB_STEP_SUMMARY) {
+    await appendFile(env.GITHUB_STEP_SUMMARY, renderReport({ runKey, health, counters, audit, costUsd: usage.usd + spend.filter((item) => item.kind === "treg").reduce((sum, item) => sum + item.usd, 0) }));
+  }
+  // A broken source or LLM turns the run red, and GitHub emails the owner.
+  if (health.failures.length) process.exitCode = 1;
   console.log(JSON.stringify({ run_key: runKey, results, llm_errors: Object.fromEntries(llmErrors), llm_usage: usage, spend }, null, 2));
 }
 

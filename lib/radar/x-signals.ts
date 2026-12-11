@@ -147,11 +147,13 @@ function validateClasses(ids: Set<string>) {
   };
 }
 
+const X_CLASSIFY_SYSTEM = "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. confidence 0-100.";
+
 /**
  * Classify posts: rules first, LLM for the ambiguous rest in batches of 20.
  * Without an LLM the ambiguous posts are kept as low-confidence "other".
  */
-export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean } = {}) {
+export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean; recallSample?: number } = {}) {
   const results = new Map<string, XPostClass>();
   const ambiguous: XPost[] = [];
   let fallbacks = 0;
@@ -166,19 +168,19 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
       ambiguous.push(post);
     }
   }
+  const askLlm = (batch: XPost[]) => completeJson({
+    task: "x_classify_v2",
+    system: X_CLASSIFY_SYSTEM,
+    user: JSON.stringify({
+      schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","country":"US|null","confidence":0}]}',
+      posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
+    }),
+    maxTokens: 1200,
+    validate: validateClasses(new Set(batch.map((post) => post.id))),
+  }, deps);
   for (let index = 0; index < ambiguous.length; index += 20) {
     const batch = ambiguous.slice(index, index + 20);
-    const ids = new Set(batch.map((post) => post.id));
-    const result = await completeJson({
-      task: "x_classify_v2",
-      system: "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. confidence 0-100.",
-      user: JSON.stringify({
-        schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","country":"US|null","confidence":0}]}',
-        posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
-      }),
-      maxTokens: 1200,
-      validate: validateClasses(ids),
-    }, deps);
+    const result = await askLlm(batch);
     for (const item of result.value || []) results.set(item.id, item);
     const failed = result.source === "fallback";
     fallbacks += failed ? 1 : 0;
@@ -191,7 +193,26 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
       }
     }
   }
-  return Object.assign(results, { llmFallbackBatches: fallbacks });
+  // Recall check: the rules settle most posts as "other" without the LLM. Ask
+  // the LLM about a sample of them; any it calls a signal is a rules blind spot
+  // (and is kept).
+  const rulesMissed: string[] = [];
+  let recallChecked = 0;
+  if (options.recallSample && deps.config) {
+    const settled = posts.filter((post) => !post.isReply && results.get(post.id)?.classifier === "rules" && results.get(post.id)?.kind === "other");
+    const pick = settled.filter((_, index) => index % Math.max(1, Math.floor(settled.length / options.recallSample!)) === 0).slice(0, options.recallSample);
+    if (pick.length) {
+      const check = await askLlm(pick);
+      if (check.source !== "fallback") recallChecked = pick.length;
+      for (const item of check.value || []) {
+        if (item.kind === "other") continue;
+        results.set(item.id, item);
+        const post = pick.find((candidate) => candidate.id === item.id);
+        rulesMissed.push(`@${post?.authorHandle} (${item.kind})`);
+      }
+    }
+  }
+  return Object.assign(results, { llmFallbackBatches: fallbacks, rulesMissed, recallChecked });
 }
 
 export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | null {

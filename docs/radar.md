@@ -84,3 +84,14 @@ the paid jobs fail fast and the free jobs keep running.
 `drizzle/0015_radar.sql` adds `raises`, `company_profiles`, `x_posts`,
 `linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
 `spend_ledger`. The app also creates them lazily on first use.
+
+## Catching mistakes early
+
+Every run checks its own health and writes a report to the GitHub run page (the run's Summary tab):
+
+- **Run turns red** (GitHub emails the repo owner) when a source returns nothing or errors (SEC, news feeds, every X search), or when more than 20% of LLM calls fail.
+- **Warnings** on the run page cover: LLM replies cut off before answering, X batches that fell back to rules, kept X signals with no country (the US/Canada filter can't judge them), Form D raises matching no known company, and the recall check below.
+- **Recall check**: each X run sends 20 posts that the rules dropped to the LLM. Anything it calls a signal is kept and listed as a rules blind spot.
+- **Hand-check table**: every kept decision per source, plus 10 sampled drops, so a weekly skim catches false positives and misses. Tested models and hand labels live in `evals/fixtures/llm-bench.json`. Re-run the comparison with the "LLM bench" workflow (name the models you're testing, since each run costs money).
+
+LLM reasoning stays at `max` (the user's choice, 2026-12-11): mistakes matter more than the roughly $1/month it adds.
