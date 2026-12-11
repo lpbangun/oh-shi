@@ -1,0 +1,610 @@
+/**
+ * Scheduled radar runner. Runs in GitHub Actions (free on this public repo) or
+ * on any box with Node 22. Fetches sources, classifies with the LLM layer,
+ * and writes batches to the app's protected /api/internal/radar routes.
+ *
+ * Usage: tsx scripts/radar/run.ts <job> [--max-calls=N] [--dry-run]
+ * Jobs: profiles | form-d | news | x | linkedin | headcount | trackers | all-free
+ *
+ * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
+ *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
+ *      LLM_API_KEY, LLM_BASE_URL, LLM_MODEL_FAST, LLM_MODEL_SMART, LLM_MONTHLY_BUDGET_USD
+ *      SEC_USER_AGENT (form-d; SEC asks for a contact in the User-Agent)
+ *      RADAR_CACHE_DIR (LLM cache file, persisted by actions/cache)
+ */
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
+import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
+import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
+import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
+import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
+import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
+import { classifyTitles } from "../../lib/radar/roles";
+import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
+import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
+import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
+import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
+import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
+import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
+
+type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
+
+const env = process.env;
+const args = process.argv.slice(2);
+const job = args.find((arg) => !arg.startsWith("--")) || "";
+const flag = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
+// --probe: hit the live sources without the app's radar routes (works before
+// deploy). Companies come from the public API, nothing is written, results are
+// printed with samples. Implies --dry-run.
+const probe = args.includes("--probe") || job === "probe";
+const dryRun = args.includes("--dry-run") || probe;
+const maxCalls = Number(flag("max-calls")) || 0;
+const runKey = `radar:${job}:${new Date().toISOString().replace(/[:.]/g, "-")}`;
+const now = new Date();
+// Every run keeps its decisions and counters; the health check and run-page
+// report come from them (see lib/radar/health.ts).
+const audit: AuditLine[] = [];
+const note = (task: AuditLine["task"], positive: boolean, line: string) => {
+  if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
+};
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [], located: [] };
+const keptRaises: RaiseRecord[] = [];
+
+/** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
+async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
+  const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${raise.evidenceUrl}`;
+  // Old rounds dressed as new are rejected on dates alone, before the LLM.
+  const candidates = all.filter((candidate) => {
+    const problem = staleRaiseProblem(candidate.raise, now, candidate.firstSale);
+    if (problem) counters.raisesRejected!.push(`${describe(candidate.raise)} :: ${problem}`);
+    return !problem;
+  });
+  const verdicts = await verifyRaises(candidates, llm);
+  const ok: RaiseRecord[] = [];
+  for (const [candidate, verdict] of verdicts) {
+    const label = describe(candidate.raise);
+    if (verdict.ok) {
+      ok.push(candidate.raise);
+      counters.raisesShown!.push(`${label}${verdict.checked ? "" : " (unchecked: no LLM)"}`);
+    } else {
+      counters.raisesRejected!.push(`${label} :: ${verdict.problem}`);
+    }
+  }
+  keptRaises.push(...ok);
+  return ok;
+}
+
+function required(name: string) {
+  const value = env[name]?.trim();
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+const baseUrl = () => (env.OHSHI_BASE_URL?.trim() || required("OH_SHI_BASE_URL")).replace(/\/+$/, "");
+const ingestToken = () => env.INGEST_TOKEN?.trim() || required("OH_SHI_INGEST_TOKEN");
+
+async function api<T>(pathname: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${baseUrl()}${pathname}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${ingestToken()}`, "Content-Type": "application/json", ...(init?.headers || {}) },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`${pathname} -> HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  return response.json() as Promise<T>;
+}
+
+async function context<T>(part: string): Promise<T[]> {
+  if (probe) return part === "companies" ? await publicCompanies() as T[] : [];
+  const rows: T[] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const page: { rows: T[]; next_offset: number | null } = await api(`/api/internal/radar/context?part=${part}&offset=${offset}`);
+    rows.push(...page.rows);
+    offset = page.next_offset;
+  }
+  return rows;
+}
+
+async function publicCompanies(): Promise<Company[]> {
+  const response = await fetch(`${baseUrl()}/api/v1/companies`, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`/api/v1/companies -> HTTP ${response.status}`);
+  const payload = await response.json() as { data: Array<Record<string, unknown>> };
+  return payload.data.map((item) => ({
+    id: String(item.id), name: String(item.name), domain: String(item.domain), description: String(item.description || ""),
+    industry: String(item.industry || ""), sector: String(item.sector || ""), stage: String(item.stage || ""),
+    latestFundingLabel: String(item.latestFundingLabel || ""),
+    latestFundingDate: (item.latestFundingDate as string | null) || null,
+    openJobCount: Number(item.openJobCount) || 0, careersUrl: String(item.careersUrl || ""),
+    xHandle: null, linkedinUrl: null, profileCheckedAt: null,
+  }));
+}
+
+async function write(kind: string, records: unknown[]) {
+  if (!records.length) return 0;
+  if (dryRun) {
+    console.log(`[dry-run] would write ${records.length} ${kind}; samples:\n${JSON.stringify(records.slice(0, 3), null, 1).slice(0, 2500)}`);
+    return records.length;
+  }
+  let stored = 0;
+  for (let index = 0; index < records.length; index += 400) {
+    const result: { stored: number } = await api("/api/internal/radar/import", {
+      method: "POST",
+      body: JSON.stringify({ kind, run_key: runKey, records: records.slice(index, index + 400) }),
+    });
+    stored += result.stored;
+  }
+  return stored;
+}
+
+// --------------------------------------------------------------- spend + cache
+
+async function openingLedger(): Promise<SpendLedger & { entries: ReturnType<typeof memorySpendLedger>["entries"] }> {
+  if (probe) return memorySpendLedger();
+  try {
+    const spend: { totals: { llm: number; treg: number } } = await api("/api/internal/radar/context?part=spend");
+    return memorySpendLedger(spend.totals);
+  } catch (error) {
+    // Unknown month-to-date spend: assume the cap is reached rather than overspend.
+    console.warn(`spend lookup failed, paid calls disabled this run: ${(error as Error).message}`);
+    return memorySpendLedger({ llm: Number.POSITIVE_INFINITY, treg: Number.POSITIVE_INFINITY });
+  }
+}
+
+async function fileCache(): Promise<LlmCache & { save(): Promise<void> }> {
+  const dir = env.RADAR_CACHE_DIR || ".radar-cache";
+  const file = path.join(dir, "llm-cache.json");
+  let entries: Record<string, string> = {};
+  try { entries = JSON.parse(await readFile(file, "utf8")); } catch { /* first run */ }
+  return {
+    async get(key) { return entries[key] ?? null; },
+    async set(key, _task, _model, value) { entries[key] = value; },
+    async save() {
+      await mkdir(dir, { recursive: true });
+      await writeFile(file, JSON.stringify(entries));
+    },
+  };
+}
+
+// -------------------------------------------------------------- public fetches
+
+const UA = "OH-SHI/1.0 radar (https://ohshi.work/about)";
+
+async function getText(url: string, userAgent = UA) {
+  const response = await fetch(url, { headers: { "User-Agent": userAgent, Accept: "text/html,application/xml,text/plain,*/*" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240); } catch { /* released */ }
+    throw new Error(`HTTP ${response.status} ${url}${detail ? ` :: ${detail}` : ""}`);
+  }
+  return (await response.text()).slice(0, 3_000_000);
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function companiesByName(companies: Company[]) {
+  const map = new Map<string, Company>();
+  for (const company of companies) {
+    const key = normalizeCompanyName(company.name);
+    if (key && !map.has(key)) map.set(key, company);
+  }
+  return map;
+}
+
+// ------------------------------------------------------------------------ jobs
+
+async function runProfiles(companies: Company[]) {
+  const stale = companies.filter((company) => !company.profileCheckedAt ||
+    now.getTime() - Date.parse(company.profileCheckedAt) > 60 * 86_400_000).slice(0, maxCalls || 300);
+  const rows: Array<{ companyDomain: string; xHandle: string | null; linkedinUrl: string | null }> = [];
+  for (const company of stale) {
+    try {
+      const html = await getText(`https://${company.domain}/`);
+      rows.push({ companyDomain: company.domain, ...socialProfilesFromHtml(html) });
+    } catch {
+      rows.push({ companyDomain: company.domain, xHandle: null, linkedinUrl: null });
+    }
+  }
+  return { checked: stale.length, found_x: rows.filter((row) => row.xHandle).length, found_linkedin: rows.filter((row) => row.linkedinUrl).length, stored: await write("profiles", rows) };
+}
+
+async function runFormD(companies: Company[], llm: LlmDeps) {
+  const userAgent = required("SEC_USER_AGENT").replace(/^["']|["']$/g, "");
+  // Shape only, never the value: SEC wants "Name contact@email".
+  console.log(`sec ua: ${userAgent.length} chars, ${userAgent.split(/\s+/).length} words, email=${/\S+@\S+\.\S+/.test(userAgent)}, quotes_stripped=${userAgent !== required("SEC_USER_AGENT")}, source=${env.SEC_UA_SOURCE || "?"}`);
+  const byName = companiesByName(companies);
+  const raises: RaiseRecord[] = [];
+  const days = Number(flag("days")) || (probe ? 1 : 3);
+  const limit = probe ? 40 : (maxCalls || 400);
+  let filings = 0;
+  let listedVia = "daily-index";
+  const entries: FormDIndexEntry[] = [];
+  for (let back = 1; back <= days + 2; back += 1) {
+    const day = new Date(now.getTime() - back * 86_400_000);
+    if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    const stamp = day.toISOString().slice(0, 10).replaceAll("-", "");
+    const quarter = Math.floor(day.getUTCMonth() / 3) + 1;
+    try {
+      const index = await getText(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${quarter}/form.${stamp}.idx`, userAgent);
+      entries.push(...parseDailyFormIndex(index).filter((item) => item.formType === "D"));
+    } catch (error) {
+      console.warn(`form-d index ${stamp}: ${(error as Error).message.slice(0, 160)}`); // holiday, not yet published, or refused
+    }
+  }
+  if (!entries.length) {
+    // The daily index files can be refused (S3 AccessDenied); EDGAR search lists the same filings.
+    listedVia = "efts";
+    const start = new Date(now.getTime() - (days + 2) * 86_400_000).toISOString().slice(0, 10);
+    const end = now.toISOString().slice(0, 10);
+    for (let from = 0; entries.length < limit && from < 2_000; from += 100) {
+      try {
+        const page = parseEftsFormD(JSON.parse(await getText(eftsFormDUrl(start, end, from), userAgent)));
+        entries.push(...page.entries.filter((item) => item.formType === "D" && likelyStartupName(item.companyName)));
+        if (from === 0) console.log(`form-d efts: ${page.total} filings ${start}..${end}`);
+        if (!page.entries.length || from + 100 >= page.total) break;
+      } catch (error) {
+        console.warn(`form-d efts: ${(error as Error).message.slice(0, 200)}`);
+        break;
+      }
+      await sleep(150);
+    }
+  }
+  let firstError = "";
+  const formDEvidence = new Map<RaiseRecord, string>();
+  const formDFirstSale = new Map<RaiseRecord, string | null>();
+  for (const entry of entries.slice(0, limit)) {
+    const url = primaryDocUrl(entry);
+    if (!url) continue;
+    await sleep(150); // well under SEC's 10 requests/second
+    try {
+      const filing = parseFormD(await getText(url, userAgent));
+      filings += 1;
+      const raise = formDToRaise(filing, { filedOn: entry.filedOn, url, currentYear: now.getUTCFullYear() });
+      note("form_d", Boolean(raise), `FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
+      if (!raise) continue;
+      raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
+      raises.push(raise);
+      formDFirstSale.set(raise, filing.dateOfFirstSale);
+      formDEvidence.set(raise, `SEC Form D: ${filing.companyName}, ${filing.entityType || "entity ?"}, industry ${filing.industryGroup}, state ${filing.state}, incorporated ${filing.yearOfInc ?? "?"}, equity sold $${filing.totalAmountSold}`);
+    } catch (error) {
+      firstError ||= (error as Error).message.slice(0, 200); // one bad filing never stops the run
+    }
+  }
+  if (firstError) console.warn(`form-d first filing error: ${firstError}`);
+  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName, firstSale: formDFirstSale.get(raise) })), llm);
+  counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
+  counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
+  return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
+}
+
+const DEFAULT_FEEDS = ["https://techcrunch.com/category/venture/feed/", "https://news.crunchbase.com/feed/"];
+
+async function runNews(companies: Company[], llm: LlmDeps) {
+  const byName = companiesByName(companies);
+  const feeds = env.RADAR_NEWS_FEEDS ? env.RADAR_NEWS_FEEDS.split(",").map((item) => item.trim()) : DEFAULT_FEEDS;
+  const raises: RaiseRecord[] = [];
+  let headlines = 0;
+  const newsEvidence = new Map<RaiseRecord, string>();
+  const feedItems: RssItem[] = [];
+  const via = { llm: 0, rules: 0 };
+  for (const feed of feeds) {
+    let items: RssItem[] = [];
+    try { items = rssItems(await getText(feed)); feedItems.push(...items); } catch (error) { console.warn(`feed failed ${feed}: ${(error as Error).message}`); continue; }
+    for (const item of items) {
+      headlines += 1;
+      const result = await headlineToRaise(item, feed, llm, now);
+      note("news", Boolean(result.raise), `NEWS ${result.raise ? "RAISE" : result.outside ? `non-US/CA(${result.outside})` : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
+      if (!result.raise) continue;
+      via[result.via] += 1;
+      result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
+      raises.push(result.raise);
+      newsEvidence.set(result.raise, `${item.title}. ${item.description}`);
+    }
+  }
+  // Recall check against roundups ("The Week's 10 Biggest Funding Rounds").
+  const roundups = feedItems.filter((item) => isRoundup(item.title));
+  if (roundups.length && llm.config) {
+    const knownNames = [...(await context<{ companyName: string }>("raises")).map((row) => row.companyName), ...keptRaises.map((raise) => raise.companyName), ...raises.map((raise) => raise.companyName)];
+    counters.coverage = { roundups: 0, total: 0, caught: [], missed: [] };
+    for (const roundup of roundups) {
+      let deals;
+      try { deals = await extractRoundupDeals(articleText(await getText(roundup.link)), llm); } catch (error) { console.warn(`roundup ${roundup.link}: ${(error as Error).message}`); continue; }
+      if (!deals) continue;
+      const result = roundupCoverage(deals, knownNames);
+      counters.coverage.roundups += 1;
+      counters.coverage.total += result.total;
+      counters.coverage.caught.push(...result.caught.map((deal) => `${deal.company} (${deal.line})`));
+      counters.coverage.missed.push(...result.missed.map((deal) => `${deal.company} (${deal.line})`));
+      for (const deal of result.missed) {
+        const raise: RaiseRecord = {
+          companyName: deal.company, companyDomain: byName.get(normalizeCompanyName(deal.company))?.domain || null,
+          roundType: deal.round, roundInferred: deal.round === "unknown", amountUsd: deal.amountUsd,
+          announcedOn: (Number.isFinite(Date.parse(roundup.pubDate)) ? new Date(Date.parse(roundup.pubDate)) : now).toISOString().slice(0, 10),
+          sourceKind: "news", sourceUrl: roundup.link, evidenceUrl: roundup.link, investors: [], industry: null, region: null,
+          country: deal.country === "US" || deal.country === "CA" ? deal.country : null, confidence: 65,
+        };
+        raises.push(raise);
+        newsEvidence.set(raise, `Weekly funding roundup "${roundup.title}": ${deal.line}`);
+      }
+    }
+  }
+  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
+  counters.sources.news = { seen: headlines, kept: verified.length };
+  return { headlines, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
+}
+
+async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
+  const since = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const handleToDomain = new Map(companies.filter((company) => company.xHandle).map((company) => [company.xHandle!.toLowerCase(), company.domain]));
+  const queries = [...X_KEYWORD_QUERIES.map((query) => `${query} since:${since}`), ...handleBatchQueries([...handleToDomain.keys()], since)];
+  const budget = maxCalls || 120;
+  const posts = new Map<string, XPost>();
+  let calls = 0;
+  let failures = 0;
+  for (const query of queries) {
+    if (calls >= budget || failures >= 5) break;
+    calls += 1;
+    try {
+      const { data } = await tregCall("getxapi.x.search.posts", { method: "GET", query: { q: query, product: "Latest" } }, treg);
+      failures = 0;
+      for (const post of parseGetXApiSearch(data).posts) posts.set(post.id, post);
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) break;
+      failures += 1;
+      console.warn(`x query failed: ${(error as Error).message}`);
+    }
+  }
+  const labels = await classifyPosts([...posts.values()], llm, { recallSample: 20 });
+  const rows = [...posts.values()].map((post) => {
+    const label = labels.get(post.id)!;
+    const known = handleToDomain.get(post.authorHandle.toLowerCase());
+    const guessed = known ? null : domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
+    return { post, label, companyDomain: known || guessed, guessedDomain: Boolean(guessed), jobLinks: jobLinks(post) };
+  });
+  // A guessed domain must name the company on its homepage (free fetch).
+  for (const row of rows.filter((item) => item.guessedDomain && item.label.kind !== "other")) {
+    try {
+      if (!homepageNamesCompany(await getText(`https://${row.companyDomain}/`), row.label.companyName || row.post.authorName)) {
+        counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName} (@${row.post.authorHandle})`);
+        row.companyDomain = null;
+      }
+    } catch {
+      counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName}: homepage unreachable`);
+      row.companyDomain = null;
+    }
+  }
+  for (const row of rows) {
+    if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
+  }
+  // US/Canada focus: drop signals the model places elsewhere. Weak hiring
+  // leads (mistake #2: operators or recruiters posting for others, vague
+  // "DM me" posts) are held back and listed for review instead of shown.
+  const located = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
+  for (const row of located.filter((item) => item.label.kind === "hiring")) {
+    const line = `@${row.post.authorHandle}${row.label.companyName ? ` {${row.label.companyName}}` : ""}: ${row.post.text.slice(0, 160)} :: ${row.label.leadReason || row.label.lead || "?"} | ${row.post.url}`;
+    (row.label.lead === "strong" ? counters.strongLeads! : counters.weakLeads!).push(line);
+  }
+  const signals = located.filter((row) => row.label.kind !== "hiring" || row.label.lead === "strong");
+  if (calls > 0) {
+    counters.sources.x = { seen: posts.size, kept: signals.length, ...(failures >= 5 && !posts.size ? { error: "every X search failed" } : {}) };
+    counters.xFailedBatches = labels.llmFallbackBatches;
+    counters.xUnknownCountry = signals.filter((row) => !row.label.country).length;
+    counters.xRulesMissed = labels.rulesMissed;
+    counters.xRecallChecked = labels.recallChecked;
+  }
+  const raiseRows = signals.map((row) => ({ row, raise: raiseFromPost(row.post, row.label) })).filter((item): item is { row: typeof signals[number]; raise: RaiseRecord } => Boolean(item.raise));
+  for (const { row, raise } of raiseRows) raise.companyDomain = row.companyDomain;
+  // New companies the post didn't place: look up LinkedIn HQ (~$0.002 each, 15 a run).
+  const knownDomains = new Set(companies.map((company) => company.domain));
+  const unplaced = raiseRows.filter(({ raise }) => !raise.country && raise.companyDomain && !knownDomains.has(raise.companyDomain)).slice(0, 15);
+  for (const item of unplaced) {
+    try {
+      const linkedinUrl = socialProfilesFromHtml(await getText(`https://${item.raise.companyDomain}/`)).linkedinUrl;
+      if (!linkedinUrl) continue;
+      const { data } = await tregCall("scrapecreators.x.v1-linkedin-company", { method: "GET", query: { url: linkedinUrl } }, treg);
+      const country = parseScrapeCreatorsCompany(data)?.country;
+      if (!country) continue;
+      item.raise.country = country === "US" || country === "CA" ? country : "other";
+      counters.located!.push(`${item.raise.companyName} (${item.raise.companyDomain}): ${country}${item.raise.country === "other" ? ", dropped (outside US/Canada)" : ""}`);
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) break;
+    }
+  }
+  const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
+  const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
+  return {
+    llm_fallback_batches: labels.llmFallbackBatches,
+    calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
+    stored_posts: await write("x_posts", signals), stored_raises: await write("raises", raises),
+  };
+}
+
+async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
+  const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
+  const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
+    .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
+    .slice(0, maxCalls || 60);
+  const rows = [];
+  let calls = 0;
+  let rejected = 0;
+  for (const company of targets) {
+    try {
+      const { data } = await tregCall("crawl4ai.linkedin.search.jobs", { method: "POST", body: { query: `"${company.name}"`, location: "United States", posted: "month", limit: 25 } }, treg);
+      calls += 1;
+      const candidates = postingsForCompany(parseLinkedInJobs(data), company.name).filter((posting) => isUsCanadaLocation(posting.location));
+      const confirmed = await confirmEmployer(company, candidates, llm);
+      rejected += candidates.length - confirmed.accepted.length;
+      for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) break;
+    }
+  }
+  if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
+  return { calls, companies: targets.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
+}
+
+async function runHeadcount(companies: Company[], treg: TregDeps) {
+  const month = now.toISOString().slice(0, 7);
+  const snapped = new Set((await context<{ companyDomain: string; observedOn: string }>("headcount")).filter((row) => row.observedOn.startsWith(month)).map((row) => row.companyDomain));
+  const targets = companies.filter((company) => company.linkedinUrl && company.openJobCount >= 1 && !snapped.has(company.domain))
+    .sort((a, b) => b.openJobCount - a.openJobCount).slice(0, maxCalls || 150);
+  const rows = [];
+  for (const company of targets) {
+    try {
+      const { data } = await tregCall("scrapecreators.x.v1-linkedin-company", { method: "GET", query: { url: company.linkedinUrl! } }, treg);
+      const observation = parseScrapeCreatorsCompany(data);
+      if (observation) rows.push({ companyDomain: company.domain, observedOn: now.toISOString().slice(0, 10), employeeCount: observation.employeeCount, source: "linkedin", sourceUrl: company.linkedinUrl! });
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) break;
+    }
+  }
+  if (targets.length) counters.sources.headcount = { seen: targets.length, kept: rows.length };
+  return { companies: targets.length, snapshots: rows.length, stored: await write("headcount", rows) };
+}
+
+async function runTrackers(companies: Company[], llm: LlmDeps) {
+  const [jobs, raises, headcount] = await Promise.all([
+    context<ContextJob>("jobs"),
+    context<ContextRaise>("raises"),
+    context<{ companyDomain: string; observedOn: string; employeeCount: number }>("headcount"),
+  ]);
+  const roles = await classifyTitles([...new Set(jobs.map((item) => item.title))], llm);
+  const snapshots = computeTrackers({ companies, jobs, raises, headcount, roles, now });
+  counters.raisedNoBoard = raisedWithoutBoard(companies, raises, now);
+  // Ghost check: are a sample of long-open postings really still open?
+  const old = oldPostingSample(jobs, now, 10, runKey.slice(0, 22));
+  counters.oldPostings = { checked: 0, live: [], gone: [] };
+  for (const posting of old) {
+    try {
+      const response = await fetch(posting.url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+      const body = response.ok ? await response.text() : (await response.body?.cancel(), "");
+      const line = `${posting.title} (${posting.companyDomain}) ${posting.url}`;
+      (postingStillLive(response.status, posting.url, response.url || posting.url, body) ? counters.oldPostings.live : counters.oldPostings.gone).push(line);
+      counters.oldPostings.checked += 1;
+    } catch { /* unreachable is not evidence either way */ }
+    await sleep(300);
+  }
+  return {
+    companies: snapshots.length,
+    expected: snapshots.filter((item) => item.expected.status === "expected").length,
+    scored_ghost: snapshots.filter((item) => item.ghost.score !== null).length,
+    stored: await write("trackers", snapshots),
+  };
+}
+
+/** Public list of who serves the model, at what price (probe runs only). */
+async function printOpenRouterEndpoints(model: string) {
+  try {
+    const response = await fetch(`https://openrouter.ai/api/v1/models/${model}/endpoints`, { signal: AbortSignal.timeout(20_000) });
+    const payload = await response.json() as { data?: { endpoints?: Array<{ provider_name?: string; tag?: string; quantization?: string; pricing?: Record<string, string>; supported_parameters?: string[] }> } };
+    const perM = (value?: string) => (Number(value || 0) * 1_000_000).toFixed(3);
+    for (const endpoint of payload.data?.endpoints || []) {
+      const price = endpoint.pricing || {};
+      console.log(`openrouter endpoint: ${endpoint.tag || endpoint.provider_name} in=$${perM(price.prompt)}/M out=$${perM(price.completion)}/M quant=${endpoint.quantization || "?"} reasoning=${endpoint.supported_parameters?.includes("reasoning") ?? "?"} json=${endpoint.supported_parameters?.includes("response_format") ?? "?"}`);
+    }
+    if (!payload.data?.endpoints?.length) console.log(`openrouter endpoints for ${model}: none listed (HTTP ${response.status})`);
+  } catch (error) {
+    console.warn(`openrouter endpoints lookup failed: ${(error as Error).message}`);
+  }
+}
+
+/** Probe: is SEC refusing one host or all of them? */
+async function probeSec() {
+  const userAgent = env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
+  if (!userAgent) return;
+  const urls = [
+    "https://www.sec.gov/files/company_tickers.json",
+    "https://efts.sec.gov/LATEST/search-index?forms=D&dateRange=custom&startdt=2026-12-01&enddt=2026-12-09",
+    "https://data.sec.gov/submissions/CIK0000320193.json",
+  ];
+  for (const url of urls) {
+    const where = `${new URL(url).host}${new URL(url).pathname}`;
+    try {
+      const response = await fetch(url, { headers: { "User-Agent": userAgent, "Accept-Encoding": "gzip, deflate" }, signal: AbortSignal.timeout(20_000) });
+      const body = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      console.log(`sec check ${where}: HTTP ${response.status}${response.ok ? "" : ` :: ${body.slice(0, 200)}`}`);
+    } catch (error) {
+      console.log(`sec check ${where}: ${(error as Error).message}`);
+    }
+  }
+}
+
+async function main() {
+  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "all-free", "probe"];
+  if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
+  const ledger = await openingLedger();
+  const cache = await fileCache();
+  const llmErrors = new Map<string, number>();
+  const usage = { calls: 0, prompt: 0, completion: 0, reasoning: 0, usd: 0, reported: 0, providers: {} as Record<string, number>, byTask: {} as Record<string, number> };
+  const llm: LlmDeps = {
+    config: llmConfigFromEnv(env), cache, ledger,
+    onUsage: (item) => {
+      usage.calls += 1; usage.prompt += item.promptTokens; usage.completion += item.completionTokens;
+      usage.reasoning += item.reasoningTokens; usage.usd += item.costUsd; usage.reported += item.costReported ? 1 : 0;
+      const provider = item.provider || "?";
+      usage.providers[provider] = (usage.providers[provider] || 0) + 1;
+      usage.byTask[item.task] = (usage.byTask[item.task] || 0) + item.costUsd;
+    },
+    onError: (reason) => llmErrors.set(reason.slice(0, 160), (llmErrors.get(reason.slice(0, 160)) || 0) + 1),
+  };
+  console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast} reasoning=${llm.config.reasoningEffort}` : "not configured (rules only)"}`);
+  if (probe && llm.config?.baseUrl.includes("openrouter.ai")) await printOpenRouterEndpoints(llm.config.models.fast);
+  const tregConfig = tregConfigFromEnv(env);
+  const treg = (): TregDeps => {
+    if (!tregConfig) throw new Error("TREG_TOKEN is required for this job");
+    return { config: tregConfig, ledger };
+  };
+  const companies = await context<Company>("companies");
+  if (probe) {
+    // Fill X and LinkedIn links for the busiest companies so paid probes have targets.
+    for (const company of [...companies].sort((a, b) => b.openJobCount - a.openJobCount).slice(0, 25)) {
+      try {
+        const found = socialProfilesFromHtml(await getText(`https://${company.domain}/`));
+        company.xHandle = found.xHandle;
+        company.linkedinUrl = found.linkedinUrl;
+      } catch { /* skip */ }
+    }
+    console.log(`probe: ${companies.length} companies, ${companies.filter((c) => c.xHandle).length} X handles, ${companies.filter((c) => c.linkedinUrl).length} LinkedIn pages found`);
+  }
+  const results: Record<string, unknown> = {};
+  const run = async (name: string, fn: () => Promise<unknown>) => {
+    try { results[name] = await fn(); } catch (error) { results[name] = { error: (error as Error).message }; process.exitCode = 1; }
+  };
+  if (job === "profiles" || job === "all-free") await run("profiles", () => runProfiles(companies));
+  if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies, llm));
+  if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
+  if (job === "probe") {
+    await probeSec();
+    await run("form-d", () => runFormD(companies, llm));
+    await run("news", () => runNews(companies, llm));
+  }
+  if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
+  if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
+  if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
+  if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
+  await cache.save();
+  const spend = summarizeSpend(ledger.entries);
+  if (spend.length && !dryRun) await write("spend", spend);
+  if (probe && audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.map((line) => line.text).join("\n")}\n----- end audit -----`);
+  // Mistake #3: raises with no known company would add new companies.
+  counters.newCompanies = newCompanyFlags(keptRaises, companies);
+  counters.llmConfigured = Boolean(llm.config);
+  counters.llmCalls = usage.calls;
+  counters.llmErrors = Object.fromEntries(llmErrors);
+  counters.providerRates = providerFailureRates(usage.providers, counters.llmErrors);
+  const health = checkHealth(counters);
+  for (const failure of health.failures) console.log(`::error title=Radar::${failure}`);
+  for (const warning of health.warnings) console.log(`::warning title=Radar::${warning}`);
+  if (env.GITHUB_STEP_SUMMARY) {
+    await appendFile(env.GITHUB_STEP_SUMMARY, renderReport({ runKey, health, counters, audit, costUsd: usage.usd + spend.filter((item) => item.kind === "treg").reduce((sum, item) => sum + item.usd, 0) }));
+  }
+  // A broken source or LLM turns the run red, and GitHub emails the owner.
+  if (health.failures.length) process.exitCode = 1;
+  console.log(JSON.stringify({ run_key: runKey, results, llm_errors: Object.fromEntries(llmErrors), llm_usage: usage, spend }, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

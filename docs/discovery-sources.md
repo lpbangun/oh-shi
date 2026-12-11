@@ -1,13 +1,26 @@
 # Discovery source policy
 
-Last reviewed: 2026-07-31.
+Last reviewed: 2026-12-10.
 
 Investor and accelerator pages are discovery evidence only. OH SHI publishes a
-job only after a successful, complete fetch from the employer's Ashby,
-Greenhouse, Lever, supported Workable, Recruitee, Personio, or SmartRecruiters
-source, or an
-actionable first-party structured career page. Glassdoor, LinkedIn, X, and
-authenticated social networks are never scraped.
+job as **Verified** only after a successful, complete fetch from the employer's
+Ashby, Greenhouse, Lever, supported Workable, Recruitee, Personio, or
+SmartRecruiters source, or an actionable first-party structured career page.
+
+Since December 2026 the radar also collects signals from licensed data
+providers, each with its own label. None of them can verify an opening:
+
+| Label | Source | Can verify a job? |
+| --- | --- | --- |
+| Verified | Employer's own ATS or structured careers page | Yes |
+| via LinkedIn | LinkedIn job cards bought through Treg (crawl4ai) | No, matched to a verified job when one appears |
+| Signal | X posts bought through Treg (getxapi), classified as hiring or raise | No, a job link in the post is followed and only promoted if it resolves to the employer's board |
+| Expected | Estimated hiring window after a raise | No, it is a forecast with its basis shown |
+
+Raises come from SEC Form D filings (public record), news RSS feeds and X.
+OH SHI does not log in to LinkedIn, X or any other network, and does not run
+its own scrapers against them; those reads go through paid providers that carry
+the access relationship. See [radar.md](radar.md) for the pipeline.
 
 ## Ranking method
 

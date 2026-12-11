@@ -1,0 +1,102 @@
+# Raise radar backend
+
+The radar turns raises into hiring answers: who just raised, whether they are
+hiring, when they probably will, which roles, and whether their open roles look
+live.
+
+```text
+raise in → company resolved → board found → postings verified → signals attached → trackers derived → API + MCP
+```
+
+## Jobs and schedule
+
+All jobs run from `.github/workflows/radar.yml` (free on this public repo) via
+`scripts/radar/run.ts`. The same script runs on any Node 22 box, such as a VPS
+with cron.
+
+| Job | What it does | Schedule (UTC) | Paid calls |
+| --- | --- | --- | --- |
+| `profiles` | Reads company homepages for X and LinkedIn links | daily 12:15 (`all-free`) | none |
+| `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
+| `news` | TechCrunch venture + Crunchbase News RSS → raises | daily 12:15 | LLM only when a headline has no clear company |
+| `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
+| `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
+| `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
+| `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call |
+
+Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
+to $2. Hard caps: `TREG_MONTHLY_CAP_USD` (default 5) and
+`LLM_MONTHLY_BUDGET_USD` (default 3). Every run starts from the stored
+month-to-date spend and stops calling once a cap is reached. If spend cannot be
+read, paid calls are skipped for that run.
+
+## Configuration
+
+Set these in GitHub under Settings → Secrets and variables → Actions. Never
+commit them or paste them into chat.
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `OH_SHI_BASE_URL` | variable | Already used by the refresh workflows |
+| `OH_SHI_INGEST_TOKEN` | secret | Already used; authorizes `/api/internal/radar/*` |
+| `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
+| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5 |
+| `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
+| `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
+| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |
+| `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
+| `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 3 |
+| `SEC_USER_AGENT` | variable | Required for `form-d`. Not an account or key: a plain string naming the app and a contact email you read, e.g. `OH SHI radar you@example.com`. SEC uses it to contact you instead of blocking you |
+
+As a second backstop, set a daily cap for the `ohshi_radar` customer in Treg
+(`PUT /orgs/<org>/budgets/customer/ohshi_radar` with `daily_cap_micro`).
+
+Without `LLM_API_KEY` every LLM step falls back to rules. Without `TREG_TOKEN`
+the paid jobs fail fast and the free jobs keep running.
+
+## Trackers
+
+- **Expected.** Days from a raise to the first new posting, learned from
+  companies whose board was tracked before the raise (or whose ATS publishes
+  posting dates). Estimates for industry + round are shrunk toward the round,
+  and the round toward stated priors (`TIMING_PRIORS`, an assumption until data
+  accumulates). Output: start, likely and end dates (p25, median, p75), the
+  basis, sample size and confidence. Status is `hiring`, `expected`, `quiet`
+  (window passed, no posting) or `no_recent_raise`.
+- **Predicted roles.** Role mix opened in the 120 days after comparable
+  raises, at the most specific level with at least 10 observations.
+- **Ghost.** Neutral posting-health score from 0 (fresh) to 100, with receipts:
+  share open over 60 and 90 days, reposts within 30 days, days since the last
+  new role, and openings against headcount growth. Needs 3 or more open roles.
+
+## Interfaces
+
+- `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
+- `GET /api/v1/trackers?view=expected|ghost` and `?company=<domain>`.
+- `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
+  `search_jobs`, `get_company`, `list_raises`, `list_changes`, `get_trackers`,
+  `list_x_signals`.
+- Internal, token-protected: `GET /api/internal/radar/context`,
+  `POST /api/internal/radar/import`.
+
+## Storage
+
+`drizzle/0015_radar.sql` adds `raises`, `company_profiles`, `x_posts`,
+`linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
+`spend_ledger`. The app also creates them lazily on first use.
+
+## Catching mistakes early
+
+Every run checks its own health and writes a report to the GitHub run page (the run's Summary tab):
+
+- **Run turns red** (GitHub emails the repo owner) when a source returns nothing or errors (SEC, news feeds, every X search), or when more than 20% of LLM calls fail.
+- **Warnings** on the run page cover: LLM replies cut off before answering, X batches that fell back to rules, kept X signals with no country (the US/Canada filter can't judge them), Form D raises matching no known company, and the recall check below.
+- **The three mistakes that matter most come first in the report**: (1) every raise going on the board, after a strict second LLM check that holds back funds, SPVs, debt, old rounds, roundups and wrong names, with the reason for each one held back; (2) X hiring leads rated strong (a named employer posting its own role) or weak (operators, recruiters or vague "DM me" posts), where only strong leads are shown; (3) new companies that raises would add, flagged when they look like a fund, nearly match a company we already track, or show up under two names in one run.
+- **Recall check**: each X run sends 20 posts that the rules dropped to the LLM. Anything it calls a signal is kept and listed as a rules blind spot.
+- **Hand-check table**: every kept decision per source, plus 10 sampled drops, so a weekly skim catches false positives and misses. Tested models and hand labels live in `evals/fixtures/llm-bench.json`. Re-run the comparison with the "LLM bench" workflow (name the models you're testing, since each run costs money).
+
+- **Free blind-spot checks**: guessed domains must name the company on their homepage; rounds announced more than 60 days ago, or with a Form D first sale more than a year before the filing, are rejected as old; companies that raised 14-120 days ago with no job board are listed; 10 postings open for more than 90 days are rechecked to see if they're still live (ghost check); unusable replies are counted per OpenRouter provider (cheapest-first routing includes 4-bit providers).
+- **Raise recall vs roundups**: when a feed carries a weekly "biggest funding rounds" roundup, the LLM pulls out its deals, the report shows how many US/Canada deals we already had, and the missed ones go through the second check and are added.
+- **HQ lookup**: new companies from X raises with no stated country get their LinkedIn HQ looked up (homepage link, then `scrapecreators.x.v1-linkedin-company`, ~$0.002 each, at most 15 a run, ~$0.10/mo). Anything outside the US and Canada is dropped.
+
+LLM reasoning stays at `max` (the user's choice, 2026-12-11): mistakes matter more than the roughly $1/month it adds.

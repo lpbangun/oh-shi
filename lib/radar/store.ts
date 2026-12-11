@@ -1,0 +1,248 @@
+/**
+ * D1 persistence for the radar. Every function takes the database handle so
+ * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
+ * adapter exposing the D1 prepare/bind/all/run/batch surface.
+ */
+import { RADAR_SCHEMA_STATEMENTS } from "./schema-sql";
+import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
+import type { XPost, XPostClass } from "./x-signals";
+import type { LinkedInPosting } from "./linkedin";
+import { monthKey, type SpendKind } from "./spend";
+
+const ready = new WeakSet<object>();
+
+export async function ensureRadarSchema(db: D1Database) {
+  if (ready.has(db)) return;
+  await db.batch(RADAR_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  ready.add(db);
+}
+
+function chunks<T>(items: T[], size: number) {
+  const out: T[][] = [];
+  for (let index = 0; index < items.length; index += size) out.push(items.slice(index, index + size));
+  return out;
+}
+
+type RaiseRow = {
+  id: string; company_name: string; company_domain: string | null; round_type: string;
+  round_inferred: number; amount_usd: number | null; announced_on: string; source_kind: string;
+  source_url: string; evidence_json: string; investors_json: string; industry: string | null;
+  region: string | null; country: string | null; confidence: number; first_seen_at: string;
+};
+
+function rowToRaise(row: RaiseRow): RaiseRecord & { evidence: string[] } {
+  const evidence = JSON.parse(row.evidence_json || "[]") as string[];
+  return {
+    id: row.id,
+    companyName: row.company_name,
+    companyDomain: row.company_domain,
+    roundType: row.round_type as RaiseRecord["roundType"],
+    roundInferred: Boolean(row.round_inferred),
+    amountUsd: row.amount_usd,
+    announcedOn: row.announced_on,
+    sourceKind: row.source_kind as RaiseRecord["sourceKind"],
+    sourceUrl: row.source_url,
+    evidenceUrl: evidence[0] || row.source_url,
+    evidence,
+    investors: JSON.parse(row.investors_json || "[]"),
+    industry: row.industry,
+    region: row.region,
+    country: row.country as RaiseRecord["country"],
+    confidence: row.confidence,
+  };
+}
+
+/** Merge incoming raises with stored ones for the same companies, then upsert. */
+export async function persistRaises(db: D1Database, incoming: RaiseRecord[], now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const domains = [...new Set(incoming.map((raise) => raise.companyDomain).filter((value): value is string => Boolean(value)))];
+  const names = [...new Set(incoming.map((raise) => normalizeCompanyName(raise.companyName)).filter(Boolean))];
+  const existing: Array<RaiseRecord & { evidence: string[] }> = [];
+  const lookups: Array<[string, string[]]> = [["company_domain", domains], ["name_key", names]];
+  for (const [column, values] of lookups) {
+    for (const group of chunks(values, 80)) {
+      const rows = await db.prepare(`SELECT * FROM raises WHERE ${column} IN (${group.map(() => "?").join(",")})`)
+        .bind(...group).all<RaiseRow>();
+      existing.push(...rows.results.map(rowToRaise));
+    }
+  }
+  const seen = new Set<string>();
+  const unique = existing.filter((row) => !seen.has(row.id!) && seen.add(row.id!));
+  const merged = mergeRaises([...unique, ...incoming]);
+  const firstSeen = new Map(unique.map((row) => [row.id!, now]));
+  const statements = merged.map((raise) => db.prepare(`INSERT INTO raises (
+      id, company_name, company_domain, company_key, name_key, round_type, round_inferred, amount_usd,
+      announced_on, source_kind, source_url, evidence_json, investors_json, industry, region,
+      country, confidence, first_seen_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET company_name=excluded.company_name, name_key=excluded.name_key,
+      company_domain=excluded.company_domain, company_key=excluded.company_key,
+      round_type=excluded.round_type, round_inferred=excluded.round_inferred,
+      amount_usd=excluded.amount_usd, announced_on=excluded.announced_on,
+      source_kind=excluded.source_kind, source_url=excluded.source_url,
+      evidence_json=excluded.evidence_json, investors_json=excluded.investors_json,
+      industry=excluded.industry, region=excluded.region, country=excluded.country,
+      confidence=excluded.confidence, updated_at=excluded.updated_at`).bind(
+    raise.id!, raise.companyName, raise.companyDomain, companyKey(raise), normalizeCompanyName(raise.companyName), raise.roundType,
+    raise.roundInferred ? 1 : 0, raise.amountUsd, raise.announcedOn, raise.sourceKind,
+    raise.sourceUrl, JSON.stringify(raise.evidence.slice(0, 10)), JSON.stringify(raise.investors.slice(0, 20)),
+    raise.industry, raise.region, raise.country, raise.confidence,
+    firstSeen.get(raise.id!) || now, now,
+  ));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return { stored: merged.length, mergedWithExisting: unique.length };
+}
+
+export async function listRecentRaises(db: D1Database, options: { days: number; limit: number; offset: number; now?: Date }) {
+  await ensureRadarSchema(db);
+  const since = new Date((options.now || new Date()).getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db.prepare(`SELECT * FROM raises WHERE announced_on >= ?
+    AND (country IS NULL OR country IN ('US','CA'))
+    ORDER BY announced_on DESC, company_name, id LIMIT ? OFFSET ?`)
+    .bind(since, options.limit, options.offset).all<RaiseRow>();
+  return rows.results.map((row) => {
+    const raise = rowToRaise(row);
+    return {
+      id: raise.id, company_name: raise.companyName, company_domain: raise.companyDomain,
+      round_type: raise.roundType, round_inferred: raise.roundInferred, amount_usd: raise.amountUsd,
+      announced_on: raise.announcedOn, source_kind: raise.sourceKind, evidence: raise.evidence,
+      investors: raise.investors, industry: raise.industry, region: raise.region,
+      country: raise.country, confidence: raise.confidence,
+    };
+  });
+}
+
+export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; label: XPostClass; companyDomain: string | null; jobLinks: string[] }>, now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map(({ post, label, companyDomain, jobLinks }) => db.prepare(`INSERT INTO x_posts (
+      id, url, author_handle, company_domain, company_name, posted_at, text, kind, roles_json,
+      job_links_json, classifier, confidence, observed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, roles_json=excluded.roles_json,
+      company_domain=COALESCE(excluded.company_domain, x_posts.company_domain),
+      company_name=COALESCE(excluded.company_name, x_posts.company_name),
+      classifier=excluded.classifier, confidence=excluded.confidence`).bind(
+    post.id, post.url, post.authorHandle, companyDomain, label.companyName, post.postedAt,
+    post.text.slice(0, 2000), label.kind, JSON.stringify(label.roles), JSON.stringify(jobLinks),
+    label.classifier, Math.round(label.confidence), now,
+  ));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+export async function persistLinkedInPostings(db: D1Database, rows: Array<LinkedInPosting & { companyDomain: string }>, now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT INTO linkedin_postings (
+      job_id, company_domain, company_name, title, location, posted_on, url, first_seen_at, last_seen_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(job_id) DO UPDATE SET last_seen_at=excluded.last_seen_at, title=excluded.title,
+      location=excluded.location`).bind(
+    row.jobId, row.companyDomain, row.companyName, row.title, row.location, row.postedOn, row.url, now, now,
+  ));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+export async function persistHeadcount(db: D1Database, rows: Array<{ companyDomain: string; observedOn: string; employeeCount: number; source: string; sourceUrl: string }>) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO headcount_snapshots (
+      company_domain, observed_on, employee_count, source, source_url) VALUES (?, ?, ?, ?, ?)`)
+    .bind(row.companyDomain, row.observedOn, row.employeeCount, row.source, row.sourceUrl));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+export async function persistProfiles(db: D1Database, rows: Array<{ companyDomain: string; xHandle: string | null; linkedinUrl: string | null }>, now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT INTO company_profiles (company_domain, x_handle, linkedin_url, checked_at)
+    VALUES (?, ?, ?, ?) ON CONFLICT(company_domain) DO UPDATE SET
+      x_handle=COALESCE(excluded.x_handle, company_profiles.x_handle),
+      linkedin_url=COALESCE(excluded.linkedin_url, company_profiles.linkedin_url),
+      checked_at=excluded.checked_at`).bind(row.companyDomain, row.xHandle, row.linkedinUrl, now));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+export type TrackerSnapshotInput = {
+  companyDomain: string;
+  companyName: string;
+  modelVersion: string;
+  expected: { status: string } & Record<string, unknown>;
+  roles: unknown;
+  ghost: { score: number | null } & Record<string, unknown>;
+};
+
+export async function persistTrackers(db: D1Database, rows: TrackerSnapshotInput[], now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO tracker_snapshots (
+      company_domain, company_name, computed_at, model_version, expected_json, roles_json,
+      ghost_json, expected_status, ghost_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+    row.companyDomain, row.companyName, now, row.modelVersion, JSON.stringify(row.expected),
+    JSON.stringify(row.roles), JSON.stringify(row.ghost), row.expected.status, row.ghost.score,
+  ));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+type TrackerRow = {
+  company_domain: string; company_name: string; computed_at: string; model_version: string;
+  expected_json: string; roles_json: string; ghost_json: string;
+};
+
+function trackerRow(row: TrackerRow) {
+  return {
+    company_domain: row.company_domain,
+    company_name: row.company_name,
+    computed_at: row.computed_at,
+    model_version: row.model_version,
+    expected: JSON.parse(row.expected_json),
+    predicted_roles: JSON.parse(row.roles_json),
+    ghost: JSON.parse(row.ghost_json),
+  };
+}
+
+export async function readTracker(db: D1Database, companyDomain: string) {
+  await ensureRadarSchema(db);
+  const row = await db.prepare("SELECT * FROM tracker_snapshots WHERE company_domain=?").bind(companyDomain).first<TrackerRow>();
+  return row ? trackerRow(row) : null;
+}
+
+export async function listTrackers(db: D1Database, options: { view: "expected" | "ghost"; limit: number; offset: number }) {
+  await ensureRadarSchema(db);
+  const sql = options.view === "expected"
+    ? `SELECT * FROM tracker_snapshots WHERE expected_status='expected'
+       ORDER BY json_extract(expected_json, '$.window.likely'), company_domain LIMIT ? OFFSET ?`
+    : `SELECT * FROM tracker_snapshots WHERE ghost_score IS NOT NULL
+       ORDER BY ghost_score DESC, company_domain LIMIT ? OFFSET ?`;
+  const rows = await db.prepare(sql).bind(options.limit, options.offset).all<TrackerRow>();
+  return rows.results.map(trackerRow);
+}
+
+export async function recentXSignals(db: D1Database, options: { companyDomain?: string; limit: number }) {
+  await ensureRadarSchema(db);
+  const rows = options.companyDomain
+    ? await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
+        FROM x_posts WHERE company_domain=? AND kind<>'other' ORDER BY posted_at DESC LIMIT ?`).bind(options.companyDomain, options.limit).all()
+    : await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
+        FROM x_posts WHERE kind<>'other' ORDER BY posted_at DESC LIMIT ?`).bind(options.limit).all();
+  return rows.results;
+}
+
+export async function recordSpend(db: D1Database, runKey: string, rows: Array<{ kind: SpendKind; provider: string; usd: number; units: number }>, now = new Date()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO spend_ledger (
+      run_key, month, kind, provider, usd_micro, units, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(runKey, monthKey(now), row.kind, row.provider, Math.round(row.usd * 1_000_000), row.units, now.toISOString()));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+export async function monthSpend(db: D1Database, now = new Date()) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT kind, provider, SUM(usd_micro) AS micro, SUM(units) AS units
+    FROM spend_ledger WHERE month=? GROUP BY kind, provider ORDER BY kind, provider`).bind(monthKey(now))
+    .all<{ kind: SpendKind; provider: string; micro: number; units: number }>();
+  const totals = { llm: 0, treg: 0 } as Record<SpendKind, number>;
+  for (const row of rows.results) totals[row.kind] += row.micro / 1_000_000;
+  return { month: monthKey(now), totals, byProvider: rows.results.map((row) => ({ ...row, usd: row.micro / 1_000_000 })) };
+}
