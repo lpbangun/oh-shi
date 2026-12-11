@@ -23,6 +23,7 @@ import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, 
 import { confirmEmployer, isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
+import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
 import { headlineToRaise, rssItems, type RssItem } from "../../lib/radar/news";
 
@@ -46,7 +47,25 @@ const audit: AuditLine[] = [];
 const note = (task: AuditLine["task"], positive: boolean, line: string) => {
   if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
 };
-const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {} };
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [] };
+const keptRaises: RaiseRecord[] = [];
+
+/** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
+async function checkedRaises(candidates: RaiseCandidate[], llm: LlmDeps) {
+  const verdicts = await verifyRaises(candidates, llm);
+  const ok: RaiseRecord[] = [];
+  for (const [candidate, verdict] of verdicts) {
+    const label = `${candidate.raise.companyName} | ${candidate.raise.roundType} | ${candidate.raise.amountUsd ? `$${(candidate.raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${candidate.raise.sourceKind} | ${candidate.raise.evidenceUrl}`;
+    if (verdict.ok) {
+      ok.push(candidate.raise);
+      counters.raisesShown!.push(`${label}${verdict.checked ? "" : " (unchecked: no LLM)"}`);
+    } else {
+      counters.raisesRejected!.push(`${label} :: ${verdict.problem}`);
+    }
+  }
+  keptRaises.push(...ok);
+  return ok;
+}
 
 function required(name: string) {
   const value = env[name]?.trim();
@@ -181,7 +200,7 @@ async function runProfiles(companies: Company[]) {
   return { checked: stale.length, found_x: rows.filter((row) => row.xHandle).length, found_linkedin: rows.filter((row) => row.linkedinUrl).length, stored: await write("profiles", rows) };
 }
 
-async function runFormD(companies: Company[]) {
+async function runFormD(companies: Company[], llm: LlmDeps) {
   const userAgent = required("SEC_USER_AGENT").replace(/^["']|["']$/g, "");
   // Shape only, never the value: SEC wants "Name contact@email".
   console.log(`sec ua: ${userAgent.length} chars, ${userAgent.split(/\s+/).length} words, email=${/\S+@\S+\.\S+/.test(userAgent)}, quotes_stripped=${userAgent !== required("SEC_USER_AGENT")}, source=${env.SEC_UA_SOURCE || "?"}`);
@@ -223,6 +242,7 @@ async function runFormD(companies: Company[]) {
     }
   }
   let firstError = "";
+  const formDEvidence = new Map<RaiseRecord, string>();
   for (const entry of entries.slice(0, limit)) {
     const url = primaryDocUrl(entry);
     if (!url) continue;
@@ -235,14 +255,16 @@ async function runFormD(companies: Company[]) {
       if (!raise) continue;
       raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
       raises.push(raise);
+      formDEvidence.set(raise, `SEC Form D: ${filing.companyName}, ${filing.entityType || "entity ?"}, industry ${filing.industryGroup}, state ${filing.state}, incorporated ${filing.yearOfInc ?? "?"}, equity sold $${filing.totalAmountSold}`);
     } catch (error) {
       firstError ||= (error as Error).message.slice(0, 200); // one bad filing never stops the run
     }
   }
   if (firstError) console.warn(`form-d first filing error: ${firstError}`);
-  counters.sources["form-d"] = { seen: entries.length, kept: raises.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
-  counters.formDMatched = raises.filter((raise) => raise.companyDomain).length;
-  return { listed_via: listedVia, listed: entries.length, filings, raises: raises.length, matched: raises.filter((raise) => raise.companyDomain).length, stored: await write("raises", raises) };
+  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName })), llm);
+  counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
+  counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
+  return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
 }
 
 const DEFAULT_FEEDS = ["https://techcrunch.com/category/venture/feed/", "https://news.crunchbase.com/feed/"];
@@ -252,6 +274,7 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   const feeds = env.RADAR_NEWS_FEEDS ? env.RADAR_NEWS_FEEDS.split(",").map((item) => item.trim()) : DEFAULT_FEEDS;
   const raises: RaiseRecord[] = [];
   let headlines = 0;
+  const newsEvidence = new Map<RaiseRecord, string>();
   const via = { llm: 0, rules: 0 };
   for (const feed of feeds) {
     let items: RssItem[] = [];
@@ -264,10 +287,12 @@ async function runNews(companies: Company[], llm: LlmDeps) {
       via[result.via] += 1;
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
       raises.push(result.raise);
+      newsEvidence.set(result.raise, `${item.title}. ${item.description}`);
     }
   }
-  counters.sources.news = { seen: headlines, kept: raises.length };
-  return { headlines, raises: raises.length, decided_by: via, stored: await write("raises", raises) };
+  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
+  counters.sources.news = { seen: headlines, kept: verified.length };
+  return { headlines, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
 }
 
 async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
@@ -300,8 +325,15 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   for (const row of rows) {
     if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
   }
-  // US/Canada focus: drop signals the model places elsewhere.
-  const signals = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
+  // US/Canada focus: drop signals the model places elsewhere. Weak hiring
+  // leads (mistake #2: operators or recruiters posting for others, vague
+  // "DM me" posts) are held back and listed for review instead of shown.
+  const located = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
+  for (const row of located.filter((item) => item.label.kind === "hiring")) {
+    const line = `@${row.post.authorHandle}${row.label.companyName ? ` {${row.label.companyName}}` : ""}: ${row.post.text.slice(0, 160)} :: ${row.label.leadReason || row.label.lead || "?"} | ${row.post.url}`;
+    (row.label.lead === "strong" ? counters.strongLeads! : counters.weakLeads!).push(line);
+  }
+  const signals = located.filter((row) => row.label.kind !== "hiring" || row.label.lead === "strong");
   if (calls > 0) {
     counters.sources.x = { seen: posts.size, kept: signals.length, ...(failures >= 5 && !posts.size ? { error: "every X search failed" } : {}) };
     counters.xFailedBatches = labels.llmFallbackBatches;
@@ -309,7 +341,8 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
     counters.xRulesMissed = labels.rulesMissed;
     counters.xRecallChecked = labels.recallChecked;
   }
-  const raises = signals.map((row) => raiseFromPost(row.post, row.label)).filter((raise): raise is RaiseRecord => Boolean(raise));
+  const raiseRows = signals.map((row) => ({ row, raise: raiseFromPost(row.post, row.label) })).filter((item): item is { row: typeof signals[number]; raise: RaiseRecord } => Boolean(item.raise));
+  const raises = await checkedRaises(raiseRows.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
@@ -455,11 +488,11 @@ async function main() {
     try { results[name] = await fn(); } catch (error) { results[name] = { error: (error as Error).message }; process.exitCode = 1; }
   };
   if (job === "profiles" || job === "all-free") await run("profiles", () => runProfiles(companies));
-  if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies));
+  if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies, llm));
   if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
   if (job === "probe") {
     await probeSec();
-    await run("form-d", () => runFormD(companies));
+    await run("form-d", () => runFormD(companies, llm));
     await run("news", () => runNews(companies, llm));
   }
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
@@ -470,6 +503,8 @@ async function main() {
   const spend = summarizeSpend(ledger.entries);
   if (spend.length && !dryRun) await write("spend", spend);
   if (probe && audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.map((line) => line.text).join("\n")}\n----- end audit -----`);
+  // Mistake #3: raises with no known company would add new companies.
+  counters.newCompanies = newCompanyFlags(keptRaises, companies);
   counters.llmConfigured = Boolean(llm.config);
   counters.llmCalls = usage.calls;
   counters.llmErrors = Object.fromEntries(llmErrors);

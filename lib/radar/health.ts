@@ -23,6 +23,12 @@ export type RunCounters = {
   xRulesMissed?: string[];
   xRecallChecked?: number;
   formDMatched?: number;
+  /** The three mistakes the user notices first, listed at the top of the report. */
+  raisesShown?: string[];
+  raisesRejected?: string[];
+  strongLeads?: string[];
+  weakLeads?: string[];
+  newCompanies?: Array<{ name: string; sources: string[]; flags: string[] }>;
 };
 
 export type Health = { failures: string[]; warnings: string[] };
@@ -53,6 +59,14 @@ export function checkHealth(counters: RunCounters): Health {
   if (counters.xRulesMissed?.length) {
     warnings.push(`X recall: the rules dropped ${counters.xRulesMissed.length} of ${counters.xRecallChecked} sampled posts that the LLM calls signals (${counters.xRulesMissed.slice(0, 5).join(", ")})`);
   }
+  const shown = counters.raisesShown?.length || 0;
+  const rejected = counters.raisesRejected?.length || 0;
+  if (rejected && rejected / (shown + rejected) > 0.3) warnings.push(`Raises: the second check rejected ${rejected} of ${shown + rejected}, so the first-pass filters are letting junk through`);
+  const strong = counters.strongLeads?.length || 0;
+  const weak = counters.weakLeads?.length || 0;
+  if (weak && weak / (strong + weak) > 0.5) warnings.push(`X hiring: ${weak} of ${strong + weak} leads were weak (operators, recruiters, vague posts) and held back`);
+  const flagged = (counters.newCompanies || []).filter((item) => item.flags.length);
+  if (flagged.length) warnings.push(`New companies: ${flagged.length} of ${counters.newCompanies!.length} candidates are flagged (fund names, near-duplicates)`);
   const formDKept = counters.sources["form-d"]?.kept || 0;
   if (formDKept >= 5 && counters.formDMatched === 0) warnings.push(`Form D: none of ${formDKept} raises matched a known company (domain resolution gap)`);
   return { failures, warnings };
@@ -81,6 +95,19 @@ export function renderReport(input: { runKey: string; health: Health; counters: 
   lines.push("", "| Source | Seen | Kept |", "|---|---|---|");
   for (const [name, source] of Object.entries(counters.sources)) lines.push(`| ${name} | ${source.seen} | ${source.kept} |`);
   lines.push("", `LLM calls: ${counters.llmCalls}, cost this run: $${input.costUsd.toFixed(4)}`, "");
+  // The three mistakes the user notices first come before everything else.
+  const list = (title: string, items: string[] | undefined, mark: string, hint: string) => {
+    if (!items?.length) return;
+    lines.push(`### ${title} (${items.length})`, "", hint, "");
+    for (const item of items.slice(0, 80)) lines.push(`- ${mark} ${item.replace(/\s+/g, " ").slice(0, 300)}`);
+    lines.push("");
+  };
+  list("1. Raises going on the board", counters.raisesShown, "✅", "Passed the strict second check. Any wrong one here is a miss to report.");
+  list("Raises held back by the second check", counters.raisesRejected, "⛔", "Rejected with a reason. A real raise here is a false rejection.");
+  list("2. X hiring leads shown (strong)", counters.strongLeads, "✅", "Named employer posting its own role. A weak lead here is a miss.");
+  list("X hiring leads held back (weak)", counters.weakLeads, "⛔", "Operators, recruiters, vague posts. A good lead here is a false rejection.");
+  const newCompanies = (counters.newCompanies || []).map((item) => `${item.flags.length ? "⚠️ " : ""}${item.name} [${item.sources.join(", ")}]${item.flags.length ? ` :: ${item.flags.join("; ")}` : ""}`);
+  list("3. New companies from raises", newCompanies.sort((a, b) => Number(b.startsWith("⚠️")) - Number(a.startsWith("⚠️"))), "•", "Raises with no company we track yet. Flags mark likely funds and duplicates.");
   for (const task of ["x", "news", "form_d", "linkedin"] as const) {
     const rows = audit.filter((line) => line.task === task);
     if (!rows.length) continue;

@@ -34,6 +34,9 @@ export type XPostClass = {
   classifier: "rules" | "llm";
   /** ISO country of the company or role, when the LLM can tell. */
   country?: string | null;
+  /** Hiring posts: strong = the employer itself, named, with a role or jobs link. */
+  lead?: "strong" | "weak" | null;
+  leadReason?: string | null;
 };
 
 /** LLMs reply on 0-1 or 0-100; store 0-100. */
@@ -141,13 +144,15 @@ function validateClasses(ids: Set<string>) {
         confidence: confidence100(item.confidence),
         classifier: "llm",
         country: typeof item.country === "string" && /^[A-Za-z]{2}$/.test(item.country) ? item.country.toUpperCase() : null,
+        lead: kind === "hiring" ? (item.lead === "strong" ? "strong" : "weak") : null,
+        leadReason: kind === "hiring" && typeof item.lead_reason === "string" ? item.lead_reason.slice(0, 100) : null,
       });
     }
     return out;
   };
 }
 
-const X_CLASSIFY_SYSTEM = "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. confidence 0-100.";
+const X_CLASSIFY_SYSTEM = "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. For kind=hiring also rate lead: strong only when the hiring company is named, the author is that company or its founder/employee, and a concrete role or jobs link is given; weak when the company is unnamed, the author is an operator, recruiter or agency posting roles for other or several companies, or it is a vague 'we are hiring, DM me'. lead_reason = a few words. confidence 0-100.";
 
 /**
  * Classify posts: rules first, LLM for the ambiguous rest in batches of 20.
@@ -169,10 +174,10 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
     }
   }
   const askLlm = (batch: XPost[]) => completeJson({
-    task: "x_classify_v2",
+    task: "x_classify_v3",
     system: X_CLASSIFY_SYSTEM,
     user: JSON.stringify({
-      schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","country":"US|null","confidence":0}]}',
+      schema: '{"posts":[{"id":"","kind":"hiring|raise|other","roles":[""],"company":"","country":"US|null","lead":"strong|weak|null","lead_reason":"","confidence":0}]}',
       posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
     }),
     maxTokens: 1200,

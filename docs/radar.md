@@ -91,6 +91,7 @@ Every run checks its own health and writes a report to the GitHub run page (the 
 
 - **Run turns red** (GitHub emails the repo owner) when a source returns nothing or errors (SEC, news feeds, every X search), or when more than 20% of LLM calls fail.
 - **Warnings** on the run page cover: LLM replies cut off before answering, X batches that fell back to rules, kept X signals with no country (the US/Canada filter can't judge them), Form D raises matching no known company, and the recall check below.
+- **The three mistakes that matter most come first in the report**: (1) every raise going on the board, after a strict second LLM check that holds back funds, SPVs, debt, old rounds, roundups and wrong names, with the reason for each one held back; (2) X hiring leads rated strong (a named employer posting its own role) or weak (operators, recruiters or vague "DM me" posts), where only strong leads are shown; (3) new companies that raises would add, flagged when they look like a fund, nearly match a company we already track, or show up under two names in one run.
 - **Recall check**: each X run sends 20 posts that the rules dropped to the LLM. Anything it calls a signal is kept and listed as a rules blind spot.
 - **Hand-check table**: every kept decision per source, plus 10 sampled drops, so a weekly skim catches false positives and misses. Tested models and hand labels live in `evals/fixtures/llm-bench.json`. Re-run the comparison with the "LLM bench" workflow (name the models you're testing, since each run costs money).
 

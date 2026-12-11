@@ -376,3 +376,42 @@ test("X recall check asks the LLM about posts the rules dropped and keeps what t
   assert.deepEqual(labels.rulesMissed, ["@p1 (raise)"]);
   assert.equal(labels.get("p1")?.kind, "raise");
 });
+
+test("raise second check holds back rejected and unanswered raises", async () => {
+  const { verifyRaises } = await import("../lib/radar/verify");
+  const raise = (companyName: string): RaiseRecord => ({ companyName, companyDomain: null, roundType: "seed", roundInferred: false, amountUsd: 5_000_000,
+    announcedOn: "2026-12-10", sourceKind: "news", sourceUrl: "s", evidenceUrl: "e", investors: [], industry: null, region: null, country: null, confidence: 70 });
+  const candidates = [{ raise: raise("Acme"), evidence: "Acme raises $5M seed" }, { raise: raise("Khosla Ventures"), evidence: "Khosla files to raise $6B fund" }, { raise: raise("Ghost"), evidence: "?" }];
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const verdicts = await verifyRaises(candidates, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{ id: "0", ok: true }, { id: "1", ok: false, problem: "VC fund" }] }) } }] })) as typeof fetch });
+  assert.deepEqual([...verdicts.values()].map((item) => item.ok), [true, false, false]);
+  assert.equal(verdicts.get(candidates[2])!.problem, "second check gave no answer");
+  const offline = await verifyRaises(candidates, { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
+  assert.ok([...offline.values()].every((item) => item.ok && !item.checked), "without an LLM raises pass unchecked");
+});
+
+test("new-company flags catch funds, near-duplicates and same-run variants", async () => {
+  const { newCompanyFlags } = await import("../lib/radar/verify");
+  const raise = (companyName: string, sourceKind: RaiseRecord["sourceKind"] = "x"): RaiseRecord => ({ companyName, companyDomain: null, roundType: "seed", roundInferred: false, amountUsd: null,
+    announcedOn: "2026-12-10", sourceKind, sourceUrl: "s", evidenceUrl: "e", investors: [], industry: null, region: null, country: null, confidence: 60 });
+  const flags = newCompanyFlags([raise("Runlayr"), raise("Acme Capital Partners"), raise("Blynt AI"), raise("Blynt", "news"), raise("Harvey"), raise("Fresh Startup")],
+    [{ name: "Runlayer", domain: "runlayer.com" }, { name: "Harvey", domain: "harvey.ai" }]);
+  const byName = new Map(flags.map((item) => [item.name, item]));
+  assert.ok(byName.get("Runlayr")!.flags.some((flag) => flag.includes("near-duplicate of Runlayer")));
+  assert.ok(byName.get("Acme Capital Partners")!.flags.includes("looks like a fund or vehicle"));
+  assert.ok(!byName.has("Harvey"), "known company is not new");
+  assert.deepEqual(byName.get("Blynt AI")!.sources, ["x", "news"], "Blynt AI and Blynt normalize to one candidate");
+  assert.deepEqual(byName.get("Fresh Startup")!.flags, []);
+});
+
+test("X hiring leads carry a strong/weak rating", async () => {
+  const post = { id: "h1", url: "", text: "We're hiring a founding engineer at Acme: jobs.ashbyhq.com/acme", authorHandle: "acme", authorName: "Acme", authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false };
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const labels = await classifyPosts([post, { ...post, id: "h2", authorHandle: "ops" }], { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ posts: [
+      { id: "h1", kind: "hiring", company: "Acme", lead: "strong", lead_reason: "employer, role named" },
+      { id: "h2", kind: "hiring", company: "Acme", lead: "strong?", lead_reason: "operator posting for clients" }] }) } }] })) as typeof fetch });
+  assert.equal(labels.get("h1")!.lead, "strong");
+  assert.equal(labels.get("h2")!.lead, "weak", "anything but an explicit strong is weak");
+});
