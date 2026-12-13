@@ -4,6 +4,7 @@
  */
 import { roundTypeFromText, type RoundType } from "./raises";
 import type { Role } from "./roles";
+import { findLinkedInReposts, type LinkedInRepost, type LinkedInRepostRow } from "./reposts";
 import {
   buildTimingModel, expectedTracker, ghostTracker, predictRoles,
   type GhostJob, type HeadcountPoint, type RoleObservation, type TimingObservation,
@@ -51,8 +52,12 @@ export function computeTrackers(input: {
   raises: ContextRaise[];
   headcount: Array<{ companyDomain: string; observedOn: string; employeeCount: number }>;
   roles: Map<string, Role>; // title -> role
+  /** Optional LinkedIn posting history; feeds the ghost tracker's repost component. */
+  linkedin?: LinkedInRepostRow[];
   now: Date;
 }) {
+  const linkedinByCompany = new Map<string, LinkedInRepost[]>();
+  for (const item of findLinkedInReposts(input.linkedin || [], input.now)) linkedinByCompany.set(item.companyDomain, [...(linkedinByCompany.get(item.companyDomain) || []), item]);
   const jobsByCompany = new Map<string, ContextJob[]>();
   for (const job of input.jobs) jobsByCompany.set(job.companyDomain, [...(jobsByCompany.get(job.companyDomain) || []), job]);
   const headcountByCompany = new Map<string, HeadcountPoint[]>();
@@ -97,7 +102,7 @@ export function computeTrackers(input: {
       status: job.status === "verified_open" || job.status === "open" ? "open" : "closed",
       firstSeenAt: new Date(postedAt(job)).toISOString(), closedAt: job.closedAt,
     }));
-    const ghost = ghostTracker(ghostJobs, headcountByCompany.get(company.domain) || [], input.now);
+    const ghost = ghostTracker(ghostJobs, headcountByCompany.get(company.domain) || [], input.now, linkedinByCompany.get(company.domain) || []);
     return {
       companyDomain: company.domain,
       companyName: company.name,

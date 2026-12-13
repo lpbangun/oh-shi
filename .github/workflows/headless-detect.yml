@@ -1,0 +1,43 @@
+name: Headless board detection
+
+# Renders JS-only careers pages in Chrome and reports the ATS boards they load.
+# The Worker re-derives and verifies every detection before anything publishes.
+on:
+  schedule:
+    - cron: "45 5 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Companies to render (1-500)
+        required: false
+        default: "150"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headless-detect
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Render careers pages with the runner's Chrome
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          HEADLESS_LIMIT: ${{ inputs.limit || '150' }}
+          HEADLESS_CHANNEL: chrome
+        run: pnpm exec tsx scripts/discovery/headless-detect.ts

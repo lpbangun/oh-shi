@@ -15,8 +15,12 @@ export type LinkedInPosting = {
   title: string;
   location: string;
   postedOn: string | null;
+  /** LinkedIn shows "Reposted 2 weeks ago" on the card when the employer reposted. */
+  reposted?: boolean;
   url: string;
 };
+
+export const isRepostedText = (text: unknown) => typeof text === "string" && /\breposted\b/i.test(text);
 
 export function parseLinkedInJobs(payload: unknown): LinkedInPosting[] {
   const rows = (payload as { rows?: Array<Record<string, unknown>> })?.rows || [];
@@ -31,6 +35,7 @@ export function parseLinkedInJobs(payload: unknown): LinkedInPosting[] {
       title: String(row.title || "").slice(0, 300),
       location: String(row.location || ""),
       postedOn: typeof row.posted_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.posted_on) ? row.posted_on : null,
+      reposted: isRepostedText(row.posted),
       url: url.split("?")[0],
     });
   }
@@ -96,6 +101,29 @@ export function parseScrapeCreatorsCompany(payload: unknown): HeadcountObservati
     name: String(data.name || ""),
     website: typeof data.website === "string" ? data.website : null,
     country: typeof (data.location as { country?: unknown } | undefined)?.country === "string" ? String((data.location as { country: string }).country).toUpperCase().slice(0, 2) : null,
+  };
+}
+
+/** Headcount provider: ScrapeCreators by default, Blitz when HEADCOUNT_PROVIDER=blitz. */
+export type HeadcountProvider = "scrapecreators" | "blitz";
+
+export function headcountProviderFromEnv(env: Record<string, string | undefined>): HeadcountProvider {
+  return env.HEADCOUNT_PROVIDER?.trim().toLowerCase() === "blitz" ? "blitz" : "scrapecreators";
+}
+
+/** blitzapi.companies.enrich: {found, company:{employees_on_linkedin, hq:{country_code}}}. */
+export function parseBlitzCompany(payload: unknown, linkedinUrl: string): HeadcountObservation | null {
+  const data = payload as { found?: unknown; company?: Record<string, unknown> };
+  const company = data?.company;
+  const count = Number(company?.employees_on_linkedin);
+  if (!data || data.found !== true || !company || company.employees_on_linkedin === null || company.employees_on_linkedin === undefined || !Number.isFinite(count) || count < 0) return null;
+  const hq = company.hq as { country_code?: unknown } | undefined;
+  return {
+    employeeCount: Math.round(count),
+    linkedinUrl,
+    name: String(company.name || ""),
+    website: typeof company.website === "string" ? company.website : null,
+    country: typeof hq?.country_code === "string" ? hq.country_code.toUpperCase().slice(0, 2) : null,
   };
 }
 

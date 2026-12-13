@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import { IMPORT_BATCH_LIMIT, IMPORT_KINDS, validateRaise, type ImportKind } from "@/lib/radar/import";
 import {
-  persistHeadcount, persistLinkedInPostings, persistProfiles, persistRaises,
+  persistConfirmations, persistFreeCheckLedger, persistHeadcount, persistLinkedInPostings, persistProfiles, persistRaises,
   persistTrackers, persistXPosts, recordSpend,
 } from "@/lib/radar/store";
 import type { RaiseRecord } from "@/lib/radar/raises";
@@ -51,6 +51,13 @@ export async function POST(request: Request) {
     stored = await persistProfiles(db, records as Parameters<typeof persistProfiles>[1]);
   } else if (kind === "trackers") {
     stored = await persistTrackers(db, records as Parameters<typeof persistTrackers>[1]);
+  } else if (kind === "confirmations") {
+    stored = await persistConfirmations(db, (records as Parameters<typeof persistConfirmations>[1]).filter((row) =>
+      typeof row?.id === "string" && ["confirmed", "conflicting", "not_found"].includes(row.confirmStatus) && /^(free:(sec|news|site|none)|aviato)$/.test(row.confirmedBy) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(row.confirmedAt) && (row.evidenceUrl == null || /^https:\/\//.test(row.evidenceUrl))));
+  } else if (kind === "free_check_ledger") {
+    stored = await persistFreeCheckLedger(db, body.run_key!, new Date().toISOString().slice(0, 10), (records as Parameters<typeof persistFreeCheckLedger>[3]).filter((row) =>
+      typeof row?.method === "string" && /^[a-z:]{3,40}$/.test(row.method) && [row.attempts, row.answered, row.blocked, row.errors].every((value) => Number.isInteger(value) && value >= 0)));
   } else if (kind === "spend") {
     stored = await recordSpend(db, body.run_key!, records as Parameters<typeof recordSpend>[2]);
   }

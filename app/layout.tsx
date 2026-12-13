@@ -60,6 +60,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Link href="/" className="brand-mark" aria-label="OH SHI home">OH SHI<em>!</em></Link>
             <BrandExpansion className="brand-expansion" />
             <nav className="header-nav" aria-label="Primary navigation">
+              <Link href="/raises" className="nav-link">Raises</Link>
               <Link href="/about" className="nav-link">About</Link>
               <a
                 className="nav-link github-link"
@@ -90,6 +91,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <div className="footer-links">
               <Link href="/api/v1/companies">companies.json</Link>
               <Link href="/api/v1/jobs">jobs.json</Link>
+              <Link href="/api/v1/raises">raises.json</Link>
               <Link href="/api/v1/changes">changes</Link>
               <Link href="/exports/jobs.jsonl">jobs.jsonl</Link>
               <Link href="/exports/daily-changes.json">daily-changes export</Link>

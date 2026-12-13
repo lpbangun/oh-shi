@@ -49,13 +49,30 @@ export function discoveryRunnableSql(queueAlias = "q") {
 }
 
 /**
- * Newest, never-attempted leads first. Oldest FIFO was burying today's YC/news
- * domains behind thousands of prior `needs_review` misses, so the watchlist
- * stopped growing even when the directory had new companies.
+ * Deterministic queue order: never-attempted candidates first (newest first),
+ * then robots-blocked retries that became runnable under a newer pipeline
+ * version, then every other retry. Oldest FIFO was burying today's YC/news
+ * domains behind thousands of prior `needs_review` misses.
  */
 export function discoveryQueueOrderSql(queueAlias = "q") {
   if (!/^[a-z][a-z0-9_]*$/i.test(queueAlias)) throw new Error("invalid_sql_alias");
-  return `COALESCE(${queueAlias}.attempt_count, 0) ASC, ${queueAlias}.first_discovered_at DESC, ${queueAlias}.id DESC`;
+  return `CASE
+    WHEN COALESCE(${queueAlias}.attempt_count, 0) = 0 THEN 0
+    WHEN ${queueAlias}.last_outcome = 'probe_blocked' THEN 1
+    ELSE 2 END ASC,
+    COALESCE(${queueAlias}.attempt_count, 0) ASC,
+    ${queueAlias}.first_discovered_at DESC, ${queueAlias}.id DESC`;
+}
+
+/** Bounds for the per-request discovery batch used by the drain loop. */
+export const DISCOVERY_LIMIT_MIN = 1;
+export const DISCOVERY_LIMIT_MAX = 40;
+
+export function parseDiscoveryLimit(value: string | null) {
+  if (value === null || value === "") return null;
+  if (!/^\d+$/.test(value)) return NaN;
+  const parsed = Number(value);
+  return parsed >= DISCOVERY_LIMIT_MIN && parsed <= DISCOVERY_LIMIT_MAX ? parsed : NaN;
 }
 
 /** Registry promotion: newest evidence first; directory-ranked only as a tie-break. */

@@ -142,7 +142,7 @@ test("discovery queue processes never-attempted newest leads before older misses
     company_name TEXT, website_url TEXT,
     status TEXT NOT NULL, first_discovered_at TEXT NOT NULL,
     attempt_count INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT,
-    discovery_version TEXT, last_attempted_at TEXT
+    discovery_version TEXT, last_attempted_at TEXT, last_outcome TEXT
   )`).run();
   await database.prepare(`CREATE TABLE discovery_queue_investors (
     candidate_id TEXT NOT NULL, investor_source_id TEXT, evidence_url TEXT

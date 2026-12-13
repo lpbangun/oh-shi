@@ -38,7 +38,9 @@ export async function contextJobEvents(db: D1Database, offset: number, limit: nu
 export async function contextRaises(db: D1Database, offset: number, limit: number) {
   await ensureRadarSchema(db);
   const rows = await db.prepare(`SELECT id, company_name AS companyName, company_domain AS companyDomain,
-      round_type AS roundType, round_inferred AS roundInferred, announced_on AS announcedOn, industry
+      round_type AS roundType, round_inferred AS roundInferred, announced_on AS announcedOn, industry,
+      confirm_status AS confirmStatus, amount_usd AS amountUsd, source_url AS sourceUrl, source_kind AS sourceKind,
+      region, country
     FROM raises WHERE announced_on >= date('now', '-730 days')
     ORDER BY id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
@@ -56,5 +58,14 @@ export async function contextLinkedInDomains(db: D1Database) {
   await ensureRadarSchema(db);
   const rows = await db.prepare(`SELECT company_domain AS companyDomain, MAX(last_seen_at) AS lastSeenAt
     FROM linkedin_postings GROUP BY company_domain`).all();
+  return rows.results;
+}
+
+/** Full LinkedIn posting history, for repost detection and the ghost tracker. */
+export async function contextLinkedInPostings(db: D1Database, offset: number, limit: number) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT job_id AS jobId, company_domain AS companyDomain, title, location, posted_on AS postedOn,
+      url, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, reposted
+    FROM linkedin_postings ORDER BY job_id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
 }

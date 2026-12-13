@@ -938,3 +938,44 @@ pre b { color: var(--ink); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── raise radar ────────────────────────────────────── */
+.raise-filters { margin-top: 30px; }
+.raise-filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.raise-chip {
+  font-family: var(--font-plex-mono), monospace; font-size: 11.5px; padding: 7px 12px;
+  border: 1px solid var(--line2); border-radius: 2px; background: var(--panel); color: var(--ink);
+}
+.raise-chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.raises-table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; }
+.raises-table th {
+  text-align: left; font-family: var(--font-plex-mono), monospace; font-size: 9.5px; font-weight: 600;
+  letter-spacing: 0.13em; text-transform: uppercase; color: var(--muted); padding: 10px 12px 10px 0; border-bottom: 1px solid var(--ink);
+}
+.raises-table td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.raises-table td a { color: var(--acc); }
+.raise-sub { font-family: var(--font-plex-mono), monospace; font-size: 11px; color: var(--muted); }
+.raise-confirmed { margin-left: 8px; }
+.raise-strip-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.raise-strip-list > a { background: var(--panel); padding: 14px 16px; display: block; }
+.raise-strip-list strong { display: block; font-size: 15px; font-weight: 600; }
+.raise-strip-list span { font-family: var(--font-plex-mono), monospace; font-size: 11px; color: var(--muted); }
+.outlook-list { margin-top: 12px; border-top: 1px solid var(--line); }
+.outlook-list > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.outlook-list dt { font-family: var(--font-plex-mono), monospace; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.outlook-list dd a { color: var(--acc); font-family: var(--font-plex-mono), monospace; font-size: 11px; margin-right: 10px; }
+@media (max-width: 720px) {
+  .raises-table thead { display: none; }
+  .raises-table, .raises-table tbody, .raises-table tr, .raises-table td { display: block; }
+  .raises-table tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .raises-table td { border: 0; padding: 3px 0; }
+  .raises-table td::before { content: attr(data-label) ": "; font-family: var(--font-plex-mono), monospace; font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .outlook-list > div { grid-template-columns: 1fr; gap: 2px; }
+}
+.raises-wrap { overflow-x: auto; }
+
+/* The Raises link made the header 26px too wide at 320px: drop the GitHub word (icon and label stay). */
+@media (max-width: 400px) {
+  .header-nav { gap: 2px; }
+  .github-link span { display: none; }
+}

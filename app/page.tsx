@@ -9,6 +9,9 @@ import {
 import {
   getHomepageData,
 } from "@/lib/data";
+import Link from "next/link";
+import { env } from "cloudflare:workers";
+import { formatAmount, recentRaisesStrip, roundLabel } from "@/lib/raises-view";
 import { JobBoard } from "./components/JobBoard";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +45,10 @@ export default async function Home() {
       a.id.localeCompare(b.id)
   );
 
+  const recentRaises = await recentRaisesStrip(env.DB, 8);
+
   return (
+    <>
     <JobBoard
       companies={companies}
       jobs={jobs.slice(0, HOMEPAGE_JOB_LIMIT)}
@@ -54,5 +60,22 @@ export default async function Home() {
       coverage={coverage}
       generatedAt={new Date().toISOString()}
     />
+    {recentRaises.length > 0 ? (
+      <section className="detail-page" style={{ paddingTop: 0 }} aria-labelledby="recent-raises-heading">
+        <div className="section-heading compact">
+          <h2 id="recent-raises-heading">Recent raises</h2>
+          <Link href="/raises" className="back-link">See all raises →</Link>
+        </div>
+        <div className="raise-strip-list">
+          {recentRaises.map((raise) => (
+            <Link key={raise.id} href={raise.companySlug ? `/company/${raise.companySlug}` : "/raises"}>
+              <strong>{raise.companyName}</strong>
+              <span>{roundLabel(raise.roundType)} · {formatAmount(raise.amountUsd)} · {raise.announcedOn}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    ) : null}
+    </>
   );
 }

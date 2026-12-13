@@ -231,7 +231,7 @@ async function resolveCandidateSource(
   candidate: Candidate,
   fetcher: typeof fetch
 ) {
-  return resolveCanonicalSourceResult(candidate, fetcher, await registryBoardSlugs(candidate.normalizedDomain));
+  return resolveCanonicalSourceResult(candidate, fetcher, await registryBoardSlugs(candidate.normalizedDomain), await registryYcSlugs(candidate.normalizedDomain));
 }
 
 export async function resolveCanonicalSource(
@@ -251,6 +251,16 @@ async function registryBoardSlugs(domain: string) {
     .bind(domain).all<{ sourceId: string }>();
   return evidence.results
     .map((row) => row.sourceId.includes(":") ? row.sourceId.split(":").pop() || "" : "")
+    .filter(Boolean);
+}
+
+/** YC slugs persisted by the YC directory sync as `yc:<slug>` evidence. */
+async function registryYcSlugs(domain: string) {
+  const evidence = await env.DB.prepare(`SELECT source_id as sourceId
+    FROM startup_domain_evidence WHERE canonical_domain=? AND source_kind=?`)
+    .bind(domain, YC_SOURCE_KIND).all<{ sourceId: string }>();
+  return evidence.results
+    .map((row) => row.sourceId.replace(/^yc:/, ""))
     .filter(Boolean);
 }
 
@@ -336,6 +346,7 @@ async function processCandidate(
     .bind(now, now, candidate.normalizedDomain).run();
   const attempt = await classifyCanonicalDiscoveryAttempt(candidate, fetcher, {
     extraSlugs: await registryBoardSlugs(candidate.normalizedDomain),
+    ycSlugs: await registryYcSlugs(candidate.normalizedDomain),
     allowActivation,
     now,
     attemptCount,
@@ -428,6 +439,8 @@ export async function runDiscovery(options: {
   processLimit?: number;
   activationLimit?: number;
   promotionLimit?: number;
+  /** Drain iterations skip the investor portfolio crawl; only the queue is worked. */
+  skipInvestorSources?: boolean;
 } = {}) {
   await ensureDatabase();
   const fetcher = options.fetcher || fetch;
@@ -443,7 +456,8 @@ export async function runDiscovery(options: {
   const failedSources: Array<{ id: string; error: string }> = [];
   const blockedSources: string[] = [];
   const receipts: DiscoverySourceReceipt[] = [];
-  for (const source of configured.results) {
+  const sourcesToCrawl = options.skipInvestorSources ? [] : configured.results;
+  for (const source of sourcesToCrawl) {
     const attemptedAt = new Date().toISOString();
     try {
       const result = await discoverInvestorSource(source, fetcher, attemptedAt);

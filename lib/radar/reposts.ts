@@ -42,13 +42,46 @@ export type RepostFinding = {
   gapDays: number;
 };
 
-export type RepostOptions = { windowDays?: number; maxGapDays?: number; blipDays?: number };
+export type RepostOptions = { windowDays?: number; maxGapDays?: number; blipDays?: number; linkedin?: LinkedInRepostRow[] };
+
+/** Rows of linkedin_postings (what the LinkedIn job: crawl saw). */
+export type LinkedInRepostRow = {
+  jobId: string;
+  companyDomain: string;
+  title: string;
+  location?: string | null;
+  url: string;
+  postedOn: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  /** LinkedIn's own "Reposted N days ago" label, when the card carried it. */
+  reposted?: boolean | number | null;
+};
+
+export type LinkedInRepost = {
+  /** flagged: LinkedIn labelled the card Reposted. new_id: our history shows the same role under a new job id. */
+  kind: "flagged" | "new_id";
+  companyDomain: string;
+  title: string;
+  jobId: string;
+  url: string;
+  seenAt: string;
+  postedOn: string | null;
+  previousJobId?: string;
+  previousUrl?: string;
+  /** Days between the earlier posting last being seen and this one first appearing; negative = earlier one was still listed. */
+  gapDays?: number;
+  alsoFlagged?: boolean;
+};
 
 export type CompanyRepostCheck = {
   companyDomain: string;
   openPostings: number;
   distinctOpenRoles: number;
   reposts: number;
+  /** LinkedIn-style reposts (flagged "Reposted" cards plus same role under a new LinkedIn job id). Counted in the verdict on top of `reposts`. */
+  linkedinReposts: number;
+  linkedinExamples: LinkedInRepost[];
   sameIdReopens: number;
   fetchBlips: number;
   closedInSpan: number | null;
@@ -152,23 +185,83 @@ export function findReposts(jobs: RepostJob[], events: JobEvent[], now: Date, op
   return { findings, blips, blipsByCompany };
 }
 
+const placeKey = (location: string | null | undefined) => (location || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * LinkedIn reposts. Two sources:
+ * - flagged: the card said "Reposted N days ago" (stored as reposted=1).
+ * - new_id: same company and same normalized title (and same location when both
+ *   are known, so one role open in three offices is not a repost) appears under
+ *   a new job id within `maxGapDays` after an earlier id was last seen, or while
+ *   it is still listed. Each earlier id pairs with at most one later id.
+ * LinkedIn is crawled every few weeks, so "last seen" is coarse.
+ */
+export function findLinkedInReposts(rows: LinkedInRepostRow[], now: Date, options: RepostOptions = {}): LinkedInRepost[] {
+  const windowDays = options.windowDays ?? 180;
+  const maxGapDays = options.maxGapDays ?? 45;
+  const since = now.getTime() - windowDays * DAY;
+  const out: LinkedInRepost[] = [];
+  const pairedLater = new Set<string>();
+  const groups = new Map<string, LinkedInRepostRow[]>();
+  for (const row of rows) {
+    const key = repostKey(row.title);
+    if (!key) continue;
+    const id = `${row.companyDomain}\u0000${key}`;
+    groups.set(id, [...(groups.get(id) || []), row]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt));
+    const used = new Set<string>();
+    for (const later of sorted) {
+      if (Date.parse(later.firstSeenAt) < since) continue;
+      const earlier = sorted.find((old) => old.jobId !== later.jobId && !used.has(old.jobId) && old.firstSeenAt < later.firstSeenAt &&
+        (!placeKey(old.location) || !placeKey(later.location) || placeKey(old.location) === placeKey(later.location)) &&
+        days(old.lastSeenAt, later.firstSeenAt) <= maxGapDays);
+      if (!earlier) continue;
+      used.add(earlier.jobId);
+      pairedLater.add(later.jobId);
+      out.push({
+        kind: "new_id", companyDomain: later.companyDomain, title: later.title, jobId: later.jobId, url: later.url,
+        seenAt: later.firstSeenAt, postedOn: later.postedOn, previousJobId: earlier.jobId, previousUrl: earlier.url,
+        gapDays: Math.round(days(earlier.lastSeenAt, later.firstSeenAt)), alsoFlagged: Boolean(later.reposted),
+      });
+    }
+  }
+  for (const row of rows) {
+    if (!row.reposted || pairedLater.has(row.jobId) || Date.parse(row.firstSeenAt) < since) continue;
+    out.push({ kind: "flagged", companyDomain: row.companyDomain, title: row.title, jobId: row.jobId, url: row.url, seenAt: row.firstSeenAt, postedOn: row.postedOn });
+  }
+  return out.sort((a, b) => b.seenAt.localeCompare(a.seenAt));
+}
+
 export function checkCompany(input: {
   companyDomain: string;
   jobs: RepostJob[];
   findings: RepostFinding[];
   blips: number;
   headcount: HeadcountRow[];
+  linkedinReposts?: LinkedInRepost[];
   now: Date;
 }): CompanyRepostCheck {
   const open = input.jobs.filter((job) => isOpen(job.status));
   const distinctOpenRoles = new Set(open.map((job) => repostKey(job.title))).size;
   const reposts = input.findings.length;
+  const totalReposts = reposts + (input.linkedinReposts?.length || 0);
   const sameIdReopens = input.findings.filter((item) => item.kind === "same_id_reopen").length;
   const receipts: string[] = [];
   if (open.length !== distinctOpenRoles) {
     receipts.push(`${open.length} open postings are ${distinctOpenRoles} distinct roles (same title in several locations counted once).`);
   }
   if (reposts) receipts.push(`${reposts} repost${reposts === 1 ? "" : "s"} in 180 days (${sameIdReopens} same posting reopened).`);
+  const linkedin = input.linkedinReposts || [];
+  if (linkedin.length) {
+    const flagged = linkedin.filter((item) => item.kind === "flagged" || item.alsoFlagged).length;
+    receipts.push(`${linkedin.length} LinkedIn repost${linkedin.length === 1 ? "" : "s"} in 180 days (${flagged} labelled "Reposted" by LinkedIn).`);
+    for (const item of linkedin.slice(0, 3)) {
+      receipts.push(`LinkedIn: "${item.title}" job ${item.jobId} first seen ${item.seenAt.slice(0, 10)}${item.previousJobId ? `, same role as job ${item.previousJobId} (${item.gapDays !== undefined && item.gapDays < 0 ? "still listed" : `${item.gapDays}d after last seen`})` : ""} ${item.url}`);
+    }
+  }
   if (input.blips) receipts.push(`${input.blips} close-and-reopen blips under 2 days ignored as fetch noise.`);
 
   const year = input.now.getTime() - 365 * DAY;
@@ -195,26 +288,31 @@ export function checkCompany(input: {
   }
 
   let verdict: CompanyRepostCheck["verdict"];
-  if (open.length < 3 && reposts < 2) verdict = "too_few_roles";
+  if (open.length < 3 && totalReposts < 2) verdict = "too_few_roles";
   else if (!headcount) verdict = "needs_headcount";
-  else if (reposts >= 2 && headcount.growthPct <= 2) verdict = "reposting_while_flat";
+  else if (totalReposts >= 2 && headcount.growthPct <= 2) verdict = "reposting_while_flat";
   else if (distinctOpenRoles / headcount.last >= 0.15 && headcount.growthPct <= 2) verdict = "many_openings_while_flat";
   else verdict = "consistent";
 
   return {
     companyDomain: input.companyDomain, openPostings: open.length, distinctOpenRoles, reposts, sameIdReopens,
+    linkedinReposts: linkedin.length, linkedinExamples: linkedin.slice(0, 3),
     fetchBlips: input.blips, closedInSpan, headcount, verdict, receipts, examples: input.findings.slice(0, 3),
   };
 }
 
 export function repostReport(jobs: RepostJob[], events: JobEvent[], headcount: HeadcountRow[], now: Date, options: RepostOptions = {}) {
   const { findings, blips, blipsByCompany } = findReposts(jobs, events, now, options);
+  const linkedinFindings = findLinkedInReposts(options.linkedin || [], now, options);
+  const linkedinByCompany = new Map<string, LinkedInRepost[]>();
+  for (const item of linkedinFindings) linkedinByCompany.set(item.companyDomain, [...(linkedinByCompany.get(item.companyDomain) || []), item]);
   const jobsByCompany = new Map<string, RepostJob[]>();
   for (const job of jobs) {
     const list = jobsByCompany.get(job.companyDomain) || [];
     list.push(job);
     jobsByCompany.set(job.companyDomain, list);
   }
+  for (const domain of linkedinByCompany.keys()) if (!jobsByCompany.has(domain)) jobsByCompany.set(domain, []);
   const findingsByCompany = new Map<string, RepostFinding[]>();
   for (const finding of findings) {
     const list = findingsByCompany.get(finding.companyDomain) || [];
@@ -229,12 +327,13 @@ export function repostReport(jobs: RepostJob[], events: JobEvent[], headcount: H
   }
   const companies = [...jobsByCompany.entries()].map(([domain, list]) => checkCompany({
     companyDomain: domain, jobs: list, findings: findingsByCompany.get(domain) || [],
-    blips: blipsByCompany.get(domain) || 0, headcount: headcountByCompany.get(domain) || [], now,
+    blips: blipsByCompany.get(domain) || 0, headcount: headcountByCompany.get(domain) || [],
+    linkedinReposts: linkedinByCompany.get(domain) || [], now,
   }));
   const rank: Record<CompanyRepostCheck["verdict"], number> = {
     reposting_while_flat: 0, many_openings_while_flat: 1, needs_headcount: 2, consistent: 3, too_few_roles: 4,
   };
-  companies.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.reposts - a.reposts || b.openPostings - a.openPostings);
+  companies.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.reposts + b.linkedinReposts - a.reposts - a.linkedinReposts || b.openPostings - a.openPostings);
   const verdicts: Record<string, number> = {};
   for (const company of companies) verdicts[company.verdict] = (verdicts[company.verdict] || 0) + 1;
   return {
@@ -243,6 +342,8 @@ export function repostReport(jobs: RepostJob[], events: JobEvent[], headcount: H
       companies: companies.length, reposts: findings.length,
       newIdReposts: findings.filter((item) => item.kind === "new_id").length,
       sameIdReopens: findings.filter((item) => item.kind === "same_id_reopen").length,
+      linkedinReposts: linkedinFindings.length,
+      linkedinFlagged: linkedinFindings.filter((item) => item.kind === "flagged" || item.alsoFlagged).length,
       fetchBlips: blips, withHeadcount: companies.filter((item) => item.headcount).length, verdicts,
     },
     companies,
@@ -254,7 +355,7 @@ export function renderRepostReport(report: ReturnType<typeof repostReport>, limi
   const lines = [
     "## Repost vs headcount check",
     "",
-    `${t.companies} companies, ${t.reposts} reposts in 180 days (${t.newIdReposts} new posting id, ${t.sameIdReopens} same posting reopened), ${t.fetchBlips} fetch blips ignored. Headcount trend available for ${t.withHeadcount}.`,
+    `${t.companies} companies, ${t.reposts} reposts in 180 days (${t.newIdReposts} new posting id, ${t.sameIdReopens} same posting reopened), ${t.fetchBlips} fetch blips ignored. LinkedIn reposts: ${t.linkedinReposts} (${t.linkedinFlagged} labelled "Reposted"). Headcount trend available for ${t.withHeadcount}.`,
     "",
     `Verdicts: ${Object.entries(t.verdicts).map(([key, value]) => `${key} ${value}`).join(", ")}`,
     "",
@@ -265,8 +366,10 @@ export function renderRepostReport(report: ReturnType<typeof repostReport>, limi
   ];
   for (const row of report.companies.filter((item) => item.verdict !== "too_few_roles").slice(0, limit)) {
     const hc = row.headcount ? `${row.headcount.first}→${row.headcount.last} (${row.headcount.growthPct}%, ${row.headcount.spanDays}d)` : "none";
-    const example = row.examples[0] ? `[${row.examples[0].title.replace(/\|/g, "/")}](${row.examples[0].url}) after ${row.examples[0].gapDays}d` : "";
-    lines.push(`| ${row.companyDomain} | ${row.verdict} | ${row.openPostings} (${row.distinctOpenRoles}) | ${row.reposts} | ${hc} | ${example} |`);
+    const li = row.linkedinExamples[0];
+    const example = row.examples[0] ? `[${row.examples[0].title.replace(/\|/g, "/")}](${row.examples[0].url}) after ${row.examples[0].gapDays}d`
+      : li ? `LinkedIn [${li.title.replace(/\|/g, "/")}](${li.url}) ${li.seenAt.slice(0, 10)}` : "";
+    lines.push(`| ${row.companyDomain} | ${row.verdict} | ${row.openPostings} (${row.distinctOpenRoles}) | ${row.reposts} + ${row.linkedinReposts} | ${hc} | ${example} |`);
   }
   return lines.join("\n");
 }

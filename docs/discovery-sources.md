@@ -585,3 +585,20 @@ Official contract:
 - https://developers.smartrecruiters.com/docs/endpoints
 - https://developers.smartrecruiters.com/docs/throttling-policies
 - https://developers.smartrecruiters.com/reference/v1getposting
+
+## Queue draining and refresh cadence
+
+- A refresh run calls the discovery phase once (investor crawl, registry
+  promotion, 10 candidates), then loops `phase=discovery&sources=skip&limit=15`
+  (limit is 1..40) under per-iteration idempotency keys
+  (`<run key>-drain-N`) until the queue is empty, a batch comes back short, 3
+  consecutive calls fail, or the 40 minute budget
+  (`OH_SHI_DRAIN_BUDGET_MINUTES`, `OH_SHI_DRAIN_BATCH`) is spent. The canonical
+  phase then runs as before.
+- Queue order: never-attempted newest first, then `probe_blocked` retries made
+  runnable by a newer `DISCOVERY_PIPELINE_VERSION`, then other retries.
+- GitHub drops many `schedule` triggers, so a `chain` job sleeps until two
+  hours after the run started and dispatches `daily-refresh.yml` (mode=refresh)
+  with `GITHUB_TOKEN`. It runs after success or failure, not on cancel, and only
+  on the default branch. Set repository variable `OH_SHI_REFRESH_CHAIN` to
+  `off` to stop chaining; the cron stays as a backup.

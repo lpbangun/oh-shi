@@ -6,6 +6,7 @@ export type AtsProvider =
   | "recruitee"
   | "personio"
   | "smartrecruiters"
+  | "yc"
   | "structured"
   | "manual";
 export type DiscoveryAccess = "public_page" | "manual_import" | "awaiting_permission";

@@ -254,6 +254,11 @@ export async function probeCanonicalSource(
     }
   }
 
+  // A YC jobs link is the weakest board evidence: it must not make a company
+  // "ambiguous" when its own website also links a real ATS board.
+  if ([...candidates.values()].some((item) => item.provider !== "yc")) {
+    for (const [key, item] of candidates) if (item.provider === "yc") candidates.delete(key);
+  }
   const found = [...candidates.values()].map((item) => ({
     provider: item.provider,
     boardId: item.boardId,

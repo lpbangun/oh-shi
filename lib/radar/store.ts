@@ -3,17 +3,27 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
-import { RADAR_SCHEMA_STATEMENTS } from "./schema-sql";
+import { RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
 import { monthKey, type SpendKind } from "./spend";
+import { FREE_CHECK_SCHEMA_STATEMENTS } from "./free-check/schema-sql";
 
 const ready = new WeakSet<object>();
 
 export async function ensureRadarSchema(db: D1Database) {
   if (ready.has(db)) return;
   await db.batch(RADAR_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  for (const table of new Set(RADAR_UPGRADE_COLUMNS.map((item) => item.table))) {
+    const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+    const have = new Set(info.results.map((row) => row.name));
+    for (const item of RADAR_UPGRADE_COLUMNS.filter((entry) => entry.table === table && !have.has(entry.column))) {
+      try { await db.prepare(item.ddl).run(); } catch (error) {
+        if (!/duplicate column/i.test((error as Error).message)) throw error; // a concurrent request added it
+      }
+    }
+  }
   ready.add(db);
 }
 
@@ -28,6 +38,7 @@ type RaiseRow = {
   round_inferred: number; amount_usd: number | null; announced_on: string; source_kind: string;
   source_url: string; evidence_json: string; investors_json: string; industry: string | null;
   region: string | null; country: string | null; confidence: number; first_seen_at: string;
+  confirmed_by: string | null; confirmed_at: string | null; confirm_status: string | null;
 };
 
 function rowToRaise(row: RaiseRow): RaiseRecord & { evidence: string[] } {
@@ -49,6 +60,9 @@ function rowToRaise(row: RaiseRow): RaiseRecord & { evidence: string[] } {
     region: row.region,
     country: row.country as RaiseRecord["country"],
     confidence: row.confidence,
+    confirmedBy: row.confirmed_by ?? null,
+    confirmedAt: row.confirmed_at ?? null,
+    confirmStatus: (row.confirm_status ?? null) as RaiseRecord["confirmStatus"],
   };
 }
 
@@ -73,8 +87,8 @@ export async function persistRaises(db: D1Database, incoming: RaiseRecord[], now
   const statements = merged.map((raise) => db.prepare(`INSERT INTO raises (
       id, company_name, company_domain, company_key, name_key, round_type, round_inferred, amount_usd,
       announced_on, source_kind, source_url, evidence_json, investors_json, industry, region,
-      country, confidence, first_seen_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      country, confidence, first_seen_at, updated_at, confirmed_by, confirmed_at, confirm_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET company_name=excluded.company_name, name_key=excluded.name_key,
       company_domain=excluded.company_domain, company_key=excluded.company_key,
       round_type=excluded.round_type, round_inferred=excluded.round_inferred,
@@ -82,12 +96,15 @@ export async function persistRaises(db: D1Database, incoming: RaiseRecord[], now
       source_kind=excluded.source_kind, source_url=excluded.source_url,
       evidence_json=excluded.evidence_json, investors_json=excluded.investors_json,
       industry=excluded.industry, region=excluded.region, country=excluded.country,
-      confidence=excluded.confidence, updated_at=excluded.updated_at`).bind(
+      confidence=excluded.confidence, updated_at=excluded.updated_at,
+      confirmed_by=COALESCE(excluded.confirmed_by, raises.confirmed_by),
+      confirmed_at=COALESCE(excluded.confirmed_at, raises.confirmed_at),
+      confirm_status=COALESCE(excluded.confirm_status, raises.confirm_status)`).bind(
     raise.id!, raise.companyName, raise.companyDomain, companyKey(raise), normalizeCompanyName(raise.companyName), raise.roundType,
     raise.roundInferred ? 1 : 0, raise.amountUsd, raise.announcedOn, raise.sourceKind,
     raise.sourceUrl, JSON.stringify(raise.evidence.slice(0, 10)), JSON.stringify(raise.investors.slice(0, 20)),
     raise.industry, raise.region, raise.country, raise.confidence,
-    firstSeen.get(raise.id!) || now, now,
+    firstSeen.get(raise.id!) || now, now, raise.confirmedBy ?? null, raise.confirmedAt ?? null, raise.confirmStatus ?? null,
   ));
   for (const group of chunks(statements, 50)) await db.batch(group);
   return { stored: merged.length, mergedWithExisting: unique.length };
@@ -108,6 +125,7 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
       announced_on: raise.announcedOn, source_kind: raise.sourceKind, evidence: raise.evidence,
       investors: raise.investors, industry: raise.industry, region: raise.region,
       country: raise.country, confidence: raise.confidence,
+      confirmed_by: raise.confirmedBy ?? null, confirmed_at: raise.confirmedAt ?? null, confirm_status: raise.confirmStatus ?? null,
     };
   });
 }
@@ -133,11 +151,13 @@ export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; l
 export async function persistLinkedInPostings(db: D1Database, rows: Array<LinkedInPosting & { companyDomain: string }>, now = new Date().toISOString()) {
   await ensureRadarSchema(db);
   const statements = rows.map((row) => db.prepare(`INSERT INTO linkedin_postings (
-      job_id, company_domain, company_name, title, location, posted_on, url, first_seen_at, last_seen_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      job_id, company_domain, company_name, title, location, posted_on, url, first_seen_at, last_seen_at, reposted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(job_id) DO UPDATE SET last_seen_at=excluded.last_seen_at, title=excluded.title,
-      location=excluded.location`).bind(
+      location=excluded.location, reposted=CASE WHEN excluded.reposted = 1 OR linkedin_postings.reposted = 1 THEN 1 ELSE COALESCE(excluded.reposted, linkedin_postings.reposted) END,
+      posted_on=COALESCE(excluded.posted_on, linkedin_postings.posted_on)`).bind(
     row.jobId, row.companyDomain, row.companyName, row.title, row.location, row.postedOn, row.url, now, now,
+    row.reposted === undefined || row.reposted === null ? null : row.reposted ? 1 : 0,
   ));
   for (const group of chunks(statements, 50)) await db.batch(group);
   return statements.length;
@@ -245,4 +265,50 @@ export async function monthSpend(db: D1Database, now = new Date()) {
   const totals = { llm: 0, treg: 0 } as Record<SpendKind, number>;
   for (const row of rows.results) totals[row.kind] += row.micro / 1_000_000;
   return { month: monthKey(now), totals, byProvider: rows.results.map((row) => ({ ...row, usd: row.micro / 1_000_000 })) };
+}
+
+// ------------------------------------------------------------- free check
+
+const freeCheckReady = new WeakSet<object>();
+async function ensureFreeCheckSchema(db: D1Database) {
+  if (freeCheckReady.has(db)) return;
+  await db.batch(FREE_CHECK_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  freeCheckReady.add(db);
+}
+
+export type ConfirmationInput = { id: string; confirmStatus: string; confirmedBy: string; confirmedAt: string; evidenceUrl?: string | null };
+
+/**
+ * Stamps confirmation on raises that are still unconfirmed and adds the receipt
+ * to their evidence. Never overwrites an existing confirm_status, and never
+ * touches amount, round or confidence.
+ */
+export async function persistConfirmations(db: D1Database, rows: ConfirmationInput[]) {
+  await ensureRadarSchema(db);
+  let stored = 0;
+  for (const group of chunks(rows, 50)) {
+    const results = await db.batch(group.map((row) => db.prepare(`UPDATE raises SET confirm_status=?, confirmed_by=?, confirmed_at=?,
+        evidence_json = CASE WHEN ? IS NULL OR instr(evidence_json, ?) > 0 THEN evidence_json ELSE json_insert(evidence_json, '$[#]', ?) END
+      WHERE id=? AND confirm_status IS NULL`)
+      .bind(row.confirmStatus, row.confirmedBy, row.confirmedAt, row.evidenceUrl ?? null, row.evidenceUrl ?? "", row.evidenceUrl ?? null, row.id)));
+    stored += results.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0);
+  }
+  return stored;
+}
+
+export async function persistFreeCheckLedger(db: D1Database, runKey: string, day: string, rows: Array<{ method: string; attempts: number; answered: number; blocked: number; errors: number }>) {
+  await ensureFreeCheckSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO free_check_ledger (run_key, method, day, attempts, answered, blocked, errors)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(runKey, row.method, day, row.attempts, row.answered, row.blocked, row.errors));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+/** Last 7 days of attempts per method. */
+export async function freeCheckHistory(db: D1Database, now = new Date()) {
+  await ensureFreeCheckSchema(db);
+  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db.prepare(`SELECT method, SUM(attempts) AS attempts, SUM(answered) AS answered, SUM(blocked) AS blocked, SUM(errors) AS errors
+    FROM free_check_ledger WHERE day >= ? GROUP BY method ORDER BY method`).bind(since).all();
+  return rows.results;
 }

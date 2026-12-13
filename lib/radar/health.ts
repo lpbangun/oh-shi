@@ -34,6 +34,11 @@ export type RunCounters = {
   raisedNoBoard?: string[];
   oldPostings?: { checked: number; live: string[]; gone: string[] };
   providerRates?: Array<{ provider: string; calls: number; failed: number; rate: number }>;
+  /** Per news feed: items seen and prefilter pass count. One broken feed is a warning; all broken is a failure. */
+  newsFeeds?: Array<{ name: string; seen: number; passedPrefilter: number; error?: string }>;
+  newsLlmCapped?: number;
+  /** Optional Aviato confirmation of new raises (AVIATO_CONFIRM=on). */
+  aviato?: { enabled: boolean; eligible: number; checked: number; confirmed: number; conflicting: number; notFound: number; corrected: string[]; skippedByCap: number; errors: number };
   /** Raise recall against news roundups. */
   coverage?: { roundups: number; total: number; caught: string[]; missed: string[] };
   /** New companies located through LinkedIn HQ. */
@@ -51,6 +56,18 @@ export function checkHealth(counters: RunCounters): Health {
     if (source.error) failures.push(`${name}: ${source.error.slice(0, 160)}`);
     else if (source.seen === 0) failures.push(`${name}: the source returned nothing (blocked, moved or empty)`);
     else if (source.kept === 0) warnings.push(`${name}: ${source.seen} items seen, none kept. Check the filters`);
+  }
+  const feeds = counters.newsFeeds || [];
+  for (const feed of feeds) {
+    if (feed.error) warnings.push(`News feed ${feed.name}: ${feed.error.slice(0, 140)}`);
+    else if (feed.seen === 0) warnings.push(`News feed ${feed.name}: returned no items`);
+  }
+  if (counters.newsLlmCapped) warnings.push(`News: ${counters.newsLlmCapped} headlines passed the rules prefilter but hit the per-run LLM cap and were judged by rules only`);
+  const aviato = counters.aviato;
+  if (aviato?.enabled) {
+    if (aviato.conflicting) warnings.push(`Aviato: ${aviato.conflicting} raises conflict with Aviato (amount/round corrected, see report)`);
+    if (aviato.errors) warnings.push(`Aviato: ${aviato.errors} calls failed`);
+    if (aviato.skippedByCap) warnings.push(`Aviato: ${aviato.skippedByCap} eligible raises skipped (AVIATO_MAX_PER_RUN or monthly cap)`);
   }
   const errorCount = Object.values(counters.llmErrors).reduce((sum, count) => sum + count, 0);
   if (counters.llmConfigured && counters.llmCalls + errorCount > 0) {
@@ -108,12 +125,21 @@ const escapeCell = (text: string) => text.replace(/\|/g, "\\|").replace(/\s+/g, 
 
 export function renderReport(input: { runKey: string; health: Health; counters: RunCounters; audit: AuditLine[]; costUsd: number }) {
   const { health, counters, audit } = input;
+  const aviato = counters.aviato;
   const lines = [`## Radar run ${input.runKey}`, ""];
   lines.push(health.failures.length ? `**${health.failures.length} failure(s)**` : "**Healthy**", "");
   for (const failure of health.failures) lines.push(`- ❌ ${failure}`);
   for (const warning of health.warnings) lines.push(`- ⚠️ ${warning}`);
   lines.push("", "| Source | Seen | Kept |", "|---|---|---|");
   for (const [name, source] of Object.entries(counters.sources)) lines.push(`| ${name} | ${source.seen} | ${source.kept} |`);
+  if (counters.newsFeeds?.length) {
+    lines.push("", "| News feed | Items | Passed prefilter | Status |", "|---|---|---|---|");
+    for (const feed of counters.newsFeeds) lines.push(`| ${feed.name} | ${feed.seen} | ${feed.passedPrefilter} | ${feed.error ? `error: ${escapeCell(feed.error)}` : "ok"} |`);
+  }
+  if (aviato?.enabled) {
+    lines.push("", `Aviato confirm: ${aviato.checked} checked of ${aviato.eligible} eligible, ${aviato.confirmed} confirmed, ${aviato.conflicting} conflicting, ${aviato.notFound} not found (kept anyway).`);
+    for (const item of aviato.corrected) lines.push(`- ✏️ ${escapeCell(item)}`);
+  }
   lines.push("", `LLM calls: ${counters.llmCalls}, cost this run: $${input.costUsd.toFixed(4)}`, "");
   // The three mistakes the user notices first come before everything else.
   const list = (title: string, items: string[] | undefined, mark: string, hint: string) => {

@@ -9,10 +9,11 @@ on:
     - cron: "0 13 */2 * *"   # X signals
     - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
     - cron: "45 13 1 * *"    # headcount snapshots
+    - cron: "30 14 * * *"    # free raise confirmation + public LinkedIn headcount (no paid calls unless switches are on)
   workflow_dispatch:
     inputs:
       job:
-        description: "probe (live sources, writes nothing) | profiles | form-d | news | x | linkedin | headcount | trackers | all-free"
+        description: "probe (live sources, writes nothing) | profiles | form-d | news | x | linkedin | headcount | trackers | free-check | all-free"
         required: true
         default: all-free
       max_calls:
@@ -57,6 +58,7 @@ jobs:
             "0 13 */2 * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
             "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
             "45 13 1 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
+            "30 14 * * *") echo "job=free-check" >> "$GITHUB_OUTPUT" ;;
             "") echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT" ;;
             *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
           esac
@@ -66,6 +68,12 @@ jobs:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
           TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
+          # Paid extras are OFF unless these variables are set to "on" / "blitz".
+          AVIATO_CONFIRM: ${{ vars.AVIATO_CONFIRM }}
+          AVIATO_MAX_PER_RUN: ${{ vars.AVIATO_MAX_PER_RUN }}
+          HEADCOUNT_PROVIDER: ${{ vars.HEADCOUNT_PROVIDER }}
+          RADAR_NEWS_FEEDS: ${{ vars.RADAR_NEWS_FEEDS }}
+          RADAR_NEWS_MAX_LLM: ${{ vars.RADAR_NEWS_MAX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
@@ -74,10 +82,19 @@ jobs:
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           SEC_UA_SOURCE: ${{ vars.SEC_USER_AGENT != '' && 'var' || (secrets.SEC_USER_AGENT != '' && 'secret' || 'none') }}
+          # Free checks: playwright uses the runner's Chrome. Paid fallback only follows AVIATO_CONFIRM / HEADCOUNT_PROVIDER above.
+          FREE_CHECK_DRIVER: ${{ vars.FREE_CHECK_DRIVER || 'playwright' }}
+          HEADLESS_CHANNEL: chrome
+          CAMOFOX_URL: ${{ vars.CAMOFOX_URL }}
+          CAMOFOX_API_KEY: ${{ secrets.CAMOFOX_API_KEY }}
+          FREE_CHECK_MAX_RAISES: ${{ vars.FREE_CHECK_MAX_RAISES }}
+          FREE_CHECK_MAX_HEADCOUNT: ${{ vars.FREE_CHECK_MAX_HEADCOUNT }}
+          FREE_MIN_RELIABILITY: ${{ vars.FREE_MIN_RELIABILITY }}
+          FREE_CHECK_LINKEDIN: ${{ vars.FREE_CHECK_LINKEDIN }}
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
-          case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|all-free) ;; *) echo "bad job"; exit 1 ;; esac
+          case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|free-check|all-free) ;; *) echo "bad job"; exit 1 ;; esac
           extra=""
           if [[ "$MAX_CALLS" =~ ^[0-9]+$ ]]; then extra="--max-calls=$MAX_CALLS"; fi
           pnpm exec tsx scripts/radar/run.ts "$RADAR_JOB" $extra

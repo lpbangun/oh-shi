@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+
+const token = process.env.INGEST_TOKEN || "e2e-local-token";
+const today = new Date().toISOString().slice(0, 10);
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+const raise = (overrides: Record<string, unknown>) => ({
+  companyName: "Radar Seed Co", companyDomain: "radarseed.example.com", roundType: "seed", roundInferred: false,
+  amountUsd: 4_000_000, announcedOn: today, sourceKind: "news", sourceUrl: "https://example.com/feed",
+  evidenceUrl: "https://example.com/story", investors: [], industry: "Software", region: "CA", country: "US", confidence: 70,
+  ...overrides,
+});
+
+async function post(request: import("@playwright/test").APIRequestContext, kind: string, records: unknown[]) {
+  return request.post("/api/internal/radar/import", {
+    headers: { authorization: `Bearer ${token}` },
+    data: { kind, run_key: `e2e-${kind}-${Date.now()}`, records },
+  });
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("raise radar pages", () => {
+  test.beforeAll(async ({ request }) => {
+    const probe = await post(request, "raises", []);
+    test.skip(probe.status() === 503 || probe.status() === 401, "Set INGEST_TOKEN for the dev server to seed radar data.");
+    expect((await post(request, "raises", [
+      raise({}),
+      raise({ companyName: "Late Stage Labs", companyDomain: "latestage.example.com", roundType: "series_c", amountUsd: 90_000_000, announcedOn: daysAgo(3) }),
+      raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10), roundInferred: true }),
+      raise({ companyName: "Old Money Inc", companyDomain: "oldmoney.example.com", announcedOn: daysAgo(60) }),
+    ])).status()).toBe(202);
+    expect((await post(request, "trackers", [{
+      companyDomain: "cognition.ai", companyName: "Cognition", modelVersion: "e2e",
+      expected: { status: "expected", raiseDate: daysAgo(10), roundType: "series_a", window: { start: daysAgo(-5), likely: daysAgo(-12), end: daysAgo(-30) }, basis: "industry+round (n=12)", sampleSize: 12, confidence: "medium" },
+      roles: { basis: "round", sampleSize: 40, roles: [{ role: "Founding engineer", share: 0.5 }] },
+      ghost: { score: 42, label: "mixed", openJobs: 4, receipts: [{ metric: "open_over_90_days", value: "2/4", detail: "Open roles first seen more than 90 days ago.", examples: ["https://example.com/job/1"] }] },
+    }])).status()).toBe(202);
+  });
+
+  test("lists recent raises with filters and links tracked companies", async ({ page }) => {
+    await page.goto("/raises");
+    await expect(page.getByRole("heading", { name: /Who raised/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Cognition" })).toHaveAttribute("href", "/company/cognition");
+    await expect(page.getByText("Radar Seed Co")).toBeVisible();
+    await expect(page.getByText("Old Money Inc")).toHaveCount(0);
+    await expect(page.getByRole("row", { name: /Cognition/ })).toContainText("Likely posts between");
+
+    await page.getByRole("link", { name: "Late (B and later)" }).click();
+    await expect(page).toHaveURL(/stage=late/);
+    await expect(page.getByText("Late Stage Labs")).toBeVisible();
+    await expect(page.getByText("Radar Seed Co")).toHaveCount(0);
+
+    await page.goto("/raises?days=90&q=old+money");
+    await expect(page.getByText("Old Money Inc")).toBeVisible();
+  });
+
+  test("company page shows hiring outlook with receipts", async ({ page }) => {
+    await page.goto("/company/cognition");
+    const outlook = page.getByRole("region", { name: "Hiring outlook" });
+    await expect(outlook).toBeVisible();
+    await expect(outlook).toContainText("Posting health");
+    await expect(outlook).toContainText("Open more than 90 days");
+    await expect(outlook).toContainText("Founding engineer");
+    await expect(outlook).not.toContainText(/ghost/i);
+  });
+});

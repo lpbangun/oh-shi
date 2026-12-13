@@ -25,6 +25,8 @@ export function validateRaise(value: unknown): RaiseRecord | string {
   if (item.amountUsd !== null && !(Number.isFinite(item.amountUsd) && Number(item.amountUsd) > 0)) return "amountUsd";
   const confidence = Number(item.confidence);
   if (!Number.isFinite(confidence) || confidence < 0 || confidence > 100) return "confidence";
+  const status = item.confirmStatus;
+  if (status !== undefined && status !== null && !["confirmed", "conflicting", "not_found"].includes(String(status))) return "confirmStatus";
   return {
     companyName: item.companyName.trim(),
     companyDomain: (item.companyDomain as string | null) || null,
@@ -40,9 +42,12 @@ export function validateRaise(value: unknown): RaiseRecord | string {
     region: typeof item.region === "string" ? item.region.slice(0, 20) : null,
     country: item.country === "US" || item.country === "CA" || item.country === "other" ? item.country : null,
     confidence: Math.round(confidence),
+    confirmedBy: typeof item.confirmedBy === "string" ? item.confirmedBy.slice(0, 40) : null,
+    confirmedAt: typeof item.confirmedAt === "string" && DATE.test(item.confirmedAt.slice(0, 10)) ? item.confirmedAt.slice(0, 30) : null,
+    confirmStatus: (status as RaiseRecord["confirmStatus"]) ?? null,
   };
 }
 
-export const IMPORT_KINDS = ["raises", "x_posts", "linkedin", "headcount", "profiles", "trackers", "spend"] as const;
+export const IMPORT_KINDS = ["raises", "x_posts", "linkedin", "headcount", "profiles", "trackers", "spend", "confirmations", "free_check_ledger"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 export const IMPORT_BATCH_LIMIT = 500;
