@@ -66,6 +66,12 @@ jobs:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
           TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
+          # Paid extras are OFF unless these variables are set to "on" / "blitz".
+          AVIATO_CONFIRM: ${{ vars.AVIATO_CONFIRM }}
+          AVIATO_MAX_PER_RUN: ${{ vars.AVIATO_MAX_PER_RUN }}
+          HEADCOUNT_PROVIDER: ${{ vars.HEADCOUNT_PROVIDER }}
+          RADAR_NEWS_FEEDS: ${{ vars.RADAR_NEWS_FEEDS }}
+          RADAR_NEWS_MAX_LLM: ${{ vars.RADAR_NEWS_MAX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}

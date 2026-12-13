@@ -15,7 +15,7 @@
  */
 import type { Role } from "./roles";
 import type { RoundType } from "./raises";
-import { repostKey } from "./reposts";
+import { repostKey, type LinkedInRepost } from "./reposts";
 
 const DAY = 86_400_000;
 
@@ -162,7 +162,7 @@ export type GhostJob = {
 
 export type HeadcountPoint = { observedOn: string; employeeCount: number };
 
-export type GhostReceipt = { metric: string; value: number | string; detail: string; examples?: string[] };
+export type GhostReceipt = { metric: string; value: number | string; detail: string; examples?: string[]; items?: Array<Record<string, string | number | boolean | null>> };
 
 export type GhostTracker = {
   score: number | null; // 0 = fresh, 100 = postings look inactive
@@ -172,7 +172,7 @@ export type GhostTracker = {
 };
 
 
-export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now: Date): GhostTracker {
+export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now: Date, linkedinReposts: LinkedInRepost[] = []): GhostTracker {
   const open = jobs.filter((job) => job.status === "open");
   if (open.length < 3) {
     return { score: null, label: "insufficient data", openJobs: open.length, receipts: [{ metric: "open_jobs", value: open.length, detail: "Needs at least 3 open roles to score." }] };
@@ -192,7 +192,11 @@ export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now:
       Date.parse(job.firstSeenAt) - Date.parse(old.closedAt!) <= 30 * DAY);
     if (prior) reposted.push(job.url);
   }
-  const repostRate = Math.min(1, reposted.length / open.length);
+  // LinkedIn reposts ("Reposted N days ago" cards, or the same role under a new
+  // LinkedIn job id). A role already counted as a board repost is not counted twice.
+  const boardRepostKeys = new Set(jobs.filter((job) => reposted.includes(job.url)).map((job) => repostKey(job.title)));
+  const liReposts = linkedinReposts.filter((item) => !boardRepostKeys.has(repostKey(item.title)));
+  const repostRate = Math.min(1, (reposted.length + liReposts.length) / open.length);
 
   const newest = Math.max(...jobs.map((job) => Date.parse(job.firstSeenAt)));
   const daysSinceNewRole = Math.round((now.getTime() - newest) / DAY);
@@ -201,6 +205,12 @@ export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now:
     { metric: "open_over_60_days", value: `${over60.length}/${open.length}`, detail: "Open roles first seen more than 60 days ago.", examples: over60.slice(0, 3).map((job) => job.url) },
     { metric: "open_over_90_days", value: `${over90.length}/${open.length}`, detail: "Open roles first seen more than 90 days ago.", examples: over90.slice(0, 3).map((job) => job.url) },
     { metric: "reposts_180_days", value: reposted.length, detail: "Roles closed and reopened under the same title within 30 days.", examples: reposted.slice(0, 3) },
+    ...(liReposts.length ? [{
+      metric: "linkedin_reposts_180_days", value: liReposts.length,
+      detail: `Roles LinkedIn labelled Reposted, or seen under a new LinkedIn job id for the same title. ${liReposts.filter((item) => item.kind === "flagged" || item.alsoFlagged).length} carried LinkedIn's own Reposted label.`,
+      examples: liReposts.slice(0, 3).map((item) => item.url),
+      items: liReposts.slice(0, 5).map((item) => ({ kind: item.kind, title: item.title, job_id: item.jobId, url: item.url, first_seen: item.seenAt.slice(0, 10), posted_on: item.postedOn, previous_job_id: item.previousJobId ?? null, previous_url: item.previousUrl ?? null })),
+    } as GhostReceipt] : []),
     { metric: "days_since_new_role", value: daysSinceNewRole, detail: "Days since the board last added a role." },
   ];
 

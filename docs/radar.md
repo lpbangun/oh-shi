@@ -18,14 +18,14 @@ with cron.
 | --- | --- | --- | --- |
 | `profiles` | Reads company homepages for X and LinkedIn links | daily 12:15 (`all-free`) | none |
 | `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
-| `news` | TechCrunch venture + Crunchbase News RSS → raises | daily 12:15 | LLM only when a headline has no clear company |
+| `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
 | `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
-| `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call |
+| `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
 
 Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
-to $2. Hard caps: `TREG_MONTHLY_CAP_USD` (default 5) and
+to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `TREG_MONTHLY_CAP_USD` (default 5) and
 `LLM_MONTHLY_BUDGET_USD` (default 3). Every run starts from the stored
 month-to-date spend and stops calling once a cap is reached. If spend cannot be
 read, paid calls are skipped for that run.
@@ -46,6 +46,11 @@ commit them or paste them into chat.
 | `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |
 | `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
 | `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 3 |
+| `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. Confirms NEW raises with `aviato.companies.funding_rounds` ($0.01 per success). See "Raise discovery and confirmation" |
+| `AVIATO_MAX_PER_RUN` | variable | Optional, default 10 Aviato calls per run |
+| `HEADCOUNT_PROVIDER` | variable | Optional, `scrapecreators` (default) or `blitz` (`blitzapi.companies.enrich`, $0.001 per hit) |
+| `RADAR_NEWS_FEEDS` | variable | Optional comma-separated RSS URLs that replace the default feed list |
+| `RADAR_NEWS_MAX_LLM` | variable | Optional, default 120 LLM headline calls per news run. Past it, headlines get rules only |
 | `SEC_USER_AGENT` | variable | Required for `form-d`. Not an account or key: a plain string naming the app and a contact email you read, e.g. `OH SHI radar you@example.com`. SEC uses it to contact you instead of blocking you |
 
 As a second backstop, set a daily cap for the `ohshi_radar` customer in Treg
@@ -54,7 +59,26 @@ As a second backstop, set a daily cap for the `ohshi_radar` customer in Treg
 Without `LLM_API_KEY` every LLM step falls back to rules. Without `TREG_TOKEN`
 the paid jobs fail fast and the free jobs keep running.
 
+## Raise discovery and confirmation
+
+Discovery is free. Paid Aviato only confirms; it never finds raises and never holds one back.
+
+**Free feeds** (`NEWS_FEEDS` in `lib/radar/news.ts`): TechCrunch venture, Crunchbase News, GlobeNewswire funding rounds, PR Newswire venture capital, BetaKit (Canada), FinSMEs, AlleyWatch (NYC daily funding report). Form D and X keyword sweeps run alongside. The two press-release URLs were written without network access: check them with a `probe` run.
+
+Per headline: story dedupe across feeds, then a **rules prefilter** (the headline must say raise, funding, Series, seed, round, closes and carry an amount or a round word), then the LLM (`news_raise_v3`), then the strict second check in `verify.ts`, then the US/Canada filter and `mergeRaises` de-duplication. CAD amounts (`C$`, `CAD`) are converted at 0.72. LLM headline calls are capped per run (`RADAR_NEWS_MAX_LLM`); extra headlines use rules only and the report warns.
+
+Feeds fail one at a time. A broken or empty feed is a warning on the run page (and a row in its per-feed table); the run goes red only when every news feed fails.
+
+**Aviato confirm** (`AVIATO_CONFIRM=on`, `lib/radar/aviato.ts`): after a free source finds raises, up to `AVIATO_MAX_PER_RUN` of them that have a resolved domain, and that no stored raise within 45 days has already been checked, are looked up. Outcomes, stored on the raise (`confirm_status`, `confirmed_by`, `confirmed_at`) and returned by `/api/v1/raises` and `listRecentRaises`:
+
+- `confirmed`: an Aviato round within 45 days of the announcement with the same stage (ours known, not inferred) or an amount within 25%. Unknown or inferred rounds and missing amounts are filled from Aviato.
+- `conflicting`: a round in the window that matches neither. Our amount and round are replaced by Aviato's, and the run report lists the correction.
+- `not_found`: no round in the window. Aviato lags the news, so the raise stays as is. The attempt is stored so it is not paid for again.
+
+Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmation stops when the cap is reached. At the default 10 calls per run, a daily run costs at most $0.10 a day.
+
 ## Trackers
+
 
 - **Expected.** Days from a raise to the first new posting, learned from
   companies whose board was tracked before the raise (or whose ATS publishes
@@ -66,7 +90,7 @@ the paid jobs fail fast and the free jobs keep running.
 - **Predicted roles.** Role mix opened in the 120 days after comparable
   raises, at the most specific level with at least 10 observations.
 - **Ghost.** Neutral posting-health score from 0 (fresh) to 100, with receipts:
-  share open over 60 and 90 days, reposts within 30 days, days since the last
+  share open over 60 and 90 days, reposts within 30 days (board reposts plus LinkedIn reposts, with job ids, urls and dates), days since the last
   new role, and openings against headcount growth. Needs 3 or more open roles.
 
 ## Interfaces
@@ -81,6 +105,8 @@ the paid jobs fail fast and the free jobs keep running.
 
 ## Storage
 
+`drizzle/0016_radar_confirm_reposts.sql` adds nullable `raises.confirmed_by/confirmed_at/confirm_status` and `linkedin_postings.reposted` (the app adds them lazily too).
+
 `drizzle/0015_radar.sql` adds `raises`, `company_profiles`, `x_posts`,
 `linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
 `spend_ledger`. The app also creates them lazily on first use.
@@ -93,6 +119,7 @@ the paid jobs fail fast and the free jobs keep running.
 - **Same posting reopened:** the same posting id closes and comes back. Gaps under 2 days are counted as fetch noise, not reposts.
 - **Title matching** keeps seniority and team, so a Senior role closing and a Staff role opening is not a repost. A bracketed or dashed tail is dropped only when it looks like a place, so the same role in NYC, SF and Toronto counts as one distinct role.
 - **Verdicts:** `reposting_while_flat` means 2 or more reposts and LinkedIn headcount growth of 2% or less over 60 days or more. `many_openings_while_flat` means distinct open roles are at least 15% of headcount and growth is flat. Without two snapshots 60 days apart, the verdict is `needs_headcount`.
+- **LinkedIn reposts:** this is what a repost means to a job seeker. (a) The crawl4ai card text `Reposted N days ago` is parsed into `linkedin_postings.reposted` (case-insensitive, sticky once set) and `posted_on` is kept. (b) From our own LinkedIn history: the same company, same normalized title and same location (when both are known, so one role in three offices is not a repost) under a new LinkedIn job id within 45 days after the earlier id was last seen, or while it is still listed. (c) Both feed the ghost tracker's repost component (`linkedin_reposts_180_days` receipt with job ids, urls, dates) and `scripts/radar/repost-check.ts` (the `Reposts` column shows board + LinkedIn, and the receipts list the job ids and urls). A role counted as a board repost is not counted again. LinkedIn is crawled only for companies with no board, every 14 days or more, so last-seen dates are coarse.
 - **Limits:** a repost can be a second hire or a failed hire. LinkedIn counts lag by 1 to 3 months and net out attrition, so they understate hiring. Treat a verdict as a reason to hand-check, not as proof.
 
 ## Catching mistakes early
