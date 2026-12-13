@@ -5,14 +5,26 @@ import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { isBoardTracked } from "@/lib/tracked-boards";
+import type { Job } from "@/lib/types";
+import "../../home/longopen.css";
+import { LongOpenLogo } from "../../home/LongOpenLogo";
+import { ageSplit, getCompanySource, providerLabel } from "@/lib/home/company-page";
+import { boardLabel } from "@/lib/home/how-it-works";
+import { shortDate } from "@/lib/home/long-open";
 
 export const dynamic = "force-dynamic";
+
+const nf = new Intl.NumberFormat("en-US");
 
 export default async function CompanyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const company = await getCompanyBySlug(slug);
   if (!company) notFound();
-  const [jobs, changes] = await Promise.all([getJobsForCompany(company.id), getChangesForCompany(company.id)]);
+  const [jobs, changes, source] = await Promise.all([
+    getJobsForCompany(company.id),
+    getChangesForCompany(company.id),
+    getCompanySource(company.id).catch(() => null),
+  ]);
   const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
   const receipts = companyScoreReceipts(
     company,
@@ -21,40 +33,84 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
     new Date().toISOString(),
     isBoardTracked(company.id)
   );
+  const openJobs = jobs.filter((job) => job.status === "verified_open");
+  const closedJobs = jobs.filter((job) => job.status !== "verified_open");
+  const split = ageSplit(openJobs);
+  const raise = outlook?.raise ?? null;
+  const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
+  const raiseSub = raise ? raise.announcedOn : company.latestFundingDate || "";
+  const sourceValue = source ? `via ${providerLabel(source.provider)}` : "No board read yet";
+  const segments = [
+    { n: split.under90, c: "var(--age-0)", l: "Under 90 days" },
+    { n: split.d90to180, c: "var(--age-1)", l: "90 to 180 days" },
+    { n: split.d180to365, c: "var(--age-2)", l: "180 to 365 days" },
+    { n: split.over365, c: "var(--age-3)", l: "Over a year" },
+  ];
 
   return (
-    <main className="detail-page">
-      <Link href="/" className="back-link">Back to all companies</Link>
-      <section className="company-hero" aria-labelledby="company-name">
-        <div className="company-avatar company-avatar-xl" aria-hidden="true">{company.name.slice(0, 2).toUpperCase()}</div>
-        <div className="company-hero-copy">
-          <div className="company-taxonomy" aria-label={`Category ${company.sector}; source industry ${company.industry}`}>
-            <span className="eyebrow">Category · {company.sector}</span>
-            <span className="industry-label">Source industry: {company.industry}</span>
+    <main className="a-company">
+      <div className="a-wrap co-wrap">
+        <Link href="/" className="a-link co-back">Back to all companies</Link>
+        <header className="co-head" aria-labelledby="company-name">
+          <LongOpenLogo domain={company.domain} name={company.name} size={64} />
+          <div className="co-head-copy">
+            <h1 className="a-h1" id="company-name">{company.name}</h1>
+            <a className="co-domain a-mono" href={company.sourceUrl || `https://${company.domain}`} target="_blank" rel="noreferrer">{company.domain}</a>
+            {company.description ? <p className="a-lede co-desc">{company.description}</p> : null}
+            <div className="co-actions">
+              <a href={company.careersUrl} target="_blank" rel="noreferrer" className="a-btn">Canonical careers</a>
+              <Link href={`/api/v1/companies/${company.id}`} className="a-btn a-btn-ghost">JSON record</Link>
+            </div>
           </div>
-          <h1 id="company-name">{company.name}</h1><p>{company.description}</p>
-          <div className="detail-actions"><a href={company.careersUrl} target="_blank" rel="noreferrer" className="primary-cta">Canonical careers</a><Link href={`/api/v1/companies/${company.id}`} className="secondary-cta">JSON record</Link></div>
+        </header>
+
+        <div className="co-tiles">
+          <div className="a-card co-tile"><span className="a-mono co-k">Open roles</span><span className="a-num a-num-m">{nf.format(openJobs.length)}</span><span className="a-small">tracked at {company.name}</span></div>
+          <div className="a-card co-tile"><span className="a-mono co-k">Latest raise</span><span className="co-v">{raiseValue}</span><span className="a-small">{raiseSub || "No date published"}</span></div>
+          <div className="a-card co-tile"><span className="a-mono co-k">Careers source</span><span className="co-v">{sourceValue}</span><span className="a-small">{source ? boardLabel(source.careersUrl) : "Roles are not read from a board"}</span></div>
+          <div className="a-card co-tile"><span className="a-mono co-k">Profile</span><span className="co-v">{company.sector}</span><span className="a-small">{[company.stage, company.employeeRange, company.headquarters].filter(Boolean).join(" · ")}</span></div>
         </div>
-        <div className="big-signal"><strong>{receipts.hiring.value}</strong><span>Hiring momentum score (0-100)</span><small>Evidence confidence {receipts.evidence.value}/100</small></div>
-      </section>
-      <section className="fact-strip">
-        <div><span>Category</span><strong>{company.sector}</strong></div>
-        <div><span>Source industry</span><strong>{company.industry}</strong></div>
-        <div><span>Stage</span><strong>{company.stage}</strong></div>
-        <div><span>Founded</span><strong>{company.foundedYear || "Unknown"}</strong></div>
-        <div><span>Team</span><strong>{company.employeeRange}</strong></div>
-        <div><span>Headquarters</span><strong>{company.headquarters}</strong></div>
-        <div><span>Latest funding</span><strong>{company.latestFundingLabel}</strong></div>
-      </section>
-      <div className="detail-grid">
-        <section>
-          <div className="section-heading compact"><h2>Verified jobs</h2><span>{jobs.length} tracked</span></div>
-          <div className="detail-job-list">
-            {jobs.map((job) => <Link href={`/job/${job.id}`} className="detail-job" key={job.id}><div><h3>{job.title}</h3><p>{job.location} / {job.roleFamily}</p></div><span className={job.status === "verified_open" ? "verified-pill" : "closed-pill"}>{job.status.replaceAll("_", " ").toUpperCase()}</span></Link>)}
-            {jobs.length === 0 && <p className="empty-state">No U.S.-eligible jobs are currently verified open. This company remains on signal watch.</p>}
-          </div>
+
+        <section className="a-card co-age" aria-labelledby="co-age-title">
+          <div className="a-card-head"><h2 className="a-h3" id="co-age-title">How long its open roles have been listed</h2></div>
+          {split.total ? (
+            <>
+              <div className="lo-seg" role="img" aria-label={segments.map((item) => `${item.l}: ${item.n}`).join(", ")}>
+                {segments.filter((item) => item.n > 0).map((item) => <span key={item.l} style={{ flex: item.n, background: item.c }} />)}
+              </div>
+              <ul className="lo-legend a-mono co-legend">
+                {segments.map((item) => <li key={item.l}><i style={{ background: item.c }} />{item.l} <b>{item.n}</b></li>)}
+              </ul>
+              <p className="a-small">Share listed more than 180 days ago: {Math.round(((split.d180to365 + split.over365) / split.total) * 100)}% of {split.total} open roles. A role can stay open for good reasons, so treat this as a place to look, not a verdict.</p>
+            </>
+          ) : (
+            <p className="a-small">{split.skipped ? "Most of this company\u2019s roles share a single publish date, so listing ages are not shown." : "No open roles with a usable listing date."}</p>
+          )}
         </section>
-        <aside className="evidence-card">
+
+        <section aria-labelledby="co-roles-title" className="a-card co-roles">
+          <div className="a-card-head"><h2 className="a-h3" id="co-roles-title">Open roles</h2><span className="a-mono a-muted">{openJobs.length} tracked</span></div>
+          <div className="co-list">
+            {openJobs.slice(0, 20).map((job) => <CompanyJobRow key={job.id} job={job} />)}
+            {openJobs.length > 20 ? (
+              <details className="co-more">
+                <summary className="a-btn a-btn-ghost">Show the other {openJobs.length - 20} open roles</summary>
+                {openJobs.slice(20).map((job) => <CompanyJobRow key={job.id} job={job} />)}
+              </details>
+            ) : null}
+            {openJobs.length === 0 && <p className="a-small">No U.S.-eligible jobs are currently verified open. This company remains on signal watch.</p>}
+          </div>
+          {closedJobs.length ? (
+            <>
+              <h3 className="co-closed-h a-mono a-muted">Closed ({closedJobs.length})</h3>
+              <div className="co-list co-closed">{closedJobs.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
+            </>
+          ) : null}
+        </section>
+
+        {outlook ? <HiringOutlook outlook={outlook} /> : null}
+
+        <aside className="evidence-card co-evidence">
           <span className="eyebrow">EVIDENCE RECEIPT</span>
           <h2>Why these scores?</h2>
           <p>Every point is derived from the records below. Hiring signal measures momentum; confidence measures the evidence behind it.</p>
@@ -80,13 +136,27 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             <div><dt>Source</dt><dd><a href={company.sourceUrl} target="_blank" rel="noreferrer">{company.domain}</a></dd></div>
           </dl>
         </aside>
+
+        <section className="company-timeline" aria-labelledby="evidence-trail-heading">
+          <div className="section-heading compact"><h2 id="evidence-trail-heading">Evidence trail</h2></div>
+          {changes.length ? changes.map((change) => <article key={change.id}><time>{new Date(change.occurredAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</time><div><strong>{change.title}</strong><p>{change.description}</p></div><a href={change.sourceUrl} target="_blank" rel="noreferrer">Source</a></article>) : <p className="empty-state">No recorded changes for this company yet.</p>}
+        </section>
       </div>
-      {outlook ? <HiringOutlook outlook={outlook} /> : null}
-      <section className="company-timeline" aria-labelledby="evidence-trail-heading">
-        <div className="section-heading compact"><h2 id="evidence-trail-heading">Evidence trail</h2></div>
-        {changes.length ? changes.map((change) => <article key={change.id}><time>{new Date(change.occurredAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</time><div><strong>{change.title}</strong><p>{change.description}</p></div><a href={change.sourceUrl} target="_blank" rel="noreferrer">Source</a></article>) : <p className="empty-state">No recorded changes for this company yet.</p>}
-      </section>
     </main>
+  );
+}
+
+function CompanyJobRow({ job }: { job: Job }) {
+  const listed = job.publishedAt || job.firstSeenAt;
+  return (
+    <Link href={`/job/${job.id}`} className="co-row">
+      <div className="co-row-main">
+        <span className="co-row-title">{job.title}</span>
+        <span className="co-row-sub">{job.location}</span>
+      </div>
+      <span className="a-pill co-row-fam">{job.roleFamily}</span>
+      <span className="a-mono co-row-date">first listed {shortDate(listed)}</span>
+    </Link>
   );
 }
 
