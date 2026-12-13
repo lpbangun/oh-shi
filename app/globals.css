@@ -973,3 +973,9 @@ pre b { color: var(--ink); font-weight: 600; }
   .outlook-list > div { grid-template-columns: 1fr; gap: 2px; }
 }
 .raises-wrap { overflow-x: auto; }
+
+/* The Raises link made the header 26px too wide at 320px: drop the GitHub word (icon and label stay). */
+@media (max-width: 400px) {
+  .header-nav { gap: 2px; }
+  .github-link span { display: none; }
+}
