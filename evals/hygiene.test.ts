@@ -58,8 +58,13 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /isMissingDatabaseSchema/);
   assert.match(data, /initialization \?\?= prepareDatabase\(\)/);
   assert.match(data, /getHomepageData/);
-  assert.match(homepage, /getHomepageData\(\)/);
-  assert.doesNotMatch(homepage, /listJobs\(true\)/);
+  // Design A home: sections read bounded D1 aggregates, never the full job index.
+  assert.doesNotMatch(homepage, /listJobs\(|listDashboardJobs\(|getHomepageData\(/);
+  for (const file of ["overview-stats", "postings", "long-open", "how-it-works", "raises-band"]) {
+    const source = await read(`lib/home/${file}.ts`);
+    assert.match(source, /ensureDatabase\(\)/, `${file} prepares the schema before reading`);
+    assert.doesNotMatch(source, /listJobs\(/, `${file} must not load the full job index`);
+  }
   assert.match(data, /const dashboardJobColumns/);
   assert.match(data, /export async function listDashboardJobs/);
   assert.match(data, /listDashboardJobs\(100\)/);
@@ -70,9 +75,6 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /companies\.name as companyName/);
   assert.match(jobBoard, /change\.companyName/);
   assert.match(data, /getHomepageCoverageMetrics\(now\)/);
-  assert.match(homepage, /jobs\.slice\(0, HOMEPAGE_JOB_LIMIT\)/);
-  assert.match(homepage, /changes\.slice\(0, HOMEPAGE_CHANGE_LIMIT\)/);
-  assert.match(homepage, /movements\.slice\(0, HOMEPAGE_MOVEMENT_LIMIT\)/);
   assert.doesNotMatch(worker, /caches\.default/);
   assert.match(worker, /max-age=0, s-maxage=300/);
   assert.match(worker, /request\.headers\.get\("rsc"\) !== "1"/);
