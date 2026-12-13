@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import {
-  CONTEXT_PAGE_LIMIT, contextCompanies, contextHeadcount, contextJobs,
+  CONTEXT_PAGE_LIMIT, contextCompanies, contextHeadcount, contextJobEvents, contextJobs,
   contextLinkedInDomains, contextRaises,
 } from "@/lib/radar/context";
 import { monthSpend } from "@/lib/radar/store";
@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const readers: Record<string, () => Promise<unknown[]>> = {
     companies: () => contextCompanies(db, offset, limit),
     jobs: () => contextJobs(db, offset, limit),
+    "job-events": () => contextJobEvents(db, offset, limit),
     raises: () => contextRaises(db, offset, limit),
     headcount: () => contextHeadcount(db, offset, limit),
     linkedin: () => contextLinkedInDomains(db),

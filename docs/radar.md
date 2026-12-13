@@ -85,6 +85,16 @@ the paid jobs fail fast and the free jobs keep running.
 `linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
 `spend_ledger`. The app also creates them lazily on first use.
 
+## Repost vs headcount check
+
+`scripts/radar/repost-check.ts` (workflow `repost-check.yml`, Mondays 14:15 UTC, free) reads our own job history and stored headcount. Jobs are never deleted, and every open and close is logged in `changes`, so no extra storage is needed.
+
+- **New-id repost:** a role closes, and a role with the same title opens under a new posting id within 45 days. Each closed role pairs with at most one later posting.
+- **Same posting reopened:** the same posting id closes and comes back. Gaps under 2 days are counted as fetch noise, not reposts.
+- **Title matching** keeps seniority and team, so a Senior role closing and a Staff role opening is not a repost. A bracketed or dashed tail is dropped only when it looks like a place, so the same role in NYC, SF and Toronto counts as one distinct role.
+- **Verdicts:** `reposting_while_flat` means 2 or more reposts and LinkedIn headcount growth of 2% or less over 60 days or more. `many_openings_while_flat` means distinct open roles are at least 15% of headcount and growth is flat. Without two snapshots 60 days apart, the verdict is `needs_headcount`.
+- **Limits:** a repost can be a second hire or a failed hire. LinkedIn counts lag by 1 to 3 months and net out attrition, so they understate hiring. Treat a verdict as a reason to hand-check, not as proof.
+
 ## Catching mistakes early
 
 Every run checks its own health and writes a report to the GitHub run page (the run's Summary tab):

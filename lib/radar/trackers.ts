@@ -15,6 +15,7 @@
  */
 import type { Role } from "./roles";
 import type { RoundType } from "./raises";
+import { repostKey } from "./reposts";
 
 const DAY = 86_400_000;
 
@@ -170,9 +171,6 @@ export type GhostTracker = {
   receipts: GhostReceipt[];
 };
 
-function titleKey(title: string) {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\b(senior|sr|junior|jr|staff|principal|lead|remote|us|usa)\b/g, " ").replace(/\s+/g, " ").trim();
-}
 
 export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now: Date): GhostTracker {
   const open = jobs.filter((job) => job.status === "open");
@@ -189,7 +187,7 @@ export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now:
   const reposted: string[] = [];
   const closed = jobs.filter((job) => job.status === "closed" && job.closedAt && now.getTime() - Date.parse(job.closedAt) < 180 * DAY);
   for (const job of jobs) {
-    const prior = closed.find((old) => old.id !== job.id && titleKey(old.title) === titleKey(job.title) &&
+    const prior = closed.find((old) => old.id !== job.id && repostKey(old.title) === repostKey(job.title) &&
       Date.parse(job.firstSeenAt) >= Date.parse(old.closedAt!) &&
       Date.parse(job.firstSeenAt) - Date.parse(old.closedAt!) <= 30 * DAY);
     if (prior) reposted.push(job.url);

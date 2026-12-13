@@ -20,9 +20,18 @@ export async function contextCompanies(db: D1Database, offset: number, limit: nu
 
 export async function contextJobs(db: D1Database, offset: number, limit: number) {
   const rows = await db.prepare(`SELECT j.id, c.domain AS companyDomain, j.title, j.role_family AS roleFamily,
-      j.status, j.first_seen_at AS firstSeenAt, j.published_at AS publishedAt, j.closed_at AS closedAt, j.canonical_url AS url
+      j.status, j.first_seen_at AS firstSeenAt, j.published_at AS publishedAt, j.closed_at AS closedAt, j.canonical_url AS url, j.location
     FROM jobs j JOIN companies c ON c.id = j.company_id
     ORDER BY j.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
+/** Open/close history per posting, for repost detection (same posting reopened). */
+export async function contextJobEvents(db: D1Database, offset: number, limit: number) {
+  const rows = await db.prepare(`SELECT entity_id AS jobId, change_type AS changeType, occurred_at AS occurredAt
+    FROM changes WHERE entity_type = 'job' AND change_type IN ('job_opened','job_closed')
+      AND occurred_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-200 days')
+    ORDER BY id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
 }
 

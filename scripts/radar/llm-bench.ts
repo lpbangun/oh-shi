@@ -88,7 +88,7 @@ async function main() {
     const locOk = located.filter((post) => outsideUsCanada(labels.get(post.id)?.country) === (post.gold_country === "other")).length;
     const newsOk = verdicts.filter(({ item, result }) => Boolean(result.raise || result.outside) === item.gold).length;
     const newsNames = verdicts.filter(({ item, result }) => item.gold_company && (result.raise?.companyName || "").toLowerCase().includes(item.gold_company.toLowerCase().split(" ")[0])).length;
-    const newsLoc = verdicts.filter(({ item, result }) => item.gold && item.gold_country).filter(({ item, result }) => (item.gold_country === "other") === Boolean(result.outside)).length;
+    const newsLoc = verdicts.filter(({ item }) => item.gold && item.gold_country).filter(({ item, result }) => (item.gold_country === "other") === Boolean(result.outside)).length;
     const perXPost = usage.x / posts.length;
     const llmHeadlines = verdicts.filter(({ result }) => result.via === "llm").length || 1;
     const perHeadline = usage.news / llmHeadlines;
