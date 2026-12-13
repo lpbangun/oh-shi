@@ -104,7 +104,7 @@ export async function refreshCanonicalBoards(options: {
     provider, board_id as boardId FROM company_sources
     WHERE enabled=1 AND provider IN (
       'ashby','greenhouse','lever','workable','recruitee','personio',
-      'smartrecruiters','structured'
+      'smartrecruiters','yc','structured'
     )
     AND discovery_status!='applying_quarantine'
     ORDER BY id`).all<ActiveCompanySource>();

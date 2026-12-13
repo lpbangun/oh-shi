@@ -1,11 +1,13 @@
 import {
   CanonicalHttpError,
   fetchCanonicalBoard,
+  fetchYcBoard,
   type AtsDetection,
   type NormalizedJob,
 } from "./ats-adapters";
 import { probeAtsBySlug } from "./ats-slug-probe";
 import { probeCanonicalSource } from "./canonical-source-discovery";
+import { isValidYcSlug, ycJobsUrl } from "./yc-jobs";
 import {
   discoveryActivationDueAt,
   discoveryRetryAt,
@@ -52,7 +54,8 @@ export type CanonicalDiscoveryAttempt = {
 export async function resolveCanonicalSourceResult(
   candidate: DiscoveryCandidateInput,
   fetcher: typeof fetch,
-  extraSlugs: string[] = []
+  extraSlugs: string[] = [],
+  ycSlugs: string[] = []
 ): Promise<{
   detection: AtsDetection | null;
   outcome: "ambiguous" | "no_ats_detected" | "unsupported" | null;
@@ -82,6 +85,24 @@ export async function resolveCanonicalSourceResult(
     { fetcher: recordingFetcher, extraSlugs }
   );
   if (!slugMatch || slugMatch.provider === "manual") {
+    // YC-directory companies: when no other board exists, the YC jobs page
+    // (Work at a Startup) is the candidate source. Require at least one parsed
+    // job so an empty or unreachable page does not displace "no ATS detected".
+    for (const slug of ycSlugs) {
+      if (!isValidYcSlug(slug)) continue;
+      try {
+        const board = await fetchYcBoard(slug.toLowerCase(), recordingFetcher);
+        if (board.jobs.length) {
+          return {
+            detection: { provider: "yc", boardId: slug.toLowerCase(), careersUrl: ycJobsUrl(slug.toLowerCase()) },
+            outcome: null,
+            requestedHosts: [...requestedHosts],
+          };
+        }
+      } catch {
+        // Missing, blocked, or unparseable YC page is just "no candidate".
+      }
+    }
     const allWebsiteFetchesBlocked = probe.pages.length > 0 && probe.pages.every(
       (page) => page.status === "robots_or_network_error"
     );
@@ -121,6 +142,7 @@ export async function classifyCanonicalDiscoveryAttempt(
   fetcher: typeof fetch,
   options: {
     extraSlugs?: string[];
+    ycSlugs?: string[];
     allowActivation?: boolean;
     now?: string;
     attemptCount?: number;
@@ -134,7 +156,8 @@ export async function classifyCanonicalDiscoveryAttempt(
     resolution = await resolveCanonicalSourceResult(
       candidate,
       fetcher,
-      options.extraSlugs || []
+      options.extraSlugs || [],
+      options.ycSlugs || []
     );
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);

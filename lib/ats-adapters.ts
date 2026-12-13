@@ -5,12 +5,19 @@ import {
   summarizeCanonicalJob,
 } from "./job-normalization";
 import { parsePersonioPositions } from "./personio-xml";
-import { boundedText, discardResponseBody, linksFromHtml } from "./public-web";
+import { boundedText, discardResponseBody, linksFromHtml, PublicWebSession } from "./public-web";
 import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
+import {
+  isValidYcSlug,
+  parseYcJobsPage,
+  YC_USER_AGENT,
+  ycJobsUrl,
+  type YcRawJob,
+} from "./yc-jobs";
 
 export const ATS_ADAPTER_VERSION = "1.0";
-export const ATS_DETECTION_VERSION = "1.2";
+export const ATS_DETECTION_VERSION = "1.3";
 
 export type NormalizedJob = {
   externalId: string;
@@ -142,6 +149,21 @@ function detectionFromLink(link: string): AtsDetection | null {
       careersUrl: `https://careers.smartrecruiters.com/${encodeURIComponent(boardId)}`,
     } : null;
   }
+  // Y Combinator job pages: ycombinator.com/companies/<slug>/jobs[/...] and
+  // workatastartup.com/companies/<slug>. A bare /companies/<slug> profile on
+  // ycombinator.com is only a directory entry, not a jobs page.
+  const ycHost = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (
+    segments[0] === "companies" && segments[1] &&
+    ((ycHost === "ycombinator.com" && segments[2] === "jobs") || ycHost === "workatastartup.com")
+  ) {
+    const boardId = safeBoard(segments[1]).toLowerCase();
+    return boardId && isValidYcSlug(boardId) ? {
+      provider: "yc",
+      boardId,
+      careersUrl: ycJobsUrl(boardId),
+    } : null;
+  }
   return null;
 }
 
@@ -165,7 +187,7 @@ export function detectAtsFromLinks(links: string[]): AtsDetection | null {
 }
 
 const ATS_HOST_URL =
-  /https:\/\/(?:(?:job-boards|boards)\.greenhouse\.io|jobs\.ashbyhq\.com|jobs\.lever\.co|apply\.workable\.com|(?:jobs|careers)\.smartrecruiters\.com|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.jobs\.personio\.(?:de|com))\/[^\s"'<>\\]*/gi;
+  /https:\/\/(?:(?:job-boards|boards)\.greenhouse\.io|jobs\.ashbyhq\.com|jobs\.lever\.co|apply\.workable\.com|(?:jobs|careers)\.smartrecruiters\.com|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:www\.)?ycombinator\.com\/companies\/[a-z0-9._-]+\/jobs|(?:www\.)?workatastartup\.com\/companies)\/[^\s"'<>\\]*/gi;
 
 function addHttpsUrl(urls: Set<string>, raw: string, baseUrl: string) {
   try {
@@ -203,6 +225,7 @@ function normalized(input: {
   externalId: unknown; title: unknown; department?: unknown; location?: unknown;
   remote?: boolean | null; workplace?: unknown; employmentType?: unknown;
   compensation?: unknown; url: unknown; publishedAt?: unknown; description?: unknown;
+  country?: string;
 }): NormalizedJob | null {
   const title = text(input.title);
   const externalId = String(input.externalId ?? "").trim();
@@ -215,6 +238,7 @@ function normalized(input: {
     location,
     isRemote: input.remote,
     descriptionPlain: plain(input.description),
+    ...(input.country ? { address: { postalAddress: { addressCountry: input.country } } } : {}),
   };
   if (!isUsEligible(jobInput)) return null;
   return {
@@ -583,6 +607,22 @@ export function normalizeSmartRecruiters(payload: unknown): NormalizedJob[] {
   }));
 }
 
+export function normalizeYc(payload: unknown): NormalizedJob[] {
+  return dedupeNormalizedJobs(array(object(payload).jobs).flatMap((raw) => {
+    const job = object(raw) as unknown as Partial<YcRawJob>;
+    const location = text(job.location);
+    const result = normalized({
+      externalId: job.id, title: job.title, department: job.department,
+      location, remote: job.remote === true,
+      employmentType: job.employmentType, compensation: job.compensation,
+      url: job.url, publishedAt: job.postedAt, description: job.description,
+      // YC renders US locations as "City, ST, US".
+      country: /(?:,\s*(?:US|USA)|united states)\s*$/i.test(location) ? "US" : undefined,
+    });
+    return result ? [result] : [];
+  }));
+}
+
 export function canonicalEndpoint(provider: AtsProvider, boardId: string) {
   const id = encodeURIComponent(boardId);
   if (provider === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${id}`;
@@ -600,6 +640,10 @@ export function canonicalEndpoint(provider: AtsProvider, boardId: string) {
     const company = encodeURIComponent(smartRecruitersBoardId(boardId));
     return `https://api.smartrecruiters.com/v1/companies/${company}/postings?limit=100&offset=0`;
   }
+  if (provider === "yc") {
+    if (!isValidYcSlug(boardId)) throw new Error("Invalid YC company slug.");
+    return ycJobsUrl(boardId);
+  }
   if (provider === "structured") return boardId;
   throw new Error("Manual sources do not have a canonical endpoint.");
 }
@@ -612,6 +656,7 @@ export function normalizeProvider(provider: AtsProvider, payload: unknown, board
   if (provider === "recruitee") return normalizeRecruitee(payload);
   if (provider === "personio") return normalizePersonio(payload, boardId);
   if (provider === "smartrecruiters") return normalizeSmartRecruiters(payload);
+  if (provider === "yc") return normalizeYc(payload);
   return [];
 }
 
@@ -637,6 +682,12 @@ export function isCompleteProviderPayload(provider: AtsProvider, payload: unknow
     }
   }
   const root = object(payload);
+  if (provider === "yc") {
+    return root.complete === true && Array.isArray(root.jobs) && root.jobs.every((raw) => {
+      const job = object(raw);
+      return Boolean(text(job.id) && text(job.title) && /^https:\/\//.test(text(job.url)));
+    });
+  }
   if (provider === "smartrecruiters") {
     return Array.isArray(payload) && payload.every((raw) => {
       const job = object(raw);
@@ -1024,6 +1075,58 @@ export async function paceCanonicalProviderRequest(
   }
 }
 
+/**
+ * YC job pages are HTML, so they are fetched through the robots-aware public
+ * web session. A page that cannot be parsed into a trustworthy snapshot throws
+ * an "incomplete payload" error, which never closes existing jobs.
+ */
+export async function fetchYcBoard(
+  boardId: string,
+  fetcher: typeof fetch = fetch
+): Promise<CanonicalFetch> {
+  const endpoint = canonicalEndpoint("yc", boardId);
+  const response = await new PublicWebSession(fetcher, YC_USER_AGENT).fetch(endpoint);
+  if (!response.ok) {
+    const retryAfterMs = retryAfterMilliseconds(response);
+    throw new CanonicalHttpError(
+      response.status,
+      retryAfterMs,
+      `yc board ${boardId} returned ${response.status}`
+    );
+  }
+  if (response.url) {
+    const finalHost = new URL(response.url).hostname.toLowerCase().replace(/^www\./, "");
+    if (finalHost !== "ycombinator.com") {
+      await discardResponseBody(response);
+      throw new Error(`yc board ${boardId} returned an incomplete payload: redirected off ycombinator.com`);
+    }
+  }
+  let html: string;
+  try {
+    html = await boundedText(response);
+  } catch (error) {
+    throw new Error(
+      `yc board ${boardId} returned an incomplete payload: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+  const parsed = parseYcJobsPage(html, boardId);
+  if (!parsed.complete) {
+    throw new Error(`yc board ${boardId} returned an incomplete payload: ${parsed.reason}`);
+  }
+  const payload = { complete: true, jobs: parsed.jobs };
+  if (!isCompleteProviderPayload("yc", payload)) {
+    throw new Error(`yc board ${boardId} returned an incomplete payload`);
+  }
+  const jobs = normalizeYc(payload);
+  return {
+    complete: true,
+    jobs,
+    observedJobs: jobs.map(({ externalId, canonicalUrl }) => ({ externalId, canonicalUrl })),
+  };
+}
+
 export async function fetchCanonicalBoard(
   provider: AtsProvider,
   boardId: string,
@@ -1036,6 +1139,7 @@ export async function fetchCanonicalBoard(
   if (provider === "smartrecruiters") {
     return fetchSmartRecruitersBoard(boardId, fetcher, timeoutMs);
   }
+  if (provider === "yc") return fetchYcBoard(boardId, fetcher);
   await paceCanonicalProviderRequest(provider, fetcher);
   const response = await fetcher(canonicalEndpoint(provider, boardId), {
     headers: { "User-Agent": "OH-SHI/1.0 canonical-job-verifier" },

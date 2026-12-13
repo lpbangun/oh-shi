@@ -32,3 +32,4 @@ import "./robots-scope.test";
 import "./radar.test";
 import "./radar-surface.test";
 import "./reposts.test";
+import "./yc-jobs.test";
