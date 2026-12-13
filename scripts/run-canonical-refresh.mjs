@@ -1,6 +1,7 @@
 import {
   REFRESH_CONTRACT_VERSION,
   runVersionedRefresh,
+  shouldContinueDrain,
   verifiedCoverageTimestamp,
 } from "../lib/refresh-client.mjs";
 
@@ -41,6 +42,9 @@ async function fetchWithTimeout(url, init = {}, timeoutMs = 60_000) {
   });
 }
 
+// The initial call uses the Worker's default batch size.
+const DISCOVERY_FIRST_BATCH = 10;
+
 const requestOptions = {
   attempts: 3,
   fetchImpl: (url, init) => fetchWithTimeout(url, init, 600_000),
@@ -64,6 +68,59 @@ try {
   );
 } catch (error) {
   discoveryError = error;
+}
+
+// Drain loop: the first call above also crawls investor portfolios and promotes
+// registry domains. Each further call only works the queue, in small batches
+// that fit the Worker limits, each under its own idempotency key.
+const drainBudgetMs = Number(process.env.OH_SHI_DRAIN_BUDGET_MINUTES || 40) * 60_000;
+const drainLimit = Math.min(40, Math.max(1, Number(process.env.OH_SHI_DRAIN_BATCH || 15)));
+const drain = { iterations: 0, processed: 0, activated: 0, boards: 0, failures: 0, stop: "not_started" };
+if (discoveryRun) {
+  drain.processed += discoveryRun.result.discovery.candidates_processed || 0;
+  drain.activated += discoveryRun.result.discovery.companies_activated || 0;
+  drain.boards += discoveryRun.result.discovery.canonical_boards_detected || 0;
+  let lastIterationMs = 0;
+  let consecutiveFailures = 0;
+  let processed = drain.processed;
+  let decision = shouldContinueDrain({
+    processed, limit: DISCOVERY_FIRST_BATCH, elapsedMs: Date.now() - startedAt,
+    budgetMs: drainBudgetMs, iterations: 0,
+  });
+  while (decision.continue) {
+    const iterationStart = Date.now();
+    drain.iterations += 1;
+    const url = new URL(
+      `/api/internal/refresh?phase=discovery&sources=skip&limit=${drainLimit}`,
+      baseUrl
+    );
+    try {
+      const run = await runVersionedRefresh(url, headers, `${runKey}-drain-${drain.iterations}`, requestOptions);
+      const found = run.result.discovery;
+      processed = found.candidates_processed || 0;
+      drain.processed += processed;
+      drain.activated += found.companies_activated || 0;
+      drain.boards += found.canonical_boards_detected || 0;
+      consecutiveFailures = 0;
+      console.log(
+        `Drain ${drain.iterations}: ${processed} processed, ${found.canonical_boards_detected} boards, ` +
+          `${found.companies_activated} activated (running total ${drain.processed}).`
+      );
+    } catch (error) {
+      drain.failures += 1;
+      consecutiveFailures += 1;
+      console.warn(
+        `Drain ${drain.iterations} failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    lastIterationMs = Date.now() - iterationStart;
+    decision = shouldContinueDrain({
+      processed, limit: drainLimit, elapsedMs: Date.now() - startedAt,
+      budgetMs: drainBudgetMs, lastIterationMs, iterations: drain.iterations,
+      consecutiveFailures,
+    });
+  }
+  drain.stop = decision.reason;
 }
 
 const refreshUrl = new URL("/api/internal/refresh?phase=canonical", baseUrl);
@@ -136,6 +193,11 @@ console.log(
     `${discoveryCounts.fetched} fetched, ${discoveryCounts.manual} manual, ` +
     `${discoveryCounts.blocked} blocked, ${discoveryCounts.failed} failed, ` +
     `${discoveryCounts.completed} completed.`
+);
+console.log(
+  `Discovery drain: ${drain.processed} candidates processed over ${drain.iterations + 1} calls, ` +
+    `${drain.boards} boards detected, ${drain.activated} companies activated, ` +
+    `${drain.failures} failed calls; stopped: ${drain.stop}.`
 );
 console.log(
   `Refresh verified ${result.canonical.successful_sources}/${result.canonical.boards} boards, ` +

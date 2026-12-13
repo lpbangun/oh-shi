@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { refreshCanonicalBoards } from "@/lib/refresh";
 import { runDiscovery } from "@/lib/discovery";
+import { parseDiscoveryLimit } from "@/lib/discovery-policy";
 import {
   claimRefreshRun,
   completeRefreshRun,
@@ -61,9 +62,11 @@ function emptyCanonical(refreshedAt: string) {
   };
 }
 
-async function discoveryWithFallback() {
+async function discoveryWithFallback(
+  options: { processLimit?: number; skipInvestorSources?: boolean } = {}
+) {
   return attemptWithFallback(
-    () => runDiscovery(),
+    () => runDiscovery(options),
     (error) => {
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
       return {
@@ -124,6 +127,15 @@ export async function POST(request: Request) {
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
+  const params = new URL(request.url).searchParams;
+  const limit = parseDiscoveryLimit(params.get("limit"));
+  if (limit !== null && (phase !== "discovery" || Number.isNaN(limit))) {
+    return Response.json(
+      { error: "limit must be an integer from 1 to 40 and applies to the discovery phase." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const skipInvestorSources = params.get("sources") === "skip";
   const runKey = request.headers.get("idempotency-key")?.trim() || "";
   if (!validRunKey(runKey)) {
     return Response.json(
@@ -145,7 +157,10 @@ export async function POST(request: Request) {
     const storageKey = await phaseRefreshRunKey(runKey, phase);
     const execution = await executeRefreshOnce(storageKey, store, async () => {
       if (phase === "discovery") {
-        const discovery = await discoveryWithFallback();
+        const discovery = await discoveryWithFallback({
+          processLimit: limit ?? undefined,
+          skipInvestorSources,
+        });
         const coverage = await getCoverageMetrics();
         return {
           completed: true,

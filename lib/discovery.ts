@@ -428,6 +428,8 @@ export async function runDiscovery(options: {
   processLimit?: number;
   activationLimit?: number;
   promotionLimit?: number;
+  /** Drain iterations skip the investor portfolio crawl; only the queue is worked. */
+  skipInvestorSources?: boolean;
 } = {}) {
   await ensureDatabase();
   const fetcher = options.fetcher || fetch;
@@ -443,7 +445,8 @@ export async function runDiscovery(options: {
   const failedSources: Array<{ id: string; error: string }> = [];
   const blockedSources: string[] = [];
   const receipts: DiscoverySourceReceipt[] = [];
-  for (const source of configured.results) {
+  const sourcesToCrawl = options.skipInvestorSources ? [] : configured.results;
+  for (const source of sourcesToCrawl) {
     const attemptedAt = new Date().toISOString();
     try {
       const result = await discoverInvestorSource(source, fetcher, attemptedAt);

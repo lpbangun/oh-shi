@@ -2,8 +2,8 @@ name: Two-hour discovery and canonical refresh
 
 on:
   schedule:
-    # Small batches run often drain the registry faster than large rare runs,
-    # and a failed run costs one slot instead of six hours.
+    # Backup trigger only: GitHub drops many scheduled runs, so the chain job
+    # below re-dispatches this workflow two hours after each run starts.
     - cron: "30 */2 * * *"
   workflow_dispatch:
     inputs:
@@ -48,8 +48,14 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    outputs:
+      started_epoch: ${{ steps.started.outputs.epoch }}
     steps:
+      - name: Record run start
+        id: started
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Check out repository
         uses: actions/checkout@v7
 
@@ -121,3 +127,28 @@ jobs:
         run: |
           echo "::error::Directory sync failed; canonical refresh still ran."
           exit 1
+
+  # Self-chaining keeps the two-hour cadence when GitHub drops scheduled runs.
+  # Runs on success or failure but not when cancelled. Set the repository
+  # variable OH_SHI_REFRESH_CHAIN to "off" to stop the chain.
+  chain:
+    needs: refresh
+    if: ${{ always() && !cancelled() && vars.OH_SHI_REFRESH_CHAIN != 'off' && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.mode == 'refresh') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    permissions:
+      actions: write
+    steps:
+      - name: Wait until two hours after the run started, then dispatch the next refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STARTED_EPOCH: ${{ needs.refresh.outputs.started_epoch }}
+        run: |
+          now=$(date +%s)
+          start=${STARTED_EPOCH:-$now}
+          wait=$(( start + 7200 - now ))
+          if [ "$wait" -lt 0 ]; then wait=0; fi
+          if [ "$wait" -gt 7200 ]; then wait=7200; fi
+          echo "Sleeping ${wait}s before dispatching the next refresh."
+          sleep "$wait"
+          gh workflow run daily-refresh.yml --repo "${{ github.repository }}" -f mode=refresh --ref "${{ github.ref_name }}"
