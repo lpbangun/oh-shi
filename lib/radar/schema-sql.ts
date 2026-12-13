@@ -96,7 +96,7 @@ export const RADAR_SCHEMA_STATEMENTS = [
 /**
  * Columns added after 0015 shipped. CREATE TABLE above stays as released, so
  * these run as ALTERs (guarded by a column check) and live in
- * drizzle/0016_radar_confirm_reposts.sql.
+ * drizzle/0017_radar_confirm_reposts.sql.
  */
 export const RADAR_UPGRADE_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "raises", column: "confirmed_by", ddl: "ALTER TABLE raises ADD COLUMN confirmed_by TEXT" },

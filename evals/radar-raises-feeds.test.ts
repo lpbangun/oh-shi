@@ -189,7 +189,7 @@ test("a conflicting Aviato round corrects the raise and is flagged; not_found ne
 
 test("confirmation fields are stored, survive a later merge, and appear in listRecentRaises", async (t) => {
   assert.ok(RADAR_UPGRADE_COLUMNS.every((item) => /^ALTER TABLE/.test(item.ddl)));
-  const migration = await readFile("drizzle/0016_radar_confirm_reposts.sql", "utf8");
+  const migration = await readFile("drizzle/0017_radar_confirm_reposts.sql", "utf8");
   for (const item of RADAR_UPGRADE_COLUMNS) assert.ok(migration.includes(item.ddl), item.ddl);
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "confirm" } });
   t.after(() => miniflare.dispose());
