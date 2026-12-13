@@ -33,8 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning>
-      <body className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`}>
+    <html lang="en" data-theme="light" className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+      <body>
         <header className="a-header">
           <div className="a-wrap">
             <Link href="/" className="a-wordmark" aria-label="OH SHI home">OH SHI</Link>

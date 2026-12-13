@@ -15,7 +15,7 @@
 .a-h1 { font-family: var(--font-display); font-weight: 500; font-size: 56px; letter-spacing: -0.035em; line-height: 1.02; }
 .a-h2 { font-family: var(--font-display); font-weight: 500; font-size: 46px; letter-spacing: -0.03em; line-height: 1.08; }
 .a-h3 { font-family: var(--font-display); font-weight: 500; font-size: 25px; letter-spacing: -0.02em; line-height: 1.15; }
-.a-num { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.04em; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.a-num { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.04em; line-height: 0.95; }
 .a-num-xl { font-size: 112px; }
 .a-num-l { font-size: 68px; }
 .a-num-m { font-size: 40px; }

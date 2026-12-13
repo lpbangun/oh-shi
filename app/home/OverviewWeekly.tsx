@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 type Group = "eng" | "gtm" | "product" | "other";
-export type WeeklyWeek = { label: string; total: number; groups: Record<Group, number> };
+export type WeeklyWeek = { label: string; start?: string; total: number; groups: Record<Group, number> };
 export type WeeklyFamily = { family: string; count: number; group: Group };
 
 const ORDER: Group[] = ["eng", "gtm", "product", "other"];
@@ -61,7 +61,7 @@ export function OverviewWeekly({ weeks, families, total, since }: {
               );
             })}
           </div>
-          <div className="ov-axis a-mono"><span>{weeks[0]?.label.split("–")[0].trim()}</span><span>{weeks[last]?.label.split("–")[0].trim()}</span></div>
+          <div className="ov-axis a-mono"><span>{shortDate(weeks[0]?.start)}</span><span>{shortDate(weeks[last]?.start)}</span></div>
         </>
       ) : (
         <div className="ov-famlist">
@@ -79,4 +79,9 @@ export function OverviewWeekly({ weeks, families, total, since }: {
       </div>
     </div>
   );
+}
+
+function shortDate(iso?: string) {
+  if (!iso) return "";
+  return new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }

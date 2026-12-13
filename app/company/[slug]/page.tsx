@@ -39,7 +39,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const split = ageSplit(openJobs);
   const raise = outlook?.raise ?? null;
   const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
-  const raiseSub = raise ? raise.announcedOn : company.latestFundingDate || "";
+  const raiseDate = raise ? raise.announcedOn : company.latestFundingDate || "";
+  const raiseSub = /^\d{4}-\d{2}-\d{2}/.test(raiseDate)
+    ? new Date(`${raiseDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    : raiseDate;
   const sourceValue = source ? `via ${providerLabel(source.provider)}` : "No board read yet";
   const segments = [
     { n: split.under90, c: "var(--age-0)", l: "Under 90 days" },

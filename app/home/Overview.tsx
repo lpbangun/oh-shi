@@ -49,7 +49,7 @@ export async function OverviewSection() {
       <div className="a-wrap ov-block">
         <div className="a-grid-wide ov-top">
           <OverviewWeekly
-            weeks={s.weeks.map((w) => ({ label: w.label, total: w.total, groups: w.groups }))}
+            weeks={s.weeks.map((w) => ({ label: w.label, start: w.start, total: w.total, groups: w.groups }))}
             families={s.families.map((f) => ({ family: f.family, count: f.count, group: f.group }))}
             total={s.weeksTotal} since={s.weeksSince}
           />
