@@ -2,10 +2,6 @@ name: Coverage audit
 
 # Free: reads the public API and company career pages only.
 on:
-  # Temporary: run from the PR branch. Remove before merge.
-  push:
-    branches: [claude/project-thread-a0842r]
-    paths: ["scripts/radar/coverage-audit.ts"]
   workflow_dispatch:
 
 permissions:
