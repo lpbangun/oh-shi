@@ -53,6 +53,7 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
     "miniflare": "4.20260515.0",
+    "playwright-core": "1.62.0",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
     "tsx": "4.20.6",
