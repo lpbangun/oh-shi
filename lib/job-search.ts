@@ -8,7 +8,7 @@ import {
 
 export const JOB_SORTS = [
   "signal", "title", "title_desc", "company", "company_desc", "sector",
-  "dept", "loc", "comp_low", "comp_high", "recent", "oldest",
+  "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest",
 ] as const;
 
 export type JobSort = (typeof JOB_SORTS)[number];
@@ -164,6 +164,8 @@ const ORDER_BY: Record<JobSort, string> = {
   comp_high: "CASE WHEN jobs.compensation LIKE '$%' THEN jobs.compensation ELSE '' END DESC, jobs.id ASC",
   recent: "jobs.last_verified_at DESC, jobs.id ASC",
   oldest: "jobs.last_verified_at ASC, jobs.id ASC",
+  listed: "jobs.first_seen_at DESC, jobs.id ASC",
+  listed_oldest: "jobs.first_seen_at ASC, jobs.id ASC",
 };
 
 export function buildJobSearchSql(input: JobSearchInput, columns: string) {
