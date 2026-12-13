@@ -1,4 +1,5 @@
 import {
+  detectAtsCandidatesFromHtml,
   detectAtsCandidatesFromLinks,
   type AtsDetection,
 } from "./ats-adapters";
@@ -11,7 +12,7 @@ import {
 } from "./public-web";
 import { discoverStructuredCareerSource } from "./structured-career-page";
 
-export const CANONICAL_SOURCE_PROBE_VERSION = "1.1";
+export const CANONICAL_SOURCE_PROBE_VERSION = "1.2";
 export const CANONICAL_SOURCE_PROBE_USER_AGENT =
   "OH-SHI/1.0 canonical-source-yield-probe";
 
@@ -52,8 +53,48 @@ export type CanonicalSourceProbe = {
 };
 
 const careerPath = (url: URL) =>
-  /(?:^|\/)(?:careers?|jobs?|openings?|positions?|join-us|work-with-us)(?:\/|$)/i
+  /(?:^|\/)(?:careers?|jobs?|openings?|open-roles?|positions?|join(?:-us)?|work-with-us)(?:\/|$)/i
     .test(url.pathname);
+
+function sameDomainCareerSurface(url: URL, websiteHref: string) {
+  if (!sameRegistrableDomain(url.href, websiteHref)) return false;
+  if (careerPath(url)) return true;
+  const host = url.hostname.toLowerCase();
+  const siteHost = new URL(websiteHref).hostname.toLowerCase();
+  if (host === siteHost || host === `www.${siteHost}` || siteHost === `www.${host}`) {
+    return false;
+  }
+  return /^(?:careers?|jobs|join|hiring)\./.test(host);
+}
+
+function attributeHttpsUrls(html: string, baseUrl: string) {
+  const urls = new Set<string>();
+  for (const match of html.matchAll(
+    /\b(?:src|data-src|data-url|data-href)\s*=\s*["']([^"'#]+)["']/gi
+  )) {
+    try {
+      const url = new URL(match[1], baseUrl);
+      if (url.protocol === "https:") urls.add(url.href);
+    } catch {
+      // Ignore malformed attributes.
+    }
+  }
+  return [...urls];
+}
+
+function enqueueIfRoom(
+  queue: Array<{ url: string }>,
+  seen: Set<string>,
+  maxPages: number,
+  url: string
+) {
+  if (
+    seen.has(url) ||
+    queue.some((item) => item.url === url) ||
+    queue.length + seen.size >= maxPages
+  ) return;
+  queue.push({ url });
+}
 
 function sameRegistrableDomain(left: string, right: string) {
   const leftDomain = registrableDomain(left);
@@ -150,13 +191,17 @@ export async function probeCanonicalSource(
       }
       const html = await boundedText(response);
       const links = linksFromHtml(html, finalUrl);
-      for (const detection of detectAtsCandidatesFromLinks(links)) {
+      for (const detection of detectAtsCandidatesFromHtml(html, finalUrl)) {
         const key = `${detection.provider}:${detection.boardId.toLowerCase()}`;
         const current = candidates.get(key) || { ...detection, evidencePages: new Set() };
         current.evidencePages.add(finalUrl);
         candidates.set(key, current);
       }
-      for (const link of links) {
+      const crawlUrls = [...new Set([
+        ...links,
+        ...attributeHttpsUrls(html, finalUrl),
+      ])];
+      for (const link of crawlUrls) {
         let parsed: URL;
         try { parsed = new URL(link); } catch { continue; }
         if (
@@ -191,16 +236,12 @@ export async function probeCanonicalSource(
         httpStatus: response.status,
         error: null,
       });
-      for (const link of links) {
+      for (const link of crawlUrls) {
         let parsed: URL;
         try { parsed = new URL(link); } catch { continue; }
-        if (
-          sameRegistrableDomain(parsed.href, website.href) &&
-          careerPath(parsed) &&
-          !seen.has(parsed.href) &&
-          !queue.some((item) => item.url === parsed.href) &&
-          queue.length + seen.size < maxPages
-        ) queue.push({ url: parsed.href });
+        if (sameDomainCareerSurface(parsed, website.href)) {
+          enqueueIfRoom(queue, seen, maxPages, parsed.href);
+        }
       }
     } catch (error) {
       pages.push({

@@ -1,0 +1,36 @@
+name: Repost check
+
+# Free: reads our own job history and stored headcount. No Treg or LLM calls.
+on:
+  schedule:
+    - cron: "15 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check reposts against headcount
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+        run: pnpm exec tsx scripts/radar/repost-check.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: repost-check
+          path: repost-check.json
+          if-no-files-found: ignore

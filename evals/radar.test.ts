@@ -1,0 +1,466 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { Miniflare } from "miniflare";
+import { amountUsdFromText, mergeRaises, roundFromAmount, roundTypeFromText, type RaiseRecord } from "../lib/radar/raises";
+import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "../lib/radar/form-d";
+import { classifyByRules, classifyPosts, handleBatchQueries, parseGetXApiSearch, raiseFromPost } from "../lib/radar/x-signals";
+import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../lib/radar/linkedin";
+import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJsonReply } from "../lib/radar/llm";
+import { memorySpendLedger } from "../lib/radar/spend";
+import { TregBudgetExceeded, tregCall, tregConfigFromEnv } from "../lib/radar/treg";
+import { buildTimingModel, expectedTracker, ghostTracker, predictRoles } from "../lib/radar/trackers";
+import { classifyTitles, roleFromTitle } from "../lib/radar/roles";
+import { RADAR_SCHEMA_STATEMENTS } from "../lib/radar/schema-sql";
+import { listRecentRaises, monthSpend, persistRaises, persistTrackers, readTracker, recordSpend, listTrackers } from "../lib/radar/store";
+
+const raise = (overrides: Partial<RaiseRecord>): RaiseRecord => ({
+  companyName: "Acme Robotics, Inc.", companyDomain: null, roundType: "seed", roundInferred: true,
+  amountUsd: 4_000_000, announcedOn: "2026-11-20", sourceKind: "form_d",
+  sourceUrl: "https://www.sec.gov/a", evidenceUrl: "https://www.sec.gov/a", investors: [],
+  industry: "Other Technology", region: "CA", country: "US", confidence: 70, ...overrides,
+});
+
+test("raise text parsing reads amounts and rounds", () => {
+  assert.equal(amountUsdFromText("Acme raises $14M Series A"), 14_000_000);
+  assert.equal(amountUsdFromText("a $1.2 billion round"), 1_200_000_000);
+  assert.equal(amountUsdFromText("raised €20m"), null);
+  assert.equal(roundTypeFromText("Acme closes $3M pre-seed"), "pre_seed");
+  assert.equal(roundTypeFromText("Series B led by Index"), "series_b");
+  assert.equal(roundFromAmount(4_000_000), "seed");
+  assert.equal(roundFromAmount(null), "unknown");
+});
+
+test("a Form D filing and a news story about one round merge into one raise", () => {
+  const merged = mergeRaises([
+    raise({}),
+    raise({ companyName: "Acme Robotics", companyDomain: "acmerobotics.com", roundType: "seed", roundInferred: false,
+      amountUsd: 4_500_000, announcedOn: "2026-11-24", sourceKind: "news", sourceUrl: "https://techcrunch.com/x",
+      evidenceUrl: "https://techcrunch.com/x", investors: ["Example Ventures"], confidence: 60 }),
+    raise({ companyName: "Other Co", announcedOn: "2026-11-01" }),
+  ]);
+  assert.equal(merged.length, 2);
+  const acme = merged.find((item) => item.companyDomain === "acmerobotics.com")!;
+  assert.equal(acme.announcedOn, "2026-11-20");
+  assert.equal(acme.roundInferred, false);
+  assert.equal(acme.amountUsd, 4_000_000, "Form D outranks news on amount");
+  assert.deepEqual(acme.evidence.length, 2);
+  assert.deepEqual(acme.investors, ["Example Ventures"]);
+});
+
+test("Form D index and XML become a US raise; funds and amendments are dropped", () => {
+  const index = parseDailyFormIndex([
+    "Form Type   Company Name        CIK         Date Filed  File Name",
+    "D           ACME ROBOTICS INC   1999999     20261120    edgar/data/1999999/0001999999-26-000001.txt",
+    "10-K        BIGCO               123         20261120    edgar/data/123/0000000123-26-000001.txt",
+  ].join("\n"));
+  assert.equal(index.length, 1);
+  assert.equal(primaryDocUrl(index[0]), "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/primary_doc.xml");
+  const xml = `<edgarSubmission><primaryIssuer><entityName>Acme Robotics Inc</entityName>
+    <issuerAddress><stateOrCountry>CA</stateOrCountry></issuerAddress><entityType>Corporation</entityType>
+    <yearOfInc><value>2023</value></yearOfInc></primaryIssuer><offeringData><industryGroup>
+    <industryGroupType>Other Technology</industryGroupType></industryGroup>
+    <typesOfSecuritiesOffered><isEquityType>true</isEquityType></typesOfSecuritiesOffered>
+    <dateOfFirstSale><value>2026-11-10</value></dateOfFirstSale>
+    <offeringSalesAmounts><totalOfferingAmount>5000000</totalOfferingAmount><totalAmountSold>4000000</totalAmountSold></offeringSalesAmounts>
+    </offeringData></edgarSubmission>`;
+  const filing = parseFormD(xml);
+  assert.equal(filing.yearOfInc, 2023);
+  assert.equal(filing.dateOfFirstSale, "2026-11-10");
+  const parsed = formDToRaise(filing, { filedOn: "2026-11-20", url: "https://sec.example/doc", currentYear: 2026 });
+  assert.equal(parsed?.roundType, "seed");
+  assert.equal(parsed?.roundInferred, true);
+  assert.equal(parsed?.country, "US");
+  assert.equal(formDToRaise({ ...filing, industryGroup: "Pooled Investment Fund" }, { filedOn: "2026-11-20", url: "u", currentYear: 2026 }), null);
+  assert.equal(formDToRaise({ ...filing, isAmendment: true }, { filedOn: "2026-11-20", url: "u", currentYear: 2026 }), null);
+  assert.equal(formDToRaise({ ...filing, state: "A6" }, { filedOn: "2026-11-20", url: "u", currentYear: 2026 })?.country, "CA");
+});
+
+const tweetPayload = {
+  has_more: true, next_cursor: "abc",
+  tweets: [
+    { id: "1", text: "We're hiring a founding engineer! Apply: https://jobs.ashbyhq.com/acme", createdAt: "Tue Dec 08 22:31:03 +0000 2026",
+      entities: { urls: [{ expanded_url: "https://jobs.ashbyhq.com/acme" }] }, author: { userName: "acme", name: "Acme", website: "https://acme.ai" } },
+    { id: "2", text: "Great weather today", createdAt: "Tue Dec 08 22:31:03 +0000 2026", author: { userName: "bob", name: "Bob" } },
+    { id: "3", text: "Thrilled: we raised a $6M seed led by Example to grow the team", createdAt: "Tue Dec 08 22:31:03 +0000 2026", author: { userName: "zed", name: "Zed Labs", website: "https://zedlabs.com" } },
+    { id: "4", text: "reply", isReply: true, author: { userName: "x" } },
+  ],
+};
+
+test("X search parsing, rules pass and batched LLM classification", async () => {
+  const { posts, nextCursor } = parseGetXApiSearch(tweetPayload);
+  assert.equal(posts.length, 4);
+  assert.equal(nextCursor, "abc");
+  assert.equal(classifyByRules(posts[0])?.kind, "hiring");
+  assert.equal(classifyByRules(posts[1])?.kind, "other");
+  assert.equal(classifyByRules(posts[2]), null, "raise posts go to the LLM");
+  let calls = 0;
+  const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+    calls += 1;
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, "deepseek-flash");
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify({ posts: [{ id: "3", kind: "raise", roles: [], company: "Zed Labs", confidence: 88 }] }) } }],
+      usage: { prompt_tokens: 1000, completion_tokens: 100 },
+    });
+  }) as typeof fetch;
+  const ledger = memorySpendLedger();
+  const cache = memoryLlmCache();
+  const deps = { config: llmConfigFromEnv({ LLM_API_KEY: "test-key" }), cache, ledger, fetcher };
+  const labels = await classifyPosts(posts, deps);
+  assert.equal(labels.get("3")?.kind, "raise");
+  assert.equal(calls, 1);
+  await classifyPosts(posts, deps);
+  assert.equal(calls, 1, "second run is served from cache");
+  assert.ok(ledger.entries[0].usd > 0);
+  const zed = raiseFromPost(posts[2], labels.get("3")!);
+  assert.equal(zed?.companyDomain, "zedlabs.com");
+  assert.equal(zed?.amountUsd, 6_000_000);
+  assert.deepEqual(handleBatchQueries(["@b", "a", "bad handle!", "a"], "2026-12-01", 20), ["(from:a OR from:b) -filter:replies since:2026-12-01"]);
+});
+
+test("LLM layer falls back without a key, over budget, and on garbage", async () => {
+  const job = { task: "t", system: "s", user: "u", validate: (value: unknown) => (value as { ok?: boolean })?.ok ? value : null };
+  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "" })!.monthlyBudgetUsd, 3, "empty GitHub variable means unset");
+  const noKey = await completeJson(job, { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
+  assert.equal(noKey.reason, "no_key");
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "1" });
+  const over = await completeJson(job, { config, cache: memoryLlmCache(), ledger: memorySpendLedger({ llm: 1 }) });
+  assert.equal(over.reason, "budget");
+  const garbage = await completeJson(job, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: "nope" } }] })) as typeof fetch });
+  assert.equal(garbage.reason, "invalid_output");
+  assert.deepEqual(parseJsonReply("```json\n{\"a\":1}\n```"), { a: 1 });
+  const openRouter = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!;
+  assert.equal(openRouter.baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash-1017");
+  assert.equal(openRouter.reasoningEffort, "max");
+  let routed: Record<string, unknown> = {};
+  let seen = 0;
+  let reasoningTokens = 0;
+  await completeJson(job, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async (url: string | URL | Request, init?: RequestInit) => {
+      assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+      routed = JSON.parse(String(init?.body));
+      return Response.json({ provider: "DeepInfra", choices: [{ message: { content: "{\"ok\":true}" } }],
+        usage: { prompt_tokens: 100, completion_tokens: 900, cost: 0.00021, completion_tokens_details: { reasoning_tokens: 880 } } });
+    }) as typeof fetch, onUsage: (item) => { seen = item.costUsd; reasoningTokens = item.reasoningTokens; } });
+  assert.deepEqual(routed.provider, { sort: "price" });
+  assert.deepEqual(routed.reasoning, { effort: "max", exclude: true });
+  assert.equal(routed.max_tokens, 800 + 12_000, "reasoning gets headroom");
+  assert.equal(seen, 0.00021, "reported cost wins over list prices");
+  assert.equal(reasoningTokens, 880);
+  const flat = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test", LLM_REASONING_EFFORT: "none" })!;
+  assert.equal(flat.reasoningEffort, "none");
+  assert.equal(isDeepSeekPeak(new Date("2026-12-10T07:00:00Z")), true);
+  assert.equal(isDeepSeekPeak(new Date("2026-12-12T07:00:00Z")), false, "weekend is off-peak");
+});
+
+test("Treg client sends ceilings, records cost and refuses past the monthly cap", async () => {
+  assert.equal(tregConfigFromEnv({}), null);
+  const config = tregConfigFromEnv({ TREG_TOKEN: "tok", TREG_MONTHLY_CAP_USD: "5" })!;
+  let seen: Headers | null = null;
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    seen = new Headers(init?.headers);
+    assert.match(String(url), /\/call\/getxapi\.x\.search\.posts\?q=from%3Aacme/);
+    return new Response(JSON.stringify(tweetPayload), { headers: { "x-treg-cost-micro": "330", "content-type": "application/json" } });
+  }) as typeof fetch;
+  const ledger = memorySpendLedger();
+  const result = await tregCall("getxapi.x.search.posts", { method: "GET", query: { q: "from:acme" } }, { config, ledger, fetcher });
+  assert.equal(result.costUsd, 0.00033);
+  assert.equal(seen!.get("x-treg-token"), "tok");
+  assert.ok(Number(seen!.get("x-treg-route-max-cost")) <= 0.01);
+  assert.match(seen!.get("x-treg-meta") || "", /^customer=/);
+  await assert.rejects(
+    tregCall("getxapi.x.search.posts", { method: "GET", query: { q: "x" } }, { config, ledger: memorySpendLedger({ treg: 5 }), fetcher }),
+    TregBudgetExceeded,
+  );
+  await assert.rejects(tregCall("treg.x.search.posts", { method: "GET" }, { config, ledger, fetcher }), /routed/);
+});
+
+test("LinkedIn and headcount parsing keep only the searched employer", () => {
+  const postings = parseLinkedInJobs({ rows: [
+    { job_id: "1", company: "Acme Robotics", title: "Founding Engineer", location: "San Francisco, CA", posted_on: "2026-12-01", url: "https://www.linkedin.com/jobs/view/1?trk=x" },
+    { job_id: "2", company: "Acme Staffing LLC", title: "Engineer", location: "Remote", url: "https://www.linkedin.com/jobs/view/2" },
+    { job_id: "3", company: "Acme", title: "x", location: "x", url: "https://evil.example/3" },
+  ] });
+  assert.equal(postings.length, 2);
+  assert.equal(postings[0].url, "https://www.linkedin.com/jobs/view/1");
+  assert.equal(postingsForCompany(postings, "Acme Robotics, Inc.").length, 1);
+  assert.equal(isUsCanadaLocation("Toronto, ON"), true);
+  assert.equal(isUsCanadaLocation("Berlin, Germany"), false);
+  assert.equal(parseScrapeCreatorsCompany({ success: true, employeeCount: 42, url: "https://linkedin.com/company/acme", name: "Acme" })?.employeeCount, 42);
+  assert.equal(parseScrapeCreatorsCompany({ success: false }), null);
+  assert.deepEqual(socialProfilesFromHtml(`<a href="https://twitter.com/intent/tweet">s</a><a href="https://x.com/acmehq">x</a><a href="https://www.linkedin.com/company/acme-robotics/">li</a>`),
+    { xHandle: "acmehq", linkedinUrl: "https://www.linkedin.com/company/acme-robotics" });
+});
+
+test("Expected tracker shrinks sparse groups toward round priors and labels its basis", () => {
+  const now = new Date("2026-12-10T00:00:00Z");
+  const empty = buildTimingModel([]);
+  const prior = expectedTracker({ raise: { announcedOn: "2026-12-01", roundType: "seed" }, industry: "Fintech", firstPostingAfterRaise: null, now, model: empty });
+  assert.equal(prior.status, "expected");
+  assert.equal(prior.basis, "prior (assumption)");
+  assert.equal(prior.window?.likely, "2026-12-31");
+  const observations = Array.from({ length: 30 }, (_, index) => ({ industry: "Fintech", roundType: "seed" as const, days: 10 + (index % 5) }));
+  const fast = buildTimingModel(observations);
+  const informed = expectedTracker({ raise: { announcedOn: "2026-12-01", roundType: "seed" }, industry: "Fintech", firstPostingAfterRaise: null, now, model: fast });
+  assert.match(informed.basis, /industry\+round \(n=30\)/);
+  assert.ok(informed.window!.likely < prior.window!.likely, "data pulls the window earlier");
+  assert.equal(informed.confidence, "high");
+  const quiet = expectedTracker({ raise: { announcedOn: "2026-08-01", roundType: "series_a" }, industry: "x", firstPostingAfterRaise: null, now, model: empty });
+  assert.equal(quiet.status, "quiet");
+  const hiring = expectedTracker({ raise: { announcedOn: "2026-12-01", roundType: "seed" }, industry: "x", firstPostingAfterRaise: "2026-12-05", now, model: empty });
+  assert.equal(hiring.status, "hiring");
+  assert.equal(expectedTracker({ raise: null, industry: "x", firstPostingAfterRaise: null, now, model: empty }).status, "no_recent_raise");
+});
+
+test("role prediction uses the most specific group with enough data", async () => {
+  assert.equal(roleFromTitle("Founding Engineer (Full-stack)"), "Founding engineer");
+  assert.equal(roleFromTitle("Senior Account Executive"), "Account executive");
+  assert.equal(roleFromTitle("Head of Vibes"), null);
+  const rows = [
+    ...Array.from({ length: 6 }, () => ({ industry: "Fintech", roundType: "seed" as const, role: "Founding engineer" as const })),
+    ...Array.from({ length: 4 }, () => ({ industry: "Fintech", roundType: "seed" as const, role: "Product designer" as const })),
+    ...Array.from({ length: 20 }, () => ({ industry: "Health", roundType: "series_b" as const, role: "Account executive" as const })),
+  ];
+  const fintech = predictRoles(rows, "Fintech", "seed");
+  assert.equal(fintech.basis, "industry+round");
+  assert.deepEqual(fintech.roles.map((item) => item.role), ["Founding engineer", "Product designer"]);
+  assert.equal(predictRoles(rows, "Climate", "pre_seed").basis, "all");
+  const titles = await classifyTitles(["Head of Vibes", "Backend Engineer"], { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
+  assert.equal(titles.get("Head of Vibes"), "Other");
+  assert.equal(titles.get("Backend Engineer"), "Backend engineer");
+});
+
+test("ghost tracker scores staleness with receipts and needs enough roles", () => {
+  const now = new Date("2026-12-10T00:00:00Z");
+  const job = (id: string, title: string, firstSeenAt: string, status: "open" | "closed" = "open", closedAt: string | null = null) =>
+    ({ id, title, url: `https://jobs.example/${id}`, status, firstSeenAt, closedAt });
+  assert.equal(ghostTracker([job("1", "A", "2026-12-01T00:00:00Z")], [], now).label, "insufficient data");
+  const fresh = ghostTracker([job("1", "A", "2026-12-01T00:00:00Z"), job("2", "B", "2026-11-25T00:00:00Z"), job("3", "C", "2026-12-05T00:00:00Z")], [], now);
+  assert.equal(fresh.label, "fresh");
+  const stale = ghostTracker([
+    job("1", "Senior Backend Engineer", "2026-05-01T00:00:00Z"),
+    job("2", "Account Executive", "2026-06-01T00:00:00Z"),
+    job("3", "Designer", "2026-07-01T00:00:00Z"),
+    job("4", "Backend Engineer", "2026-07-10T00:00:00Z", "closed", "2026-07-01T00:00:00Z"),
+    job("5", "Backend Engineer", "2026-07-15T00:00:00Z"),
+  ], [{ observedOn: "2026-06-01", employeeCount: 12 }, { observedOn: "2026-12-01", employeeCount: 11 }], now);
+  assert.equal(stale.label, "stale-heavy");
+  assert.ok(stale.score! >= 50);
+  assert.ok(stale.receipts.some((receipt) => receipt.metric === "headcount_vs_openings"));
+  assert.ok(stale.receipts.find((receipt) => receipt.metric === "reposts_180_days")!.value as number >= 1);
+});
+
+test("radar migration matches the bootstrap schema and the D1 store round-trips", async (t) => {
+  const migration = await readFile("drizzle/0015_radar.sql", "utf8");
+  for (const statement of RADAR_SCHEMA_STATEMENTS) assert.ok(migration.includes(statement), statement.slice(0, 60));
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "radar" } });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await persistRaises(db, [raise({})], "2026-12-01T00:00:00Z");
+  const second = await persistRaises(db, [raise({ companyName: "Acme Robotics", companyDomain: "acmerobotics.com", roundInferred: false, sourceKind: "news", sourceUrl: "https://n/x", evidenceUrl: "https://n/x", announcedOn: "2026-11-22" })], "2026-12-02T00:00:00Z");
+  assert.equal(second.mergedWithExisting, 1);
+  const listed = await listRecentRaises(db, { days: 30, limit: 10, offset: 0, now: new Date("2026-12-10T00:00:00Z") });
+  assert.equal(listed.length, 1, "a later story about the same round does not duplicate it");
+  assert.equal(listed[0].company_domain, "acmerobotics.com");
+  assert.equal(listed[0].evidence.length, 2);
+  await persistTrackers(db, [{ companyDomain: "acmerobotics.com", companyName: "Acme", modelVersion: "v1",
+    expected: { status: "expected", window: { start: "2026-12-05", likely: "2026-12-20", end: "2027-01-10" } },
+    roles: { roles: [] }, ghost: { score: 30, label: "mixed" } }]);
+  assert.equal((await readTracker(db, "acmerobotics.com"))?.expected.status, "expected");
+  assert.equal((await listTrackers(db, { view: "ghost", limit: 5, offset: 0 })).length, 1);
+  await recordSpend(db, "run-1", [{ kind: "treg", provider: "getxapi.x.search.posts", usd: 0.0033, units: 10 }], new Date("2026-12-10T00:00:00Z"));
+  await recordSpend(db, "run-1", [{ kind: "treg", provider: "getxapi.x.search.posts", usd: 0.0033, units: 10 }], new Date("2026-12-10T00:00:00Z"));
+  const spend = await monthSpend(db, new Date("2026-12-10T00:00:00Z"));
+  assert.equal(spend.totals.treg, 0.0033, "replaying a run does not double count");
+});
+
+test("news headlines: funds and descriptors are dropped, LLM verdict wins when present", async () => {
+  const { companyFromHeadlineRules, headlineToRaise } = await import("../lib/radar/news");
+  assert.equal(companyFromHeadlineRules("Khosla Ventures files to raise $6B across new funds"), null);
+  assert.equal(companyFromHeadlineRules("AI rollup startup Aries Global raises $500M"), "Aries Global");
+  assert.equal(companyFromHeadlineRules("Acme raises $12M Series A"), "Acme");
+  const item = { title: "T. Rowe Price raises $880M for growth fund", link: "https://news.example/a", pubDate: "Thu, 04 Dec 2026 10:00:00 GMT", description: "" };
+  const deps = { config: llmConfigFromEnv({ LLM_API_KEY: "k" }), cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: '{"is_startup_round":false,"company":null,"round":"unknown","amount_usd":0}' } }] })) as typeof fetch };
+  assert.equal((await headlineToRaise(item, "https://feed", deps, new Date())).raise, null);
+  const startup = { ...item, title: "Fintech startup Ledgerly raises $8M seed round" };
+  const yes = { ...deps, cache: memoryLlmCache(), fetcher: (async () => Response.json({ choices: [{ message: { content: '{"is_startup_round":true,"company":"Ledgerly","round":"seed","amount_usd":8000000}' } }] })) as typeof fetch };
+  const result = await headlineToRaise(startup, "https://feed", yes, new Date());
+  assert.equal(result.raise?.companyName, "Ledgerly");
+  assert.equal(result.raise?.roundType, "seed");
+  assert.equal(result.via, "llm");
+});
+
+test("LinkedIn name collisions need the LLM or a distinctive name", async () => {
+  const { confirmEmployer } = await import("../lib/radar/linkedin");
+  const postings = [{ jobId: "1", companyName: "Moss", title: "Fleet Safety Specialist", location: "Fort Lauderdale, FL", postedOn: null, url: "https://www.linkedin.com/jobs/view/1" }];
+  const noLlm = { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() };
+  assert.equal((await confirmEmployer({ name: "Moss", domain: "moss.dev" }, postings, noLlm)).accepted.length, 0);
+  assert.equal((await confirmEmployer({ name: "Ledgerly", domain: "ledgerly.com" }, postings, noLlm)).accepted.length, 1);
+  const llm = { config: llmConfigFromEnv({ LLM_API_KEY: "k" }), cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: '{"same":false}' } }] })) as typeof fetch };
+  const verdict = await confirmEmployer({ name: "Ledgerly", domain: "ledgerly.com", description: "Accounting API" }, postings, llm);
+  assert.equal(verdict.accepted.length, 0);
+  assert.equal(verdict.via, "llm");
+});
+
+test("probe-4 fixes: EFTS listing, confidence scale, founder domains, US/CA filter, sane rounds", async () => {
+  const { parseEftsFormD, primaryDocUrl } = await import("../lib/radar/form-d");
+  const { confidence100, domainMatchesCompany, outsideUsCanada } = await import("../lib/radar/x-signals");
+  const { saneRound } = await import("../lib/radar/news");
+  const page = parseEftsFormD({ hits: { total: { value: 2 }, hits: [
+    { _id: "0001234567-26-000123:primary_doc.xml", _source: { ciks: ["0001234567"], display_names: ["Acme Robotics, Inc.  (CIK 0001234567)"], file_date: "2026-12-09", form: "D", adsh: "0001234567-26-000123" } },
+    { _id: "0001234567-26-000123:other.xml", _source: { ciks: ["0001234567"], display_names: ["dup"], file_date: "2026-12-09", form: "D", adsh: "0001234567-26-000123" } },
+  ] } });
+  assert.equal(page.entries.length, 1);
+  assert.equal(page.entries[0].companyName, "Acme Robotics, Inc.");
+  assert.equal(primaryDocUrl(page.entries[0]), "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000123/primary_doc.xml");
+  assert.equal(confidence100(0.99), 99);
+  assert.equal(confidence100(85), 85);
+  assert.equal(domainMatchesCompany("talperetz.com", "Runlayer"), null, "founder's personal site");
+  assert.equal(domainMatchesCompany("runlayer.com", "Runlayer"), "runlayer.com");
+  assert.equal(domainMatchesCompany("dyeus.app", "Dyeus"), "dyeus.app");
+  assert.equal(outsideUsCanada("JP"), true);
+  assert.equal(outsideUsCanada("CA"), false);
+  assert.equal(outsideUsCanada(null), false, "unknown stays in");
+  assert.deepEqual(saneRound("growth", 7_500_000), { round: "series_a", inferred: true });
+  assert.deepEqual(saneRound("growth", 280_000_000), { round: "growth", inferred: false });
+});
+
+test("Form D name screen drops funds, SPVs, property and vineyard vehicles", async () => {
+  const { likelyStartupName } = await import("../lib/radar/form-d");
+  for (const name of ["Ritchie Creek Vines, LLC", "Bell Oak Land Venture LLC", "OS FUND I a Series of FOG Ventures Fund III LLC", "Jumeau Holdings, LLC", "UG Maple LP"]) {
+    assert.equal(likelyStartupName(name), false, name);
+  }
+  for (const name of ["Atropos composites, Inc", "I BUILD X, INC.", "Runlayer, Inc."]) assert.equal(likelyStartupName(name), true, name);
+});
+
+test("health check fails broken sources and LLMs, warns on drift, and renders a hand-check report", async () => {
+  const { checkHealth, renderReport } = await import("../lib/radar/health");
+  const broken = checkHealth({ llmConfigured: true, llmCalls: 2, llmErrors: { "HTTP 402: no credits": 8 }, sources: { news: { seen: 0, kept: 0 }, "form-d": { seen: 0, kept: 0, error: "SEC refused" } } });
+  assert.equal(broken.failures.length, 3, broken.failures.join("; "));
+  const drifting = checkHealth({
+    llmConfigured: true, llmCalls: 20, llmErrors: { "unparseable_output (finish=length): ": 1 },
+    sources: { x: { seen: 90, kept: 8 }, "form-d": { seen: 40, kept: 6 } },
+    xFailedBatches: 1, xUnknownCountry: 6, xRulesMissed: ["@FormalHQ (raise)"], xRecallChecked: 20, formDMatched: 0,
+  });
+  assert.equal(drifting.failures.length, 0);
+  assert.ok(drifting.warnings.some((line) => line.includes("ran out of tokens")));
+  assert.ok(drifting.warnings.some((line) => line.includes("no country")));
+  assert.ok(drifting.warnings.some((line) => line.includes("@FormalHQ")));
+  assert.ok(drifting.warnings.some((line) => line.includes("domain resolution")));
+  const report = renderReport({ runKey: "r1", health: drifting, costUsd: 0.01, counters: { llmConfigured: true, llmCalls: 20, llmErrors: {}, sources: { x: { seen: 3, kept: 1 } } },
+    audit: [{ task: "x", positive: true, text: "X raise @a: we raised | a seed" }, { task: "x", positive: false, text: "X other @b: hello" }, { task: "x", positive: false, text: "X other @c: hi" }] });
+  assert.match(report, /\| ✅ \| X raise @a: we raised \\\| a seed \|/);
+  assert.match(report, /1 kept, 2 dropped/);
+});
+
+test("X recall check asks the LLM about posts the rules dropped and keeps what they missed", async () => {
+  const { classifyPosts } = await import("../lib/radar/x-signals");
+  const post = (id: string, text: string) => ({ id, url: "", text, authorHandle: id, authorName: id, authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false });
+  const posts = [post("p1", "Big news from the team today"), post("p2", "Our new product is live"), post("p3", "Lovely weather")];
+  const asked: string[][] = [];
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const labels = await classifyPosts(posts, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const ids = JSON.parse(body.messages[1].content).posts.map((item: { id: string }) => item.id);
+      asked.push(ids);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: ids.map((id: string) => ({ id, kind: id === "p1" ? "raise" : "other", company: "Acme", confidence: 0.9 })) }) } }] });
+    }) as typeof fetch }, { recallSample: 20 });
+  assert.equal(asked.length, 1, "only the recall batch reaches the LLM");
+  assert.equal(labels.recallChecked, 3);
+  assert.deepEqual(labels.rulesMissed, ["@p1 (raise)"]);
+  assert.equal(labels.get("p1")?.kind, "raise");
+});
+
+test("raise second check holds back rejected and unanswered raises", async () => {
+  const { verifyRaises } = await import("../lib/radar/verify");
+  const raise = (companyName: string): RaiseRecord => ({ companyName, companyDomain: null, roundType: "seed", roundInferred: false, amountUsd: 5_000_000,
+    announcedOn: "2026-12-10", sourceKind: "news", sourceUrl: "s", evidenceUrl: "e", investors: [], industry: null, region: null, country: null, confidence: 70 });
+  const candidates = [{ raise: raise("Acme"), evidence: "Acme raises $5M seed" }, { raise: raise("Khosla Ventures"), evidence: "Khosla files to raise $6B fund" }, { raise: raise("Ghost"), evidence: "?" }];
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const verdicts = await verifyRaises(candidates, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{ id: "0", ok: true }, { id: "1", ok: false, problem: "VC fund" }] }) } }] })) as typeof fetch });
+  assert.deepEqual([...verdicts.values()].map((item) => item.ok), [true, false, false]);
+  assert.equal(verdicts.get(candidates[2])!.problem, "second check gave no answer");
+  const offline = await verifyRaises(candidates, { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
+  assert.ok([...offline.values()].every((item) => item.ok && !item.checked), "without an LLM raises pass unchecked");
+});
+
+test("new-company flags catch funds, near-duplicates and same-run variants", async () => {
+  const { newCompanyFlags } = await import("../lib/radar/verify");
+  const raise = (companyName: string, sourceKind: RaiseRecord["sourceKind"] = "x"): RaiseRecord => ({ companyName, companyDomain: null, roundType: "seed", roundInferred: false, amountUsd: null,
+    announcedOn: "2026-12-10", sourceKind, sourceUrl: "s", evidenceUrl: "e", investors: [], industry: null, region: null, country: null, confidence: 60 });
+  const flags = newCompanyFlags([raise("Runlayr"), raise("Acme Capital Partners"), raise("Blynt AI"), raise("Blynt", "news"), raise("Harvey"), raise("Fresh Startup")],
+    [{ name: "Runlayer", domain: "runlayer.com" }, { name: "Harvey", domain: "harvey.ai" }]);
+  const byName = new Map(flags.map((item) => [item.name, item]));
+  assert.ok(byName.get("Runlayr")!.flags.some((flag) => flag.includes("near-duplicate of Runlayer")));
+  assert.ok(byName.get("Acme Capital Partners")!.flags.includes("looks like a fund or vehicle"));
+  assert.ok(!byName.has("Harvey"), "known company is not new");
+  assert.deepEqual(byName.get("Blynt AI")!.sources, ["x", "news"], "Blynt AI and Blynt normalize to one candidate");
+  assert.deepEqual(byName.get("Fresh Startup")!.flags, []);
+});
+
+test("X hiring leads carry a strong/weak rating", async () => {
+  const post = { id: "h1", url: "", text: "We're hiring a founding engineer at Acme: jobs.ashbyhq.com/acme", authorHandle: "acme", authorName: "Acme", authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false };
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const labels = await classifyPosts([post, { ...post, id: "h2", authorHandle: "ops" }], { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ posts: [
+      { id: "h1", kind: "hiring", company: "Acme", lead: "strong", lead_reason: "employer, role named" },
+      { id: "h2", kind: "hiring", company: "Acme", lead: "strong?", lead_reason: "operator posting for clients" }] }) } }] })) as typeof fetch });
+  assert.equal(labels.get("h1")!.lead, "strong");
+  assert.equal(labels.get("h2")!.lead, "weak", "anything but an explicit strong is weak");
+});
+
+test("free blind-spot checks: homepage name, stale rounds, raised without board, ghost sample, provider rates", async () => {
+  const bs = await import("../lib/radar/blindspots");
+  assert.equal(bs.homepageNamesCompany("<title>Runlayer | Agents for every company</title>", "Runlayer"), true);
+  assert.equal(bs.homepageNamesCompany("<title>Tal Peretz - personal site</title><p>writing</p>", "Runlayer"), false);
+  const now = new Date("2026-12-11T00:00:00Z");
+  assert.equal(bs.staleRaiseProblem({ announcedOn: "2026-12-09" }, now), null);
+  assert.match(bs.staleRaiseProblem({ announcedOn: "2026-08-01" }, now)!, /announced 132 days ago/);
+  assert.match(bs.staleRaiseProblem({ announcedOn: "2026-12-09" }, now, "2024-06-01")!, /old round, late filing/);
+  const noBoard = bs.raisedWithoutBoard([
+    { name: "Acme", domain: "acme.com", careersUrl: "", openJobCount: 0, latestFundingDate: null },
+    { name: "Board Co", domain: "board.co", careersUrl: "https://board.co/jobs", openJobCount: 3, latestFundingDate: null },
+    { name: "Fresh", domain: "fresh.io", careersUrl: "", openJobCount: 0, latestFundingDate: "2026-12-05" },
+  ], [{ companyDomain: "acme.com", announcedOn: "2026-11-01" }, { companyDomain: "board.co", announcedOn: "2026-11-01" }], now);
+  assert.deepEqual(noBoard, ["Acme (acme.com), raised 40 days ago"]);
+  const job = (id: string, firstSeenAt: string) => ({ id, companyDomain: "a.com", title: "Eng", status: "verified_open", firstSeenAt, publishedAt: null, closedAt: null, url: `https://jobs.ashbyhq.com/a/${id}` });
+  const sample = bs.oldPostingSample([job("old1", "2026-06-01T00:00:00Z"), job("old2", "2026-07-01T00:00:00Z"), job("new", "2026-12-01T00:00:00Z")], now, 10, "seed");
+  assert.deepEqual(sample.map((item) => item.id).sort(), ["old1", "old2"]);
+  assert.equal(bs.postingStillLive(200, "https://jobs.ashbyhq.com/a/123", "https://jobs.ashbyhq.com/a/123", "Senior Engineer"), true);
+  assert.equal(bs.postingStillLive(200, "https://jobs.ashbyhq.com/a/123", "https://jobs.ashbyhq.com/a", "Open roles"), false, "redirected to board");
+  assert.equal(bs.postingStillLive(200, "https://x.co/j/1", "https://x.co/j/1", "This job is no longer available"), false);
+  assert.equal(bs.postingStillLive(404, "https://x.co/j/1", "https://x.co/j/1", ""), false);
+  const rates = bs.providerFailureRates({ Cheap4bit: 10, DeepInfra: 10 }, { "invalid_output [provider:Cheap4bit]": 4, "unparseable_output [provider:DeepInfra] (finish=stop): x": 1 });
+  assert.deepEqual(rates.map((item) => [item.provider, item.failed]), [["Cheap4bit", 4], ["DeepInfra", 1]]);
+});
+
+test("roundup recall: extract deals, count what we caught, return US/Canada misses", async () => {
+  const { isRoundup, extractRoundupDeals, roundupCoverage, articleText } = await import("../lib/radar/coverage");
+  assert.equal(isRoundup("The Week's 10 Biggest Funding Rounds: Pair Of $3B AI Megadeals Lead Busy Lineup"), true);
+  assert.equal(isRoundup("Lenora Health Raises $7.5M"), false);
+  assert.equal(articleText("<html><nav>menu</nav><article><p>1. Runlayer &amp; co</p><script>x()</script></article></html>"), "1. Runlayer & co");
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
+  const deals = await extractRoundupDeals("text", { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+    fetcher: (async () => Response.json({ choices: [{ message: { content: JSON.stringify({ deals: [
+      { company: "Runlayer", amount_usd: 90e6, round: "series_b", country: "US", line: "Runlayer $90M B" },
+      { company: "Payhawk", amount_usd: 280e6, round: "growth", country: "GB", line: "Payhawk $280M" },
+      { company: "Nova Robotics", amount_usd: 40e6, round: "series_a", country: null, line: "Nova $40M A" }] }) } }] })) as typeof fetch });
+  assert.equal(deals!.length, 3);
+  const result = roundupCoverage(deals!, ["Runlayer, Inc."]);
+  assert.equal(result.total, 2, "GB deal out of scope");
+  assert.equal(result.outside, 1);
+  assert.deepEqual(result.caught.map((deal) => deal.company), ["Runlayer"]);
+  assert.deepEqual(result.missed.map((deal) => deal.company), ["Nova Robotics"]);
+});
+
+test("LinkedIn company profile gives HQ country", () => {
+  const observation = parseScrapeCreatorsCompany({ success: true, name: "Shopify", url: "u", employeeCount: 29550, website: "https://www.shopify.com", location: { city: "Ottawa", state: "ON", country: "CA" } });
+  assert.equal(observation!.country, "CA");
+});

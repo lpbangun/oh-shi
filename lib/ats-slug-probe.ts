@@ -6,7 +6,7 @@ import {
 import type { AtsProvider } from "./source-registry";
 import { boundedText, discardResponseBody, PublicWebSession } from "./public-web";
 
-export const ATS_SLUG_PROBE_VERSION = "1.1";
+export const ATS_SLUG_PROBE_VERSION = "1.2";
 
 const PROBE_USER_AGENT = "OH-SHI/1.0 ats-slug-probe (https://ohshi.work/about)";
 
@@ -110,6 +110,11 @@ async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
   return typeof name === "string" ? name : "";
 }
 
+export function isRobotsRefusal(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /^robots_/.test(message);
+}
+
 export type SlugProbeResult = {
   provider: AtsProvider;
   boardId: string;
@@ -171,6 +176,10 @@ export async function probeAtsBySlug(
             confirmedBy: "board_url",
           };
         } catch (error) {
+          // A robots refusal on one ATS host says nothing about the employer's
+          // own site. Skip that provider instead of failing the whole candidate,
+          // which used to park every non-matching company as "robots blocked".
+          if (isRobotsRefusal(error)) continue;
           probeFailure ??= error;
         }
       }

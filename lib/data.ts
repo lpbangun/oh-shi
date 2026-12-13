@@ -66,6 +66,10 @@ const jobColumns = `
   jobs.linkedin_checked_at as linkedInCheckedAt, jobs.description, jobs.summary
 `;
 
+/** Just what hiring scores read: no descriptions, so full-table reads stay small. */
+const scoreJobColumns = `jobs.id, jobs.company_id as companyId, jobs.status, jobs.last_verified_at as lastVerifiedAt`;
+const scoreChangeColumns = `id, entity_type as entityType, entity_id as entityId, change_type as changeType, occurred_at as occurredAt`;
+
 const changeColumns = `
   id, entity_type as entityType, entity_id as entityId, change_type as changeType,
   title, description, occurred_at as occurredAt, source_url as sourceUrl
@@ -780,8 +784,9 @@ async function initializeDatabase() {
   // before serving any request, so totals and explanations cannot disagree.
   const [storedCompanies, storedJobs, storedChanges] = await Promise.all([
     env.DB.prepare(`SELECT ${companyColumns} FROM companies`).all<Company>(),
-    env.DB.prepare(`SELECT ${jobColumns} FROM jobs`).all<Job>(),
-    env.DB.prepare(`SELECT ${changeColumns} FROM changes`).all<ChangeEvent>(),
+    env.DB.prepare(`SELECT ${scoreJobColumns} FROM jobs`).all<Job>(),
+    env.DB.prepare(`SELECT ${scoreChangeColumns} FROM changes
+      WHERE change_type IN ('job_opened', 'job_closed')`).all<ChangeEvent>(),
   ]);
   const calculationTime = new Date().toISOString();
   const scoreStatements = storedCompanies.results.map((company) => {
@@ -1374,10 +1379,14 @@ export async function persistFundingDiscoveries(
   }
   const persisted = await persistFundingDiscoveryRecords(env.DB, discoveries);
 
+  // Scores only need job status/verification and open/close events. Reading
+  // every job with its description exceeded D1's 50 MB result limit and made
+  // every funding run fail from 2026-11-16 on.
   const [companies, jobs, changes] = await Promise.all([
     env.DB.prepare(`SELECT ${companyColumns} FROM companies`).all<Company>(),
-    env.DB.prepare(`SELECT ${jobColumns} FROM jobs`).all<Job>(),
-    env.DB.prepare(`SELECT ${changeColumns} FROM changes`).all<ChangeEvent>(),
+    env.DB.prepare(`SELECT ${scoreJobColumns} FROM jobs`).all<Job>(),
+    env.DB.prepare(`SELECT ${scoreChangeColumns} FROM changes
+      WHERE change_type IN ('job_opened', 'job_closed')`).all<ChangeEvent>(),
   ]);
   const now = new Date().toISOString();
   const affectedIds = new Set(persisted.affectedCompanyIds);
