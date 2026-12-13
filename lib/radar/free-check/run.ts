@@ -32,7 +32,7 @@ export function freeCheckConfigFromEnv(env: Record<string, string | undefined>):
     notFoundAfterDays: Math.floor(num(env.FREE_CHECK_NOT_FOUND_AFTER_DAYS, 14)),
     windowDays: Math.floor(num(env.FREE_CHECK_WINDOW_DAYS, 45, 1)),
     paidFallbackMax: Math.floor(num(env.FREE_PAID_FALLBACK_MAX, 10)),
-    linkedinEnabled: env.FREE_CHECK_LINKEDIN?.trim().toLowerCase() !== "off",
+    linkedinEnabled: env.FREE_CHECK_LINKEDIN?.trim().toLowerCase() === "on",
     linkedinDelayMs: Math.floor(num(env.FREE_CHECK_LINKEDIN_DELAY_MS, 3000)),
   };
 }

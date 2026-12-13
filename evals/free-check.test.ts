@@ -295,6 +295,7 @@ test("config defaults and eligibility", () => {
   assert.equal(config.windowDays, 45);
   assert.equal(freeCheckConfigFromEnv({ FREE_CHECK_MAX_RAISES: "5", FREE_MIN_RELIABILITY: "0.8", FREE_CHECK_LINKEDIN: "off" }).maxRaises, 5);
   assert.equal(freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "off" }).linkedinEnabled, false);
+  assert.equal(freeCheckConfigFromEnv({}).linkedinEnabled, false);
   const list = [raise({ id: "a" }), raise({ id: "b", confirmStatus: "confirmed" }), raise({ id: "c", announcedOn: "2026-09-01" }), raise({ id: "d", country: "other" }), raise({ id: "e", announcedOn: "2026-12-11" })];
   assert.deepEqual(eligibleRaises(list, now, config).map((item) => item.id), ["e", "a"]);
   assert.equal(eligibleRaises(list, now, { ...config, maxRaises: 1 }).length, 1);
@@ -311,7 +312,7 @@ test("config defaults and eligibility", () => {
 
 // ------------------------------------------------------------- end to end run
 test("run: confirms free, falls back per item when the switch is on, never when off", async () => {
-  const config = { ...freeCheckConfigFromEnv({}), linkedinDelayMs: 0 };
+  const config = { ...freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "on" }), linkedinDelayMs: 0 };
   const fetcher = mockFetch([
     { match: /efts\.sec\.gov.*Northwind/, body: efts([{ name: "Northwind Robotics, Inc.", filed: "2026-12-02" }]), type: "application/json" },
     { match: /efts\.sec\.gov/, body: efts([]), type: "application/json" },
@@ -366,7 +367,7 @@ test("run: confirms free, falls back per item when the switch is on, never when 
 });
 
 test("run: when every method is blocked, nothing is stored and the paid route is recommended", async () => {
-  const config = { ...freeCheckConfigFromEnv({}), linkedinDelayMs: 0, minAttempts: 3 };
+  const config = { ...freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "on" }), linkedinDelayMs: 0, minAttempts: 3 };
   const fetcher = mockFetch([{ match: /./, status: 429, body: "slow down" }]);
   const driver = staticDriver({});
   const companies: CheckCompany[] = ["a", "b", "c"].map((name) => ({ name, domain: `${name}.example`, linkedinUrl: `https://www.linkedin.com/company/${name}`, openJobCount: 2 }));
