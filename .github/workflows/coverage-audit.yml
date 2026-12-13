@@ -28,4 +28,5 @@ jobs:
       - name: Audit
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          AUDIT_MODE: yc-sample
         run: pnpm exec tsx scripts/radar/coverage-audit.ts

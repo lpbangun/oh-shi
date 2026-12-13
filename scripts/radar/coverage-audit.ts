@@ -63,7 +63,47 @@ function classifyHtml(html: string, baseUrl: string) {
   return { kind: "no-jobs-seen" as const, provider: "nothing found" };
 }
 
+/**
+ * AUDIT_MODE=yc-sample: where do startups outside our list host their jobs?
+ * Samples recent, active, hiring YC companies (yc-oss, open licence) and
+ * classifies each careers page. This is the population discovery draws from.
+ */
+async function ycSample(size: number) {
+  const all = await fetch("https://yc-oss.github.io/api/companies/all.json").then((response) => response.json()) as Array<{ name: string; website?: string; status?: string; batch?: string; isHiring?: boolean; regions?: string[] }>;
+  const pool = all.filter((company) => (company.status || "").toLowerCase() === "active" && company.website &&
+    Number(String(company.batch || "").match(/(\d{2})$/)?.[1]) >= 22 &&
+    (company.regions || []).some((region) => /united states|america|canada|remote/i.test(region)));
+  const hiring = pool.filter((company) => company.isHiring);
+  let seed = 12_345;
+  const pick = [...(hiring.length >= size ? hiring : pool)].sort(() => { seed = (seed * 1_103_515_245 + 12_345) >>> 0; return (seed % 3) - 1; }).slice(0, size);
+  console.log(`yc pool: ${pool.length} active US/CA since 2022, ${hiring.length} flagged hiring; sampled ${pick.length}`);
+  const counts = new Map<string, number>();
+  const lines: string[] = [];
+  for (const company of pick) {
+    const root = company.website!.replace(/\/+$/, "");
+    let result = { kind: "unreachable", provider: "-" };
+    for (const target of [root, `${root}/careers`, `${root}/jobs`]) {
+      try {
+        const page = await getText(target);
+        if (!page.html) continue;
+        const found = classifyHtml(page.html, page.finalUrl || target);
+        if (found.kind !== "no-jobs-seen" || result.kind === "unreachable") result = found;
+        if (found.kind === "supported-ats" || found.kind === "unsupported-ats") break;
+      } catch { /* next */ }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const key = `${result.kind}:${result.provider}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+    lines.push(`${key} | ${company.name} | ${root}`);
+  }
+  console.log("\n===== yc sample by board =====");
+  for (const [key, count] of [...counts.entries()].sort((a, b) => b[1] - a[1])) console.log(`${key}: ${count} (${((count / pick.length) * 100).toFixed(1)}%)`);
+  console.log("\n===== yc sample detail =====");
+  console.log(lines.join("\n"));
+}
+
 async function main() {
+  if (process.env.AUDIT_MODE === "yc-sample") return ycSample(Number(process.env.AUDIT_SIZE) || 300);
   const base = (process.env.OH_SHI_BASE_URL || "").replace(/\/+$/, "");
   if (!base) throw new Error("OH_SHI_BASE_URL is required");
   const [companiesPayload, coverage] = await Promise.all([
