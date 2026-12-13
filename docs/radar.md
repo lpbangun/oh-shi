@@ -20,6 +20,7 @@ with cron.
 | `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
 | `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
 | `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
+| `free-check` | Free raise confirmation (SEC Form D, Google News, company site) and public LinkedIn headcount, with a reliability ledger | daily 14:30 | none; paid Aviato / Blitz per item only if their switches are on (see "Free checks first") |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
 | `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
@@ -105,11 +106,49 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
 
 ## Storage
 
+`drizzle/0018_free_check.sql` adds `free_check_ledger` (per-run, per-method attempt counts for the free checks).
+
 `drizzle/0016_radar_confirm_reposts.sql` adds nullable `raises.confirmed_by/confirmed_at/confirm_status` and `linkedin_postings.reposted` (the app adds them lazily too).
 
 `drizzle/0015_radar.sql` adds `raises`, `company_profiles`, `x_posts`,
 `linkedin_postings`, `headcount_snapshots`, `tracker_snapshots` and
 `spend_ledger`. The app also creates them lazily on first use.
+
+## Free checks first
+
+`scripts/radar/free-check.ts` (same as `run.ts free-check`, logic in `lib/radar/free-check/*`) is the owner's "free first, paid only as fallback" path for the two checks that otherwise cost money: raise confirmation (Aviato, $0.01) and LinkedIn headcount (ScrapeCreators or Blitz).
+
+**Page drivers** (`FREE_CHECK_DRIVER=fetch|playwright|camofox`, default `fetch`): `fetch` is plain HTTP with a polite User-Agent. `playwright` is headless Chrome (in Actions, `channel: chrome` like `headless-detect`; set `HEADLESS_EXECUTABLE` for a local binary). `camofox` talks to a Camofox browser server over REST. robots.txt is honored for company sites, through `lib/public-web.ts`. LinkedIn is the one exemption: its robots.txt disallows every bot, and reading its public pages is against LinkedIn's terms. That is the owner's call; `FREE_CHECK_LINKEDIN=off` turns the headcount half off, and requests are spaced `FREE_CHECK_LINKEDIN_DELAY_MS` (3000) apart.
+
+**Raise confirmation** covers raises with no `confirm_status`, announced in the last 45 days, newest first, at most `FREE_CHECK_MAX_RAISES` (60) per run. Sources in order, first confirmation wins:
+
+1. SEC EDGAR full-text search (`efts.sec.gov`, needs `SEC_USER_AGENT`): a Form D filed within 60 days by an entity whose normalized name equals the company's. Receipt: the filing. The filing's amount is read when we have one and noted, never required.
+2. Google News RSS: a headline from a publisher other than the original source, naming the company as a whole phrase plus a funding word, within 45 days, whose round matches (ours known, not inferred) or whose amount is within 25%. A headline naming a different round or amount and nothing matching gives `conflicting`.
+3. The company's own site: `/`, `/blog`, `/news`, `/press`, `/newsroom` mentioning the round or amount in a funding sentence. Site mentions never produce a conflict (pages list old rounds).
+
+Short or common one-word names ("Moss", "Mercury") need more: Form D needs a matching state or amount, a headline needs the amount (or the domain), and they are never marked conflicting. Results are stored with `confirmed_by` `free:sec` | `free:news` | `free:site`, the receipt URL is appended to the raise's evidence, and only unconfirmed raises are updated (import kind `confirmations`; it never changes amount, round or confidence, unlike the Aviato path which rewrites whole records). `not_found` is stored only once a raise is `FREE_CHECK_NOT_FOUND_AFTER_DAYS` (14) old, with `confirmed_by=free:none`; younger raises are retried next run.
+
+**Headcount** reads the public LinkedIn company page of companies with a stored LinkedIn URL and at least one opening, skipped when they already have a snapshot this month, at most `FREE_CHECK_MAX_HEADCOUNT` (40) per run, rotated daily. Exact sources: "View all 1,234 employees", JSON-LD `numberOfEmployees`, "N employees on LinkedIn". "Company size 51-200 employees" is a range: reported, never stored as a count. Authwall, login redirect, HTTP 999/429 or a challenge page is `blocked`. The page title must name the company. Stored as source `free:linkedin-public` through the normal `headcount` import.
+
+**Reliability ledger** (`free_check_ledger`, `drizzle/0018_free_check.sql`, also created lazily): per run and method, attempts, answered, blocked, errors. "Answered" means the source gave a usable response (a Form D search that finds nothing is answered; a LinkedIn page with no count is an error). The run summary shows per-method rates over the last 7 days plus the run. If a method has `FREE_MIN_ATTEMPTS` (10) or more attempts and answers fewer than `FREE_MIN_RELIABILITY` (0.5), the report and a workflow warning say "paid fallback recommended". Nothing is enabled automatically.
+
+**Paid fallback**, per item and only when the free route could not answer (all sources blocked or errored, or `not_found` after the wait): Aviato when `AVIATO_CONFIRM=on` (and `TREG_TOKEN`), Blitz headcount when `HEADCOUNT_PROVIDER=blitz`. Capped by `FREE_PAID_FALLBACK_MAX` (10) per run, `AVIATO_MAX_PER_RUN`, and the Treg monthly cap. With the switches off (the default) the job spends nothing.
+
+### Moving to Camofox on a VPS
+
+Run a [camofox-browser](https://github.com/jo-inc/camofox-browser) server (anti-detect Firefox, REST API) on the VPS, then point the same job at it:
+
+```
+export FREE_CHECK_DRIVER=camofox
+export CAMOFOX_URL=http://127.0.0.1:9377      # the server's base URL
+export CAMOFOX_API_KEY=...                    # only if the server requires one
+export OH_SHI_BASE_URL=https://... OH_SHI_INGEST_TOKEN=... SEC_USER_AGENT="Name you@example.com"
+# optional: CAMOFOX_USER_ID (default oh-shi-free-check), CAMOFOX_SESSION_KEY (default free-check)
+# crontab (daily 14:30 UTC): 
+30 14 * * * cd /opt/oh-shi && pnpm exec tsx scripts/radar/free-check.ts >> /var/log/oh-shi-free-check.log 2>&1
+```
+
+The client (`lib/radar/free-check/camofox.ts`) opens one tab (`POST /tabs {userId, sessionKey, url}`), reuses it with `POST /tabs/:id/navigate`, reads `GET /tabs/:id/snapshot` (an accessibility snapshot, so JSON-LD is not available and the count must appear as visible text), and closes it with `DELETE /tabs/:id`. All paths are in `CAMOFOX_ENDPOINTS`. It was written from the server's documented API without a live server: check one URL first. SEC and Google News always use plain HTTP.
 
 ## Repost vs headcount check
 

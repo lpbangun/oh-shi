@@ -8,6 +8,7 @@ import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from 
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
 import { monthKey, type SpendKind } from "./spend";
+import { FREE_CHECK_SCHEMA_STATEMENTS } from "./free-check/schema-sql";
 
 const ready = new WeakSet<object>();
 
@@ -264,4 +265,50 @@ export async function monthSpend(db: D1Database, now = new Date()) {
   const totals = { llm: 0, treg: 0 } as Record<SpendKind, number>;
   for (const row of rows.results) totals[row.kind] += row.micro / 1_000_000;
   return { month: monthKey(now), totals, byProvider: rows.results.map((row) => ({ ...row, usd: row.micro / 1_000_000 })) };
+}
+
+// ------------------------------------------------------------- free check
+
+const freeCheckReady = new WeakSet<object>();
+async function ensureFreeCheckSchema(db: D1Database) {
+  if (freeCheckReady.has(db)) return;
+  await db.batch(FREE_CHECK_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  freeCheckReady.add(db);
+}
+
+export type ConfirmationInput = { id: string; confirmStatus: string; confirmedBy: string; confirmedAt: string; evidenceUrl?: string | null };
+
+/**
+ * Stamps confirmation on raises that are still unconfirmed and adds the receipt
+ * to their evidence. Never overwrites an existing confirm_status, and never
+ * touches amount, round or confidence.
+ */
+export async function persistConfirmations(db: D1Database, rows: ConfirmationInput[]) {
+  await ensureRadarSchema(db);
+  let stored = 0;
+  for (const group of chunks(rows, 50)) {
+    const results = await db.batch(group.map((row) => db.prepare(`UPDATE raises SET confirm_status=?, confirmed_by=?, confirmed_at=?,
+        evidence_json = CASE WHEN ? IS NULL OR instr(evidence_json, ?) > 0 THEN evidence_json ELSE json_insert(evidence_json, '$[#]', ?) END
+      WHERE id=? AND confirm_status IS NULL`)
+      .bind(row.confirmStatus, row.confirmedBy, row.confirmedAt, row.evidenceUrl ?? null, row.evidenceUrl ?? "", row.evidenceUrl ?? null, row.id)));
+    stored += results.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0);
+  }
+  return stored;
+}
+
+export async function persistFreeCheckLedger(db: D1Database, runKey: string, day: string, rows: Array<{ method: string; attempts: number; answered: number; blocked: number; errors: number }>) {
+  await ensureFreeCheckSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO free_check_ledger (run_key, method, day, attempts, answered, blocked, errors)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(runKey, row.method, day, row.attempts, row.answered, row.blocked, row.errors));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+/** Last 7 days of attempts per method. */
+export async function freeCheckHistory(db: D1Database, now = new Date()) {
+  await ensureFreeCheckSchema(db);
+  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db.prepare(`SELECT method, SUM(attempts) AS attempts, SUM(answered) AS answered, SUM(blocked) AS blocked, SUM(errors) AS errors
+    FROM free_check_ledger WHERE day >= ? GROUP BY method ORDER BY method`).bind(since).all();
+  return rows.results;
 }
