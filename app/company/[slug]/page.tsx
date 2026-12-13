@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { env } from "cloudflare:workers";
+import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyOutlook } from "@/lib/raises-view";
 import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
 import { companyScoreReceipts } from "@/lib/hiring-score";
@@ -11,6 +13,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const company = await getCompanyBySlug(slug);
   if (!company) notFound();
   const [jobs, changes] = await Promise.all([getJobsForCompany(company.id), getChangesForCompany(company.id)]);
+  const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
   const receipts = companyScoreReceipts(
     company,
     jobs,
@@ -78,10 +81,89 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
           </dl>
         </aside>
       </div>
+      {outlook ? <HiringOutlook outlook={outlook} /> : null}
       <section className="company-timeline" aria-labelledby="evidence-trail-heading">
         <div className="section-heading compact"><h2 id="evidence-trail-heading">Evidence trail</h2></div>
         {changes.length ? changes.map((change) => <article key={change.id}><time>{new Date(change.occurredAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</time><div><strong>{change.title}</strong><p>{change.description}</p></div><a href={change.sourceUrl} target="_blank" rel="noreferrer">Source</a></article>) : <p className="empty-state">No recorded changes for this company yet.</p>}
       </section>
     </main>
+  );
+}
+
+const POSTING_LABELS: Record<string, string> = {
+  open_over_60_days: "Open more than 60 days",
+  open_over_90_days: "Open more than 90 days",
+  reposts_180_days: "Reposted roles (180 days)",
+  days_since_new_role: "Days since last new role",
+  headcount_vs_openings: "Headcount trend vs openings",
+  open_jobs: "Open roles",
+};
+const POSTING_SUMMARY: Record<string, string> = {
+  fresh: "Postings look recent",
+  mixed: "Mixed posting age",
+  "stale-heavy": "Many long-open or repeated postings",
+  "insufficient data": "Not enough open roles to score",
+};
+const CONFIDENCE_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High" };
+
+function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
+  const { raise, expected, roles, posting } = outlook;
+  const window = expected?.window;
+  const hasExpected = Boolean(expected && expected.status !== "no_recent_raise" && (window || expected.status === "hiring"));
+  const hasPosting = Boolean(posting && posting.receipts?.length);
+  if (!raise && !hasExpected && !roles && !hasPosting) return null;
+  return (
+    <section className="company-timeline" aria-labelledby="hiring-outlook-heading">
+      <div className="section-heading compact"><h2 id="hiring-outlook-heading">Hiring outlook</h2>{outlook.computedAt ? <span>Computed {outlook.computedAt.slice(0, 10)}</span> : null}</div>
+      <dl className="outlook-list">
+        {raise ? (
+          <div>
+            <dt>Latest raise</dt>
+            <dd>
+              {roundLabel(raise.roundType)}{raise.roundInferred ? " (est.)" : ""} · {formatAmount(raise.amountUsd)} · {raise.announcedOn}
+              {raise.confirmed ? " · confirmed" : ""}
+              {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
+            </dd>
+          </div>
+        ) : null}
+        {hasExpected && expected ? (
+          <div>
+            <dt>Expected window</dt>
+            <dd>
+              {expected.status === "hiring"
+                ? "Roles have been posted since this raise."
+                : expected.status === "quiet"
+                  ? `No postings seen after the expected window (${window?.start} to ${window?.end}).`
+                  : `Likely posts between ${window?.start} and ${window?.end}.`}
+              {" "}<span className="raise-sub">Basis: {expected.basis || "n/a"} (n={expected.sampleSize}) · Confidence {CONFIDENCE_LABEL[expected.confidence] || expected.confidence}</span>
+            </dd>
+          </div>
+        ) : null}
+        {roles ? (
+          <div>
+            <dt>Predicted top roles</dt>
+            <dd>{roles.roles.map((item) => `${item.role} (${Math.round(item.share * 100)}%)`).join(", ")} <span className="raise-sub">Basis: {roles.basis} (n={roles.sampleSize})</span></dd>
+          </div>
+        ) : null}
+        {hasPosting && posting ? (
+          <div>
+            <dt>Posting health</dt>
+            <dd>
+              {posting.score === null ? POSTING_SUMMARY[posting.label] || posting.label : `${posting.score}/100 · ${POSTING_SUMMARY[posting.label] || posting.label}`}
+              <span className="raise-sub"> Higher means more long-open or repeated postings. Observations, not a judgement of any single role.</span>
+            </dd>
+          </div>
+        ) : null}
+        {hasPosting && posting ? posting.receipts.map((receipt) => (
+          <div key={receipt.metric}>
+            <dt>{POSTING_LABELS[receipt.metric] || receipt.metric.replaceAll("_", " ")}</dt>
+            <dd>
+              {String(receipt.value)} <span className="raise-sub">{receipt.detail}</span>
+              {receipt.examples?.length ? <div>{receipt.examples.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer">receipt {index + 1}</a>)}</div> : null}
+            </dd>
+          </div>
+        )) : null}
+      </dl>
+    </section>
   );
 }

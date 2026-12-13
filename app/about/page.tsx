@@ -72,6 +72,18 @@ export default async function AboutPage() {
         </p>
       </section>
 
+      <section style={{ marginTop: 50 }}>
+        <div className="section-heading compact"><h2>Raises and hiring outlook</h2></div>
+        <p style={{ fontSize: 15, lineHeight: 1.65, maxWidth: "62ch", color: "var(--ink2)" }}>
+          The <Link href="/raises" style={{ color: "var(--acc)" }}>raise radar</Link> lists US and Canada funding
+          rounds from public filings and news, each with a link to its source. Hiring status and each
+          company&apos;s hiring outlook estimate when a posting is likely, using timing from past rounds; the basis
+          and sample size are shown. Posting health reports observable facts only, such as how long roles have
+          been open and whether titles were reopened, with a receipt for each. The same data is available as
+          JSON at <Link href="/api/v1/raises" style={{ color: "var(--acc)" }}>/api/v1/raises</Link>.
+        </p>
+      </section>
+
       <section className="fact-strip" style={{ marginTop: 40, borderTop: "1px solid var(--line)" }}>
         <div><span>Last canonical refresh</span><strong>{latestRefresh}</strong></div>
         <div><span>Cadence</span><strong>Every two hours</strong></div>

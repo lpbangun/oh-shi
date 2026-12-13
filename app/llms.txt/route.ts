@@ -33,6 +33,9 @@ last 30 days; no events in that window is reported as flat.
 - Coverage and freshness: ${origin}/api/v1/coverage
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
 - Off-board hiring signals: ${origin}/api/v1/signals
+- Recent US/Canada raises (human page): ${origin}/raises
+- Recent raises (JSON, days/limit/offset): ${origin}/api/v1/raises
+- Hiring outlook trackers: ${origin}/api/v1/trackers?view=expected and ?company=<domain>
 
 Call the capabilities URL first. It lists every supported filter. Unknown filters,
 invalid values, and malformed cursors return HTTP 400 rather than silently returning

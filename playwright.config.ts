@@ -44,7 +44,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vinext dev --hostname 127.0.0.1 --port ${port}`,
+    command: `INGEST_TOKEN=${process.env.INGEST_TOKEN || "e2e-local-token"} pnpm exec vinext dev --hostname 127.0.0.1 --port ${port}`,
     url: baseURL,
     reuseExistingServer: !ci,
     timeout: 120_000,
