@@ -9,6 +9,8 @@
  * - getxapi.x.search.posts            $0.00033 per call (GET)
  * - crawl4ai.linkedin.search.jobs     $0.00045 per call with rows (POST)
  * - scrapecreators.x.v1-linkedin-company  $0.00188 per call (GET, exact employeeCount)
+ * - aviato.companies.funding_rounds   $0.01 per success (GET, optional AVIATO_CONFIRM=on)
+ * - blitzapi.companies.enrich         $0.001 per hit (POST, optional HEADCOUNT_PROVIDER=blitz)
  */
 import type { SpendLedger } from "./spend";
 
@@ -24,6 +26,8 @@ export const TREG_PRICES: Readonly<Record<string, number>> = {
   "getxapi.x.search.posts": 0.00033,
   "crawl4ai.linkedin.search.jobs": 0.00045,
   "scrapecreators.x.v1-linkedin-company": 0.00188,
+  "aviato.companies.funding_rounds": 0.01,
+  "blitzapi.companies.enrich": 0.001,
 };
 
 export function tregConfigFromEnv(env: Record<string, string | undefined>): TregConfig | null {

@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import {
   CONTEXT_PAGE_LIMIT, contextCompanies, contextHeadcount, contextJobEvents, contextJobs,
-  contextLinkedInDomains, contextRaises,
+  contextLinkedInDomains, contextLinkedInPostings, contextRaises,
 } from "@/lib/radar/context";
 import { monthSpend } from "@/lib/radar/store";
 
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     raises: () => contextRaises(db, offset, limit),
     headcount: () => contextHeadcount(db, offset, limit),
     linkedin: () => contextLinkedInDomains(db),
+    "linkedin-postings": () => contextLinkedInPostings(db, offset, limit),
   };
   const headers = { "Cache-Control": "no-store" };
   if (part === "spend") return Response.json(await monthSpend(db), { headers });

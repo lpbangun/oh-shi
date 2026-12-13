@@ -9,6 +9,8 @@ export type RoundType =
   | "pre_seed" | "seed" | "series_a" | "series_b" | "series_c"
   | "series_d_plus" | "growth" | "ipo" | "unknown";
 
+export type ConfirmStatus = "confirmed" | "conflicting" | "not_found";
+
 export type RaiseRecord = {
   id?: string;
   companyName: string;
@@ -25,6 +27,10 @@ export type RaiseRecord = {
   region: string | null; // US state / CA province code, or country
   country: "US" | "CA" | "other" | null;
   confidence: number; // 0-100
+  /** Optional paid confirmation (Aviato). Never required for a raise to show. */
+  confirmedBy?: string | null;
+  confirmedAt?: string | null;
+  confirmStatus?: ConfirmStatus | null;
 };
 
 const ROUND_PATTERNS: Array<[RegExp, RoundType]> = [
@@ -123,12 +129,17 @@ export function mergeRaises(records: RaiseRecord[]) {
       current.roundType = record.roundType;
       current.roundInferred = false;
     }
-    if (record.amountUsd && (!current.amountUsd || SOURCE_RANK[record.sourceKind] > SOURCE_RANK[current.sourceKind])) {
+    if (record.amountUsd && !current.confirmedBy && (!current.amountUsd || SOURCE_RANK[record.sourceKind] > SOURCE_RANK[current.sourceKind])) {
       current.amountUsd = record.amountUsd;
     }
     if (!current.companyDomain && record.companyDomain) {
       current.companyDomain = record.companyDomain;
       byIdentity.set(record.companyDomain, [...(byIdentity.get(record.companyDomain) || []), existingKey]);
+    }
+    if (!current.confirmStatus && record.confirmStatus) {
+      current.confirmStatus = record.confirmStatus;
+      current.confirmedBy = record.confirmedBy ?? null;
+      current.confirmedAt = record.confirmedAt ?? null;
     }
     current.industry ||= record.industry;
     current.region ||= record.region;
