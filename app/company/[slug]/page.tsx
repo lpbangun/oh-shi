@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyOutlook } from "@/lib/raises-view";
+import "../../home/raises.css";
 import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
 import { companyScoreReceipts } from "@/lib/hiring-score";
@@ -113,57 +114,68 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
   const hasPosting = Boolean(posting && posting.receipts?.length);
   if (!raise && !hasExpected && !roles && !hasPosting) return null;
   return (
-    <section className="company-timeline" aria-labelledby="hiring-outlook-heading">
-      <div className="section-heading compact"><h2 id="hiring-outlook-heading">Hiring outlook</h2>{outlook.computedAt ? <span>Computed {outlook.computedAt.slice(0, 10)}</span> : null}</div>
-      <dl className="outlook-list">
+    <section className="rb-outlook" aria-labelledby="hiring-outlook-heading">
+      <div className="rb-outlook-head">
+        <h2 className="a-h2" id="hiring-outlook-heading">Hiring outlook</h2>
+        {outlook.computedAt ? <span className="a-mono a-muted">Computed {outlook.computedAt.slice(0, 10)}</span> : null}
+      </div>
+      <div className="rb-outlook-grid">
         {raise ? (
-          <div>
-            <dt>Latest raise</dt>
-            <dd>
-              {roundLabel(raise.roundType)}{raise.roundInferred ? " (est.)" : ""} · {formatAmount(raise.amountUsd)} · {raise.announcedOn}
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Latest raise</span>
+            <div className="a-num rb-ocard-big">{formatAmount(raise.amountUsd)}</div>
+            <p style={{ marginTop: 12 }}>
+              {roundLabel(raise.roundType)}{raise.roundInferred ? " (est.)" : ""} · {raise.announcedOn}
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
-            </dd>
+            </p>
           </div>
         ) : null}
         {hasExpected && expected ? (
-          <div>
-            <dt>Expected window</dt>
-            <dd>
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Expected window</span>
+            <p>
               {expected.status === "hiring"
                 ? "Roles have been posted since this raise."
                 : expected.status === "quiet"
                   ? `No postings seen after the expected window (${window?.start} to ${window?.end}).`
                   : `Likely posts between ${window?.start} and ${window?.end}.`}
-              {" "}<span className="raise-sub">Basis: {expected.basis || "n/a"} (n={expected.sampleSize}) · Confidence {CONFIDENCE_LABEL[expected.confidence] || expected.confidence}</span>
-            </dd>
+            </p>
+            <p className="a-small">Basis: {expected.basis || "n/a"} (n={expected.sampleSize}) · Confidence {CONFIDENCE_LABEL[expected.confidence] || expected.confidence}</p>
           </div>
         ) : null}
         {roles ? (
-          <div>
-            <dt>Predicted top roles</dt>
-            <dd>{roles.roles.map((item) => `${item.role} (${Math.round(item.share * 100)}%)`).join(", ")} <span className="raise-sub">Basis: {roles.basis} (n={roles.sampleSize})</span></dd>
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Predicted top roles</span>
+            <ul className="rb-chips">
+              {roles.roles.map((item) => <li key={item.role} className="a-pill">{item.role} ({Math.round(item.share * 100)}%)</li>)}
+            </ul>
+            <p className="a-small">Basis: {roles.basis} (n={roles.sampleSize})</p>
           </div>
         ) : null}
         {hasPosting && posting ? (
-          <div>
-            <dt>Posting health</dt>
-            <dd>
-              {posting.score === null ? POSTING_SUMMARY[posting.label] || posting.label : `${posting.score}/100 · ${POSTING_SUMMARY[posting.label] || posting.label}`}
-              <span className="raise-sub"> Higher means more long-open or repeated postings. Observations, not a judgement of any single role.</span>
-            </dd>
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Posting health</span>
+            <div className="a-num rb-ocard-big">{posting.score === null ? "n/a" : `${posting.score}/100`}</div>
+            <p style={{ marginTop: 12 }}>{POSTING_SUMMARY[posting.label] || posting.label}</p>
+            <p className="a-small">Higher means more long-open or repeated postings. Observations, not a judgement of any single role.</p>
           </div>
         ) : null}
-        {hasPosting && posting ? posting.receipts.map((receipt) => (
-          <div key={receipt.metric}>
-            <dt>{POSTING_LABELS[receipt.metric] || receipt.metric.replaceAll("_", " ")}</dt>
-            <dd>
-              {String(receipt.value)} <span className="raise-sub">{receipt.detail}</span>
-              {receipt.examples?.length ? <div>{receipt.examples.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer">receipt {index + 1}</a>)}</div> : null}
-            </dd>
+        {hasPosting && posting ? (
+          <div className="a-card rb-ocard is-wide">
+            <div className="rb-receipts">
+              {posting.receipts.map((receipt) => (
+                <div className="rb-receipt" key={receipt.metric}>
+                  <span className="a-mono">{POSTING_LABELS[receipt.metric] || receipt.metric.replaceAll("_", " ")}</span>
+                  <b>{String(receipt.value)}</b>
+                  <p>{receipt.detail}</p>
+                  {receipt.examples?.length ? <div className="rb-receipt-links">{receipt.examples.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer">receipt {index + 1}</a>)}</div> : null}
+                </div>
+              ))}
+            </div>
           </div>
-        )) : null}
-      </dl>
+        ) : null}
+      </div>
     </section>
   );
 }
