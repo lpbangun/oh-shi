@@ -1,0 +1,100 @@
+name: Job sources
+
+# Health: is every feed parser and board finder still working? (weekly + on change)
+# Coverage: what share of hiring YC companies get a verified board, and from which source?
+# Free by default. Paid finders (Treg job index) only run when the dispatch input
+# `paid` is true AND the TREG_TOKEN secret exists; spend is capped by `budget_usd`.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  pull_request:
+    paths:
+      - "lib/sources/**"
+      - "scripts/sources/**"
+      - "lib/ats-adapters.ts"
+      - "lib/ats-extra.ts"
+      - "lib/ats-slug-probe.ts"
+      - "lib/headless-detect.ts"
+      - ".github/workflows/sources.yml"
+  workflow_dispatch:
+    inputs:
+      coverage:
+        description: Also run the 300-company coverage test
+        type: boolean
+        default: true
+      size:
+        description: Coverage sample size
+        type: string
+        default: "300"
+      paid:
+        description: Include paid finders (Treg job index, about $0.000016-0.002 a company)
+        type: boolean
+        default: false
+      budget_usd:
+        description: Paid spend cap for the run (USD)
+        type: string
+        default: "0.25"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: job-sources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Feed and finder health
+        env:
+          HEADLESS_CHANNEL: chrome
+          SOURCE_PAID: ${{ inputs.paid && '1' || '0' }}
+          SOURCE_BUDGET_USD: ${{ inputs.budget_usd || '0.05' }}
+          TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+        run: pnpm exec tsx scripts/sources/health.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: source-health
+          path: artifacts/sources/
+          if-no-files-found: ignore
+
+  coverage:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Coverage on the YC hiring sample
+        env:
+          HEADLESS_CHANNEL: chrome
+          COVERAGE_SIZE: ${{ inputs.size || '300' }}
+          SOURCE_PAID: ${{ inputs.paid && '1' || '0' }}
+          SOURCE_BUDGET_USD: ${{ inputs.budget_usd || '0.25' }}
+          TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+        run: pnpm exec tsx scripts/sources/coverage.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: source-coverage
+          path: artifacts/sources/
+          if-no-files-found: ignore

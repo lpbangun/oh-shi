@@ -32,6 +32,10 @@ const supportedProviders = new Set<AtsProvider>([
   "personio",
   "smartrecruiters",
   "yc",
+  "gem",
+  "rippling",
+  "breezy",
+  "bamboohr",
   "structured",
 ]);
 

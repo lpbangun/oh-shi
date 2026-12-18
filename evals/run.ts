@@ -36,3 +36,4 @@ import "./yc-jobs.test";
 import "./headless-detect.test";
 import "./radar-raises-feeds.test";
 import "./free-check.test";
+import "./sources.test";
