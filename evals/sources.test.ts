@@ -175,3 +175,27 @@ test("paid adapters are off by default and respect the run budget", async () => 
   assert.equal(ctx.spend.usd, 0.008);
   assert.match(third.runs[0].note, /budget/);
 });
+
+test("a zero-job board on one ATS does not hide the real board on another", async () => {
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("boards-api.greenhouse.io/v1/boards/ramp/jobs")) return json({ jobs: [] });
+    if (url.endsWith("boards-api.greenhouse.io/v1/boards/ramp")) return json({ name: "Ramp" });
+    if (url.includes("posting-api/job-board/ramp")) {
+      return json({ jobs: [{ id: "a1", title: "Engineer", jobUrl: "https://jobs.ashbyhq.com/ramp/a1", location: "New York, NY, United States", isRemote: false }] });
+    }
+    return notFound();
+  }) as typeof fetch;
+  const hit = await probeAtsBySlug("ramp.com", "Ramp", { fetcher });
+  assert.equal(hit?.provider, "ashby");
+});
+
+test("Rippling boards that repeat a posting per location are merged, not refused", () => {
+  const rows = [
+    { uuid: "r-1", name: "Engineer", url: "https://ats.rippling.com/acme/jobs/r-1", workLocation: { label: "Austin, TX, US" } },
+    { uuid: "r-1", name: "Engineer", url: "https://ats.rippling.com/acme/jobs/r-1", workLocation: { label: "Remote (Canada)" } },
+  ];
+  const jobs = normalizeProvider("rippling", rows, "acme");
+  assert.equal(jobs.length, 1);
+  assert.match(jobs[0].location, /Austin.*Canada/);
+});

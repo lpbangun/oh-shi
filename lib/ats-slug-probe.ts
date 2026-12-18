@@ -1,6 +1,7 @@
 import {
   canonicalEndpoint,
   isCompleteProviderPayload,
+  normalizeProvider,
   paceCanonicalProviderRequest,
 } from "./ats-adapters";
 import type { AtsProvider } from "./source-registry";
@@ -247,7 +248,7 @@ export async function probeAtsBySlug(
   const fetcher = options.fetcher || fetch;
   const session = new PublicWebSession(fetcher, PROBE_USER_AGENT);
   const guardedFetcher = (async (input: string | URL | Request) =>
-    session.fetch(String(input))) as typeof fetch;
+    session.fetch(String(input), 5, { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" })) as typeof fetch;
   const allowed = new Set(options.providers || PROBED_PROVIDERS);
   const domainLabel = domain.split(".")[0].toLowerCase().replace(/[^a-z0-9]+/g, "");
   const primary = slugCandidates(domain, options.extraSlugs).map((slug) => ({ slug, alias: false }));
@@ -258,15 +259,16 @@ export async function probeAtsBySlug(
       .map((slug) => ({ slug, alias: true }));
   let budget = options.maxRequests ?? Number.POSITIVE_INFINITY;
   let probeFailure: unknown = null;
-  for (const { slug, alias } of [...primary, ...aliases]) {
+  // Keep scanning after a weak match: a common word ("ramp", "stripe") is often
+  // a different employer's board on one ATS and the real board on another.
+  const matches: Array<SlugProbeResult & { strength: number; jobs: number }> = [];
+  const strongHit = () => matches.some((match) => match.strength >= 2 && match.jobs > 0);
+  scan: for (const { slug, alias } of [...primary, ...aliases]) {
     for (const provider of PROBED_PROVIDERS) {
       if (!allowed.has(provider)) continue;
       if (alias && !ALIAS_PROVIDERS.includes(provider)) continue;
       for (const boardId of providerBoardIds(provider, slug)) {
-        if (budget <= 0) {
-          if (probeFailure) throw probeFailure;
-          return null;
-        }
+        if (budget <= 0 || strongHit()) break scan;
         budget -= 1;
         try {
           const endpoint = canonicalEndpoint(provider, boardId);
@@ -275,26 +277,32 @@ export async function probeAtsBySlug(
           const payload = await fetchProbePayload(provider, endpoint, guardedFetcher);
           if (!payload || !isCompleteProviderPayload(provider, payload)) continue;
           const careersUrl = careersUrlFor(provider, slug, boardId);
+          let jobs = 0;
+          try { jobs = normalizeProvider(provider, payload, boardId).length; } catch { jobs = 0; }
+          const add = (confirmedBy: SlugProbeResult["confirmedBy"], strength: number) =>
+            matches.push({ provider, boardId, careersUrl, confirmedBy, strength, jobs });
           if (provider === "greenhouse") {
             const boardName = await greenhouseBoardName(slug, guardedFetcher);
             if (!boardNameMatches(boardName, companyName, slug)) continue;
-            return { provider, boardId, careersUrl, confirmedBy: "board_name" };
+            add(payloadMentionsDomain(payload, domain) ? "postings_domain" : "board_name",
+              payloadMentionsDomain(payload, domain) ? 3 : 2);
+            continue;
           }
           // These APIs do not expose a trustworthy employer identity, so a slug
           // that is not the registrable domain label needs separate evidence.
-          if (slug.replaceAll("-", "") === domainLabel) {
-            return { provider, boardId, careersUrl, confirmedBy: "board_url" };
+          if (payloadMentionsDomain(payload, domain)) {
+            add("postings_domain", 3);
+            continue;
           }
           if (provider === "ashby") {
             budget -= 1;
             const organization = await ashbyOrganization(slug, fetcher);
             if (organization?.website && registrable(organization.website) === registrable(domain)) {
-              return { provider, boardId, careersUrl, confirmedBy: "board_website" };
+              add("board_website", 3);
+              continue;
             }
           }
-          if (payloadMentionsDomain(payload, domain)) {
-            return { provider, boardId, careersUrl, confirmedBy: "postings_domain" };
-          }
+          if (slug.replaceAll("-", "") === domainLabel) add("board_url", 1);
         } catch (error) {
           // A robots refusal on one ATS host says nothing about the employer's
           // own site. Skip that provider instead of failing the whole candidate,
@@ -304,6 +312,15 @@ export async function probeAtsBySlug(
         }
       }
     }
+  }
+  if (matches.length) {
+    // Boards with US jobs first, then stronger identity, then bigger boards;
+    // ties keep provider order (most common ATS first).
+    const best = [...matches].sort((left, right) =>
+      Number(right.jobs > 0) - Number(left.jobs > 0) ||
+      right.strength - left.strength ||
+      right.jobs - left.jobs)[0];
+    return { provider: best.provider, boardId: best.boardId, careersUrl: best.careersUrl, confirmedBy: best.confirmedBy };
   }
   if (probeFailure) throw probeFailure;
   return null;

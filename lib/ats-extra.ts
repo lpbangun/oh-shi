@@ -216,12 +216,21 @@ function rawJob(provider: ExtraAtsProvider, boardId: string, raw: unknown): Extr
 export function parseExtraBoard(provider: ExtraAtsProvider, boardId: string, payload: unknown): ExtraRawJob[] | null {
   const list = records(provider, payload);
   if (!list) return null;
-  const jobs: ExtraRawJob[] = [];
+  const jobs = new Map<string, ExtraRawJob>();
   for (const raw of list) {
     const job = rawJob(provider, boardId, raw);
     // One unreadable record means the shape moved: refuse the whole snapshot.
     if (!job || !/^https:\/\//.test(job.url)) return null;
-    jobs.push(job);
+    // Rippling (and sometimes Gem) list one posting once per location.
+    const prior = jobs.get(job.externalId);
+    if (prior) {
+      if (prior.title !== job.title) return null;
+      prior.location = [...new Set([...prior.location.split("; "), ...job.location.split("; ")].filter(Boolean))].join("; ");
+      prior.remote ||= job.remote;
+      prior.country ||= job.country;
+      continue;
+    }
+    jobs.set(job.externalId, { ...job });
   }
-  return jobs;
+  return [...jobs.values()];
 }

@@ -1178,7 +1178,13 @@ export async function fetchCanonicalBoard(
   if (provider === "yc") return fetchYcBoard(boardId, fetcher);
   await paceCanonicalProviderRequest(provider, fetcher);
   const response = await fetcher(canonicalEndpoint(provider, boardId), {
-    headers: { "User-Agent": "OH-SHI/1.0 canonical-job-verifier" },
+    headers: {
+      "User-Agent": "OH-SHI/1.0 canonical-job-verifier",
+      // BambooHR serves its careers list as JSON only to XHR-style requests.
+      ...(isExtraAtsProvider(provider)
+        ? { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
+        : {}),
+    },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
