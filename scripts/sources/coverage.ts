@@ -14,13 +14,82 @@
  *
  * Env: COVERAGE_SIZE (300), COVERAGE_CONCURRENCY (6), plus registry flags.
  */
-import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
+import { registrableDomain } from "../../lib/domain-registry";
+import { resolveCompany, type CompanyIdentity, type ResolveResult } from "../../lib/sources/registry";
 import { loadYcDirectory, makeContext, nodeAdapters, pct, pool, summary, writeReport, ycIdentity, ycSample } from "./shared";
+
+type Row = Record<string, unknown>;
+const str = (row: Row, keys: string[]) => {
+  for (const key of keys) if (typeof row[key] === "string" && row[key]) return row[key] as string;
+  return "";
+};
+
+function identityFromRow(row: Row): CompanyIdentity | null {
+  const site = str(row, ["websiteUrl", "website_url", "website", "careersUrl", "url"]);
+  const rawDomain = str(row, ["domain", "companyDomain", "company_domain", "normalizedDomain"]) ||
+    (site ? (() => { try { return new URL(site).hostname; } catch { return ""; } })() : "");
+  const domain = registrableDomain(rawDomain);
+  if (!domain) return null;
+  const name = str(row, ["companyName", "company_name", "name", "company"]) || domain.split(".")[0];
+  return { name, domain, websiteUrl: site && /^https:/.test(site) && !/careers|jobs/.test(site) ? site : `https://${domain}/` };
+}
+
+/**
+ * Populations:
+ *  yc       YC hiring sample (default; same as the Dec audit)
+ *  raises   recently funded companies from the live /api/v1/raises (mostly non-YC)
+ *  queue    the prod registry's unplaced companies (internal headless-queue; needs OH_SHI_INGEST_TOKEN)
+ *  empty    tracked companies whose board currently shows 0 open jobs
+ */
+async function population(kind: string, size: number): Promise<CompanyIdentity[]> {
+  if (kind === "yc") {
+    return ycSample(await loadYcDirectory(), size).map(ycIdentity).filter((item): item is CompanyIdentity => Boolean(item));
+  }
+  const base = (process.env.OH_SHI_BASE_URL || "").replace(/\/+$/, "");
+  if (!base) throw new Error(`COVERAGE_POPULATION=${kind} needs OH_SHI_BASE_URL`);
+  const rowsOf = (body: Row, key: string) =>
+    (Array.isArray(body[key]) ? body[key] : Array.isArray(body.data) ? body.data : Array.isArray((body.data as Row | undefined)?.[key]) ? (body.data as Row)[key] : []) as Row[];
+  let rows: Row[] = [];
+  if (kind === "raises") {
+    const body = await fetch(`${base}/api/v1/raises`).then((response) => response.json()) as Row;
+    rows = rowsOf(body, "raises");
+  } else if (kind === "queue") {
+    const token = process.env.OH_SHI_INGEST_TOKEN || "";
+    if (!token) throw new Error("COVERAGE_POPULATION=queue needs OH_SHI_INGEST_TOKEN");
+    const response = await fetch(`${base}/api/internal/discovery/headless-queue?limit=${Math.min(500, size)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error(`headless-queue HTTP ${response.status}`);
+    rows = rowsOf(await response.json() as Row, "rows");
+  } else if (kind === "empty") {
+    const body = await fetch(`${base}/api/v1/companies`).then((response) => response.json()) as Row;
+    rows = rowsOf(body, "companies").filter((row) => !Number(row.openJobCount));
+  } else {
+    throw new Error(`unknown COVERAGE_POPULATION ${kind}`);
+  }
+  const seen = new Set<string>();
+  const companies: CompanyIdentity[] = [];
+  for (const row of rows) {
+    const identity = identityFromRow(row);
+    if (!identity || seen.has(identity.domain)) continue;
+    seen.add(identity.domain);
+    companies.push(identity);
+  }
+  console.log(`population ${kind}: ${rows.length} rows, ${companies.length} usable domains`);
+  return companies.slice(0, size);
+}
 
 async function main() {
   const size = Number(process.env.COVERAGE_SIZE) || 300;
-  const sample = ycSample(await loadYcDirectory(), size);
-  const companies = sample.map(ycIdentity).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const kind = process.env.COVERAGE_POPULATION || "yc";
+  const companies = await population(kind, size);
+  if (kind !== "yc") {
+    // Give non-YC rows a YC slug when the directory knows them.
+    try {
+      const yc = new Map((await loadYcDirectory()).map(ycIdentity).filter((item): item is CompanyIdentity => Boolean(item)).map((item) => [item.domain, item.ycSlug]));
+      for (const company of companies) company.ycSlug ||= yc.get(company.domain) || null;
+    } catch { /* optional */ }
+  }
   const { adapters, close } = nodeAdapters();
   const context = makeContext();
   const cheap = adapters.filter((adapter) => adapter.id !== "render");
@@ -71,7 +140,7 @@ async function main() {
   for (const result of found) providers.set(result.board!.provider, (providers.get(result.board!.provider) || 0) + 1);
 
   const lines = [
-    "## Source coverage (YC hiring sample)",
+    `## Source coverage: ${kind} population`,
     "",
     `Checked ${total} of ${companies.length} sampled companies before the deadline.`,
     `Verified board with at least one US-eligible job: **${found.length}/${total} (${pct(found.length, total)})**`,

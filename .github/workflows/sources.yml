@@ -70,10 +70,41 @@ jobs:
           path: artifacts/sources/
           if-no-files-found: ignore
 
+  product:
+    # End-to-end check of the live site: data freshness and the ghost/stale inputs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Live product check
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+        run: pnpm exec tsx scripts/sources/product-check.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: product-check
+          path: artifacts/sources/
+          if-no-files-found: ignore
+
   coverage:
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.coverage)
     runs-on: ubuntu-latest
     timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        # yc: YC hiring sample. raises: funded companies on the live site (mostly non-YC).
+        # queue: prod registry companies the Worker could not place. empty: tracked boards showing 0 jobs.
+        population: [yc, raises, queue, empty]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -88,6 +119,9 @@ jobs:
         env:
           HEADLESS_CHANNEL: chrome
           COVERAGE_SIZE: ${{ inputs.size || '300' }}
+          COVERAGE_POPULATION: ${{ matrix.population }}
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           SOURCE_PAID: ${{ inputs.paid && '1' || '0' }}
           SOURCE_BUDGET_USD: ${{ inputs.budget_usd || '0.25' }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
@@ -95,6 +129,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: source-coverage
+          name: source-coverage-${{ matrix.population }}
           path: artifacts/sources/
           if-no-files-found: ignore
