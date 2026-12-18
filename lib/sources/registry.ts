@@ -103,6 +103,28 @@ export function detectionsFromEvidence(urls: string[]) {
     .filter((detection) => !GENERIC_BOARD_IDS.has(detection.boardId.toLowerCase()));
 }
 
+let ycNextAt = 0;
+/** ycombinator.com rate-limits bursts; space YC page fetches ~0.8 s apart per process. */
+async function paceYc() {
+  const wait = Math.max(0, ycNextAt - Date.now());
+  ycNextAt = Math.max(Date.now(), ycNextAt) + 800;
+  if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
+async function fetchWithRetry(detection: AtsDetection, fetcher: typeof fetch) {
+  for (let attempt = 1; ; attempt += 1) {
+    if (detection.provider === "yc") await paceYc();
+    try {
+      return await fetchCanonicalBoard(detection.provider, detection.boardId, fetcher);
+    } catch (error) {
+      const retryable = error instanceof CanonicalHttpError && (error.status === 429 || error.status >= 500);
+      if (!retryable || attempt >= 3) throw error;
+      const waitMs = Math.min(15_000, (error as CanonicalHttpError).retryAfterMs ?? 2_000 * attempt);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
+
 /** Fetch each detected board's public feed; the first with jobs wins. */
 export async function verifyDetections(
   detections: AtsDetection[],
@@ -111,7 +133,7 @@ export async function verifyDetections(
   let lastError: string | null = null;
   for (const detection of detections.slice(0, 4)) {
     try {
-      const board = await fetchCanonicalBoard(detection.provider, detection.boardId, fetcher);
+      const board = await fetchWithRetry(detection, fetcher);
       if (board.jobs.length) return { board: { ...detection, jobs: board.jobs.length }, error: null };
       lastError = `${detection.provider}:${detection.boardId} has no US-eligible jobs`;
     } catch (error) {

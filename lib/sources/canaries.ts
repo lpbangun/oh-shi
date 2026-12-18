@@ -15,15 +15,18 @@ const company = (name: string, domain: string, extra: Partial<CompanyIdentity> =
 });
 
 export const CANARIES: Record<string, CompanyIdentity[]> = {
+  // Picked from the Dec 18 coverage run: careers links readable without JS.
   "site-crawl": [
-    company("Ramp", "ramp.com"),
-    company("Linear", "linear.app"),
-    company("Vanta", "vanta.com"),
+    company("Nira Energy", "niraenergy.com"),
+    company("FleetWorks", "fleetworks.ai"),
+    company("Nango", "nango.dev"),
+    company("Numeral", "numeral.com"),
   ],
   "ats-slug": [
     company("Ramp", "ramp.com"),
     company("Stripe", "stripe.com"),
     company("Plaid", "plaid.com"),
+    company("Sphere", "getsphere.com"),
   ],
   "yc-jobs": [
     company("Posthog", "posthog.com", { ycSlug: "posthog" }),
@@ -31,6 +34,7 @@ export const CANARIES: Record<string, CompanyIdentity[]> = {
     company("Fleetworks", "fleetworks.ai", { ycSlug: "fleetworks" }),
   ],
   "hn-hiring": [
+    company("Nango", "nango.dev"),
     company("Modal", "modal.com"),
     company("Fly.io", "fly.io"),
   ],
@@ -54,8 +58,8 @@ export const FEED_CANARIES: Record<string, string[]> = {
   recruitee: ["recruitee", "bunq"],
   personio: ["personio.jobs.personio.de"],
   smartrecruiters: ["Visa", "BoschGroup"],
-  gem: ["gem", "abridge", "harvey"],
-  rippling: ["rippling", "anduril"],
+  gem: ["aviary", "converge", "paces", "gem"],
+  rippling: ["dynamo-ai", "rippling"],
   breezy: ["breezy", "kinsta"],
   bamboohr: ["bamboohr", "bamboo"],
 };

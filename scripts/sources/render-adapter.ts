@@ -18,7 +18,24 @@ import { checkCompany, makeRobotsChecker } from "../discovery/headless-detect";
 import { atsEvidenceUrlsFromHtml } from "../../lib/ats-adapters";
 import { parseStructuredCareerPage } from "../../lib/structured-career-page";
 import { CANARIES } from "../../lib/sources/canaries";
-import type { SourceAdapter } from "../../lib/sources/registry";
+import { boardLinksForCompany } from "../../lib/sources/adapters";
+import { detectionsFromEvidence, type CompanyIdentity, type SourceAdapter } from "../../lib/sources/registry";
+
+/**
+ * Rendered pages link other companies' boards too (portfolio pages, customer
+ * logos, "built with" footers): the Dec 18 run matched getcargo.io to 9fin's
+ * board that way. Keep a board only when it resembles the company or is the
+ * company's own YC page.
+ */
+export function ownBoards(evidence: string[], company: CompanyIdentity) {
+  const own = new Set(boardLinksForCompany(evidence, company));
+  for (const detection of detectionsFromEvidence(evidence)) {
+    if (detection.provider === "yc" && company.ycSlug && detection.boardId === company.ycSlug.toLowerCase()) {
+      own.add(detection.careersUrl);
+    }
+  }
+  return [...own];
+}
 
 export function createRenderAdapter(env: Record<string, string | undefined> = process.env) {
   let browser: Browser | null = null;
@@ -70,7 +87,7 @@ export function createRenderAdapter(env: Record<string, string | undefined> = pr
             if (!structuredUrl && parseStructuredCareerPage(html, target).length) structuredUrl = target;
           } catch { /* not JSON-LD */ }
         }
-        return { evidenceUrls: evidence, structuredUrl, costUsd: 0, requests };
+        return { evidenceUrls: ownBoards(evidence, company), structuredUrl, costUsd: 0, requests };
       }
       const result = await checkCompany(await launch(), {
         domain: company.domain,
@@ -78,10 +95,12 @@ export function createRenderAdapter(env: Record<string, string | undefined> = pr
         websiteUrl: company.websiteUrl,
         careersUrl: company.careersUrl || null,
       }, { robotsAllowed });
+      const kept = ownBoards(result.evidenceUrls, company);
       return {
-        evidenceUrls: result.evidenceUrls,
+        evidenceUrls: kept,
         structuredUrl: result.structuredUrl,
-        note: result.error || `pages=${result.pages.length}`,
+        note: result.error || `pages=${result.pages.length}` +
+          (kept.length < result.evidenceUrls.length ? `; dropped ${result.evidenceUrls.length - kept.length} other-company board link(s)` : ""),
         costUsd: 0,
         requests: result.pages.length,
       };
