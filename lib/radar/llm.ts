@@ -29,6 +29,10 @@ export type LlmConfig = {
   reasoningEffort: ReasoningEffort;
   /** Extra max_tokens headroom for reasoning when it is on. */
   reasoningTokenBudget: number;
+  /** OpenRouter provider names to skip (e.g. ones that cut output short). */
+  providerIgnore?: string[];
+  /** Model to retry once with when a call fails or its reply is cut short. */
+  fallbackModel?: string | null;
 };
 
 export type LlmCache = {
@@ -70,7 +74,15 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
   const openRouterKey = apiKey.startsWith("sk-or-");
   const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
   // deepseek-flash on DeepSeek's own API is served by V4.1-Flash-1017.
-  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : "deepseek-flash";
+  // OpenRouter default is Flash 1214 (bench 2026-12-18: same accuracy as 1017,
+  // ~9% cheaper, 2x faster), with 1017 as the retry model. Some cheap 1214
+  // providers cut max-reasoning replies short, so they are skipped by default.
+  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1214" : "deepseek-flash";
+  const ignoreRaw = env.LLM_PROVIDER_IGNORE?.trim();
+  const providerIgnore = ignoreRaw === "none" ? [] : (ignoreRaw || (openRouterKey ? "SiliconFlow,Morph" : ""))
+    .split(",").map((name) => name.trim()).filter(Boolean);
+  const fallbackRaw = env.LLM_MODEL_FALLBACK?.trim();
+  const fallbackModel = fallbackRaw === "none" ? null : fallbackRaw || (openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : null);
   const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "default"));
   return {
     baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
@@ -86,6 +98,8 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
     reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
+    providerIgnore,
+    fallbackModel,
   };
 }
 
@@ -148,10 +162,25 @@ function isOpenRouter(config: LlmConfig) {
   return config.baseUrl.includes("openrouter.ai");
 }
 
+/**
+ * One call to the configured model; if it fails or its reply is unusable
+ * (e.g. a provider cut it short), one retry with the fallback model.
+ */
 export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<LlmResult<T>> {
+  const first = await completeJsonWith(job, deps, null);
+  const config = deps.config;
+  const primary = config?.models[job.tier || "fast"];
+  if (first.value !== null || !config?.fallbackModel || config.fallbackModel === primary) return first;
+  if (first.reason !== "provider_error" && first.reason !== "invalid_output") return first;
+  deps.onError?.(`retrying ${job.task} with ${config.fallbackModel}`);
+  const second = await completeJsonWith(job, deps, config.fallbackModel);
+  return { ...second, costUsd: first.costUsd + second.costUsd };
+}
+
+async function completeJsonWith<T>(job: JsonTask<T>, deps: LlmDeps, modelOverride: string | null): Promise<LlmResult<T>> {
   const config = deps.config;
   if (!config) return { value: null, source: "fallback", reason: "no_key", costUsd: 0 };
-  const model = config.models[job.tier || "fast"];
+  const model = modelOverride || config.models[job.tier || "fast"];
   const key = await sha256Hex(JSON.stringify([job.task, model, job.system, job.user]));
   const cached = await deps.cache.get(key);
   if (cached !== null) {
@@ -183,7 +212,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
         model,
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
-        ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
+        ...(isOpenRouter(config) ? { provider: { sort: "price", ...(config.providerIgnore?.length ? { ignore: config.providerIgnore } : {}) }, usage: { include: true } } : {}),
         ...(isOpenRouter(config) && config.reasoningEffort !== "default"
           ? { reasoning: config.reasoningEffort === "none" ? { effort: "none" } : { effort: config.reasoningEffort, exclude: true } } : {}),
         temperature: 0,

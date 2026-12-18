@@ -9,6 +9,14 @@ on:
         description: "Optional BENCH_MODELS override: label=regex@effort,..."
         required: false
         default: ""
+      provider_ignore:
+        description: "Optional LLM_PROVIDER_IGNORE: OpenRouter providers to skip, comma-separated"
+        required: false
+        default: ""
+      reasoning_max_tokens:
+        description: "Optional LLM_REASONING_MAX_TOKENS (default 12000)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -31,4 +39,6 @@ jobs:
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BENCH_MODELS: ${{ inputs.models }}
+          LLM_PROVIDER_IGNORE: ${{ inputs.provider_ignore }}
+          LLM_REASONING_MAX_TOKENS: ${{ inputs.reasoning_max_tokens }}
         run: pnpm exec tsx scripts/radar/llm-bench.ts
