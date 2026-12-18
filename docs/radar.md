@@ -42,9 +42,9 @@ commit them or paste them into chat.
 | `OH_SHI_INGEST_TOKEN` | secret | Already used; authorizes `/api/internal/radar/*` |
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
 | `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5 |
-| `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
+| `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1214`, cheapest provider first, skipping providers that cut replies short (`LLM_PROVIDER_IGNORE`, default `SiliconFlow,Morph`; `none` clears it). A failed or cut-off call is retried once on `LLM_MODEL_FALLBACK` (default `deepseek/deepseek-v4.1-flash-1017`; `none` turns it off). A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
-| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |
+| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1214` on OpenRouter, `deepseek-flash` on DeepSeek |
 | `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
 | `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 3 |
 | `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. Confirms NEW raises with `aviato.companies.funding_rounds` ($0.01 per success). See "Raise discovery and confirmation" |
