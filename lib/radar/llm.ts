@@ -29,6 +29,8 @@ export type LlmConfig = {
   reasoningEffort: ReasoningEffort;
   /** Extra max_tokens headroom for reasoning when it is on. */
   reasoningTokenBudget: number;
+  /** OpenRouter provider names to skip (e.g. ones that cut output short). */
+  providerIgnore?: string[];
 };
 
 export type LlmCache = {
@@ -86,6 +88,7 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
     reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
+    providerIgnore: (env.LLM_PROVIDER_IGNORE || "").split(",").map((name) => name.trim()).filter(Boolean),
   };
 }
 
@@ -183,7 +186,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
         model,
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
-        ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
+        ...(isOpenRouter(config) ? { provider: { sort: "price", ...(config.providerIgnore?.length ? { ignore: config.providerIgnore } : {}) }, usage: { include: true } } : {}),
         ...(isOpenRouter(config) && config.reasoningEffort !== "default"
           ? { reasoning: config.reasoningEffort === "none" ? { effort: "none" } : { effort: config.reasoningEffort, exclude: true } } : {}),
         temperature: 0,
