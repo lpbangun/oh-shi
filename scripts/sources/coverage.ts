@@ -28,8 +28,12 @@ async function main() {
   console.log(`sample=${companies.length} adapters=${adapters.map((adapter) => adapter.id).join(",")}`);
 
   const results: ResolveResult[] = [];
+  // Finish and report before the job's timeout instead of losing everything.
+  const deadline = Date.now() + (Number(process.env.COVERAGE_DEADLINE_MIN) || 55) * 60_000;
+  const renderDeadline = deadline + 10 * 60_000;
   try {
-    await pool(companies, Number(process.env.COVERAGE_CONCURRENCY) || 6, async (company) => {
+    await pool(companies, Number(process.env.COVERAGE_CONCURRENCY) || 8, async (company) => {
+      if (Date.now() > deadline) return;
       const result = await resolveCompany(company, cheap, context, "all");
       results.push(result);
       const line = result.runs.map((run) => `${run.adapter}=${run.verified ? `${run.verified.provider}:${run.verified.boardId}` : run.error ? "err" : "-"}`).join(" ");
@@ -39,6 +43,7 @@ async function main() {
       const missing = results.filter((result) => !result.board);
       console.log(`render pass for ${missing.length} companies`);
       await pool(missing, Number(process.env.RENDER_CONCURRENCY) || 4, async (result) => {
+        if (Date.now() > renderDeadline) return;
         const rendered = await resolveCompany(result.company, [render], context, "first");
         result.runs.push(...rendered.runs);
         if (rendered.board) {
@@ -68,6 +73,7 @@ async function main() {
   const lines = [
     "## Source coverage (YC hiring sample)",
     "",
+    `Checked ${total} of ${companies.length} sampled companies before the deadline.`,
     `Verified board with at least one US-eligible job: **${found.length}/${total} (${pct(found.length, total)})**`,
     `JSON-LD jobs on the company's own page only (not yet verifiable statically): ${structuredOnly.length}`,
     `Nothing found: ${total - found.length - structuredOnly.length} (${pct(total - found.length - structuredOnly.length, total)})`,

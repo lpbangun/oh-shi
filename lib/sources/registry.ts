@@ -167,7 +167,14 @@ export async function resolveCompany(
       verified: null, structuredUrl: null, note: "", error: null,
     };
     try {
-      const finding = await adapter.find(company, context);
+      const limitMs = Number(context.env.SOURCE_ADAPTER_TIMEOUT_MS) || 90_000;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finding = await Promise.race([
+        adapter.find(company, context),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`adapter timed out after ${limitMs} ms`)), limitMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
       run.costUsd = finding.costUsd;
       run.requests = finding.requests;
       context.spend.usd += finding.costUsd;
