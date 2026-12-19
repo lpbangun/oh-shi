@@ -64,7 +64,8 @@ async function main() {
     if (response.status !== 200) break;
     const rows = listIn(response.body, ["jobs"]);
     jobs.push(...rows);
-    cursor = (response.body?.next_cursor ?? response.body?.nextCursor ?? (response.body?.meta as Json | undefined)?.next_cursor ?? null) as string | null;
+    cursor = (response.body?.next_cursor ?? (response.body?.page as Json | undefined)?.next_cursor ??
+      (response.body?.meta as Json | undefined)?.next_cursor ?? null) as string | null;
     if (!cursor || !rows.length) break;
   }
   const sample = jobs[0] || {};
@@ -102,12 +103,16 @@ async function main() {
   }
 
   const expected = await get("/api/v1/trackers?view=expected&limit=100");
-  lines.push(`- /trackers?view=expected: HTTP ${expected.status}, ${listIn(expected.body, ["trackers"]).length} companies with an expected hiring window`);
+  const expectedCount = listIn(expected.body, ["trackers"]).length;
+  lines.push(`- /trackers?view=expected: HTTP ${expected.status}, ${expectedCount} companies with an expected hiring window`);
+  if (expected.status === 200 && !expectedCount) issues.push("no expected-hiring windows: raises are not reaching the Expected tracker");
 
   const raises = await get("/api/v1/raises");
   const raiseRows = listIn(raises.body, ["raises"]);
   const raiseDates = raiseRows.map((row) => days(row.announcedAt ?? row.announced_at ?? row.date ?? row.raisedAt)).filter((value): value is number => value !== null);
-  lines.push(`- /raises: HTTP ${raises.status}, ${raiseRows.length} raises; newest ${raiseDates.length ? `${Math.min(...raiseDates).toFixed(1)} days ago` : "n/a"}; fields: ${Object.keys(raiseRows[0] || {}).join(", ")}`);
+  const raisesWithDomain = raiseRows.filter((row) => typeof row.company_domain === "string" && row.company_domain).length;
+  if (raiseRows.length && !raisesWithDomain) issues.push("no raise has a company domain, so raises cannot be sent to board discovery");
+  lines.push(`- /raises: HTTP ${raises.status}, ${raiseRows.length} raises (${raisesWithDomain} with a company domain); newest ${raiseDates.length ? `${Math.min(...raiseDates).toFixed(1)} days ago` : "n/a"}; fields: ${Object.keys(raiseRows[0] || {}).join(", ")}`);
   if (raises.status !== 200) issues.push(`raises endpoint HTTP ${raises.status}`);
 
   lines.push("", issues.length ? "### Problems" : "### No problems found", "", ...issues.map((issue) => `- ${issue}`));
