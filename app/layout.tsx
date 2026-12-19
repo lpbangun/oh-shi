@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const protocol = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
   const origin = `${protocol}://${host}`;
   const title = "OH SHI - Startup Hiring Intelligence";
-  const description = "Operational Headquarters for Startup Hiring Intelligence. Verified startup jobs, directional hiring momentum, and evidence confidence from canonical career sources refreshed every two hours.";
+  const description = "Operational Headquarters for Startup Hiring Intelligence. Verified startup jobs, directional hiring momentum, and evidence confidence from canonical career sources rechecked every 8 hours to 7 days depending on activity.";
   return {
     metadataBase: new URL(origin),
     title,

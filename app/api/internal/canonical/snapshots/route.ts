@@ -24,8 +24,12 @@ function authenticate(request: Request) {
   return null;
 }
 
+// Snapshot ids embed the board id, and some ATS boards are named with
+// single spaces (Ashby "Edison Scientific"), so allow inner spaces but no
+// leading, trailing or repeated whitespace.
 function validIdentifier(value: string) {
-  return /^[a-z0-9][a-z0-9._:-]{2,199}$/i.test(value);
+  return /^[a-z0-9](?:[a-z0-9._:-]| (?! ))*[a-z0-9._:-]$/i.test(value) &&
+    value.length >= 3 && value.length <= 200;
 }
 
 export async function GET(request: Request) {

@@ -183,7 +183,11 @@ async function verifyFreshness(refreshedAt) {
   );
 }
 
-const verifiedRefresh = await verifyFreshness(result.canonical.refreshed_at);
+// Under the per-board schedule a run can find no board due; then no board's
+// last_successful_at moves and there is no new refresh time to confirm.
+const verifiedRefresh = result.canonical.boards > 0
+  ? await verifyFreshness(result.canonical.refreshed_at)
+  : "no boards were due this run";
 const discoveryCounts = result.discovery.source_counts;
 console.log(
   `Contract ${preflight.contract_version} at ${preflight.deployed_sha}; run ${result.run_key}.`
