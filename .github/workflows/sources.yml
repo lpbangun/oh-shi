@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: ignore
 
   coverage:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.coverage)
+    if: github.event_name != 'workflow_dispatch' || inputs.coverage
     runs-on: ubuntu-latest
     timeout-minutes: 85
     strategy:
@@ -104,7 +104,9 @@ jobs:
       matrix:
         # yc: YC hiring sample. raises: funded companies on the live site (mostly non-YC).
         # queue: prod registry companies the Worker could not place. empty: tracked boards showing 0 jobs.
-        population: [yc, raises, queue, empty]
+        # Live-data populations read the production API, so they run on dispatch
+        # and the weekly schedule only; a site outage must not turn PR CI red.
+        population: ${{ fromJSON(github.event_name == 'pull_request' && '["yc"]' || '["yc","raises","queue","empty"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
