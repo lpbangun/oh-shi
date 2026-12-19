@@ -7,7 +7,7 @@ export async function GET(request: Request) {
 OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a public source of startup hiring facts for humans and AI agents.
 
 ## Freshness, sectors, and scoring
-Canonical ATS and permitted first-party career sources are refreshed every two hours.
+Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
 Industry labels remain as sourced and are also normalized into a stable public sector
 taxonomy for filtering, aggregation, and movement views. When an industry is missing,
 high-confidence company and domain context can provide the sector; records without a

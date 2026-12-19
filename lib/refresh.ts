@@ -1,8 +1,5 @@
 import { env } from "cloudflare:workers";
-import { retryCanonicalFetch } from "./canonical-fetch-retry";
 import {
-  persistCanonicalFailure,
-  persistCanonicalSource,
   type CanonicalCompanySource,
   type SourceRefreshResult as PersistedSourceRefreshResult,
 } from "./canonical-refresh-store";
@@ -10,6 +7,7 @@ import { ensureDatabase } from "./data";
 import { GROWTH_WINDOW_DAYS, computeEvidenceConfidence, computeHiringScore } from "./hiring-score";
 import { groupSourcesByCompany } from "./ingestion-core";
 import { normalizeSector } from "./types";
+import { checkScheduledSource, selectDueSources } from "./refresh-schedule-store";
 
 export { TRACKED_BOARDS, isBoardTracked } from "./tracked-boards";
 export { retryCanonicalFetch } from "./canonical-fetch-retry";
@@ -21,6 +19,9 @@ export type SourceRefreshResult = PersistedSourceRefreshResult;
 // full bounded budget keeps the growing canonical source set inside the
 // per-request wall-time limit while each response body is consumed promptly.
 export const DEFAULT_REFRESH_CONCURRENCY = 6;
+// Upper bound on boards checked in one Worker request, so a backlog (for
+// example the first run after this scheduler ships) drains over a few runs.
+export const DEFAULT_MAX_SOURCES_PER_RUN = 400;
 
 export async function mapBounded<T, R>(
   values: T[],
@@ -42,12 +43,18 @@ export async function mapBounded<T, R>(
 async function rescoreCompanies(
   database: D1Database,
   now: string,
-  successfulCompanyIds: Set<string>
+  successfulCompanyIds: Set<string>,
+  checkedCompanyIds: Set<string>
 ) {
+  // Rescore only companies whose boards were checked this run. Rescoring every
+  // company every run read the changes table once per company and rewrote
+  // every company row, most of the database's daily read and write budget.
+  if (!checkedCompanyIds.size) return 0;
   const windowStart = new Date(Date.parse(now) - GROWTH_WINDOW_DAYS * 86_400_000).toISOString();
   const profiles = await database.prepare(`SELECT id, name, domain, description, industry, stage, founded_year as foundedYear,
     latest_funding_date as latestFundingDate, source_url as sourceUrl, careers_url as careersUrl,
-    last_verified_at as lastVerifiedAt FROM companies`).all<{
+    last_verified_at as lastVerifiedAt FROM companies
+    WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...checkedCompanyIds])).all<{
       id: string; name: string; domain: string; description: string; industry: string;
       stage: string; foundedYear: number | null;
       latestFundingDate: string | null; sourceUrl: string; careersUrl: string; lastVerifiedAt: string;
@@ -92,6 +99,7 @@ export async function refreshCanonicalBoards(options: {
   fetcher?: typeof fetch;
   concurrency?: number;
   minimumSuccessRatio?: number;
+  maxSources?: number;
   database?: D1Database;
   now?: string;
   runId?: string;
@@ -100,15 +108,8 @@ export async function refreshCanonicalBoards(options: {
   const database = options.database || env.DB;
   const now = options.now || new Date().toISOString();
   const runId = options.runId || `canonical_${crypto.randomUUID()}`;
-  const sourcesResult = await database.prepare(`SELECT id, company_id as companyId,
-    provider, board_id as boardId FROM company_sources
-    WHERE enabled=1 AND provider IN (
-      'ashby','greenhouse','lever','workable','recruitee','personio',
-      'smartrecruiters','yc','structured'
-    )
-    AND discovery_status!='applying_quarantine'
-    ORDER BY id`).all<ActiveCompanySource>();
-  const sources = sourcesResult.results;
+  const maxSources = Math.max(1, options.maxSources ?? DEFAULT_MAX_SOURCES_PER_RUN);
+  const sources = await selectDueSources(database, now, maxSources);
   const groupedResults = await mapBounded(
     groupSourcesByCompany(sources),
     options.concurrency || DEFAULT_REFRESH_CONCURRENCY,
@@ -117,16 +118,9 @@ export async function refreshCanonicalBoards(options: {
       // Alternate sources for one employer must observe each other's committed
       // identity decisions. Concurrency remains bounded across employers.
       for (const source of companySources) {
-        try {
-          const complete = await retryCanonicalFetch(source, options.fetcher);
-          companyResults.push(
-            await persistCanonicalSource(database, source, complete.jobs, now, runId)
-          );
-        } catch (error) {
-          companyResults.push(
-            await persistCanonicalFailure(database, source, now, runId, error)
-          );
-        }
+        companyResults.push(
+          await checkScheduledSource(database, source, now, runId, options.fetcher)
+        );
       }
       return companyResults;
     }
@@ -137,7 +131,8 @@ export async function refreshCanonicalBoards(options: {
   const scored = await rescoreCompanies(
     database,
     now,
-    new Set(successful.map((item) => item.companyId))
+    new Set(successful.map((item) => item.companyId)),
+    new Set(results.map((item) => item.companyId))
   );
   const ratio = sources.length ? successful.length / sources.length : 0;
   const threshold = options.minimumSuccessRatio ?? 0.5;
@@ -145,6 +140,7 @@ export async function refreshCanonicalBoards(options: {
     run_id: runId,
     refreshed_at: now,
     boards: sources.length,
+    unchanged_sources: results.filter((result) => result.unchanged).length,
     successful_sources: successful.length,
     failed_sources: results.length - successful.length,
     quarantined_sources: quarantined.length,
@@ -155,7 +151,10 @@ export async function refreshCanonicalBoards(options: {
     scored,
     success_ratio: ratio,
     required_success_ratio: threshold,
-    overall_status: (!sources.length || ratio < threshold)
+    // No due boards is a normal, healthy run under the per-board schedule.
+    overall_status: !sources.length
+      ? "success"
+      : ratio < threshold
       ? "failed"
       : successful.length < sources.length ? "partial_success" : "success",
     sources: results,

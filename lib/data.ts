@@ -858,8 +858,10 @@ async function prepareDatabase() {
     `).first<{ hasCompanies: number }>();
     if (Number(readiness?.hasCompanies || 0) > 0) {
       // Ready databases skip table creation, but must still receive taxonomy
-      // corrections when a new classifier is deployed.
-      await backfillCompanySectors();
+      // corrections when a new classifier is deployed (once per version, not
+      // on every cold Worker, which read the whole companies table each time).
+      await ensureRefreshScheduleSchema();
+      await backfillCompanySectorsOnce();
       return;
     }
   } catch (error) {
@@ -869,6 +871,63 @@ async function prepareDatabase() {
   // Empty local databases and recognized legacy schemas retain the idempotent
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
+  await ensureRefreshScheduleSchema();
+}
+
+// Bump when normalizeSector changes so existing rows are reclassified once.
+export const SECTOR_BACKFILL_VERSION = "2026-12-19";
+
+async function backfillCompanySectorsOnce() {
+  let stored: string | null = null;
+  try {
+    stored = (await env.DB.prepare("SELECT value FROM app_meta WHERE key='sector_backfill'")
+      .first<{ value: string }>())?.value ?? null;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+    ).run();
+  }
+  if (stored === SECTOR_BACKFILL_VERSION) return;
+  await backfillCompanySectors();
+  await env.DB.prepare(`INSERT INTO app_meta (key, value) VALUES ('sector_backfill', ?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(SECTOR_BACKFILL_VERSION).run();
+}
+
+// Per-board check schedule (lib/refresh-schedule.ts). Additive and run once:
+// the probe is a zero-row read when the columns already exist.
+async function ensureRefreshScheduleSchema() {
+  try {
+    await env.DB.prepare(`SELECT content_hash, last_changed_at, check_tier, next_check_at
+      FROM company_sources LIMIT 0`).all();
+    return;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+  }
+  const info = await env.DB.prepare("PRAGMA table_info(company_sources)")
+    .all<{ name: string }>();
+  const present = new Set(info.results.map((column) => column.name));
+  for (const column of ["content_hash", "last_changed_at", "check_tier", "next_check_at"]) {
+    if (!present.has(column)) {
+      await env.DB.prepare(`ALTER TABLE company_sources ADD COLUMN ${column} TEXT`).run();
+    }
+  }
+  await env.DB.batch([
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS company_sources_next_check_idx
+      ON company_sources(enabled, next_check_at)`),
+    // The rescore joins changes to jobs by entity_id; without this index each
+    // company scanned the whole changes table.
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS changes_entity_idx
+      ON changes(entity_id, occurred_at)`),
+    // Seed the schedule with each board's last real job change so active
+    // boards are not mistaken for dormant ones on the first scheduled run.
+    env.DB.prepare(`UPDATE company_sources SET last_changed_at=(
+      SELECT MAX(changes.occurred_at) FROM changes
+      JOIN jobs ON jobs.id = changes.entity_id
+      WHERE jobs.source_id = company_sources.id
+        AND changes.change_type IN ('job_opened', 'job_closed')
+    ) WHERE last_changed_at IS NULL`),
+  ]);
 }
 
 export async function ensureDatabase() {

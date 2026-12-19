@@ -36,6 +36,9 @@ export type SourceRefreshResult = {
   closed: number;
   error?: string;
   quarantineReason?: string;
+  // True when the board's content hash matched the last check, so no job
+  // rows were read or written.
+  unchanged?: boolean;
 };
 
 function stableJobId(source: CanonicalCompanySource, externalId: string) {
