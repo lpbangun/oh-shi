@@ -170,4 +170,5 @@ async function main() {
   }, null, 2));
 }
 
-main().catch((error) => { console.error(error); process.exit(1); });
+// Exit explicitly: a leftover browser process or socket must not hold the job open.
+main().then(() => process.exit(process.exitCode ?? 0), (error) => { console.error(error); process.exit(1); });

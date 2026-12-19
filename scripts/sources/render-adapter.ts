@@ -109,8 +109,16 @@ export function createRenderAdapter(env: Record<string, string | undefined> = pr
   return {
     adapter,
     close: async () => {
-      if (browser) await browser.close();
+      // Chrome's close can hang after many contexts (the Dec 18 run stalled
+      // here with every company done), so never wait on it for long.
+      const current = browser;
       browser = null;
+      if (current) {
+        await Promise.race([
+          current.close().catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, 10_000).unref()),
+        ]);
+      }
     },
   };
 }
