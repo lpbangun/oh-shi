@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: checker-${{ github.ref }}
+  group: checker-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   run:
