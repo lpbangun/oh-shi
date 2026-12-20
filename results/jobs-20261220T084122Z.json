@@ -1,0 +1,2000 @@
+{
+ "mode": "jobs",
+ "at": "2026-12-20T08:41:22.348602+00:00",
+ "seed": 202612200841,
+ "openJobs": 1589,
+ "closedJobs": 694,
+ "duplicates": {
+  "canonicalUrl": [],
+  "sourceExternalId": [],
+  "companyTitleLocation": {
+   "company_ziibgp|enterprise account executive|united states": [
+    "job_greenhouse_singlestore_8350565_387da9df771084f3",
+    "job_greenhouse_singlestore_8350563_367da6b99a974375",
+    "job_greenhouse_singlestore_8350557_ca854b7ac28d9f1e"
+   ],
+   "company_tszsvn|lead devops engineer new york|new york": [
+    "job_lever_ion_471e737e-2137-4203-b17d-098e0d97c510_dc885803b685b1e7",
+    "job_lever_ion_584dbed8-5035-43fd-947f-db55d6e7d903_cbaa055f78a39573"
+   ],
+   "company_vsmzfu|enterprise account executive|new york city, new york, united states": [
+    "job_greenhouse_flexport_8059896_d601e2d980e019fd",
+    "job_greenhouse_flexport_8024004_5e3cbb66f3e20262"
+   ],
+   "company_vsmzfu|global operations associate|dallas, texas, united states": [
+    "job_greenhouse_flexport_8221466_c44916510cd903a5",
+    "job_greenhouse_flexport_8184558_76fdc68be6757707"
+   ],
+   "company_o448br|senior gnc engineer|playa vista, california, united states": [
+    "job_greenhouse_inversionspace_4692769005_fe51382531fc2f11",
+    "job_greenhouse_inversionspace_4705193005_32f1cf2321cd1f8f"
+   ]
+  }
+ },
+ "liveSummary": {
+  "n": 30,
+  "live": 29,
+  "gone": 1,
+  "inconclusive": 0
+ },
+ "closedSummary": {
+  "n": 20,
+  "stillLiveAtSource": 0
+ },
+ "open": [
+  {
+   "i": 0,
+   "inLiveSample": true,
+   "id": "job_ashby_cognition_78204508-6888-4a3f-b293-cfed7a079e1f_2782d4a8e9ffe45c",
+   "company": "Cognition",
+   "title": "Outcomes Strategist",
+   "canonicalUrl": "https://jobs.ashbyhq.com/cognition/78204508-6888-4a3f-b293-cfed7a079e1f",
+   "siteLocation": "San Francisco",
+   "siteRemote": "On-site",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-16T18:41:59.069Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "cognition",
+    "externalId": "78204508-6888-4a3f-b293-cfed7a079e1f",
+    "boardSize": 181,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [
+     "New York City",
+     "Austin, Texas"
+    ],
+    "country": "United States",
+    "region": "California",
+    "isRemote": false,
+    "workplaceType": "OnSite"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 1,
+   "inLiveSample": true,
+   "id": "job_greenhouse_alpaca_6292914004_11679bb31f3f2def",
+   "company": "Alpaca",
+   "title": "Head of Compliance & MLRO (UAE)",
+   "canonicalUrl": "https://job-boards.greenhouse.io/alpaca/jobs/6292914004",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-19T20:16:06.062Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "alpaca",
+    "externalId": "6292914004",
+    "boardSize": 75,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "offices": [
+     "Remote - EMEA"
+    ]
+   },
+   "postingLocClass": "non-NA",
+   "descLocationSnippets": [
+    "globally distributed members who thrive working from our favorite places around the world, with teammates spanning the USA, Canada, Japan, Hungary, Nigeria, Brazil, the UK, and beyond! We're searching for passionate individuals eager to contribute to Alpaca's rapid growth",
+    "Reporting & liaison: File all periodic and ad-hoc FSRA returns on time; act as Alpaca\u2019s single point of contact for onsite reviews and enforcement queries",
+    "How We Take Care of You: Competitive Salary & Stock Options Health Benefits New Hire Home-Office Setup: One-time USD $500 Monthly Stipend: USD $150 per month via a Brex Card Alpaca is proud to be an equal opportunity workplace dedicated to pursuing and hir"
+   ]
+  },
+  {
+   "i": 2,
+   "inLiveSample": true,
+   "id": "job_ashby_harvey_0d510c8b-f95b-4ae2-95e9-c77aa385fc25_bf3898090c953aed",
+   "company": "Harvey",
+   "title": "Lead Product Owner, Finance Applications",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/0d510c8b-f95b-4ae2-95e9-c77aa385fc25",
+   "siteLocation": "San Francisco",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-27T07:57:37.684Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "harvey",
+    "externalId": "0d510c8b-f95b-4ae2-95e9-c77aa385fc25",
+    "boardSize": 317,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [],
+    "country": "USA",
+    "region": "California"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 3,
+   "inLiveSample": true,
+   "id": "job_ashby_quindar_ada8bc6e-8d2b-4e64-a530-611307d94a8c_b81cde5badd17d4f",
+   "company": "Quindar",
+   "title": "Ground System Integration Engineer - Senior",
+   "canonicalUrl": "https://jobs.ashbyhq.com/quindar/ada8bc6e-8d2b-4e64-a530-611307d94a8c",
+   "siteLocation": "Denver, CO",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T00:51:22.522Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "quindar",
+    "externalId": "ada8bc6e-8d2b-4e64-a530-611307d94a8c",
+    "boardSize": 16,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Denver, CO",
+    "secondary": [
+     "Seattle, WA",
+     "Washington, DC"
+    ],
+    "country": "United States",
+    "region": "Colorado",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "dar\u2019s mission of simplifying operations and allowing our customers to utilize their satellites like servers!\n\nThis is a hybrid role with 2-3 days in-office in Arvada, CO",
+    "mize benefits of having in-person collaboration spaces while also working on a flexible schedule with a large amount of remote work!\n\n\n\n\nTECH SKILLS:\n\n - Proficiency in programming languages such as Python, C++, or Java\n\n - Experience developing real-time embedded software and/or integ",
+    "lawful, permanent resident (aka green card holder), (iii) Refugee under 8 U.S.C",
+    "\u00a7 1157, or (iv) Asylee under 8 U.S.C"
+   ]
+  },
+  {
+   "i": 4,
+   "inLiveSample": true,
+   "id": "job_ashby_REGENT_cfca1df0-8db1-460d-8599-a5863520756d_cf12aed3c0d77167",
+   "company": "REGENT",
+   "title": "Senior Actuation Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/REGENT/cfca1df0-8db1-460d-8599-a5863520756d",
+   "siteLocation": "North Kingstown, Rhode Island, USA",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "regent",
+    "externalId": "cfca1df0-8db1-460d-8599-a5863520756d",
+    "boardSize": 82,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "North Kingstown, Rhode Island, USA",
+    "secondary": [],
+    "country": "United States",
+    "region": "Rhode Island"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 5,
+   "inLiveSample": true,
+   "id": "job_ashby_Deepgram_56d0068b-a787-4682-983c-3ae900ec8692_525723f7cbeceeb3",
+   "company": "Deepgram",
+   "title": "Revenue Operations Analyst",
+   "canonicalUrl": "https://jobs.ashbyhq.com/Deepgram/56d0068b-a787-4682-983c-3ae900ec8692",
+   "siteLocation": "USA - Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "deepgram",
+    "externalId": "56d0068b-a787-4682-983c-3ae900ec8692",
+    "boardSize": 36,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "USA - Remote",
+    "secondary": [],
+    "country": "United States",
+    "region": "",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 6,
+   "inLiveSample": true,
+   "id": "job_ashby_ramp_624cd0cc-7471-4c9a-99be-56b90809d2ce_f3457a6de283fbc1",
+   "company": "Ramp",
+   "title": "Technical Recruiter | Engineering",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/624cd0cc-7471-4c9a-99be-56b90809d2ce",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "624cd0cc-7471-4c9a-99be-56b90809d2ce",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "the offer itself\n\n\n\n\nBENEFITS AVAILABLE TO ALL FULL-TIME RAMP EMPLOYEES (GLOBAL)\n\n - Flexible PTO\n\n - Centralized home-office equipment ordering\n\n - Health and wellness stipend\n\n - Budget for intra-office travel\n\n - Weekly coffee stipend\n\n\n\n\nUNITED STATES\n\n - 100% medical, dental & vi",
+    "ar)\n\n - Parental leave: up to 16 weeks (birthing + bonding) or 8 weeks (bonding only) at 100% pay\n\n - Pet insurance\n\n - In-office perks: lunch, snacks, drinks, and more\n\n - Relocation expense coverage to NYC or SF (if needed)\n   \n   \n\n\nCANADA\n\n - Group medical, dental, and vision coverage"
+   ]
+  },
+  {
+   "i": 7,
+   "inLiveSample": true,
+   "id": "job_ashby_REGENT_720ac406-6f53-498c-9084-0dff3d974aca_d8ca5d2dff846e51",
+   "company": "REGENT",
+   "title": "Content Specialist",
+   "canonicalUrl": "https://jobs.ashbyhq.com/REGENT/720ac406-6f53-498c-9084-0dff3d974aca",
+   "siteLocation": "North Kingstown, Rhode Island, USA",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "regent",
+    "externalId": "720ac406-6f53-498c-9084-0dff3d974aca",
+    "boardSize": 82,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "North Kingstown, Rhode Island, USA",
+    "secondary": [],
+    "country": "United States",
+    "region": "Rhode Island"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 8,
+   "inLiveSample": true,
+   "id": "job_ashby_ClassDojo_c13ff9a3-71a1-4353-83e1-de5cbbf14a37_8a839299ae47a0e5",
+   "company": "ClassDojo",
+   "title": "Monetization Growth Product Manager",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ClassDojo/c13ff9a3-71a1-4353-83e1-de5cbbf14a37",
+   "siteLocation": "San Francisco",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "classdojo",
+    "externalId": "c13ff9a3-71a1-4353-83e1-de5cbbf14a37",
+    "boardSize": 13,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are a distributed company, so we hire regardless of location, as long as you are willing to have significant hours overlap with one of the Americas time zones",
+    "ClassDojo takes a number of factors into consideration when determining compensation, including geographic location, experience, and skillset",
+    "Salary ranges (United States):\n\nCA, WA, NY, NJ, CT states: $188,000 - $269,000 (USD)\n\nAll other states in the US: $160,000 - $228,500 (USD)\n\n#LI-Remote"
+   ]
+  },
+  {
+   "i": 9,
+   "inLiveSample": true,
+   "id": "job_ashby_permitflow_0ba5d7e4-96c9-4815-b960-3b2bb5a1528f_5a96d79a0ac845ce",
+   "company": "PermitFlow",
+   "title": "Enablement Manager, Customer Success",
+   "canonicalUrl": "https://jobs.ashbyhq.com/permitflow/0ba5d7e4-96c9-4815-b960-3b2bb5a1528f",
+   "siteLocation": "New York City, NY",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "permitflow",
+    "externalId": "0ba5d7e4-96c9-4815-b960-3b2bb5a1528f",
+    "boardSize": 26,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York City, NY",
+    "secondary": [],
+    "country": "USA",
+    "region": "New York",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "This is an individual contributor role with no direct reports, based in NYC with a hybrid schedule (in office Monday, Wednesday, Friday)",
+    "h-growth company\n\n - Comprehensive medical, dental, and vision coverage\n\n - Flexible PTO and paid family leave\n\n - Home office & equipment stipend\n\n - Hybrid NYC office culture (3 days in-office/week) with direct access to leadership\n\n - In-Office Lunch & Dinner Provided\n   \n\nPermitFlo"
+   ]
+  },
+  {
+   "i": 10,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_bcf35d24-132a-4a9a-bc46-21442342e9ff_cec803de4cdc8282",
+   "company": "Legion Health",
+   "title": "Staff Psychiatric Mental Health Nurse Practitioner (PMHNP) \u2014 Remote | Telehealth | Full-Time or Part-Time | Indiana",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/bcf35d24-132a-4a9a-bc46-21442342e9ff",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "bcf35d24-132a-4a9a-bc46-21442342e9ff",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Bloomington, Indiana",
+     "Fort Wayne, Indiana",
+     "Indianapolis, Indiana",
+     "Evansville, Indiana",
+     "Lafayette, Indiana",
+     "Carmel, Indiana",
+     "Hammond, Indiana",
+     "Noblesville, Indiana",
+     "South Bend, Indiana",
+     "Fishers, Indiana"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Psychiatric Mental Health Nurse Practitioners (PMHNPs) across the United States who are passionate about evidence-based psychiatry and want the time, support, and clinical autonomy needed to provide exceptional patient care",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 11,
+   "inLiveSample": true,
+   "id": "job_lever_unusual_9dd5d490-5ccc-4ec5-aa9b-eda4cfd855af_a4973f4512373189",
+   "company": "Unusual",
+   "title": "Staff/Senior Software Engineer, Agent Engineering (Helios)",
+   "canonicalUrl": "https://jobs.lever.co/unusual/9dd5d490-5ccc-4ec5-aa9b-eda4cfd855af",
+   "siteLocation": "New York, New York",
+   "siteRemote": "onsite",
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "firstSeenAt": "2026-09-24T05:49:01.941Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "lever",
+    "slug": "unusual",
+    "externalId": "9dd5d490-5ccc-4ec5-aa9b-eda4cfd855af",
+    "boardSize": 8,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, New York",
+    "secondary": [
+     "New York, New York"
+    ],
+    "country": "US",
+    "workplaceType": "onsite"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 12,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_5464f05b-0bbe-4652-8cf1-439841094f29_6a3482c32d264217",
+   "company": "Legion Health",
+   "title": "Collaborating Psychiatrist / Supervising Physician (MD or DO) \u2014 Remote | Telehealth | Part-Time | Connecticut",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/5464f05b-0bbe-4652-8cf1-439841094f29",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "5464f05b-0bbe-4652-8cf1-439841094f29",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Bristol, Connecticut",
+     "New Haven, Connecticut",
+     "Stamford, Connecticut",
+     "Hartford, Connecticut",
+     "Danbury, Connecticut",
+     "Meriden, Connecticut",
+     "Waterbury, Connecticut",
+     "Norwalk, Connecticut",
+     "Bridgeport, Connecticut",
+     "New Britain, Connecticut"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Collaborating Psychiatrists (MD or DO) across the United States to collaborate with and supervise psychiatric mental health nurse practitioners through secure telehealth workflows",
+    "This nationwide, remote, part-time contractor opportunity combines predictable flexibility with meaningful clinical responsibility and the support of a modern clinical organization",
+    "- Help Legion expand access to high-quality psychiatric care across the United States",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 13,
+   "inLiveSample": true,
+   "id": "job_greenhouse_flexport_8222037_83d93db0129c214c",
+   "company": "Flexport",
+   "title": "Manager, Ocean Freight",
+   "canonicalUrl": "https://job-boards.greenhouse.io/flexport/jobs/8222037",
+   "siteLocation": "Denver, Colorado, United States",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-09-28T00:13:17.893Z",
+   "firstSeenAt": "2026-09-23T17:51:03.070Z",
+   "live": false,
+   "method": "absent_from_board_api",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "flexport",
+    "externalId": "8222037",
+    "boardSize": 226,
+    "directStatus": 404,
+    "live": false,
+    "method": "absent_from_board_api"
+   },
+   "postingLocation": {},
+   "postingLocClass": null,
+   "descLocationSnippets": []
+  },
+  {
+   "i": 14,
+   "inLiveSample": true,
+   "id": "job_ashby_ramp_822faa12-5483-4b4a-8b93-786a5733dbcf_b868a6b9a87b35ad",
+   "company": "Ramp",
+   "title": "Associate Channel Partner Manager | Accounting",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/822faa12-5483-4b4a-8b93-786a5733dbcf",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "822faa12-5483-4b4a-8b93-786a5733dbcf",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "BENEFITS AVAILABLE TO ALL FULL-TIME RAMP EMPLOYEES (GLOBAL)\n\n - Flexible PTO\n\n - Centralized home-office equipment ordering\n\n - Health and wellness stipend\n\n - Budget for intra-office travel\n\n - Weekly coffee stipend\n\n\n\n\nUNITED STATES\n\n - 100% medical, dental & vi",
+    "ar)\n\n - Parental leave: up to 16 weeks (birthing + bonding) or 8 weeks (bonding only) at 100% pay\n\n - Pet insurance\n\n - In-office perks: lunch, snacks, drinks, and more\n\n - Relocation expense coverage to NYC or SF (if needed)\n   \n   \n\n\nCANADA\n\n - Group medical, dental, and vision coverage"
+   ]
+  },
+  {
+   "i": 15,
+   "inLiveSample": true,
+   "id": "job_ashby_permitflow_5b94082e-94f4-46ba-8e21-cfe238e8eae0_b97101c7fe21e4a3",
+   "company": "PermitFlow",
+   "title": "Administrative Assistant (International)",
+   "canonicalUrl": "https://jobs.ashbyhq.com/permitflow/5b94082e-94f4-46ba-8e21-cfe238e8eae0",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-24T06:03:25.149Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "permitflow",
+    "externalId": "5b94082e-94f4-46ba-8e21-cfe238e8eae0",
+    "boardSize": 26,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [],
+    "country": "United States",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "00/hr depending on location and experience"
+   ]
+  },
+  {
+   "i": 16,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_f0127f67-e26b-41d5-96c3-f234b0c10c94_462594825987e60e",
+   "company": "Legion Health",
+   "title": "Staff Psychiatric Mental Health Nurse Practitioner (PMHNP) \u2014 Remote | Telehealth | Full-Time or Part-Time | Florida",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/f0127f67-e26b-41d5-96c3-f234b0c10c94",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "f0127f67-e26b-41d5-96c3-f234b0c10c94",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Miami, Florida",
+     "Tampa, Florida",
+     "St. Petersburg, Florida",
+     "Port St. Lucie, Florida",
+     "Cape Coral, Florida",
+     "Orlando, Florida",
+     "Tallahassee, Florida",
+     "Jacksonville, Florida",
+     "Hialeah, Florida",
+     "Fort Lauderdale, Florida"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Psychiatric Mental Health Nurse Practitioners (PMHNPs) across the United States who are passionate about evidence-based psychiatry and want the time, support, and clinical autonomy needed to provide exceptional patient care",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 17,
+   "inLiveSample": true,
+   "id": "job_lever_gridware_2afe67ed-5d55-4efe-a4cd-b4bcd3fa8d63_d53bc51518818191",
+   "company": "Gridware",
+   "title": "Hardware Compliance Manager, Product Regulatory",
+   "canonicalUrl": "https://jobs.lever.co/gridware/2afe67ed-5d55-4efe-a4cd-b4bcd3fa8d63",
+   "siteLocation": "San Francisco, CA",
+   "siteRemote": "hybrid",
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "lever",
+    "slug": "gridware",
+    "externalId": "2afe67ed-5d55-4efe-a4cd-b4bcd3fa8d63",
+    "boardSize": 20,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco, CA",
+    "secondary": [
+     "San Francisco, CA"
+    ],
+    "country": "US",
+    "workplaceType": "hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 18,
+   "inLiveSample": true,
+   "id": "job_ashby_cognition_a751b58c-1d1b-48c6-96b4-c668100a9787_0f144760c8fa731c",
+   "company": "Cognition",
+   "title": "People Operations Lead",
+   "canonicalUrl": "https://jobs.ashbyhq.com/cognition/a751b58c-1d1b-48c6-96b4-c668100a9787",
+   "siteLocation": "San Francisco",
+   "siteRemote": "On-site",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "cognition",
+    "externalId": "a751b58c-1d1b-48c6-96b4-c668100a9787",
+    "boardSize": 181,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": false,
+    "workplaceType": "OnSite"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 19,
+   "inLiveSample": true,
+   "id": "job_ashby_vitalize_92db2056-c01c-4f57-88b3-4513330e7bb6_f814c17750b5c903",
+   "company": "Vitalize",
+   "title": "Staff Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/vitalize/92db2056-c01c-4f57-88b3-4513330e7bb6",
+   "siteLocation": "San Francisco HQ",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "firstSeenAt": "2026-12-17T00:44:16.841Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "vitalize",
+    "externalId": "92db2056-c01c-4f57-88b3-4513330e7bb6",
+    "boardSize": 14,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco HQ",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "exible PTO\n\n - Unlimited travel budget to visit customer sites\n\n - Twice-yearly company off-sites\n\n - Free meals in the office\n\n - $5,000 relocation bonus for eligible employees\n\n - Desk setup reimbursement\n\n - Commuter benefits\n\n - Monthly gym/wellness stipend\n\n - An awesome office in"
+   ]
+  },
+  {
+   "i": 20,
+   "inLiveSample": true,
+   "id": "job_ashby_ataraxis-ai_4b8fd75f-d31d-4951-9ea5-2582c4394c27_b5e62e1bc47b2dc7",
+   "company": "Ataraxis AI",
+   "title": "Member of Technical Staff, Causality",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ataraxis-ai/4b8fd75f-d31d-4951-9ea5-2582c4394c27",
+   "siteLocation": "New York HQ",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ataraxis-ai",
+    "externalId": "4b8fd75f-d31d-4951-9ea5-2582c4394c27",
+    "boardSize": 15,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York HQ",
+    "secondary": [],
+    "country": "United States",
+    "region": "New York"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 21,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_9e25b121-04b6-4643-9b5d-7b648d89d3d2_be7f9b8bf7bb95b7",
+   "company": "Legion Health",
+   "title": "Collaborating Psychiatrist / Supervising Physician (MD or DO) \u2014 Remote | Telehealth | Part-Time | Multiple States",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/9e25b121-04b6-4643-9b5d-7b648d89d3d2",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "9e25b121-04b6-4643-9b5d-7b648d89d3d2",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Collaborating Psychiatrists (MD or DO) across the United States to collaborate with and supervise psychiatric mental health nurse practitioners through secure telehealth workflows",
+    "This nationwide, remote, part-time contractor opportunity combines predictable flexibility with meaningful clinical responsibility and the support of a modern clinical organization",
+    "- Help Legion expand access to high-quality psychiatric care across the United States",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 22,
+   "inLiveSample": true,
+   "id": "job_ashby_wonderly_f598b4c7-cea8-4956-b11f-066db3da34ab_aed83a5f104f4cf3",
+   "company": "Wonderly",
+   "title": "Financial Operations Generalist",
+   "canonicalUrl": "https://jobs.ashbyhq.com/wonderly/f598b4c7-cea8-4956-b11f-066db3da34ab",
+   "siteLocation": "USA/Canada",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "wonderly",
+    "externalId": "f598b4c7-cea8-4956-b11f-066db3da34ab",
+    "boardSize": 10,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "USA/Canada",
+    "secondary": [],
+    "country": "United States",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US+CA",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 23,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_7c388af7-c1a9-4c2c-aac6-21521d8df30c_3f73fc57475d664b",
+   "company": "Legion Health",
+   "title": "Staff Psychiatrist (MD or DO) \u2014 Remote | Telehealth | Full-Time or Part-Time | Missouri",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/7c388af7-c1a9-4c2c-aac6-21521d8df30c",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "7c388af7-c1a9-4c2c-aac6-21521d8df30c",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Blue Springs, Missouri",
+     "St. Louis, Missouri",
+     "St. Joseph, Missouri",
+     "Columbia, Missouri",
+     "Springfield, Missouri",
+     "O'Fallon, Missouri",
+     "Independence, Missouri",
+     "Kansas City, Missouri",
+     "St. Charles, Missouri",
+     "Lee's Summit, Missouri"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Psychiatrists (MD or DO) across the United States who are passionate about evidence-based psychiatry and want the time, support, and clinical autonomy needed to provide exceptional patient care",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 24,
+   "inLiveSample": true,
+   "id": "job_ashby_permitflow_0b719be6-bd78-4690-96ce-8bf84afde0dd_2c798f9c56010480",
+   "company": "PermitFlow",
+   "title": "Head of Product Operations",
+   "canonicalUrl": "https://jobs.ashbyhq.com/permitflow/0b719be6-bd78-4690-96ce-8bf84afde0dd",
+   "siteLocation": "New York City, NY",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "permitflow",
+    "externalId": "0b719be6-bd78-4690-96ce-8bf84afde0dd",
+    "boardSize": 26,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York City, NY",
+    "secondary": [],
+    "country": "USA",
+    "region": "New York",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "LOCATION\n\n - Our HQ is in New York City with a hybrid schedule (Monday, Wednesday and Friday in-office)"
+   ]
+  },
+  {
+   "i": 25,
+   "inLiveSample": true,
+   "id": "job_ashby_legionhealth_f3b25d32-341a-44f7-936e-0a43228e5bea_6cfef0ba80bfafde",
+   "company": "Legion Health",
+   "title": "Staff Psychiatrist (MD or DO) \u2014 Remote | Telehealth | Full-Time or Part-Time | North Carolina",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/f3b25d32-341a-44f7-936e-0a43228e5bea",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "f3b25d32-341a-44f7-936e-0a43228e5bea",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Cary, North Carolina",
+     "Charlotte, North Carolina",
+     "Raleigh, North Carolina",
+     "Winston-Salem, North Carolina",
+     "Wilmington, North Carolina",
+     "Durham, North Carolina",
+     "Greensboro, North Carolina",
+     "High Point, North Carolina",
+     "Fayetteville, North Carolina",
+     "Concord, North Carolina"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Psychiatrists (MD or DO) across the United States who are passionate about evidence-based psychiatry and want the time, support, and clinical autonomy needed to provide exceptional patient care",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 26,
+   "inLiveSample": true,
+   "id": "job_ashby_ramp_cdc3cb5a-8c6d-4820-86cf-5f9daa2b41fc_8d7dc662e73d7746",
+   "company": "Ramp",
+   "title": "Product Marketing Manager - General (All Levels)",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/cdc3cb5a-8c6d-4820-86cf-5f9daa2b41fc",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "cdc3cb5a-8c6d-4820-86cf-5f9daa2b41fc",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [
+     "San Francisco, CA"
+    ],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 27,
+   "inLiveSample": true,
+   "id": "job_ashby_f2-ai_9d9e561b-1a1e-43f9-b447-3bd57c46fa5b_c5eb881f9117b53b",
+   "company": "F2",
+   "title": "Business Development Representative, Private Equity/Private Credit",
+   "canonicalUrl": "https://jobs.ashbyhq.com/f2-ai/9d9e561b-1a1e-43f9-b447-3bd57c46fa5b",
+   "siteLocation": "New York City",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T22:17:02.536Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "f2-ai",
+    "externalId": "9d9e561b-1a1e-43f9-b447-3bd57c46fa5b",
+    "boardSize": 11,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York City",
+    "secondary": [],
+    "country": "United States",
+    "region": "New York",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "gator\n   \n\n - Analytical mindset \u2014 you can qualify prospects rigorously and think commercially about the funnel\n   \n\n - Based in NYC \u2014 we believe the best work is done together, in person at our beautiful corporate HQ in NYC"
+   ]
+  },
+  {
+   "i": 28,
+   "inLiveSample": true,
+   "id": "job_ashby_ramp_7c55aa7c-90a5-46af-9ce7-134fbf370284_9567e030df7d66ac",
+   "company": "Ramp",
+   "title": "Sales Development Representative | Strategic Accounts",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/7c55aa7c-90a5-46af-9ce7-134fbf370284",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-27T07:57:37.684Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "7c55aa7c-90a5-46af-9ce7-134fbf370284",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "BENEFITS AVAILABLE TO ALL FULL-TIME RAMP EMPLOYEES (GLOBAL)\n\n - Flexible PTO\n\n - Centralized home-office equipment ordering\n\n - Health and wellness stipend\n\n - Budget for intra-office travel\n\n - Weekly coffee stipend\n\n\n\n\nUNITED STATES\n\n - 100% medical, dental & vi",
+    "ar)\n\n - Parental leave: up to 16 weeks (birthing + bonding) or 8 weeks (bonding only) at 100% pay\n\n - Pet insurance\n\n - In-office perks: lunch, snacks, drinks, and more\n\n - Relocation expense coverage to NYC or SF (if needed)\n   \n   \n\n\nCANADA\n\n - Group medical, dental, and vision coverage"
+   ]
+  },
+  {
+   "i": 29,
+   "inLiveSample": true,
+   "id": "job_greenhouse_fivetran_7818210003_0f09bd29a73316f5",
+   "company": "Fivetran",
+   "title": "Senior Product Manager, Orchestration",
+   "canonicalUrl": "https://www.fivetran.com/careers/job?gh_jid=7818210003",
+   "siteLocation": "Oakland, California, United States",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "fivetran",
+    "externalId": "7818210003",
+    "boardSize": 168,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Oakland, California, United States",
+    "offices": [
+     "USA - Denver"
+    ]
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "This is a full-time position based out of our Denver office",
+    "Our hybrid work model offers a blend of remote flexibility and in-person collaboration, including two days in the office each week to connect and build as a team"
+   ]
+  },
+  {
+   "i": 30,
+   "inLiveSample": false,
+   "id": "job_lever_ion_ae711197-9fb3-4fba-8f7b-d6eb90036983_c919278c90e974d8",
+   "company": "ion design",
+   "title": "CLO Reporter",
+   "canonicalUrl": "https://jobs.lever.co/ion/ae711197-9fb3-4fba-8f7b-d6eb90036983",
+   "siteLocation": "New York",
+   "siteRemote": "onsite",
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "firstSeenAt": "2026-09-24T05:49:01.941Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "lever",
+    "slug": "ion",
+    "externalId": "ae711197-9fb3-4fba-8f7b-d6eb90036983",
+    "boardSize": 107,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York",
+    "secondary": [
+     "New York"
+    ],
+    "country": "US",
+    "workplaceType": "onsite"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "eporter role is focused on breaking news on the CLO market as part of team of journalists and credit and legal analysts based in New York and around our global offices,\u00a0as well as contributing a variety of longer-form articles to our monthly magazine, published both in print and online"
+   ]
+  },
+  {
+   "i": 31,
+   "inLiveSample": false,
+   "id": "job_ashby_REGENT_304978bb-65d9-4081-ac24-9bfb475ed1f7_701c863f6823c453",
+   "company": "REGENT",
+   "title": "Senior Avionics Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/REGENT/304978bb-65d9-4081-ac24-9bfb475ed1f7",
+   "siteLocation": "North Kingstown, Rhode Island, USA",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "regent",
+    "externalId": "304978bb-65d9-4081-ac24-9bfb475ed1f7",
+    "boardSize": 82,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "North Kingstown, Rhode Island, USA",
+    "secondary": [],
+    "country": "United States",
+    "region": "Rhode Island"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 32,
+   "inLiveSample": false,
+   "id": "job_ashby_ClassDojo_cf5c86ce-495e-4480-872c-3de50b8b4fd5_8741f7f2921ab336",
+   "company": "ClassDojo",
+   "title": "Growth Marketing Lead",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ClassDojo/cf5c86ce-495e-4480-872c-3de50b8b4fd5",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "classdojo",
+    "externalId": "cf5c86ce-495e-4480-872c-3de50b8b4fd5",
+    "boardSize": 13,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 33,
+   "inLiveSample": false,
+   "id": "job_ashby_ramp_8c004352-f162-4d89-858f-75a649e77ec4_94a8725172832055",
+   "company": "Ramp",
+   "title": "Account Executive | Commercial",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/8c004352-f162-4d89-858f-75a649e77ec4",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "8c004352-f162-4d89-858f-75a649e77ec4",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [
+     "San Francisco, CA"
+    ],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "inancial services\n\n\n\n\nBENEFITS AVAILABLE TO ALL FULL-TIME RAMP EMPLOYEES (GLOBAL)\n\n - Flexible PTO\n\n - Centralized home-office equipment ordering\n\n - Health and wellness stipend\n\n - Budget for intra-office travel\n\n - Weekly coffee stipend\n\n\n\n\nUNITED STATES\n\n - 100% medical, dental & vi",
+    "ar)\n\n - Parental leave: up to 16 weeks (birthing + bonding) or 8 weeks (bonding only) at 100% pay\n\n - Pet insurance\n\n - In-office perks: lunch, snacks, drinks, and more\n\n - Relocation expense coverage to NYC or SF (if needed)\n   \n   \n\n\nCANADA\n\n - Group medical, dental, and vision coverage"
+   ]
+  },
+  {
+   "i": 34,
+   "inLiveSample": false,
+   "id": "job_ashby_Deepgram_7cf277bc-a192-4007-a77a-fafbf8276a5e_e0698a57b4b31453",
+   "company": "Deepgram",
+   "title": "Research Staff, Voice AI Foundations",
+   "canonicalUrl": "https://jobs.ashbyhq.com/Deepgram/7cf277bc-a192-4007-a77a-fafbf8276a5e",
+   "siteLocation": "USA - Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "deepgram",
+    "externalId": "7cf277bc-a192-4007-a77a-fafbf8276a5e",
+    "boardSize": 36,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "USA - Remote",
+    "secondary": [
+     "San Francisco, CA",
+     "Ann Arbor, Michigan"
+    ],
+    "country": "United States",
+    "region": "",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 35,
+   "inLiveSample": false,
+   "id": "job_ashby_f2-ai_b7c96e5a-c4ed-4d03-a80a-5e6c9eacd3c3_aba4930412791378",
+   "company": "F2",
+   "title": "Senior Software Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/f2-ai/b7c96e5a-c4ed-4d03-a80a-5e6c9eacd3c3",
+   "siteLocation": "San Francisco",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T22:17:02.536Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "f2-ai",
+    "externalId": "b7c96e5a-c4ed-4d03-a80a-5e6c9eacd3c3",
+    "boardSize": 11,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "While large financial firms comprise the backbone of the economy, their front and middle-office processes are still manual, spreadsheet-heavy, and fragmented",
+    "Location: San Francisco\n\nEmployment Type: Full time\n\nLocation Type: Hybrid\n\nDepartment: Engineering, Product, Design (EPD)\n\nCompensation: $175K \u2013 $225K \u2022 Offers Equity\n\nThe total rewards package at F2 includes base salary, equity (sto"
+   ]
+  },
+  {
+   "i": 36,
+   "inLiveSample": false,
+   "id": "job_ashby_Antares_82ba04f8-b317-4970-a1f9-cfb1c397ac2b_66440ac3a45e0f37",
+   "company": "Artifact",
+   "title": "Construction Project Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/Antares/82ba04f8-b317-4970-a1f9-cfb1c397ac2b",
+   "siteLocation": "Los Angeles",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "antares",
+    "externalId": "82ba04f8-b317-4970-a1f9-cfb1c397ac2b",
+    "boardSize": 96,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Los Angeles",
+    "secondary": [],
+    "country": "USA",
+    "region": "California"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "The scope includes cleanrooms, laboratories, office space, utilities and other infrastructure across the facility",
+    "the ability to translate internal stakeholder needs into actionable project requirements\n\n - Ability to work full-time onsite in Torrance, California\n\n\n\nPreferred Skills & Experience\n\n - Bachelor\u2019s degree in engineering or construction management",
+    "lawful, permanent resident (aka green card holder), (iii) Refugee under 8 U.S.C",
+    "\u00a7 1157, or (iv) Asylee under 8 U.S.C"
+   ]
+  },
+  {
+   "i": 37,
+   "inLiveSample": false,
+   "id": "job_ashby_legionhealth_36973cc0-cbfc-4ad4-baf5-0f87fa61c19a_95adf1be4f71a6c2",
+   "company": "Legion Health",
+   "title": "Collaborating Psychiatrist / Supervising Physician (MD or DO) \u2014 Remote | Telehealth | Part-Time | Louisiana",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/36973cc0-cbfc-4ad4-baf5-0f87fa61c19a",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "36973cc0-cbfc-4ad4-baf5-0f87fa61c19a",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Monroe, Louisiana",
+     "Lake Charles, Louisiana",
+     "New Orleans, Louisiana",
+     "Kenner, Louisiana",
+     "Shreveport, Louisiana",
+     "Bossier City, Louisiana",
+     "St. George, Louisiana",
+     "Alexandria, Louisiana",
+     "Baton Rouge, Louisiana",
+     "Lafayette, Louisiana"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Collaborating Psychiatrists (MD or DO) across the United States to collaborate with and supervise psychiatric mental health nurse practitioners through secure telehealth workflows",
+    "This nationwide, remote, part-time contractor opportunity combines predictable flexibility with meaningful clinical responsibility and the support of a modern clinical organization",
+    "- Help Legion expand access to high-quality psychiatric care across the United States",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 38,
+   "inLiveSample": false,
+   "id": "job_greenhouse_flexport_7975365_6bd1f0bc830496c0",
+   "company": "Flexport",
+   "title": "Senior Software Engineer, Autonomous Freight Systems",
+   "canonicalUrl": "https://job-boards.greenhouse.io/flexport/jobs/7975365",
+   "siteLocation": "San Francisco, California, United States",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-09-28T00:13:17.893Z",
+   "firstSeenAt": "2026-09-23T17:51:03.070Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "flexport",
+    "externalId": "7975365",
+    "boardSize": 226,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco, California, United States",
+    "offices": [
+     "San Francisco"
+    ]
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "#LI-onsite #LI-VA1 The range displayed on each job posting reflects the minimum and maximum target for new hire base salary for the position in the posting's respective r",
+    "Our salary ranges are determined by role, level, and location",
+    "Within the range displayed, individual pay is determined by work location and additional factors, including job-related skills, experience, and relevant education and / or training"
+   ]
+  },
+  {
+   "i": 39,
+   "inLiveSample": false,
+   "id": "job_ashby_ramp_da40ed6e-1c32-4284-89f5-2ad0813b8d49_61a66a828f984626",
+   "company": "Ramp",
+   "title": "FinOps Specialist, Production Engineering",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/da40ed6e-1c32-4284-89f5-2ad0813b8d49",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "da40ed6e-1c32-4284-89f5-2ad0813b8d49",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 40,
+   "inLiveSample": false,
+   "id": "job_ashby_wonderly_94aefc58-17d9-4898-888b-4615ae266bd7_277f566a53516506",
+   "company": "Wonderly",
+   "title": "Staff Engineer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/wonderly/94aefc58-17d9-4898-888b-4615ae266bd7",
+   "siteLocation": "United States",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "wonderly",
+    "externalId": "94aefc58-17d9-4898-888b-4615ae266bd7",
+    "boardSize": 10,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "United States",
+    "secondary": [],
+    "country": "United States",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 41,
+   "inLiveSample": false,
+   "id": "job_ashby_harvey_22c49c02-8ab1-4aeb-9022-2fc624b7a0cb_66fc3e2d11c2fe51",
+   "company": "Harvey",
+   "title": "Sales Manager - SMB",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/22c49c02-8ab1-4aeb-9022-2fc624b7a0cb",
+   "siteLocation": "Chicago",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "harvey",
+    "externalId": "22c49c02-8ab1-4aeb-9022-2fc624b7a0cb",
+    "boardSize": 317,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Chicago",
+    "secondary": [],
+    "country": "United States",
+    "region": "Illinois",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "of Account Executives selling Harvey's AI platform to small and mid-sized law firms and legal teams out of the Chicago office",
+    "wth-oriented and coachable mindset\n\n\n\n\n\n\n\nCOMPENSATION\n\n\n\nOTE 50/50 Split $280,000 - $320,000 USD\n\n\n\n\nDEPENDING ON YOUR LOCATION, AN APPLICANT PRIVACY NOTICE MAY APPLY TO YOU"
+   ]
+  },
+  {
+   "i": 42,
+   "inLiveSample": false,
+   "id": "job_ashby_Deepgram_ba60a541-fdf7-44bf-a6bb-0e821f15af54_34b608233654ae0f",
+   "company": "Deepgram",
+   "title": "Senior Data Scientist, Audio",
+   "canonicalUrl": "https://jobs.ashbyhq.com/Deepgram/ba60a541-fdf7-44bf-a6bb-0e821f15af54",
+   "siteLocation": "USA - Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "deepgram",
+    "externalId": "ba60a541-fdf7-44bf-a6bb-0e821f15af54",
+    "boardSize": 36,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "USA - Remote",
+    "secondary": [],
+    "country": "United States",
+    "region": "",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 43,
+   "inLiveSample": false,
+   "id": "job_ashby_legionhealth_35394730-c86e-4787-966f-3c4c71cd5b11_86e0d0da04e9e526",
+   "company": "Legion Health",
+   "title": "Staff Psychiatrist (MD or DO) \u2014 Remote | Telehealth | Full-Time or Part-Time | Wyoming",
+   "canonicalUrl": "https://jobs.ashbyhq.com/legionhealth/35394730-c86e-4787-966f-3c4c71cd5b11",
+   "siteLocation": "Remote",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:11:16.911Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "legionhealth",
+    "externalId": "35394730-c86e-4787-966f-3c4c71cd5b11",
+    "boardSize": 156,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote",
+    "secondary": [
+     "Gillette, Wyoming",
+     "Jackson, Wyoming",
+     "Green River, Wyoming",
+     "Sheridan, Wyoming",
+     "Casper, Wyoming",
+     "Rock Springs, Wyoming",
+     "Riverton, Wyoming",
+     "Evanston, Wyoming",
+     "Cheyenne, Wyoming",
+     "Laramie, Wyoming"
+    ],
+    "country": "United States",
+    "region": "Texas",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We are seeking exceptional Psychiatrists (MD or DO) across the United States who are passionate about evidence-based psychiatry and want the time, support, and clinical autonomy needed to provide exceptional patient care",
+    "\ud83d\udccd ROLE LOGISTICS\n\n - Location: Fully remote within the United States"
+   ]
+  },
+  {
+   "i": 44,
+   "inLiveSample": false,
+   "id": "job_ashby_arketa_6a9ce6db-2a21-42bd-b074-8461a695aa65_788902fe1f5a911a",
+   "company": "Arketa",
+   "title": "Sales Development Representative",
+   "canonicalUrl": "https://jobs.ashbyhq.com/arketa/6a9ce6db-2a21-42bd-b074-8461a695aa65",
+   "siteLocation": "United States",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-12-19T04:35:09.753Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "arketa",
+    "externalId": "6a9ce6db-2a21-42bd-b074-8461a695aa65",
+    "boardSize": 8,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "United States",
+    "secondary": [],
+    "country": "United States",
+    "isRemote": true,
+    "workplaceType": "Remote"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "We provide a powerful, all-in-one platform to manage and scale hybrid wellness businesses, whether online, in-person, or both"
+   ]
+  },
+  {
+   "i": 45,
+   "inLiveSample": false,
+   "id": "job_ashby_cognition_d8ac696a-cdea-41d4-a50c-8249dab2c106_7ac2442748c62983",
+   "company": "Cognition",
+   "title": "Paid & Digital",
+   "canonicalUrl": "https://jobs.ashbyhq.com/cognition/d8ac696a-cdea-41d4-a50c-8249dab2c106",
+   "siteLocation": "San Francisco",
+   "siteRemote": "On-site",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-24T05:49:01.941Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "cognition",
+    "externalId": "d8ac696a-cdea-41d4-a50c-8249dab2c106",
+    "boardSize": 181,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "San Francisco",
+    "secondary": [],
+    "country": "United States",
+    "region": "California",
+    "isRemote": false,
+    "workplaceType": "OnSite"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 46,
+   "inLiveSample": false,
+   "id": "job_ashby_ataraxis-ai_06962531-903f-4c1f-82e8-da86702b6875_db811b71eea0e6e5",
+   "company": "Ataraxis AI",
+   "title": "Member of Technical Staff, Bayesian Statistics",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ataraxis-ai/06962531-903f-4c1f-82e8-da86702b6875",
+   "siteLocation": "New York HQ",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T11:09:25.393Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ataraxis-ai",
+    "externalId": "06962531-903f-4c1f-82e8-da86702b6875",
+    "boardSize": 15,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York HQ",
+    "secondary": [],
+    "country": "United States",
+    "region": "New York"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 47,
+   "inLiveSample": false,
+   "id": "job_greenhouse_singlestore_8230569_6d883094a25ab178",
+   "company": "SingleStore",
+   "title": "Staff Software Engineer",
+   "canonicalUrl": "https://job-boards.greenhouse.io/singlestore/jobs/8230569",
+   "siteLocation": "United States",
+   "siteRemote": "See posting",
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "singlestore",
+    "externalId": "8230569",
+    "boardSize": 36,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "United States",
+    "offices": [
+     "San Francisco"
+    ]
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": []
+  },
+  {
+   "i": 48,
+   "inLiveSample": false,
+   "id": "job_greenhouse_fivetran_8231862003_0b51d5dc7466d5d8",
+   "company": "Fivetran",
+   "title": "Partner Sales Manager",
+   "canonicalUrl": "https://www.fivetran.com/careers/job?gh_jid=8231862003",
+   "siteLocation": "Remote, Colorado, United States, AMER",
+   "siteRemote": "Remote",
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "firstSeenAt": "2026-12-19T03:01:33.405Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "greenhouse",
+    "slug": "fivetran",
+    "externalId": "8231862003",
+    "boardSize": 168,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "Remote, Colorado, United States, AMER",
+    "offices": [
+     "USA - Remote - CA"
+    ]
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "This is a full-time remote position in the US",
+    "#LI-REMOTE OTE (On Target Earning) $159,000 \u2014 $190,000 USD Perks and Benefits 100% employer-paid medical insurance * Generous paid time away from work, including paid vac"
+   ]
+  },
+  {
+   "i": 49,
+   "inLiveSample": false,
+   "id": "job_ashby_ramp_baf0a4d2-e07e-4f76-af85-d85c91f479a4_c6f8389735428013",
+   "company": "Ramp",
+   "title": "Senior Manager, Account Manager | Mid-Market",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/baf0a4d2-e07e-4f76-af85-d85c91f479a4",
+   "siteLocation": "New York, NY (HQ)",
+   "siteRemote": "Hybrid",
+   "lastVerifiedAt": "2026-12-20T08:17:49.693Z",
+   "firstSeenAt": "2026-09-23T17:28:55.488Z",
+   "live": true,
+   "method": "board_api_id",
+   "evidence": {
+    "provider": "ashby",
+    "slug": "ramp",
+    "externalId": "baf0a4d2-e07e-4f76-af85-d85c91f479a4",
+    "boardSize": 183,
+    "live": true,
+    "method": "board_api_id"
+   },
+   "postingLocation": {
+    "location": "New York, NY (HQ)",
+    "secondary": [
+     "San Francisco, CA"
+    ],
+    "country": "USA",
+    "region": "NY",
+    "isRemote": true,
+    "workplaceType": "Hybrid"
+   },
+   "postingLocClass": "US",
+   "descLocationSnippets": [
+    "ited university\n\n\n\n\n\n\nBENEFITS AVAILABLE TO ALL FULL-TIME RAMP EMPLOYEES (GLOBAL)\n\n - Flexible PTO\n\n - Centralized home-office equipment ordering\n\n - Health and wellness stipend\n\n - Budget for intra-office travel\n\n - Weekly coffee stipend\n\n\n\n\nUNITED STATES\n\n - 100% medical, dental & vi",
+    "ar)\n\n - Parental leave: up to 16 weeks (birthing + bonding) or 8 weeks (bonding only) at 100% pay\n\n - Pet insurance\n\n - In-office perks: lunch, snacks, drinks, and more\n\n - Relocation expense coverage to NYC or SF (if needed)\n   \n   \n\n\nCANADA\n\n - Group medical, dental, and vision coverage"
+   ]
+  }
+ ],
+ "closed": [
+  {
+   "id": "job_ashby_higharc_928baed0-d7e1-4440-930e-ea189b1596c7_0989c72e89346632",
+   "company": "Higharc",
+   "title": "UX Designer",
+   "canonicalUrl": "https://jobs.ashbyhq.com/higharc/928baed0-d7e1-4440-930e-ea189b1596c7",
+   "closedAt": "2026-12-16T18:41:59.069Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_5314ef66-59f0-48f7-ac46-c7b404f15b6c_57062b2307c0a37f",
+   "company": "Harvey",
+   "title": "Head of AMER Legal Engineering (In-House)",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/5314ef66-59f0-48f7-ac46-c7b404f15b6c",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_inversionspace_4685099005_809658dbc6ac322f",
+   "company": "Inversion Space",
+   "title": "Avionics Harness Engineer II",
+   "canonicalUrl": "https://job-boards.greenhouse.io/inversionspace/jobs/4685099005",
+   "closedAt": "2026-12-19T01:19:13.397Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_fivetran_7977601003_9528e7037a68234f",
+   "company": "Fivetran",
+   "title": "Technical Accounting & Reporting Senior Manager",
+   "canonicalUrl": "https://www.fivetran.com/careers/job?gh_jid=7977601003",
+   "closedAt": "2026-12-19T01:19:09.727Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_1b2c2891-8152-4cc5-8bd1-f2cf0a552532_719c680fee9861d3",
+   "company": "Harvey",
+   "title": "Sales Manager, Public Sector",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/1b2c2891-8152-4cc5-8bd1-f2cf0a552532",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_vanta_03199be5-023c-46b6-97c8-6c568afe9514_4ffd8220795600e4",
+   "company": "Vanta",
+   "title": "Account Executive, SLED Government - Mountain West",
+   "canonicalUrl": "https://jobs.ashbyhq.com/vanta/03199be5-023c-46b6-97c8-6c568afe9514",
+   "closedAt": "2026-12-16T18:41:59.069Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_c3709b39-8517-4301-be38-cca1105146e7_0a6f026b9f08a997",
+   "company": "Harvey",
+   "title": "Head of Global Recruiting Operations",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/c3709b39-8517-4301-be38-cca1105146e7",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_mixpanel_8114354_1769fc8293f9601e",
+   "company": "Mixpanel",
+   "title": "Procurement Manager",
+   "canonicalUrl": "https://job-boards.greenhouse.io/mixpanel/jobs/8114354",
+   "closedAt": "2026-12-19T01:19:15.027Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_inversionspace_4709687005_d21ace1f3f02c0cb",
+   "company": "Inversion Space",
+   "title": "Senior Avionics Test and Integration Engineer",
+   "canonicalUrl": "https://job-boards.greenhouse.io/inversionspace/jobs/4709687005",
+   "closedAt": "2026-12-19T01:19:13.397Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_748edfbe-f819-47fd-85bb-3c4974f8913f_e0cfe29ffcf411db",
+   "company": "Harvey",
+   "title": "Senior Software Engineer, Core Infrastructure",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/748edfbe-f819-47fd-85bb-3c4974f8913f",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_watershed_e6660d26-544e-4c78-8c68-e544e7c62784_9839a6efb8e55f7b",
+   "company": "Watershed",
+   "title": "Partnerships, Strategic Partner Lead",
+   "canonicalUrl": "https://jobs.ashbyhq.com/watershed/e6660d26-544e-4c78-8c68-e544e7c62784",
+   "closedAt": "2026-12-19T01:19:06.635Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_ramp_4d3197eb-49dc-4827-a1e6-26cf0ff24b55_fa5a4e34ed7b2b50",
+   "company": "Ramp",
+   "title": "Product Operations Specialist | Customer Setup",
+   "canonicalUrl": "https://jobs.ashbyhq.com/ramp/4d3197eb-49dc-4827-a1e6-26cf0ff24b55",
+   "closedAt": "2026-12-19T01:19:03.360Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_Deepgram_12a8a8ea-5a58-4640-8974-ae257b2405a4_5da3e3794ab2fc35",
+   "company": "Deepgram",
+   "title": "Talent Researcher",
+   "canonicalUrl": "https://jobs.ashbyhq.com/Deepgram/12a8a8ea-5a58-4640-8974-ae257b2405a4",
+   "closedAt": "2026-12-19T01:18:58.218Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_flexport_8138948_5e0ed2979c23458b",
+   "company": "Flexport",
+   "title": "Director of Human Resources, Fulfillment",
+   "canonicalUrl": "https://job-boards.greenhouse.io/flexport/jobs/8138948",
+   "closedAt": "2026-09-27T07:57:37.684Z",
+   "lastSeenAt": "2026-09-24T06:05:03.376Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_fivetran_7812058003_acfa431d5fdde8d1",
+   "company": "Fivetran",
+   "title": "Compliance, Employment & Litigation Counsel",
+   "canonicalUrl": "https://www.fivetran.com/careers/job?gh_jid=7812058003",
+   "closedAt": "2026-09-27T07:57:37.684Z",
+   "lastSeenAt": "2026-09-24T06:05:03.376Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_24a1df80-c1b7-4e16-b938-1cb3b129463d_fc6b142665b6f2c2",
+   "company": "Harvey",
+   "title": "Staff Software Engineer, Agents",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/24a1df80-c1b7-4e16-b938-1cb3b129463d",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_singlestore_7868658_a8491795d4985e69",
+   "company": "SingleStore",
+   "title": "Sr. Software Engineer",
+   "canonicalUrl": "https://job-boards.greenhouse.io/singlestore/jobs/7868658",
+   "closedAt": "2026-12-19T01:19:16.545Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_greenhouse_inversionspace_4685104005_61cb89f03a97ccc4",
+   "company": "Inversion Space",
+   "title": "Senior Mechanical Design Engineer",
+   "canonicalUrl": "https://job-boards.greenhouse.io/inversionspace/jobs/4685104005",
+   "closedAt": "2026-12-19T01:19:13.397Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_higharc_f832321a-ab7f-4bd4-a471-1ea92fa7dca9_fb5eb37efa9e5c0a",
+   "company": "Higharc",
+   "title": "Sales Enablement Lead",
+   "canonicalUrl": "https://jobs.ashbyhq.com/higharc/f832321a-ab7f-4bd4-a471-1ea92fa7dca9",
+   "closedAt": "2026-12-16T18:41:59.069Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  },
+  {
+   "id": "job_ashby_harvey_e6c2aef1-4ed9-4b21-abed-36846ccdadca_42a9c2b5542aea01",
+   "company": "Harvey",
+   "title": "Senior Business Recruiter, GTM",
+   "canonicalUrl": "https://jobs.ashbyhq.com/harvey/e6c2aef1-4ed9-4b21-abed-36846ccdadca",
+   "closedAt": "2026-12-19T01:18:59.932Z",
+   "lastSeenAt": "2026-09-28T00:13:17.893Z",
+   "liveAtSource": false,
+   "method": "absent_from_board_api"
+  }
+ ]
+}
