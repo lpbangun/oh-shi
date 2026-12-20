@@ -1,0 +1,34 @@
+# Independent OH SHI checker. Read-only against the site and public ATS boards.
+# Runs on pushes to this branch only; results are committed back under results/.
+name: checker
+on:
+  push:
+    branches: ["claude/project-thread-6zt3ac"]
+    paths: ["check/trigger.txt"]
+permissions:
+  contents: write
+concurrency:
+  group: checker-${{ github.ref }}-${{ hashFiles('check/trigger.txt') }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Run checks
+        run: |
+          set -u
+          git config user.name "ohshi-checker"; git config user.email "checker@users.noreply.github.com"
+          push() { git add results; git commit -qm "checker results $(date -u +%FT%TZ)" || return 0
+                   for i in 1 2 3 4; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin HEAD:"$GITHUB_REF_NAME" && return 0; sleep $((i*5)); done; }
+          MODES=$(grep -v '^#' check/trigger.txt | head -1)
+          echo "modes: $MODES"
+          for m in $MODES; do
+            case "$m" in
+              monitor=*) n=${m#monitor=}
+                 for i in $(seq 1 "$n"); do python check/check.py monitor=0 || true; push; sleep 600; done ;;
+              *) python check/check.py "$m" || echo "mode $m failed"; push ;;
+            esac
+          done
