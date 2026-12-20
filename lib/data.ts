@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { jobMarket } from "./job-normalization";
+import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import { discoveryPermissionSql, discoveryRunnableSql } from "./discovery-policy";
@@ -1196,7 +1197,7 @@ export async function completeRefreshRun<T>(
 
 export async function listCompanies(): Promise<Company[]> {
   await ensureDatabase();
-  const [result, investors, providers, discovered] = await Promise.all([
+  const [result, investors, providers, discovered, boardStatus] = await Promise.all([
     env.DB.prepare(
     `SELECT ${companyColumns} FROM companies ORDER BY hiring_score DESC, name ASC`
     ).all<Company>(),
@@ -1207,9 +1208,11 @@ export async function listCompanies(): Promise<Company[]> {
       WHERE enabled=1 ORDER BY provider`).all<{ companyId: string; provider: string }>(),
     env.DB.prepare(`SELECT company_id as companyId, MIN(first_discovered_at) as firstDiscoveredAt
       FROM company_sources GROUP BY company_id`).all<{ companyId: string; firstDiscoveredAt: string }>(),
+    companyDiscoveryStatuses(env.DB),
   ]);
   return result.results.map((company) => ({
     ...company,
+    discoveryStatus: deriveDiscoveryStatus(boardStatus.byCompany.get(company.id) || []),
     investors: investors.results.filter((item) => item.companyId === company.id).map((item) => item.name),
     providers: providers.results.filter((item) => item.companyId === company.id).map((item) => item.provider),
     firstDiscoveredAt: discovered.results.find((item) => item.companyId === company.id)?.firstDiscoveredAt || null,
@@ -1483,9 +1486,13 @@ export async function getCompanyBySlug(slug: string): Promise<Company | null> {
 
 export async function getCompanyById(id: string): Promise<Company | null> {
   await ensureDatabase();
-  return env.DB.prepare(`SELECT ${companyColumns} FROM companies WHERE id = ?`)
+  const company = await env.DB.prepare(`SELECT ${companyColumns} FROM companies WHERE id = ?`)
     .bind(id)
     .first<Company>();
+  if (!company) return null;
+  const { byCompany } = await companyDiscoveryStatuses(env.DB);
+  const boards = byCompany.get(company.id) || [];
+  return { ...company, discoveryStatus: deriveDiscoveryStatus(boards), boards };
 }
 
 export async function getJobsForCompany(companyId: string): Promise<Job[]> {

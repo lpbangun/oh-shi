@@ -246,7 +246,7 @@ function normalized(input: {
     title,
     roleFamily: classifyRole(title, text(input.department)),
     location,
-    remoteStatus: input.remote ? "Remote" : text(input.workplace) || "See posting",
+    remoteStatus: workplaceLabel(input.workplace, input.remote, location),
     employmentType: text(input.employmentType) || "See posting",
     compensation: text(input.compensation) || "See posting",
     canonicalUrl,
@@ -1073,6 +1073,19 @@ export async function paceCanonicalProviderRequest(
   if (provider === "workable" && fetcher === fetch) {
     await paceWorkableRequest();
   }
+}
+
+/**
+ * Workplace label. An explicit hybrid or on-site workplace type wins over a
+ * bare remote flag (Ashby marks some hybrid roles isRemote=true), and a
+ * location that says "hybrid" is not reported as fully remote.
+ */
+export function workplaceLabel(workplace: unknown, remote: boolean | null | undefined, location = "") {
+  const declared = text(workplace).replace(/_/g, " ").toLowerCase();
+  if (/hybrid/.test(declared) || (/hybrid/i.test(location) && !/^remote$/.test(declared))) return "Hybrid";
+  if (/on.?site|onsite|in.?office|office/.test(declared)) return "On-site";
+  if (/remote/.test(declared) || remote) return "Remote";
+  return text(workplace) || "See posting";
 }
 
 /**

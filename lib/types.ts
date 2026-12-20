@@ -515,6 +515,9 @@ export function normalizeSector(industry: string, context: SectorContext = {}): 
 }
 
 export type Company = {
+  /** Job-board status for this company (see /api/v1/boards). */
+  discoveryStatus?: import("./pipeline-status").CompanyDiscoveryStatus;
+  boards?: import("./pipeline-status").PublicBoard[];
   id: string;
   slug: string;
   name: string;

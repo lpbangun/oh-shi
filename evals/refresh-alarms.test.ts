@@ -67,3 +67,44 @@ test("a run with nothing due is red when no board exists or none was checked in 
   await database.prepare(`UPDATE company_sources SET last_attempted_at='2026-12-20T08:00:00.000Z'`).run();
   assert.deepEqual(await idleRunAlarms(database, NOW), []);
 });
+
+test("hybrid roles are not labelled remote, and companies get a board status", async () => {
+  const { workplaceLabel } = await import("../lib/ats-adapters");
+  const { deriveDiscoveryStatus } = await import("../lib/pipeline-status");
+  assert.equal(workplaceLabel("Hybrid", true, "San Francisco"), "Hybrid");
+  assert.equal(workplaceLabel("", true, "New York (Hybrid)"), "Hybrid");
+  assert.equal(workplaceLabel("OnSite", false, "Austin"), "On-site");
+  assert.equal(workplaceLabel("Remote", true, "Remote - US"), "Remote");
+  assert.equal(workplaceLabel("", true, "Remote - US"), "Remote");
+  assert.equal(workplaceLabel("", false, "Boston"), "See posting");
+
+  const board = (over: Record<string, unknown>) => ({
+    sourceId: "s", companyId: "c", provider: "ashby", boardId: "b", enabled: true,
+    status: "active", checkTier: null, lastCheckedAt: null, lastSuccessfulAt: null,
+    lastChangedAt: null, nextCheckAt: null, consecutiveFailures: 0, lastError: null,
+    scheduled: true, ...over,
+  });
+  assert.equal(deriveDiscoveryStatus([]), "no_board");
+  assert.equal(deriveDiscoveryStatus([board({ lastSuccessfulAt: NOW })]), "board_active");
+  assert.equal(deriveDiscoveryStatus([board({ lastSuccessfulAt: NOW, consecutiveFailures: 3 })]), "board_failing");
+  assert.equal(deriveDiscoveryStatus([board({ status: "quarantined", lastSuccessfulAt: NOW })]), "board_quarantined");
+  assert.equal(deriveDiscoveryStatus([board({})]), "board_pending");
+});
+
+test("the test canary switches on for 24 hours and then off by itself", async (t) => {
+  const { getTestCanary, setTestCanary } = await import("../lib/pipeline-status");
+  const miniflare = new Miniflare({
+    modules: true,
+    script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22",
+    d1Databases: { DB: "test-canary" },
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB") as unknown as D1Database;
+  assert.equal((await getTestCanary(database, NOW)).broken, false);
+  assert.equal((await setTestCanary(database, true, NOW)).broken, true);
+  assert.equal((await getTestCanary(database, "2026-12-21T11:59:00.000Z")).broken, true);
+  assert.equal((await getTestCanary(database, "2026-12-21T12:00:01.000Z")).broken, false);
+  await setTestCanary(database, true, NOW);
+  assert.equal((await setTestCanary(database, false, NOW)).broken, false);
+});

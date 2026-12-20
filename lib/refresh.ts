@@ -15,6 +15,7 @@ import {
   newlyBrokenBoards,
   type RefreshAlarm,
 } from "./refresh-alarms";
+import { TEST_CANARY, getTestCanary, recordLastRefreshRun } from "./pipeline-status";
 
 export { TRACKED_BOARDS, isBoardTracked } from "./tracked-boards";
 export { retryCanonicalFetch } from "./canonical-fetch-retry";
@@ -139,7 +140,11 @@ export async function refreshCanonicalBoards(options: {
   );
   const results = groupedResults.flat();
   const alarms: RefreshAlarm[] = [
-    ...(await checkCanaries(options.canaries ?? CANARY_BOARDS, options.fetcher)),
+    ...(await checkCanaries([
+      ...(options.canaries ?? CANARY_BOARDS),
+      // The documented test canary, switched on to prove alarms fire.
+      ...((await getTestCanary(database, now)).broken ? [TEST_CANARY] : []),
+    ], options.fetcher)),
     ...newlyBrokenBoards(sources, results),
     ...(sources.length ? [] : await idleRunAlarms(database, now)),
   ];
@@ -181,5 +186,18 @@ export async function refreshCanonicalBoards(options: {
       : successful.length < sources.length ? "partial_success" : "success",
     sources: results,
   };
+  await recordLastRefreshRun(database, {
+    runId,
+    finishedAt: new Date().toISOString(),
+    status: summary.overall_status,
+    boardsChecked: summary.boards,
+    successful: summary.successful_sources,
+    unchanged: summary.unchanged_sources,
+    failed: summary.failed_sources,
+    quarantined: summary.quarantined_sources,
+    opened: summary.opened,
+    closed: summary.closed,
+    alarms,
+  });
   return summary;
 }

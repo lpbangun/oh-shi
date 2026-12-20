@@ -31,6 +31,8 @@ last 30 days; no events in that window is reported as flat.
 - Market movements: ${origin}/api/v1/intelligence?view=movements
 - Sector totals: ${origin}/api/v1/intelligence?view=sectors
 - Coverage and freshness: ${origin}/api/v1/coverage
+- Job boards and their check schedule (last/next check, tier, failures; ?company=<id>): ${origin}/api/v1/boards
+- Pipeline health (last refresh run, alarms, canaries, test canary, closure rules): ${origin}/api/v1/pipeline
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
 - Off-board hiring signals: ${origin}/api/v1/signals
 - Recent US/Canada raises (human page): ${origin}/raises
@@ -57,6 +59,16 @@ Canonical role_family values are People operations, GTM, Operations,
 Data and research, Engineering, Product, and Other. The aliases people and
 people_operations map to People operations; call the capabilities endpoint for
 the complete alias map. Unknown role families return HTTP 400.
+Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
+remote (no country given), or other. Companies carry a discoveryStatus:
+board_active, board_failing, board_quarantined, board_pending, or no_board.
+
+Alarm testing: /api/v1/pipeline lists canary boards checked every run and a
+deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operator
+switches it on with POST /api/internal/test-canary {"broken": true} (ingest token);
+the next refresh must then report lastRun.status "failed" with a canary_failed
+alarm. It switches itself off after 24 hours. No real board or job is touched.
+
 The compatibility /api/v1/jobs endpoint is bounded to 100 records per response
 (100 by default). Use its cursor or, preferably, the incremental flow below; do
 not plan for a whole-dataset response.

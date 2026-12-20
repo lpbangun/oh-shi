@@ -96,6 +96,8 @@ matching total in `page.total`.
 | [`/api/v1/jobs`](https://ohshi.work/api/v1/jobs) | Job collection; pass `include_closed=true` for history |
 | [`/api/v1/changes`](https://ohshi.work/api/v1/changes) | Incremental change feed |
 | [`/api/v1/coverage`](https://ohshi.work/api/v1/coverage) | Freshness and source coverage |
+| [`/api/v1/boards`](https://ohshi.work/api/v1/boards) | Every job board with last/next check time, tier and failures |
+| [`/api/v1/pipeline`](https://ohshi.work/api/v1/pipeline) | Last refresh run, alarms, canaries, test canary and closure rules |
 | [`/api/v1/signals`](https://ohshi.work/api/v1/signals) | Active off-board hiring signals |
 | [`companies.jsonl`](https://ohshi.work/exports/companies.jsonl) | Stream-friendly company export |
 | [`jobs.jsonl`](https://ohshi.work/exports/jobs.jsonl) | Stream-friendly job export |
