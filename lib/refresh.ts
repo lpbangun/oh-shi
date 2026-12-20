@@ -21,7 +21,11 @@ export type SourceRefreshResult = PersistedSourceRefreshResult;
 export const DEFAULT_REFRESH_CONCURRENCY = 6;
 // Upper bound on boards checked in one Worker request, so a backlog (for
 // example the first run after this scheduler ships) drains over a few runs.
-export const DEFAULT_MAX_SOURCES_PER_RUN = 400;
+// Kept small because one request has a per-invocation budget of outbound
+// fetches and D1 queries; the live Worker hit "Too many subrequests" when it
+// refreshed every board in a single request. 40 boards x 6 runs/day still
+// covers ~240 checks a day against ~2 needed per board.
+export const DEFAULT_MAX_SOURCES_PER_RUN = 40;
 
 export async function mapBounded<T, R>(
   values: T[],
