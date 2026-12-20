@@ -1,2 +1,2 @@
 freshness jobs=20261220 zero recall
-# line 1 = modes to run. Edit and push to re-run. monitor=N takes N snapshots 10 min apart. (rev2)
+# line 1 = modes to run. Edit and push to re-run. monitor=N takes N snapshots 10 min apart. (rev3)
