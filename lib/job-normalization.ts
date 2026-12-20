@@ -71,6 +71,9 @@ export function isUsEligible(job: CanonicalJobInput) {
   if (/^(?:united states|us|usa)$/i.test(country) || usSignal.test(location)) return true;
   if (country && !/^(?:worldwide|global|anywhere)$/i.test(country)) return false;
   if (job.isRemote !== true) return false;
+  // A bare "Remote" role whose title names another country or region
+  // ("Head of Compliance (UAE)", "Sales, EMEA") is not open to US workers.
+  if (NON_NORTH_AMERICA_SIGNAL.test(job.title || "")) return false;
   // A bare/global remote designation is US-eligible. A location naming another
   // country is not treated as US evidence merely because the role is remote.
   return !location ||
@@ -81,6 +84,9 @@ const CANADA_SIGNAL =
   /\b(?:canada|canadian|toronto|vancouver|montr[eé]al|ottawa|calgary|edmonton|waterloo|kitchener|winnipeg|qu[eé]bec|halifax|mississauga|burnaby|victoria,?\s*bc|ontario|british columbia|alberta)\b/i;
 const US_SIGNAL =
   /\b(?:united states|usa|u\.s\.|us only|remote(?:\s*[-/(]\s*|\s+)us|new york|san francisco|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn)\b/i;
+
+const NON_NORTH_AMERICA_SIGNAL =
+  /\b(?:uae|dubai|abu dhabi|emea|apac|latam|europe|european|uk|united kingdom|london|ireland|germany|berlin|france|paris|spain|netherlands|amsterdam|poland|india|bangalore|bengaluru|singapore|japan|tokyo|australia|sydney|brazil|mexico|argentina|colombia|philippines|israel|tel aviv|korea|china|hong kong|taiwan|nigeria|kenya|south africa|saudi|qatar)\b/i;
 
 export function isCanadaEligible(job: CanonicalJobInput) {
   const country = (job.address?.postalAddress?.addressCountry || "").trim();

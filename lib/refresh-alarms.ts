@@ -84,16 +84,25 @@ export async function idleRunAlarms(database: D1Database, now: string): Promise<
     FROM company_sources WHERE enabled=1 AND provider IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(SCHEDULED_PROVIDERS))
     .first<{ enabled: number; lastAttempt: string | null }>();
-  if (!row || !Number(row.enabled)) {
+  return idleAlarmsFrom(Number(row?.enabled || 0), row?.lastAttempt ?? null, now);
+}
+
+/** Pure rule behind idleRunAlarms, also used by the public self-test. */
+export function idleAlarmsFrom(enabled: number, lastAttempt: string | null, now: string): RefreshAlarm[] {
+  if (!enabled) {
     return [{ code: "no_boards_configured", detail: "no enabled boards to check" }];
   }
   const cutoff = Date.parse(now) - STALL_WINDOW_HOURS * 3_600_000;
-  if (!row.lastAttempt || Date.parse(row.lastAttempt) < cutoff) {
+  if (!lastAttempt || Date.parse(lastAttempt) < cutoff) {
     return [{
       code: "scheduler_stalled",
-      detail: `no board checked since ${row.lastAttempt || "never"} ` +
-        `(${Number(row.enabled)} enabled boards)`,
+      detail: `no board checked since ${lastAttempt || "never"} (${enabled} enabled boards)`,
     }];
   }
   return [];
+}
+
+/** A run is red when any alarm fired; same rule as refreshCanonicalBoards. */
+export function runStatusFor(alarms: RefreshAlarm[], fallback: string) {
+  return alarms.length ? "failed" : fallback;
 }

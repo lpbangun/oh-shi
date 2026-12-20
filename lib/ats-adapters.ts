@@ -246,7 +246,7 @@ function normalized(input: {
     title,
     roleFamily: classifyRole(title, text(input.department)),
     location,
-    remoteStatus: workplaceLabel(input.workplace, input.remote, location),
+    remoteStatus: workplaceLabel(input.workplace, input.remote, location, jobInput.descriptionPlain),
     employmentType: text(input.employmentType) || "See posting",
     compensation: text(input.compensation) || "See posting",
     canonicalUrl,
@@ -1080,12 +1080,27 @@ export async function paceCanonicalProviderRequest(
  * bare remote flag (Ashby marks some hybrid roles isRemote=true), and a
  * location that says "hybrid" is not reported as fully remote.
  */
-export function workplaceLabel(workplace: unknown, remote: boolean | null | undefined, location = "") {
+export function workplaceLabel(
+  workplace: unknown,
+  remote: boolean | null | undefined,
+  location = "",
+  description = ""
+) {
   const declared = text(workplace).replace(/_/g, " ").toLowerCase();
   if (/hybrid/.test(declared) || (/hybrid/i.test(location) && !/^remote$/.test(declared))) return "Hybrid";
   if (/on.?site|onsite|in.?office|office/.test(declared)) return "On-site";
-  if (/remote/.test(declared) || remote) return "Remote";
-  return text(workplace) || "See posting";
+  if (/remote/.test(declared) || remote || /\bremote\b/i.test(location)) return "Remote";
+  if (text(workplace)) return text(workplace);
+  // No workplace field (Greenhouse, many career pages): read the posting.
+  const body = description.slice(0, 20_000);
+  if (/\bhybrid\b/i.test(body)) return "Hybrid";
+  if (/\b(?:fully|100%)\s+remote\b|\bremote[- ]first\b|\bwork (?:from|remotely from) anywhere\b/i.test(body)) {
+    return "Remote";
+  }
+  if (/\b(?:on[- ]?site|in[- ]office|in[- ]person|(?:\d|five|four|three) days (?:a|per) week in (?:the |our )?office)\b/i.test(body)) {
+    return "On-site";
+  }
+  return "See posting";
 }
 
 /**

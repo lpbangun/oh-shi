@@ -68,6 +68,9 @@ deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operat
 switches it on with POST /api/internal/test-canary {"broken": true} (ingest token);
 the next refresh must then report lastRun.status "failed" with a canary_failed
 alarm. It switches itself off after 24 hours. No real board or job is touched.
+Anyone can run the alarm code against deliberately bad inputs (broken canary,
+board failing twice, zero boards, stalled scheduler) at /api/v1/pipeline/selftest;
+every case must report runStatus "failed".
 
 The compatibility /api/v1/jobs endpoint is bounded to 100 records per response
 (100 by default). Use its cursor or, preferably, the incremental flow below; do

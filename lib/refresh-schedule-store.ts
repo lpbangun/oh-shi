@@ -108,7 +108,10 @@ export async function selectDueSources(database: D1Database, now: string, limit:
     WHERE s.enabled=1 AND s.provider IN (SELECT value FROM json_each(?))
     AND s.discovery_status!='applying_quarantine'
     AND (s.next_check_at IS NULL OR s.next_check_at <= ?)
-    ORDER BY COALESCE(s.next_check_at, '') ASC, s.id
+    -- Never-scheduled boards first, then the longest overdue; ties go to the
+    -- board verified longest ago so stale boards are not starved.
+    ORDER BY COALESCE(s.next_check_at, '') ASC,
+      COALESCE(s.last_successful_at, '') ASC, s.id
     LIMIT ?`).bind(JSON.stringify(SCHEDULED_PROVIDERS), now, limit).all<ScheduledSource>();
   return result.results;
 }

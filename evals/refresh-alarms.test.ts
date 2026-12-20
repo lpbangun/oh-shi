@@ -108,3 +108,23 @@ test("the test canary switches on for 24 hours and then off by itself", async (t
   await setTestCanary(database, true, NOW);
   assert.equal((await setTestCanary(database, false, NOW)).broken, false);
 });
+
+test("bare-remote roles naming another region are dropped; workplace is read from the posting", async () => {
+  const { isNorthAmericaEligible } = await import("../lib/job-normalization");
+  const { workplaceLabel } = await import("../lib/ats-adapters");
+  assert.equal(isNorthAmericaEligible({ title: "Head of Compliance & MLRO (UAE)", location: "Remote", isRemote: true }), false);
+  assert.equal(isNorthAmericaEligible({ title: "Account Executive, EMEA", location: "Remote", isRemote: true }), false);
+  assert.equal(isNorthAmericaEligible({ title: "Staff Engineer", location: "Remote", isRemote: true }), true);
+  assert.equal(workplaceLabel("", false, "New York, NY", "We work in the office three days a week in the office."), "On-site");
+  assert.equal(workplaceLabel("", false, "New York, NY", "This is a hybrid role based in NYC."), "Hybrid");
+  assert.equal(workplaceLabel("", false, "United States", "We are a remote-first company."), "Remote");
+  assert.equal(workplaceLabel("", false, "Remote - US", ""), "Remote");
+  assert.equal(workplaceLabel("", false, "Boston", "Build things."), "See posting");
+});
+
+test("the public alarm self-test fires on every bad input", async () => {
+  const { idleAlarmsFrom, runStatusFor } = await import("../lib/refresh-alarms");
+  assert.equal(runStatusFor(idleAlarmsFrom(0, null, NOW), "success"), "failed");
+  assert.equal(runStatusFor(idleAlarmsFrom(5, "2026-12-17T00:00:00.000Z", NOW), "success"), "failed");
+  assert.equal(runStatusFor(idleAlarmsFrom(5, "2026-12-20T10:00:00.000Z", NOW), "success"), "success");
+});
