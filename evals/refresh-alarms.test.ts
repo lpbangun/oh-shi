@@ -128,3 +128,40 @@ test("the public alarm self-test fires on every bad input", async () => {
   assert.equal(runStatusFor(idleAlarmsFrom(5, "2026-12-17T00:00:00.000Z", NOW), "success"), "failed");
   assert.equal(runStatusFor(idleAlarmsFrom(5, "2026-12-20T10:00:00.000Z", NOW), "success"), "success");
 });
+
+test("checks to one host are spaced out and rate-limited providers are capped per run", async () => {
+  const { HostPacer, applyProviderCaps } = await import("../lib/host-pacer");
+  let clock = 0;
+  const starts: Array<[string, number]> = [];
+  const pacer = new HostPacer(
+    { yc: 1_500 },
+    async (ms) => { clock += ms; },
+    () => clock
+  );
+  await Promise.all([
+    pacer.run("yc", async () => { starts.push(["yc", clock]); }),
+    pacer.run("yc", async () => { starts.push(["yc", clock]); }),
+    pacer.run("yc", async () => { starts.push(["yc", clock]); }),
+  ]);
+  const ycStarts = starts.filter(([host]) => host === "yc").map(([, at]) => at);
+  assert.ok(ycStarts[1] - ycStarts[0] >= 1_500 && ycStarts[2] - ycStarts[1] >= 1_500, String(ycStarts));
+
+  const sources = [
+    ...Array.from({ length: 20 }, (_, i) => ({ provider: "yc", id: `yc${i}` })),
+    ...Array.from({ length: 5 }, (_, i) => ({ provider: "ashby", id: `a${i}` })),
+  ];
+  const capped = applyProviderCaps(sources, { yc: 12 });
+  assert.equal(capped.filter((s) => s.provider === "yc").length, 12);
+  assert.equal(capped.filter((s) => s.provider === "ashby").length, 5);
+});
+
+test("a throttled board (HTTP 429) does not count as broken", async () => {
+  const { newlyBrokenBoards, BROKEN_BOARD_FAILURES: limit } = await import("../lib/refresh-alarms");
+  const source = { id: "yc:acme", companyId: "c", provider: "yc", boardId: "acme",
+    contentHash: null, lastChangedAt: null, firstDiscoveredAt: null,
+    consecutiveFailures: limit - 1, latestFundingDate: null } as ScheduledSource;
+  const result = (error: string): SourceRefreshResult => ({ sourceId: "yc:acme", companyId: "c",
+    provider: "yc", status: "failed", observed: 0, verified: 0, opened: 0, closed: 0, error });
+  assert.equal(newlyBrokenBoards([source], [result("yc board acme returned 429")]).length, 0);
+  assert.equal(newlyBrokenBoards([source], [result("yc board acme returned 500")]).length, 1);
+});

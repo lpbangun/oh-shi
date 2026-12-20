@@ -16,6 +16,7 @@ import {
   type RefreshAlarm,
 } from "./refresh-alarms";
 import { TEST_CANARY, getTestCanary, recordLastRefreshRun } from "./pipeline-status";
+import { HostPacer, applyProviderCaps } from "./host-pacer";
 
 export { TRACKED_BOARDS, isBoardTracked } from "./tracked-boards";
 export { retryCanonicalFetch } from "./canonical-fetch-retry";
@@ -122,7 +123,11 @@ export async function refreshCanonicalBoards(options: {
   const now = options.now || new Date().toISOString();
   const runId = options.runId || `canonical_${crypto.randomUUID()}`;
   const maxSources = Math.max(1, options.maxSources ?? DEFAULT_MAX_SOURCES_PER_RUN);
-  const sources = await selectDueSources(database, now, maxSources);
+  // Over-select, then cap rate-limited providers so their excess does not
+  // crowd out other boards; the excess stays due for the next run.
+  const sources = applyProviderCaps(await selectDueSources(database, now, maxSources * 2))
+    .slice(0, maxSources);
+  const pacer = new HostPacer();
   const groupedResults = await mapBounded(
     groupSourcesByCompany(sources),
     options.concurrency || DEFAULT_REFRESH_CONCURRENCY,
@@ -132,7 +137,8 @@ export async function refreshCanonicalBoards(options: {
       // identity decisions. Concurrency remains bounded across employers.
       for (const source of companySources) {
         companyResults.push(
-          await checkScheduledSource(database, source, now, runId, options.fetcher)
+          await pacer.run(source.provider, () =>
+            checkScheduledSource(database, source, now, runId, options.fetcher))
         );
       }
       return companyResults;

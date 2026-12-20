@@ -62,8 +62,11 @@ export function newlyBrokenBoards(
   results: SourceRefreshResult[]
 ): RefreshAlarm[] {
   const before = new Map(sources.map((source) => [source.id, source.consecutiveFailures || 0]));
+  // HTTP 429 means the host throttled us, not that the board is broken;
+  // throttling is paced and backed off instead (see host-pacer.ts).
   return results
     .filter((result) => result.status === "failed" &&
+      !/\b429\b/.test(result.error || "") &&
       (before.get(result.sourceId) || 0) + 1 === BROKEN_BOARD_FAILURES)
     .map((result) => ({
       code: "board_broken" as const,
