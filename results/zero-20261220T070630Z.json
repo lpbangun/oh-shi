@@ -1,0 +1,468 @@
+{
+ "mode": "zero",
+ "at": "2026-12-20T07:06:30.180366+00:00",
+ "companies": 101,
+ "zeroJobCompanies": 31,
+ "zeroButLiveNaElsewhere": 8,
+ "share": 0.258,
+ "rows": [
+  {
+   "slug": "conduct",
+   "name": "Conduct",
+   "domain": "conduct.ai",
+   "careersUrl": "https://jobs.ashbyhq.com/conduct",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "conduct",
+     "total": 27,
+     "naJobs": 13,
+     "example": "https://jobs.ashbyhq.com/conduct/2f180813-d234-4d6a-9cbb-af0ff781f837"
+    }
+   ],
+   "liveNaJobsElsewhere": 13,
+   "liveAnyJobsElsewhere": 27
+  },
+  {
+   "slug": "vanta",
+   "name": "Vanta",
+   "domain": "vanta.com",
+   "careersUrl": "https://jobs.ashbyhq.com/vanta",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "vanta",
+     "total": 37,
+     "naJobs": 16,
+     "example": "https://jobs.ashbyhq.com/vanta/470689af-bbce-4c96-818e-408bf4a6c8e5"
+    }
+   ],
+   "liveNaJobsElsewhere": 16,
+   "liveAnyJobsElsewhere": 37
+  },
+  {
+   "slug": "absurd-com",
+   "name": "Absurd",
+   "domain": "absurd.com",
+   "careersUrl": "https://absurd.com/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://absurd.com/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "backerkit-com",
+   "name": "BackerKit",
+   "domain": "backerkit.com",
+   "careersUrl": "https://jobs.lever.co/backerkit",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "backerkit",
+     "total": 1,
+     "naJobs": 1,
+     "example": "https://jobs.lever.co/backerkit/5b2795ea-d464-4c45-ab2f-fe6bc441d8f1"
+    }
+   ],
+   "liveNaJobsElsewhere": 1,
+   "liveAnyJobsElsewhere": 1
+  },
+  {
+   "slug": "berryai-com",
+   "name": "Berry",
+   "domain": "berryai.com",
+   "careersUrl": "https://www.ycombinator.com/companies/berry/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/berry/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "candor-security",
+   "name": "Candor",
+   "domain": "candor.security",
+   "careersUrl": "https://www.ycombinator.com/companies/candor-security/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/candor-security/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "colabsoftware-com",
+   "name": "CoLab",
+   "domain": "colabsoftware.com",
+   "careersUrl": "https://job-boards.greenhouse.io/colabsoftware",
+   "boards": [
+    {
+     "provider": "greenhouse",
+     "slug": "colabsoftware",
+     "total": 23,
+     "naJobs": 23,
+     "example": "https://job-boards.greenhouse.io/colabsoftware/jobs/5491010008"
+    }
+   ],
+   "liveNaJobsElsewhere": 23,
+   "liveAnyJobsElsewhere": 23
+  },
+  {
+   "slug": "hellocozmo-ai",
+   "name": "Cozmo AI",
+   "domain": "hellocozmo.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/cozmo-ai/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/cozmo-ai/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "datoric-com",
+   "name": "Datoric",
+   "domain": "datoric.com",
+   "careersUrl": "https://www.datoric.com/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.datoric.com/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "finta-com",
+   "name": "Finta",
+   "domain": "finta.com",
+   "careersUrl": "https://www.ycombinator.com/companies/finta/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/finta/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "floot-com",
+   "name": "Floot",
+   "domain": "floot.com",
+   "careersUrl": "https://www.ycombinator.com/companies/floot/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/floot/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "h1-co",
+   "name": "H1",
+   "domain": "h1.co",
+   "careersUrl": "https://jobs.lever.co/h1",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "h1",
+     "total": 18,
+     "naJobs": 17,
+     "example": "https://jobs.lever.co/h1/1e6f8b84-290f-4143-a0f4-100231e6259f"
+    }
+   ],
+   "liveNaJobsElsewhere": 17,
+   "liveAnyJobsElsewhere": 18
+  },
+  {
+   "slug": "keye-co",
+   "name": "Keye",
+   "domain": "keye.co",
+   "careersUrl": "https://www.ycombinator.com/companies/keye/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/keye/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "kinter-ai",
+   "name": "Kinter",
+   "domain": "kinter.ai",
+   "careersUrl": "https://jobs.lever.co/kinter",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "kinter",
+     "total": 1,
+     "naJobs": 1,
+     "example": "https://jobs.lever.co/kinter/114018b0-1273-45cd-8155-f20484732cdb"
+    }
+   ],
+   "liveNaJobsElsewhere": 1,
+   "liveAnyJobsElsewhere": 1
+  },
+  {
+   "slug": "moritzlegal-com",
+   "name": "Moritz",
+   "domain": "moritzlegal.com",
+   "careersUrl": "https://www.ycombinator.com/companies/moritz/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/moritz/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "numen-com",
+   "name": "Numen",
+   "domain": "numen.com",
+   "careersUrl": "https://www.ycombinator.com/companies/numen/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/numen/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "ohm-ai",
+   "name": "Ohm",
+   "domain": "ohm.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/ohm-2/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/ohm-2/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "paradev-com",
+   "name": "Paradev (formerly Superset)",
+   "domain": "paradev.com",
+   "careersUrl": "https://www.ycombinator.com/companies/paradev/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/paradev/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "e2e-com",
+   "name": "e2e",
+   "domain": "e2e.com",
+   "careersUrl": "https://www.ycombinator.com/companies/e2e/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/e2e/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "aren-com",
+   "name": "Aren",
+   "domain": "aren.com",
+   "careersUrl": "https://www.ycombinator.com/companies/aren/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/aren/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "dataleap-ai",
+   "name": "Dataleap",
+   "domain": "dataleap.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/dataleap/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "dataleap",
+     "total": 7,
+     "naJobs": 1,
+     "example": "https://jobs.ashbyhq.com/Dataleap/1cd35194-ee19-405d-82b7-b08a74cb47a5"
+    }
+   ],
+   "liveNaJobsElsewhere": 1,
+   "liveAnyJobsElsewhere": 7
+  },
+  {
+   "slug": "uselemma-ai",
+   "name": "Lemma",
+   "domain": "uselemma.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/uselemma/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/uselemma/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "replicas-dev",
+   "name": "Replicas",
+   "domain": "replicas.dev",
+   "careersUrl": "https://www.ycombinator.com/companies/replicas/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/replicas/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "selfin-app",
+   "name": "Selfin",
+   "domain": "selfin.app",
+   "careersUrl": "https://www.ycombinator.com/companies/selfin/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/selfin/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "silmaril-security",
+   "name": "Silmaril",
+   "domain": "silmaril.security",
+   "careersUrl": "https://silmaril.security/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://silmaril.security/",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "promptingcompany-com",
+   "name": "The Prompting Company",
+   "domain": "promptingcompany.com",
+   "careersUrl": "https://www.ycombinator.com/companies/the-prompting-company/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/the-prompting-company/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "type-ai",
+   "name": "Type",
+   "domain": "type.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/type/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/type/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "willowvoice-com",
+   "name": "Willow",
+   "domain": "willowvoice.com",
+   "careersUrl": "https://www.ycombinator.com/companies/willow/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/willow/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "wingmanlaw-com",
+   "name": "Wingman Law",
+   "domain": "wingmanlaw.com",
+   "careersUrl": "https://www.ycombinator.com/companies/wingman-law/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/wingman-law/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "trybloom-ai",
+   "name": "Bloom",
+   "domain": "trybloom.ai",
+   "careersUrl": "https://www.trybloom.ai/",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "bloom",
+     "total": 16,
+     "naJobs": 14,
+     "example": "https://jobs.lever.co/bloom/c1da0bb6-5701-4b6f-9921-34ff133c319d"
+    }
+   ],
+   "liveNaJobsElsewhere": 14,
+   "liveAnyJobsElsewhere": 16
+  },
+  {
+   "slug": "tetrascience-com",
+   "name": "TetraScience",
+   "domain": "tetrascience.com",
+   "careersUrl": "https://apply.workable.com/tetrascience/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://apply.workable.com/tetrascience/",
+    "mentionsJobs": false
+   }
+  }
+ ]
+}
