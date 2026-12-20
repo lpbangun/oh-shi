@@ -1,0 +1,430 @@
+{
+ "mode": "freshness",
+ "at": "2026-12-20T07:14:41.156637+00:00",
+ "sources": 70,
+ "newestAgeHours": 0.96,
+ "over4_5h": 23,
+ "openJobsInSourcesOver4_5h": 422,
+ "rows": [
+  {
+   "sourceId": "workable:riot",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-09-24T06:03:25.149Z",
+   "ageHours": 2089.19
+  },
+  {
+   "sourceId": "structured:https://www.rethoric.com/",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-09-24T06:03:25.149Z",
+   "ageHours": 2089.19
+  },
+  {
+   "sourceId": "workable:povio",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-09-27T07:57:37.684Z",
+   "ageHours": 2015.28
+  },
+  {
+   "sourceId": "greenhouse:flexport",
+   "openJobs": 75,
+   "lastVerifiedAt": "2026-09-28T00:13:17.893Z",
+   "ageHours": 1999.02
+  },
+  {
+   "sourceId": "structured:https://www.pelica.com/",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-09-28T00:13:17.893Z",
+   "ageHours": 1999.02
+  },
+  {
+   "sourceId": "ashby:edison scientific",
+   "openJobs": 24,
+   "lastVerifiedAt": "2026-09-28T00:13:17.893Z",
+   "ageHours": 1999.02
+  },
+  {
+   "sourceId": "structured:https://lumari.ai/",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-17T00:44:16.841Z",
+   "ageHours": 78.51
+  },
+  {
+   "sourceId": "lever:ion",
+   "openJobs": 35,
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "ageHours": 30.39
+  },
+  {
+   "sourceId": "lever:synapticure",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "ageHours": 30.39
+  },
+  {
+   "sourceId": "lever:unusual",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "ageHours": 30.39
+  },
+  {
+   "sourceId": "lever:instrumentl",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-19T00:51:22.522Z",
+   "ageHours": 30.39
+  },
+  {
+   "sourceId": "greenhouse:generalproximity",
+   "openJobs": 8,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:fivetran",
+   "openJobs": 126,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:inversionspace",
+   "openJobs": 49,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:radar",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:mixpanel",
+   "openJobs": 19,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:singlestore",
+   "openJobs": 24,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "lever:gridware",
+   "openJobs": 20,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:mattermost",
+   "openJobs": 8,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "lever:handoff",
+   "openJobs": 6,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:method",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:osmosis",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-19T03:01:33.405Z",
+   "ageHours": 28.22
+  },
+  {
+   "sourceId": "greenhouse:alpaca",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-19T20:16:06.062Z",
+   "ageHours": 10.98
+  },
+  {
+   "sourceId": "ashby:f2-ai",
+   "openJobs": 9,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:aqua-voice",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:abacum",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:airbyte",
+   "openJobs": 8,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:arga-labs",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:antares",
+   "openJobs": 88,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:arini",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:arketa",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:classdojo",
+   "openJobs": 13,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:close",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:regent",
+   "openJobs": 82,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:wonderly",
+   "openJobs": 10,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:crowdvolt",
+   "openJobs": 6,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:duffel",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:dodo",
+   "openJobs": 6,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:deepgram",
+   "openJobs": 27,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:frontcareers",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:flutterflow",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:goteleport",
+   "openJobs": 23,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:harvey",
+   "openJobs": 198,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:innate",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:jeevyfabrication",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:kivo-health",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:intelligence",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:permitflow",
+   "openJobs": 24,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:suno",
+   "openJobs": 23,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:ramp",
+   "openJobs": 161,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:watershed",
+   "openJobs": 18,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "greenhouse:alloy",
+   "openJobs": 28,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:middesk",
+   "openJobs": 15,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:nox-metals",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:rallyuxr",
+   "openJobs": 3,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:quindar",
+   "openJobs": 16,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:runtrellis",
+   "openJobs": 18,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:abridge",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:flai",
+   "openJobs": 12,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:shadeform",
+   "openJobs": 1,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:supabase",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:triomics",
+   "openJobs": 6,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:titan",
+   "openJobs": 7,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:vitalize",
+   "openJobs": 14,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:hopper-inference",
+   "openJobs": 2,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:ataraxis-ai",
+   "openJobs": 11,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:higharc",
+   "openJobs": 5,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:cognition",
+   "openJobs": 85,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:hotplate",
+   "openJobs": 4,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  },
+  {
+   "sourceId": "ashby:legionhealth",
+   "openJobs": 156,
+   "lastVerifiedAt": "2026-12-20T06:17:06.883Z",
+   "ageHours": 0.96
+  }
+ ]
+}
