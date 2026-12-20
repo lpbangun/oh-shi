@@ -1,6 +1,6 @@
 import {
   classifyRole,
-  isUsEligible,
+  isNorthAmericaEligible,
   normalizeCanonicalJobDescription,
   summarizeCanonicalJob,
 } from "./job-normalization";
@@ -240,7 +240,7 @@ function normalized(input: {
     descriptionPlain: plain(input.description),
     ...(input.country ? { address: { postalAddress: { addressCountry: input.country } } } : {}),
   };
-  if (!isUsEligible(jobInput)) return null;
+  if (!isNorthAmericaEligible(jobInput)) return null;
   return {
     externalId,
     title,

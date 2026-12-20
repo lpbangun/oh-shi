@@ -147,3 +147,21 @@ test("empty later snapshots keep the last stored posting body", () => {
     ""
   );
 });
+
+test("Canada roles are kept and every role gets a US / remote-US / Canada market label", async () => {
+  const { isNorthAmericaEligible, jobMarket } = await import("../lib/job-normalization");
+  assert.equal(isNorthAmericaEligible({ title: "Engineer", location: "Toronto, ON" }), true);
+  assert.equal(isNorthAmericaEligible({ title: "Engineer", location: "Remote - Canada", isRemote: true }), true);
+  assert.equal(isNorthAmericaEligible({
+    title: "Engineer", location: "Head office", address: { postalAddress: { addressCountry: "CA" } },
+  }), true);
+  assert.equal(isNorthAmericaEligible({ title: "Engineer", location: "London, UK" }), false);
+  assert.equal(isNorthAmericaEligible({ title: "Engineer", location: "Berlin", isRemote: true }), false);
+  assert.equal(jobMarket({ location: "San Francisco, CA", remoteStatus: "On-site" }), "us");
+  assert.equal(jobMarket({ location: "Remote (US)", remoteStatus: "Remote" }), "remote_us");
+  assert.equal(jobMarket({ location: "Vancouver, BC", remoteStatus: "Hybrid" }), "canada");
+  assert.equal(jobMarket({ location: "Remote - Canada", remoteStatus: "Remote" }), "remote_canada");
+  assert.equal(jobMarket({ location: "New York; Toronto", remoteStatus: "Hybrid" }), "us_and_canada");
+  assert.equal(jobMarket({ location: "Remote", remoteStatus: "Remote" }), "remote");
+  assert.equal(jobMarket({ location: "London, UK", remoteStatus: "On-site" }), "other");
+});

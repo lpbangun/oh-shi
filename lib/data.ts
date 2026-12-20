@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { jobMarket } from "./job-normalization";
 import { companyDiverseJobs } from "./derive";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import { discoveryPermissionSql, discoveryRunnableSql } from "./discovery-policy";
@@ -1336,6 +1337,7 @@ function withDescriptionContract(job: Job): Job {
     description,
     descriptionAvailable: description !== null,
     descriptionUrl: job.canonicalUrl,
+    market: jobMarket(job),
     summaryTruncated: description === null || job.summary.length < description.length,
   };
 }

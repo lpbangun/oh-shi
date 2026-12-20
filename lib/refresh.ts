@@ -8,6 +8,13 @@ import { GROWTH_WINDOW_DAYS, computeEvidenceConfidence, computeHiringScore } fro
 import { groupSourcesByCompany } from "./ingestion-core";
 import { normalizeSector } from "./types";
 import { checkScheduledSource, selectDueSources } from "./refresh-schedule-store";
+import {
+  CANARY_BOARDS,
+  checkCanaries,
+  idleRunAlarms,
+  newlyBrokenBoards,
+  type RefreshAlarm,
+} from "./refresh-alarms";
 
 export { TRACKED_BOARDS, isBoardTracked } from "./tracked-boards";
 export { retryCanonicalFetch } from "./canonical-fetch-retry";
@@ -104,6 +111,7 @@ export async function refreshCanonicalBoards(options: {
   concurrency?: number;
   minimumSuccessRatio?: number;
   maxSources?: number;
+  canaries?: ReadonlyArray<{ provider: import("./source-registry").AtsProvider; boardId: string }>;
   database?: D1Database;
   now?: string;
   runId?: string;
@@ -130,6 +138,11 @@ export async function refreshCanonicalBoards(options: {
     }
   );
   const results = groupedResults.flat();
+  const alarms: RefreshAlarm[] = [
+    ...(await checkCanaries(options.canaries ?? CANARY_BOARDS, options.fetcher)),
+    ...newlyBrokenBoards(sources, results),
+    ...(sources.length ? [] : await idleRunAlarms(database, now)),
+  ];
   const successful = results.filter((result) => result.status === "success");
   const quarantined = results.filter((result) => result.status === "quarantined");
   const scored = await rescoreCompanies(
@@ -155,8 +168,13 @@ export async function refreshCanonicalBoards(options: {
     scored,
     success_ratio: ratio,
     required_success_ratio: threshold,
+    // Any alarm (broken canary, newly broken board, or a run that checks
+    // nothing while the pipeline has stalled) turns the run red.
+    alarms,
     // No due boards is a normal, healthy run under the per-board schedule.
-    overall_status: !sources.length
+    overall_status: alarms.length
+      ? "failed"
+      : !sources.length
       ? "success"
       : ratio < threshold
       ? "failed"

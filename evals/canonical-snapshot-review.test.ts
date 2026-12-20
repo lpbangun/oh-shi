@@ -81,6 +81,11 @@ async function fixture(t: test.TestContext) {
       match_score_bps INTEGER NOT NULL,
       UNIQUE(provider, source_id, external_id)
     )`),
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
+    )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL,
       board_id TEXT NOT NULL, careers_url TEXT NOT NULL,
@@ -336,6 +341,11 @@ test("snapshot-review migration upgrades legacy guard tables without rewriting r
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB") as unknown as D1Database;
   await database.batch([
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
+    )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL,
       board_id TEXT NOT NULL

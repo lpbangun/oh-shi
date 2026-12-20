@@ -214,6 +214,9 @@ console.log(
     `${result.coverage.companiesAddedLast7Days} in 7d, ` +
     `${result.coverage.jobsAddedLast24Hours} jobs added in 24h.`
 );
+for (const alarm of result.canonical.alarms || []) {
+  console.error(`Refresh alarm (${alarm.code}): ${alarm.detail}`);
+}
 for (const source of result.source_receipts.canonical.filter((item) => item.status === "failed")) {
   console.warn(
     `Canonical source failure: ${source.provider}/${source.sourceId} (${source.error || "unknown error"}).`

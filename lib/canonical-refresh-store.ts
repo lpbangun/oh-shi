@@ -17,6 +17,17 @@ import {
 import { retainCanonicalPostingBody } from "./job-normalization";
 import type { AtsProvider } from "./source-registry";
 
+// Close-after-two-misses rule. Structured career pages are fragile HTML, so
+// they wait a full day between misses; ATS feeds wait 12 hours. A first miss
+// older than ten days (longer than the dormant 7-day check) starts over.
+export const MISS_CONFIRM_GAP_MS = 12 * 3_600_000;
+export const STRUCTURED_MISS_CONFIRM_GAP_MS = 24 * 3_600_000;
+export const MISS_STALE_AFTER_MS = 10 * 86_400_000;
+
+export function missConfirmGapMs(provider: string) {
+  return provider === "structured" ? STRUCTURED_MISS_CONFIRM_GAP_MS : MISS_CONFIRM_GAP_MS;
+}
+
 export type CanonicalCompanySource = {
   id: string;
   companyId: string;
@@ -343,11 +354,10 @@ export async function persistCanonicalSource(
         Math.round((match?.score || 1) * 10_000)
       ));
     resolvedJobIds.add(id);
-    if (source.provider === "structured") {
-      statements.push(database.prepare(
-        "DELETE FROM fragile_job_misses WHERE job_id=? AND source_id=?"
-      ).bind(id, source.id));
-    }
+    // A job seen again cancels any pending miss.
+    statements.push(database.prepare(
+      "DELETE FROM fragile_job_misses WHERE job_id=? AND source_id=?"
+    ).bind(id, source.id));
     if (!wasOpen && !openedJobIds.has(id)) {
       openedJobIds.add(id);
       opened += 1;
@@ -363,7 +373,9 @@ export async function persistCanonicalSource(
   // Absence is meaningful only after the adapter validates a complete
   // authoritative response. Callers must never invoke this for partial data.
   const closingExternalIds = new Set(closurePlan.closingExternalIds);
-  const fragileMisses = source.provider === "structured"
+  // Every provider closes a job only after two clean misses at least
+  // MISS_CONFIRM_GAP_MS apart; one empty or glitchy response never closes.
+  const fragileMisses = closurePlan.closingExternalIds.length > 0
     ? await database.prepare(`SELECT job_id as jobId, first_miss_at as firstMissAt,
         last_miss_at as lastMissAt, clean_miss_count as cleanMissCount,
         last_run_id as lastRunId FROM fragile_job_misses WHERE source_id=?`)
@@ -380,11 +392,11 @@ export async function persistCanonicalSource(
   const actualClosures: typeof existing = [];
   for (const job of existing) {
     if (!closingExternalIds.has(job.externalId)) continue;
-    if (source.provider === "structured") {
+    {
       const miss = fragileByJob.get(job.id);
       if (miss?.lastRunId === runId) continue;
       const elapsed = miss ? Date.parse(now) - Date.parse(miss.firstMissAt) : 0;
-      if (!miss || elapsed > 172_800_000) {
+      if (!miss || elapsed > MISS_STALE_AFTER_MS) {
         statements.push(database.prepare(`INSERT INTO fragile_job_misses (
           job_id, source_id, first_miss_at, last_miss_at, clean_miss_count, last_run_id
         ) VALUES (?, ?, ?, ?, 1, ?)
@@ -395,7 +407,7 @@ export async function persistCanonicalSource(
         ));
         continue;
       }
-      if (elapsed < 86_400_000) {
+      if (elapsed < missConfirmGapMs(source.provider)) {
         statements.push(database.prepare(`UPDATE fragile_job_misses SET
           last_miss_at=?, clean_miss_count=clean_miss_count+1, last_run_id=?
           WHERE job_id=? AND source_id=?`).bind(now, runId, job.id, source.id));

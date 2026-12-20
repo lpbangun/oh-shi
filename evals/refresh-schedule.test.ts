@@ -89,6 +89,11 @@ test("D1: only due boards are picked, unchanged boards skip job writes, failures
   const database = await miniflare.getD1Database("DB") as unknown as D1Database;
   await database.batch([
     database.prepare(`CREATE TABLE companies (id TEXT PRIMARY KEY, latest_funding_date TEXT)`),
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
+    )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL, board_id TEXT NOT NULL,
       careers_url TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,

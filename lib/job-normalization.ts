@@ -67,8 +67,7 @@ export function normalizeRoleFamily(value: string): RoleFamily | null {
 export function isUsEligible(job: CanonicalJobInput) {
   const country = (job.address?.postalAddress?.addressCountry || "").trim();
   const location = (job.location || "").trim();
-  const usSignal =
-    /\b(?:united states|usa|u\.s\.|us only|remote(?:\s*[-/(]\s*|\s+)us|new york|san francisco|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn)\b/i;
+  const usSignal = US_SIGNAL;
   if (/^(?:united states|us|usa)$/i.test(country) || usSignal.test(location)) return true;
   if (country && !/^(?:worldwide|global|anywhere)$/i.test(country)) return false;
   if (job.isRemote !== true) return false;
@@ -76,6 +75,42 @@ export function isUsEligible(job: CanonicalJobInput) {
   // country is not treated as US evidence merely because the role is remote.
   return !location ||
     /^(?:remote|remote[- /](?:global|worldwide)|global|worldwide|anywhere)$/i.test(location);
+}
+
+const CANADA_SIGNAL =
+  /\b(?:canada|canadian|toronto|vancouver|montr[eé]al|ottawa|calgary|edmonton|waterloo|kitchener|winnipeg|qu[eé]bec|halifax|mississauga|burnaby|victoria,?\s*bc|ontario|british columbia|alberta)\b/i;
+const US_SIGNAL =
+  /\b(?:united states|usa|u\.s\.|us only|remote(?:\s*[-/(]\s*|\s+)us|new york|san francisco|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn)\b/i;
+
+export function isCanadaEligible(job: CanonicalJobInput) {
+  const country = (job.address?.postalAddress?.addressCountry || "").trim();
+  if (/^(?:ca|can|canada)$/i.test(country)) return true;
+  return CANADA_SIGNAL.test(job.location || "");
+}
+
+/**
+ * OH SHI covers the US and Canada. A role is kept when it is in the US,
+ * remote for US workers, or in (or remote for) Canada.
+ */
+export function isNorthAmericaEligible(job: CanonicalJobInput) {
+  return isUsEligible(job) || isCanadaEligible(job);
+}
+
+export type JobMarket =
+  | "us" | "remote_us" | "canada" | "remote_canada" | "us_and_canada" | "remote" | "other";
+
+/** Market label derived from stored location text and remote status. */
+export function jobMarket(job: { location?: string | null; remoteStatus?: string | null }): JobMarket {
+  const location = (job.location || "").trim();
+  const remote = /remote/i.test(`${location} ${job.remoteStatus || ""}`);
+  const us = US_SIGNAL.test(location) || /\b(?:us|usa)\b/.test(location) ||
+    /,\s*(?:A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/.test(location);
+  const ca = CANADA_SIGNAL.test(location);
+  if (us && ca) return "us_and_canada";
+  if (us) return remote ? "remote_us" : "us";
+  if (ca) return remote ? "remote_canada" : "canada";
+  if (remote && (!location || /^(?:remote|remote[- /](?:global|worldwide)|global|worldwide|anywhere)$/i.test(location))) return "remote";
+  return "other";
 }
 
 export function classifyRole(title: string, department = "") {

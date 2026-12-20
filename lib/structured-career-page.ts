@@ -1,6 +1,6 @@
 import {
   classifyRole,
-  isUsEligible,
+  isNorthAmericaEligible,
   normalizeCanonicalJobDescription,
   summarizeCanonicalJob,
 } from "./job-normalization";
@@ -195,7 +195,7 @@ function normalizePosting(
     descriptionPlain: description,
     address: { postalAddress: { addressCountry: location.country } },
   };
-  if (!isUsEligible(jobInput)) return null;
+  if (!isNorthAmericaEligible(jobInput)) return null;
   return {
     externalId: stableExternalId(posting, canonicalUrl, html),
     title,
@@ -226,7 +226,7 @@ function semanticPosting(html: string, pageUrl: URL): NormalizedJob | null {
   if (!title || !applyUrl || !req || body.length < 250) return null;
   const remote = /\bremote\b/i.test(location);
   const jobInput = { title, location, isRemote: remote, descriptionPlain: body };
-  if (!isUsEligible(jobInput)) return null;
+  if (!isNorthAmericaEligible(jobInput)) return null;
   return {
     externalId: req[1],
     title,

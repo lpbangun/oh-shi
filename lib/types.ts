@@ -542,6 +542,8 @@ export type Company = {
 };
 
 export type Job = {
+  /** US / remote-US / Canada label derived from location and remote status. */
+  market?: import("./job-normalization").JobMarket;
   id: string;
   companyId: string;
   externalId: string;

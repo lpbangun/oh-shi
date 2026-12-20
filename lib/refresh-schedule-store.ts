@@ -26,6 +26,9 @@ export type ScheduledSource = CanonicalCompanySource & {
   firstDiscoveredAt: string | null;
   consecutiveFailures: number | null;
   latestFundingDate: string | null;
+  // 1 when some job on this board has one clean miss recorded and is waiting
+  // for a confirming second miss; such boards must take the full path.
+  pendingMisses?: number | null;
 };
 
 // An unchanged board costs one row write: its check time and next due time.
@@ -99,7 +102,8 @@ export async function selectDueSources(database: D1Database, now: string, limit:
     s.provider, s.board_id as boardId, s.content_hash as contentHash,
     s.last_changed_at as lastChangedAt, s.first_discovered_at as firstDiscoveredAt,
     s.consecutive_failures as consecutiveFailures,
-    c.latest_funding_date as latestFundingDate
+    c.latest_funding_date as latestFundingDate,
+    EXISTS(SELECT 1 FROM fragile_job_misses m WHERE m.source_id = s.id) as pendingMisses
     FROM company_sources s LEFT JOIN companies c ON c.id = s.company_id
     WHERE s.enabled=1 AND s.provider IN (SELECT value FROM json_each(?))
     AND s.discovery_status!='applying_quarantine'
@@ -125,9 +129,10 @@ export async function checkScheduledSource(
   try {
     const complete = await retryCanonicalFetch(board, fetcher);
     const hash = boardContentHash(complete.jobs);
-    // Fragile (structured) boards close jobs only after repeated clean
-    // misses, so they run the full path even when unchanged.
-    if (source.contentHash === hash && source.provider !== "structured") {
+    // A job closes only after a confirming second clean miss, so a board
+    // with a pending miss takes the full path even when its content is
+    // unchanged (otherwise the second miss would never be recorded).
+    if (source.contentHash === hash && !source.pendingMisses) {
       return await recordUnchangedCheck(database, source, complete.jobs.length, now);
     }
     const result = await persistCanonicalSource(database, board, complete.jobs, now, runId);

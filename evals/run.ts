@@ -37,3 +37,4 @@ import "./headless-detect.test";
 import "./radar-raises-feeds.test";
 import "./free-check.test";
 import "./refresh-schedule.test";
+import "./refresh-alarms.test";
