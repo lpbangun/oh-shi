@@ -482,7 +482,8 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
       // A hit with no date belongs to the window it was found in.
       const item = hitToRssItem({ ...hit, date: hit.date || (search.window.before ? `${search.window.before}T12:00:00Z` : null) });
       const capped = report.llm_calls >= llmCap;
-      const verdict = await headlineToRaise(item, `search:${result.provider}`, capped ? rulesOnly : llm, now);
+      // sourceUrl must be https (import rule): the story itself is the source.
+      const verdict = await headlineToRaise(item, hit.url, capped ? rulesOnly : llm, now);
       if (verdict.prefiltered) continue;
       report.passed_prefilter += 1;
       if (llm.config && !capped) report.llm_calls += 1;
