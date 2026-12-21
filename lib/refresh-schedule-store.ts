@@ -8,6 +8,7 @@ import {
 import {
   boardContentHash,
   chooseCheckTier,
+  isRateLimitedError,
   nextCheckAfterFailure,
   nextCheckAt,
 } from "./refresh-schedule";
@@ -80,7 +81,7 @@ async function recordScheduledCheck(
   if (result.status !== "success" || !hash) {
     const failures = Number(source.consecutiveFailures || 0) + 1;
     await database.prepare(`UPDATE company_sources SET next_check_at=? WHERE id=?`)
-      .bind(nextCheckAfterFailure(failures, source.id, now), source.id).run();
+      .bind(nextCheckAfterFailure(failures, source.id, now, isRateLimitedError(result.error)), source.id).run();
     return;
   }
   // A different hash counts as a change and keeps the board hot for a week.

@@ -73,8 +73,22 @@ export function nextCheckAt(tier: CheckTier, sourceId: string, now: string) {
 
 // After a failed check, retry sooner than a healthy board but back off with
 // repeated failures so a dead board stops costing a request every run.
-export function nextCheckAfterFailure(consecutiveFailures: number, sourceId: string, now: string) {
-  const hours = Math.min(CHECK_TIERS.dormant, 4 * 2 ** Math.max(0, consecutiveFailures - 1));
+// A 429 means the host throttled us, not that the board is dead, so it never
+// backs off past RATE_LIMITED_MAX_HOURS (the old cap parked YC boards for a week).
+export const RATE_LIMITED_MAX_HOURS = 12;
+
+export function isRateLimitedError(error: string | null | undefined) {
+  return /\b429\b/.test(error || "");
+}
+
+export function nextCheckAfterFailure(
+  consecutiveFailures: number,
+  sourceId: string,
+  now: string,
+  rateLimited = false
+) {
+  const cap = rateLimited ? RATE_LIMITED_MAX_HOURS : CHECK_TIERS.dormant;
+  const hours = Math.min(cap, 4 * 2 ** Math.max(0, consecutiveFailures - 1));
   const unit = fnv1a(`${sourceId}|fail|${now}`) / 0xffffffff;
   const base = hours * 3_600_000;
   return new Date(Date.parse(now) + base + (unit * 2 - 1) * 0.15 * base).toISOString();
