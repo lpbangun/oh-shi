@@ -1,2 +1,2 @@
-freshness jobs=202612200841
-# line 1 = modes to run. Edit and push to re-run. monitor=N takes N snapshots 10 min apart. (step2 run2, post-refresh)
+freshness jobs=202612210342 monitor=33
+# line 1 = modes to run. (step2 regrade a91b743 run1)
