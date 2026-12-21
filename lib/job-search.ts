@@ -198,7 +198,12 @@ export function buildJobSearchSql(input: JobSearchInput, columns: string) {
     where.push("LOWER(jobs.location) LIKE LOWER(?)");
     bindings.push(`%${input.location}%`);
   }
-  equalInsensitive("jobs.remote_status", input.remoteStatus);
+  if (input.remoteStatus && /^on-?site$/i.test(input.remoteStatus.trim())) {
+    // "On-site" also matches postings tagged "On-site (inferred)".
+    where.push("LOWER(jobs.remote_status) LIKE 'on-site%'");
+  } else {
+    equalInsensitive("jobs.remote_status", input.remoteStatus);
+  }
   if (input.employmentType) {
     where.push(
       "LOWER(REPLACE(REPLACE(REPLACE(jobs.employment_type, '-', ''), ' ', ''), '_', '')) = " +
