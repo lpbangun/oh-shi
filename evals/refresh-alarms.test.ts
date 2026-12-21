@@ -76,7 +76,10 @@ test("hybrid roles are not labelled remote, and companies get a board status", a
   assert.equal(workplaceLabel("OnSite", false, "Austin"), "On-site");
   assert.equal(workplaceLabel("Remote", true, "Remote - US"), "Remote");
   assert.equal(workplaceLabel("", true, "Remote - US"), "Remote");
-  assert.equal(workplaceLabel("", false, "Boston"), "See posting");
+  assert.equal(workplaceLabel("", false, "Boston"), "On-site (inferred)");
+  assert.equal(workplaceLabel("", false, "United States"), "See posting");
+  assert.equal(workplaceLabel("", false, "USA or Canada"), "See posting");
+  assert.equal(workplaceLabel("", false, ""), "See posting");
 
   const board = (over: Record<string, unknown>) => ({
     sourceId: "s", companyId: "c", provider: "ashby", boardId: "b", enabled: true,
@@ -119,7 +122,8 @@ test("bare-remote roles naming another region are dropped; workplace is read fro
   assert.equal(workplaceLabel("", false, "New York, NY", "This is a hybrid role based in NYC."), "Hybrid");
   assert.equal(workplaceLabel("", false, "United States", "We are a remote-first company."), "Remote");
   assert.equal(workplaceLabel("", false, "Remote - US", ""), "Remote");
-  assert.equal(workplaceLabel("", false, "Boston", "Build things."), "See posting");
+  assert.equal(workplaceLabel("", false, "Boston", "Build things."), "On-site (inferred)");
+  assert.equal(workplaceLabel("", false, "United States", "Build things."), "See posting");
 });
 
 test("the public alarm self-test fires on every bad input", async () => {

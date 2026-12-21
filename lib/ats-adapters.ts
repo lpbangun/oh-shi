@@ -1100,7 +1100,22 @@ export function workplaceLabel(
   if (/\b(?:on[- ]?site|in[- ]office|in[- ]person|(?:\d|five|four|three) days (?:a|per) week in (?:the |our )?office)\b/i.test(body)) {
     return "On-site";
   }
+  // Nothing stated anywhere. A posting pinned to a named place is treated as
+  // on-site, the usual job-board convention, and labelled as a guess.
+  if (namesSpecificPlace(location)) return INFERRED_ON_SITE;
   return "See posting";
+}
+
+/** Shown when a posting names a place but never states its arrangement. */
+export const INFERRED_ON_SITE = "On-site (inferred)";
+
+const WHOLE_REGION = /^(?:the\s+)?(?:united states(?: of america)?|usa?|u\.s\.a?\.?|canada|north america|americas|anywhere|worldwide|global|international|multiple locations|various(?: locations)?|tbd|flexible|see posting)$/i;
+
+/** True when a location names a city or site, not just a country or region. */
+export function namesSpecificPlace(location: string) {
+  const value = location.trim();
+  if (!value || /\bremote\b|\bhybrid\b/i.test(value)) return false;
+  return !value.split(/\s*[;|/]\s*|\s+or\s+/i).every((part) => WHOLE_REGION.test(part.replace(/[.,]+$/, "").trim()));
 }
 
 /**
