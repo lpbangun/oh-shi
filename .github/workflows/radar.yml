@@ -91,6 +91,7 @@ jobs:
           FREE_CHECK_MAX_HEADCOUNT: ${{ vars.FREE_CHECK_MAX_HEADCOUNT }}
           FREE_MIN_RELIABILITY: ${{ vars.FREE_MIN_RELIABILITY }}
           FREE_CHECK_LINKEDIN: ${{ vars.FREE_CHECK_LINKEDIN }}
+          LINKEDIN_FALLBACK: ${{ vars.LINKEDIN_FALLBACK }}
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
