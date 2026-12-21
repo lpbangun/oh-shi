@@ -42,3 +42,11 @@ That's 2 in a row, not 3. The sub-checks at 12:25:
 - The 12:17 failure probably comes from these. I can't read the Actions log from here, so that's an inference. If it's true, the red run is the alarm working, which counts in favour of c, but it still breaks a.
 
 There's real progress (sources healthy went 49 → 82 of 101), but a needs 3 green runs in a row, with the 429s and the stuck Flexport quarantine resolved.
+
+## d. Update, 21 Dec: Logani ruled that "See posting" counts as a miss
+Remote tag on run 2 is 38 of 49 correct (78%), below the 90% bar, so it FAILs. Country is still 48 of 49 (PASS).
+Of the 10 "See posting" jobs, the ATS gave no work-type field. Still, the posting text states it for at least 3 of them:
+- Fivetran: "full-time position based out of our Denver office".
+- Flexport: "#LI-onsite".
+- Artifact: on-site facility.
+The other 7 (REGENT x3, Ataraxis x2, SingleStore, Harvey) state nothing clear in their location fields.
