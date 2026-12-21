@@ -40,3 +40,4 @@ import "./refresh-schedule.test";
 import "./refresh-alarms.test";
 import "./board-fallback.test";
 import "./radar-domain-resolve.test";
+import "./radar-news-search.test";

@@ -106,6 +106,48 @@ export function parseGetXApiSearch(payload: unknown): { posts: XPost[]; nextCurs
   return { posts, nextCursor: data?.has_more && data.next_cursor ? data.next_cursor : null };
 }
 
+type RoutedPost = {
+  id?: string | number; url?: string; text?: string; created?: string; created_at?: string; is_reply?: boolean; is_repost?: boolean;
+  author?: string | { username?: string; userName?: string; name?: string; description?: string; website?: string | null };
+  author_name?: string; author_description?: string; author_website?: string | null; urls?: string[]; links?: string[];
+};
+
+/**
+ * Treg's routed X search (`treg.x.search.posts[:free]`): {output: {posts, next_cursor}}.
+ * Reposts are dropped: they repeat someone else's post.
+ */
+export function parseRoutedXSearch(payload: unknown): { posts: XPost[]; nextCursor: string | null } {
+  const root = payload as { output?: { posts?: RoutedPost[]; next_cursor?: string | null }; posts?: RoutedPost[]; next_cursor?: string | null };
+  const output = root?.output || root;
+  const posts: XPost[] = [];
+  for (const raw of output?.posts || []) {
+    const author = typeof raw?.author === "object" && raw.author ? raw.author : null;
+    const handle = String((typeof raw?.author === "string" ? raw.author : author?.userName || author?.username) || "").replace(/^@/, "");
+    if (!raw?.id || !raw.text || !handle || raw.is_repost) continue;
+    const posted = Date.parse(raw.created || raw.created_at || "");
+    const links = [...(raw.urls || []), ...(raw.links || []), ...(raw.text.match(/https:\/\/[^\s)]+/g) || [])];
+    posts.push({
+      id: String(raw.id),
+      url: raw.url || `https://x.com/${handle}/status/${raw.id}`,
+      text: raw.text,
+      authorHandle: handle,
+      authorName: raw.author_name || author?.name || handle,
+      authorBio: raw.author_description || author?.description || "",
+      authorWebsite: raw.author_website || author?.website || null,
+      postedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : new Date(0).toISOString(),
+      links: [...new Set(links.filter((link) => /^https:\/\//.test(link) && !/^https:\/\/t\.co\//.test(link)))],
+      isReply: Boolean(raw.is_reply),
+    });
+  }
+  return { posts, nextCursor: output?.next_cursor || null };
+}
+
+/** Either shape: getxapi's {tweets} or Treg routed {output: {posts}}. */
+export function parseXSearch(payload: unknown) {
+  const value = payload as { tweets?: unknown };
+  return Array.isArray(value?.tweets) ? parseGetXApiSearch(payload) : parseRoutedXSearch(payload);
+}
+
 const HIRING_HINT = /\b(hiring|we'?re looking for|join (us|our team)|open roles?|founding (engineer|designer|pm|ae)|first (engineer|hire)|apply|careers|jobs?\b|dm me)/i;
 const RAISE_HINT = /\b(raised|raising|funding|pre-?seed|seed|series [a-f]|led by|backed by)\b/i;
 const ATS_LINK = /(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|personio\.|smartrecruiters\.com|ycombinator\.com\/companies\/[^/]+\/jobs|wellfound\.com|\/careers|\/jobs)/i;

@@ -16,11 +16,11 @@ export function homepageNamesCompany(html: string, companyName: string) {
 }
 
 /** #4 old round shown as new. Returns a problem, or null when the dates look fresh. */
-export function staleRaiseProblem(raise: Pick<RaiseRecord, "announcedOn">, now: Date, firstSale?: string | null) {
+export function staleRaiseProblem(raise: Pick<RaiseRecord, "announcedOn">, now: Date, firstSale?: string | null, maxAgeDays = 60) {
   const announced = Date.parse(`${raise.announcedOn}T00:00:00Z`);
   if (!Number.isFinite(announced)) return "no usable date";
   const age = Math.round((now.getTime() - announced) / 86_400_000);
-  if (age > 60) return `announced ${age} days ago`;
+  if (age > maxAgeDays) return `announced ${age} days ago`;
   if (age < -2) return "dated in the future";
   if (firstSale) {
     const sold = Date.parse(`${firstSale}T00:00:00Z`);
