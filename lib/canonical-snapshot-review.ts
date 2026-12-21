@@ -233,6 +233,14 @@ export async function applyCanonicalSnapshot(options: {
   expectedFingerprint: string;
   reason: string;
   now?: string;
+  /**
+   * Busy boards change between the frozen quarantine and review, so an exact
+   * match may never come. With allowDrift, the fresh complete fetch decides:
+   * only jobs missing from BOTH the frozen snapshot and the fresh board close;
+   * any job that reappeared stays open. Jobs new since the snapshot are left
+   * to the normal refresh once the board is active again.
+   */
+  allowDrift?: boolean;
   fetchSource?: (source: {
     provider: AtsProvider;
     boardId: string;
@@ -364,7 +372,9 @@ export async function applyCanonicalSnapshot(options: {
     sameMembers(freshObserved, inspection.observedExternalIds) &&
     sameMembers(freshMissing, inspection.missingExternalIds) &&
     sameMembers(currentIds, inspection.existingExternalIds);
-  if (!exactMatch) {
+  const driftMissing = new Set(freshMissing);
+  const driftTargets = inspection.missingExternalIds.filter((id) => driftMissing.has(id));
+  if (!exactMatch && !(options.allowDrift && freshObserved.length > 0)) {
     return finishWithoutMutation(
       database,
       application,
@@ -375,7 +385,7 @@ export async function applyCanonicalSnapshot(options: {
     );
   }
 
-  const targetExternalIds = new Set(inspection.missingExternalIds);
+  const targetExternalIds = new Set(exactMatch ? inspection.missingExternalIds : driftTargets);
   const targetObservations = current.results.filter(
     (item) => targetExternalIds.has(item.externalId)
   );

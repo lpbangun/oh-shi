@@ -404,3 +404,53 @@ test("snapshot-review migration upgrades legacy guard tables without rewriting r
     0
   );
 });
+
+test("allowDrift closes only jobs missing from both the frozen snapshot and the fresh board", async (t) => {
+  const database = await fixture(t);
+  const current = Array.from({ length: 10 }, (_, index) => normalized(`existing-${index}`));
+  const guarded = await persistCanonicalSource(
+    database, source, current, "2026-07-30T00:00:00.000Z", "guarded-allow-drift"
+  );
+  const inspection = await inspectCanonicalSnapshot(database, guarded.snapshotId!);
+  const frozenMissing = inspection.missingExternalIds.length;
+  assert.ok(frozenMissing > 1);
+  const reappeared = inspection.missingExternalIds[0];
+  // Fresh board: one frozen-missing job came back, one frozen-observed job
+  // left, and one brand-new job appeared.
+  const fresh = [
+    ...current.slice(0, 9),
+    normalized(reappeared),
+    normalized("brand-new-role"),
+  ];
+  const before = Number((await database.prepare(
+    "SELECT COUNT(*) AS count FROM jobs WHERE status='verified_open'"
+  ).first<{ count: number }>())?.count);
+  const result = await applyCanonicalSnapshot({
+    database,
+    snapshotId: guarded.snapshotId!,
+    idempotencyKey: "review-allow-drift-application",
+    expectedFingerprint: inspection.snapshot!.fingerprint,
+    reason: "Reviewed; busy board drifted, close only still-missing jobs.",
+    now: "2026-07-30T01:00:00.000Z",
+    allowDrift: true,
+    fetchSource: async () => ({ jobs: fresh }),
+  });
+  assert.equal(result.status, "applied");
+  assert.equal(result.closed, frozenMissing - 1);
+  assert.equal(
+    Number((await database.prepare(
+      "SELECT COUNT(*) AS count FROM jobs WHERE status='verified_open'"
+    ).first<{ count: number }>())?.count),
+    before - (frozenMissing - 1)
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM jobs WHERE external_id=?")
+      .bind(reappeared).first<{ status: string }>())?.status,
+    "verified_open"
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM jobs WHERE external_id='existing-9'")
+      .first<{ status: string }>())?.status,
+    "verified_open"
+  );
+});

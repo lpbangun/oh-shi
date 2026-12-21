@@ -70,6 +70,13 @@ async function recordScheduledCheck(
   observed: number,
   now: string
 ) {
+  // A held-back (quarantined) board is waiting for review; keep it fresh so
+  // the review always has a recent snapshot instead of backing off for days.
+  if (result.status === "quarantined") {
+    await database.prepare(`UPDATE company_sources SET next_check_at=? WHERE id=?`)
+      .bind(nextCheckAt("hot", source.id, now), source.id).run();
+    return;
+  }
   if (result.status !== "success" || !hash) {
     const failures = Number(source.consecutiveFailures || 0) + 1;
     await database.prepare(`UPDATE company_sources SET next_check_at=? WHERE id=?`)

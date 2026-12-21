@@ -106,6 +106,7 @@ export async function POST(request: Request) {
       idempotencyKey,
       expectedFingerprint,
       reason,
+      allowDrift: input.allowDrift === true,
     });
     const status = result.status === "applied"
       ? 200
