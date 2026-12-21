@@ -7,6 +7,8 @@ import {
   CHECK_TIERS,
   chooseCheckTier,
   nextCheckAfterFailure,
+  isRateLimitedError,
+  RATE_LIMITED_MAX_HOURS,
   nextCheckAt,
 } from "../lib/refresh-schedule";
 import { checkScheduledSource, selectDueSources } from "../lib/refresh-schedule-store";
@@ -67,6 +69,13 @@ test("failed boards back off and are capped at a week", () => {
   assert.ok(first >= 4 * 0.85 && first <= 4 * 1.15);
   assert.ok(third >= 16 * 0.85 && third <= 16 * 1.15);
   assert.ok(tenth <= CHECK_TIERS.dormant * 1.15);
+});
+
+test("rate-limited boards (429) never back off past 12 hours", () => {
+  const fifteenth = hours(NOW, nextCheckAfterFailure(15, "yc:keye", NOW, true));
+  assert.ok(fifteenth <= RATE_LIMITED_MAX_HOURS * 1.15);
+  assert.equal(isRateLimitedError("yc board keye returned 429"), true);
+  assert.equal(isRateLimitedError("greenhouse board x returned 404"), false);
 });
 
 test("content hash ignores order but sees any written field change", () => {
