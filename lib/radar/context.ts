@@ -40,7 +40,7 @@ export async function contextRaises(db: D1Database, offset: number, limit: numbe
   const rows = await db.prepare(`SELECT id, company_name AS companyName, company_domain AS companyDomain,
       round_type AS roundType, round_inferred AS roundInferred, announced_on AS announcedOn, industry,
       confirm_status AS confirmStatus, amount_usd AS amountUsd, source_url AS sourceUrl, source_kind AS sourceKind,
-      region, country
+      region, country, confidence, evidence_json AS evidenceJson
     FROM raises WHERE announced_on >= date('now', '-730 days')
     ORDER BY id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;

@@ -4,7 +4,7 @@
  * and writes batches to the app's protected /api/internal/radar routes.
  *
  * Usage: tsx scripts/radar/run.ts <job> [--max-calls=N] [--dry-run]
- * Jobs: profiles | form-d | news | x | linkedin | headcount | trackers | free-check | all-free
+ * Jobs: profiles | form-d | news | resolve-domains | x | linkedin | headcount | trackers | free-check | all-free
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
  *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
@@ -39,6 +39,7 @@ import { createDriver } from "../../lib/radar/free-check/driver";
 import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
+import { pacedFetcher, raisesNeedingDomain, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
 
 type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
 
@@ -601,6 +602,59 @@ async function runFreeCheckJob(companies: Company[]) {
   return { driver: driver.name, counts: result.counts, reliability: result.reliability, paid_enabled: { raise: Boolean(paid.raise), headcount: Boolean(paid.headcount) }, stored: written };
 }
 
+type DomainlessRaise = {
+  id: string; companyName: string; companyDomain: string | null; country: RaiseRecord["country"]; confidence: number;
+  announcedOn: string; sourceKind: string; sourceUrl: string; evidenceJson?: string;
+};
+
+/**
+ * Free domain resolution for raises stored without one (nearly all Form D).
+ * Verified domains are saved on the raise and queued for board discovery
+ * through /api/internal/radar/raise-domains. Env: RADAR_DOMAIN_MAX_RAISES (40),
+ * RADAR_DOMAIN_MAX_MINUTES (12).
+ */
+async function runResolveDomains() {
+  const maxRaises = Number(env.RADAR_DOMAIN_MAX_RAISES) >= 0 && env.RADAR_DOMAIN_MAX_RAISES ? Number(env.RADAR_DOMAIN_MAX_RAISES) : 40;
+  const deadline = Date.now() + (Number(env.RADAR_DOMAIN_MAX_MINUTES) || 12) * 60_000;
+  const stored: DomainlessRaise[] = probe
+    ? keptRaises.map((raise, index) => ({ ...raise, id: raise.id || `probe-${index}`, evidenceJson: JSON.stringify([raise.evidenceUrl]) }))
+    : await context<DomainlessRaise>("raises");
+  const targets = raisesNeedingDomain(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })), maxCalls || maxRaises);
+  const fetcher = pacedFetcher(fetch);
+  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string }> = [];
+  const misses: string[] = [];
+  let attempted = 0;
+  for (const raise of targets) {
+    if (Date.now() > deadline) break;
+    attempted += 1;
+    let evidence: string[] = [];
+    try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
+    evidence = [...new Set([raise.sourceUrl, ...evidence].filter(Boolean))];
+    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
+    const tried = outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ");
+    note("domains", Boolean(outcome.domain), `DOMAIN ${outcome.domain ? `FOUND ${outcome.domain} [${outcome.method}]` : "miss"} ${raise.companyName} :: ${tried}`);
+    if (!outcome.domain || !outcome.websiteUrl) { misses.push(raise.companyName); continue; }
+    found.push({
+      raiseId: raise.id, companyName: raise.companyName, domain: outcome.domain, websiteUrl: outcome.websiteUrl,
+      sourceKind: raise.sourceKind, evidenceUrl: raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl) || raise.sourceUrl,
+      announcedOn: raise.announcedOn,
+    });
+  }
+  if (attempted) counters.sources.domains = { seen: attempted, kept: found.length };
+  let written: unknown = null;
+  if (dryRun) {
+    console.log(`[dry-run] would attach ${found.length} raise domains; samples:\n${JSON.stringify(found.slice(0, 5), null, 1)}`);
+  } else if (found.length) {
+    const totals = { received: 0, registered: 0, raisesUpdated: 0, queued: 0 };
+    for (let index = 0; index < found.length; index += 100) {
+      const result: typeof totals = await api("/api/internal/radar/raise-domains", { method: "POST", body: JSON.stringify({ run_key: runKey, records: found.slice(index, index + 100) }) });
+      for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += Number(result[key]) || 0;
+    }
+    written = totals;
+  }
+  return { eligible: targets.length, attempted, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
+}
+
 /** Public list of who serves the model, at what price (probe runs only). */
 async function printOpenRouterEndpoints(model: string) {
   try {
@@ -639,7 +693,7 @@ async function probeSec() {
 }
 
 async function main() {
-  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "free-check", "all-free", "probe"];
+  const jobs = ["profiles", "form-d", "news", "resolve-domains", "x", "linkedin", "headcount", "trackers", "free-check", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
   const ledger = await openingLedger();
   const cache = await fileCache();
@@ -688,6 +742,8 @@ async function main() {
     await run("form-d", () => runFormD(companies, llm));
     await run("news", () => runNews(companies, llm));
   }
+  // After raises are written, so stored ids exist; before trackers, so new domains count.
+  if (["form-d", "news", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
