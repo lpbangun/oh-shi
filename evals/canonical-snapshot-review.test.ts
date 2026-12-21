@@ -95,7 +95,7 @@ async function fixture(t: test.TestContext) {
       last_successful_at TEXT, last_error TEXT,
       consecutive_failures INTEGER NOT NULL DEFAULT 0,
       review_notes TEXT NOT NULL DEFAULT '', quarantine_snapshot_id TEXT,
-      quarantine_application_id TEXT
+      quarantine_application_id TEXT, next_check_at TEXT
     )`),
     database.prepare(`CREATE TABLE canonical_source_snapshots (
       id TEXT PRIMARY KEY, run_id TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -245,13 +245,14 @@ test("reviewed mass deletion closes only frozen missing observations and replays
   );
   assert.deepEqual(
     await database.prepare(`SELECT discovery_status AS discoveryStatus,
-      last_successful_at AS lastSuccessfulAt,
+      last_successful_at AS lastSuccessfulAt, next_check_at AS nextCheckAt,
       quarantine_snapshot_id AS quarantineSnapshotId,
       quarantine_application_id AS quarantineApplicationId
       FROM company_sources WHERE id=?`).bind(source.id).first(),
     {
       discoveryStatus: "active",
-      lastSuccessfulAt: "2026-07-29T00:00:00.000Z",
+      lastSuccessfulAt: "2026-07-30T01:00:00.000Z",
+      nextCheckAt: "2026-07-30T01:00:00.000Z",
       quarantineSnapshotId: null,
       quarantineApplicationId: null,
     }

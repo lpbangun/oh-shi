@@ -447,11 +447,13 @@ export async function applyCanonicalSnapshot(options: {
   const applicationStatementIndex = statements.length - 1;
   statements.push(database.prepare(`UPDATE company_sources SET
     discovery_status='active', quarantine_snapshot_id=NULL,
-    quarantine_application_id=NULL, last_attempted_at=?,
-    last_error=NULL, consecutive_failures=0
+    quarantine_application_id=NULL, last_attempted_at=?, last_successful_at=?,
+    last_error=NULL, consecutive_failures=0, next_check_at=?
     WHERE id=? AND discovery_status='applying_quarantine'
       AND quarantine_snapshot_id=? AND quarantine_application_id=?`).bind(
-        now, snapshot.sourceId, snapshotId, idempotencyKey
+        // The apply re-fetched the board, so it counts as a good fetch, and the
+        // board is due at once so the scheduler re-hashes it and picks its tier.
+        now, now, now, snapshot.sourceId, snapshotId, idempotencyKey
       ));
   try {
     const results = await database.batch(statements);
