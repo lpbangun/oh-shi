@@ -17,6 +17,7 @@ import {
 } from "./refresh-alarms";
 import { TEST_CANARY, getTestCanary, recordLastRefreshRun } from "./pipeline-status";
 import { HostPacer, applyProviderCaps } from "./host-pacer";
+import { addYcFallbackSources } from "./board-fallback";
 
 export { TRACKED_BOARDS, isBoardTracked } from "./tracked-boards";
 export { retryCanonicalFetch } from "./canonical-fetch-retry";
@@ -192,6 +193,11 @@ export async function refreshCanonicalBoards(options: {
       : successful.length < sources.length ? "partial_success" : "success",
     sources: results,
   };
+  // Companies still showing no open jobs get their YC jobs page as an extra
+  // board when the registry knows their YC slug (checked from next run).
+  const fallbackSources = await addYcFallbackSources(database, now);
+  (summary as typeof summary & { fallback_sources_added: number }).fallback_sources_added =
+    fallbackSources.length;
   await recordLastRefreshRun(database, {
     runId,
     finishedAt: new Date().toISOString(),
