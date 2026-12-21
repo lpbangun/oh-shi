@@ -1,5 +1,8 @@
 import { env } from "cloudflare:workers";
-import { getChangesForCompany, getCompanyById, getCompanyBySlug, getJobsForCompany, searchJobs } from "@/lib/data";
+import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobsForCompany, searchJobs } from "@/lib/data";
+import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
+import { CANARY_BOARDS } from "@/lib/refresh-alarms";
+import { CHECK_TIERS } from "@/lib/refresh-schedule";
 import { parseJobSearch } from "@/lib/job-search";
 import { readChangeFeed } from "@/lib/change-feed";
 import { handleMcpHttp, radarTools } from "@/lib/radar/mcp";
@@ -37,6 +40,26 @@ function tools() {
       return listTrackers(db, { view, limit, offset: 0 });
     },
     listXSignals: ({ company, limit }) => recentXSignals(db, { companyDomain: company, limit }),
+    getCoverage: () => getCoverageMetrics(),
+    async listBoards({ company }) {
+      const all = await listPublicBoards(db);
+      const boards = company ? all.filter((board) => board.companyId === company) : all;
+      return {
+        total: boards.length,
+        ...(company ? { discoveryStatus: deriveDiscoveryStatus(boards) } : {}),
+        boards: boards.slice(0, 200),
+      };
+    },
+    async getPipelineHealth() {
+      const now = new Date().toISOString();
+      return {
+        lastRun: await getLastRefreshRun(db),
+        canaries: CANARY_BOARDS,
+        testCanary: await getTestCanary(db, now),
+        checkTierHours: CHECK_TIERS,
+        closeAfterCleanMisses: 2,
+      };
+    },
   });
 }
 

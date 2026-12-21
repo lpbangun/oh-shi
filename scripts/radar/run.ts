@@ -466,10 +466,14 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   };
 }
 
+// Step 4 paid fallback (Treg LinkedIn job search, ~$0.00045/call). Off unless LINKEDIN_FALLBACK=on.
+// Zero-job companies go first, since those are the ones the free boards can't explain.
 async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
+  if ((env.LINKEDIN_FALLBACK ?? "off").toLowerCase() !== "on") return { skipped: "LINKEDIN_FALLBACK is off" };
   const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
   const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
     .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
+    .sort((a, b) => Number(a.openJobCount !== 0) - Number(b.openJobCount !== 0))
     .slice(0, maxCalls || 60);
   const rows = [];
   let calls = 0;

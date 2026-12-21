@@ -165,3 +165,20 @@ test("a throttled board (HTTP 429) does not count as broken", async () => {
   assert.equal(newlyBrokenBoards([source], [result("yc board acme returned 429")]).length, 0);
   assert.equal(newlyBrokenBoards([source], [result("yc board acme returned 500")]).length, 1);
 });
+
+test("the MCP server offers coverage, board and pipeline-health tools when wired", async () => {
+  const { radarTools } = await import("../lib/radar/mcp");
+  const base = {
+    searchJobs: async () => ({}), getCompany: async () => ({}), listRaises: async () => ({}),
+    listChanges: async () => ({}), getTrackers: async () => ({}), listXSignals: async () => ({}),
+  };
+  assert.equal(radarTools(base).length, 6);
+  const tools = radarTools({
+    ...base,
+    getCoverage: async () => ({ verifiedOpenJobs: 3 }),
+    listBoards: async ({ company }) => ({ company }),
+    getPipelineHealth: async () => ({ lastRun: null }),
+  });
+  assert.deepEqual(tools.map((item) => item.name).slice(6), ["get_coverage", "list_boards", "get_pipeline_health"]);
+  assert.deepEqual(await tools.find((item) => item.name === "list_boards")!.run({ company: "c1" }), { company: "c1" });
+});
