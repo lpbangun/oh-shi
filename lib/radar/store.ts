@@ -9,6 +9,7 @@ import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
 import { monthKey, type SpendKind } from "./spend";
 import { FREE_CHECK_SCHEMA_STATEMENTS } from "./free-check/schema-sql";
+import { discoveryCandidateId } from "./domain-resolve";
 
 const ready = new WeakSet<object>();
 
@@ -311,4 +312,54 @@ export async function freeCheckHistory(db: D1Database, now = new Date()) {
   const rows = await db.prepare(`SELECT method, SUM(attempts) AS attempts, SUM(answered) AS answered, SUM(blocked) AS blocked, SUM(errors) AS errors
     FROM free_check_ledger WHERE day >= ? GROUP BY method ORDER BY method`).bind(since).all();
   return rows.results;
+}
+
+// ------------------------------------------------------ raise domains -> discovery
+
+export type RaiseDomainInput = {
+  raiseId: string;
+  companyName: string;
+  domain: string;
+  websiteUrl: string;
+  /** Queue for board discovery (only when the evidence source permits it). */
+  queue: boolean;
+  note?: string;
+};
+
+/**
+ * Saves a verified domain on a raise that had none (never overwrites one) and,
+ * when `queue` is set, adds the domain to discovery_queue as 'discovered'.
+ * The queue insert is idempotent: an existing row for the domain, whatever its
+ * status, is left untouched. discovery_queue itself is created by lib/data.ts.
+ */
+export async function attachRaiseDomains(db: D1Database, rows: RaiseDomainInput[], now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  let raisesUpdated = 0;
+  let queued = 0;
+  for (const group of chunks(rows, 25)) {
+    const statements: D1PreparedStatement[] = [];
+    const kinds: Array<"raise" | "queue"> = [];
+    for (const row of group) {
+      statements.push(db.prepare(`UPDATE raises SET company_domain=?, company_key=?, updated_at=?,
+          evidence_json = CASE WHEN instr(evidence_json, ?) > 0 THEN evidence_json ELSE json_insert(evidence_json, '$[#]', ?) END
+        WHERE id=? AND company_domain IS NULL`)
+        .bind(row.domain, row.domain, now, row.websiteUrl, row.websiteUrl, row.raiseId));
+      kinds.push("raise");
+      if (!row.queue) continue;
+      statements.push(db.prepare(`INSERT INTO discovery_queue (
+          id, normalized_domain, company_name, website_url, status, first_discovered_at, review_notes
+        ) VALUES (?, ?, ?, ?, 'discovered', ?, ?)
+        ON CONFLICT(normalized_domain) DO NOTHING`)
+        .bind(discoveryCandidateId(row.domain), row.domain, row.companyName, row.websiteUrl, now,
+          (row.note || "Queued from a funding raise; domain verified on the company homepage.").slice(0, 300)));
+      kinds.push("queue");
+    }
+    const results = await db.batch(statements);
+    results.forEach((result, index) => {
+      const changes = result.meta?.changes ?? 0;
+      if (kinds[index] === "raise") raisesUpdated += changes;
+      else queued += changes;
+    });
+  }
+  return { raisesUpdated, queued };
 }
