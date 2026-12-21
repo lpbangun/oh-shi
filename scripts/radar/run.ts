@@ -403,7 +403,10 @@ async function runFormDDays(companies: Company[], llm: LlmDeps, state: RunState,
     state.formDDays = [...done].sort().slice(-400);
     await saveState(stateName, state);
   }
-  counters.sources["form-d"] = { seen: report.filings, kept: report.raises, ...(report.days === 0 && report.errors.length ? { error: report.errors[0] } : {}) };
+  // Every day already read (a re-run): nothing new to judge, so no health line.
+  if (report.days || report.errors.length) {
+    counters.sources["form-d"] = { seen: report.filings, kept: report.raises, ...(report.days === 0 && report.errors.length ? { error: report.errors[0] } : {}) };
+  }
   return report;
 }
 
