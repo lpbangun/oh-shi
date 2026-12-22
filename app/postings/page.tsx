@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import { PostingsExplorer } from "@/app/home/PostingsExplorer";
 import { getPostingsFacets, queryPostings } from "@/lib/home/postings";
 import { postingsSearchParams, readPostingsFilters } from "@/lib/home/postings-shared";
 import "@/app/home/postings.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Postings",
+export const metadata = pageMeta({
+  title: "Startup job postings",
   description: "Open startup roles in the US and Canada, read from company careers pages, newest first.",
-  alternates: { canonical: "/postings" },
-};
+  path: "/postings",
+});
 
 export default async function PostingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const asked = new URLSearchParams();

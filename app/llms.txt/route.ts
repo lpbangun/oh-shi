@@ -94,6 +94,10 @@ and max_years=3. visa=offered keeps only postings that promise sponsorship. Send
 exclude_companies=acme,example.com with each request to leave companies out; the list is not
 stored, and names that match no company come back in unknown_excluded_companies.
 Read the posting before you apply: the rules can miss an unusual sentence.
+MCP and format=short answers also give company_past_h1b, from US Labor Department and immigration
+agency records: how many H-1B petitions were approved for the company (new and renewed) and the
+latest US fiscal year (it ends on 30 September). It is about the company, not the job, and it is
+no promise. "no record found" is not a "no": a company can be new, or use another legal name.
 
 Alarm testing: /api/v1/pipeline lists canary boards checked every run and a
 deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operator

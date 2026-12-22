@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { companyMeta } from "@/lib/page-meta";
 import { env } from "cloudflare:workers";
 import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyOutlook } from "@/lib/raises-view";
 import "../../home/raises.css";
@@ -19,6 +21,11 @@ import { shortDate } from "@/lib/home/long-open";
 export const dynamic = "force-dynamic";
 
 const nf = new Intl.NumberFormat("en-US");
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const company = await getCompanyBySlug((await params).slug).catch(() => null);
+  return company ? companyMeta(company) : { title: "Company | OH SHI", robots: { index: false } };
+}
 
 export default async function CompanyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

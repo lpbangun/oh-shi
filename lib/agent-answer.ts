@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { planJobSearch, searchJobs } from "./data";
 import { parseJobSearch, type JobSearchInput } from "./job-search";
 import { meaningModel, searchByMeaning } from "./meaning-search";
+import { pastH1b } from "./h1b";
 import { compactJob } from "./radar/mcp";
 
 /** How far back an agent's search looks when the request names no period. */
@@ -73,6 +74,7 @@ export async function answerJobSearch(params: URLSearchParams) {
   ]);
   const words = mixed ? null : await searchJobs(query);
   const result = mixed || { ...words!, jobs: words!.jobs.map((job) => compactJob(job)) };
+  const h1b = await pastH1b(env.DB, result.jobs.flatMap((job) => job.company_domain || []));
   const warnings = [
     ...query.warnings,
     ...(mixed?.notApplied ? [`No open job here has ${mixed.notApplied}, so these results do not use it. If you meant it as a limit, tell the person that we have none.`] : []),
@@ -88,6 +90,6 @@ export async function answerJobSearch(params: URLSearchParams) {
     ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
     ...(result.jobs.length || older ? {} : { hint: "No open job matches all of this. Use fewer words, or other job titles for the same work." }),
     ...(result.nextOffset === null ? {} : { next_offset: result.nextOffset }),
-    jobs: result.jobs,
+    jobs: h1b ? result.jobs.map((job) => ({ ...job, company_past_h1b: job.company_domain ? h1b(job.company_domain) : null })) : result.jobs,
   };
 }

@@ -1393,6 +1393,39 @@ function withDescriptionContract(job: Job): Job {
   };
 }
 
+/**
+ * Bulk export, page by page: one D1 read of `pageSize` jobs at a time (keyset
+ * on id), each written out before the next is read. Building the whole file
+ * in memory (all jobs with descriptions, open and closed) exceeded the Worker
+ * resource limit (Cloudflare 1102) once the site passed ~10k stored jobs.
+ */
+export async function* exportJobPages(includeClosed = true, pageSize = 400) {
+  await ensureDatabase();
+  const companies = await listCompanies();
+  const companiesById = new Map(companies.map((company) => [company.id, company]));
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const result = await env.DB.prepare(
+      `SELECT ${jobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, pageSize).all<Job>();
+    const rows = result.results;
+    if (!rows.length) return;
+    yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
+    if (rows.length < pageSize) return;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+/** Cheap validator for the export: changes when any job row changes. */
+export async function jobExportVersion() {
+  await ensureDatabase();
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
+  ).first<{ n: number; seen: string | null; closed: string | null }>();
+  return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
+}
+
 export async function listJobs(includeClosed = false): Promise<Job[]> {
   const [storedJobs, companies] = await Promise.all([
     listStoredJobs(includeClosed),

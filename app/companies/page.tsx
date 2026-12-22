@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { listCompanyRows } from "@/lib/home/companies";
@@ -14,11 +14,11 @@ import "@/app/home/postings.css";
 import "./companies.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Companies",
+export const metadata = pageMeta({
+  title: "Startups that hire",
   description: "Startups in the US and Canada that we follow, with stage, latest raise, open jobs and new jobs in the last 30 days.",
-  alternates: { canonical: "/companies" },
-};
+  path: "/companies",
+});
 
 const nf = new Intl.NumberFormat("en-US");
 const NUMBER_COLUMNS = new Set<CompanySort>(["amount", "raised", "open", "fresh"]);

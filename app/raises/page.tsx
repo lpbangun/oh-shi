@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import {
@@ -10,10 +10,11 @@ import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Recent raises — OH SHI",
+export const metadata = pageMeta({
+  title: "Recent raises",
   description: "US and Canada startup funding rounds from the last 30 days, with receipts and the hiring status of each company.",
-};
+  path: "/raises",
+});
 
 const DAY_OPTIONS = [7, 30, 90];
 const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (pre-seed, seed, A)"], ["late", "Late (B and later)"]];
