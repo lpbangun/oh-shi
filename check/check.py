@@ -58,10 +58,24 @@ def text(h):
 
 # ---------------- site ----------------
 
-def site_jobs():
+def site_jobs(include_closed=True):
     s, b, _ = get(SITE + "/exports/jobs.jsonl", timeout=600)
-    assert s == 200, s
-    return [json.loads(l) for l in b.splitlines() if l.strip()]
+    if s == 200:
+        return [json.loads(l) for l in b.splitlines() if l.strip()]
+    print(f"jobs export returned {s}; falling back to paginated /api/v1/jobs", flush=True)
+    out = []
+    for status in (["verified_open", "verified_closed"] if include_closed else ["verified_open"]):
+        cur = None
+        while True:
+            url = SITE + f"/api/v1/jobs?limit=100&status={status}" + (f"&cursor={urllib.parse.quote(cur)}" if cur else "")
+            st, d = getj(url)
+            if st != 200 or not d:
+                print("page failed", st, url, flush=True); break
+            out += d["data"]
+            cur = (d.get("page") or {}).get("next_cursor")
+            if not cur or not d["data"]:
+                break
+    return out
 
 
 def site_companies():
@@ -311,7 +325,7 @@ def resolve_board(item):
 
 def mode_recall(prereg="prereg/recall-sample.md", want=30):
     items = parse_prereg(prereg)
-    J = site_jobs()
+    J = site_jobs(include_closed=False)
     O = [j for j in J if j["status"] == "verified_open"]
     by_ext = {str(j["externalId"]): j for j in O}
     by_url = {(j["canonicalUrl"] or "").rstrip("/").lower(): j for j in O}

@@ -1,2 +1,2 @@
 recall
-# (step3 recall retry, longer export timeout)
+# (step3 recall retry, paginated API fallback)
