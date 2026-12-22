@@ -56,7 +56,7 @@ export const CANARIES: Record<string, CompanyIdentity[]> = {
  */
 export const FEED_CANARIES: Record<string, string[]> = {
   greenhouse: ["stripe", "airbnb", "discord", "figma"],
-  lever: ["plaid", "palantir", "netflix"],
+  lever: ["palantir", "zoox", "spotify"],
   ashby: ["ramp", "linear", "notion", "openai"],
   workable: ["huggingface", "workable"],
   recruitee: ["recruitee", "bunq"],
