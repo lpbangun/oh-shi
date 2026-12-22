@@ -18,7 +18,7 @@ Use this order for every data or AI need. Do not skip a step.
 
 ### Paid calls in the code
 
-- **One shared limit.** `PAID_MONTHLY_CAP_USD` covers all paid data and AI calls together (default $10 a month; hosting is not in it). `0` stops all paid calls. Do not raise it without the owner.
+- **One shared limit.** `PAID_MONTHLY_CAP_USD` covers all paid data and AI calls together (default $5 a month; hosting is not in it, and AI has $3 and Treg $2 of it). `0` stops all paid calls. Do not raise it without the owner.
 - **Each step has its own limit and off switch.** Treg endpoints are listed in `TREG_STEPS` (`lib/radar/treg.ts`) with a price, a monthly cap and a step name. `PAID_STEPS_OFF=x-search,llm` stops steps by name. An endpoint that is not in the list is refused.
 - **Each cent goes in the ledger.** Call Treg through `tregCall` and AI models through `completeJson`, with the ledger from `openRunLedger` (`scripts/radar/ledger.ts`). Do not call a paid API with a plain `fetch`.
 - Paid calls that you make by hand through a connector are not in the ledger. Write their total cost in the project thread.

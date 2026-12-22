@@ -185,9 +185,10 @@ test("Paid calls stop at the shared cap, at the step cap and at an off switch", 
   const never = (async () => { throw new Error("must not be called"); }) as typeof fetch;
   const refused = (endpoint: string, config: Record<string, string>, ledger: ReturnType<typeof memorySpendLedger>, reason: RegExp) =>
     assert.rejects(tregCall(endpoint, { method: "GET" }, { config: tregConfigFromEnv({ ...env, ...config })!, ledger, fetcher: never }), reason);
-  assert.equal(totalCapFromEnv({}), 10);
-  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "" }), 10, "empty GitHub variable means unset");
+  assert.equal(totalCapFromEnv({}), 5);
+  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "" }), 5, "empty GitHub variable means unset");
   assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "0" }), 0);
+  assert.ok(tregConfigFromEnv(env)!.monthlyCapUsd + llmConfigFromEnv({ LLM_API_KEY: "k" })!.monthlyBudgetUsd <= totalCapFromEnv({}), "the default AI and Treg limits fit inside the shared cap");
   assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "$10" }), 0, "an unreadable cap stops paid calls");
   await refused(x, {}, memorySpendLedger({ llm: 2, treg: 1 }, 3), /paid_monthly_cap_reached/);
   await refused(x, { TREG_MONTHLY_CAP_USD: "0" }, memorySpendLedger(), /treg_monthly_cap_reached/);

@@ -26,8 +26,8 @@ with cron.
 | `headcount` | Exact LinkedIn employee count for companies with openings | 5th of month 13:45, after the free check has had its turn | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
 
 Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
-to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `PAID_MONTHLY_CAP_USD` (default 10)
-for all paid calls together, and under it `TREG_MONTHLY_CAP_USD` (default 5),
+to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `PAID_MONTHLY_CAP_USD` (default 5)
+for all paid calls together, and under it `TREG_MONTHLY_CAP_USD` (default 2),
 `LLM_MONTHLY_BUDGET_USD` (default 3) and one cap per Treg endpoint (`TREG_STEPS`
 in `lib/radar/treg.ts`). Spend is saved during the run, so a cancelled run counts too. Every run starts from the stored
 month-to-date spend and stops calling once a cap is reached. If spend cannot be
@@ -43,9 +43,9 @@ commit them or paste them into chat.
 | `OH_SHI_BASE_URL` | variable | Already used by the refresh workflows |
 | `OH_SHI_INGEST_TOKEN` | secret | Already used; authorizes `/api/internal/radar/*` |
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
-| `PAID_MONTHLY_CAP_USD` | variable | Optional, default 10. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
+| `PAID_MONTHLY_CAP_USD` | variable | Optional, default 5. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
 | `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount and HQ lookup), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
-| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5; `0` stops Treg |
+| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 2; `0` stops Treg |
 | `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
 | `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |

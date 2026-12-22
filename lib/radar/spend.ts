@@ -18,8 +18,8 @@ export type SpendRecord = {
   note?: string;
 };
 
-/** Suggested to the owner on 2026-12-22; change the repository variable, not this. */
-export const DEFAULT_TOTAL_CAP_USD = 10;
+/** Set by the owner on 2026-12-22: $5 here plus $5 for Cloudflare keeps the total at $10. */
+export const DEFAULT_TOTAL_CAP_USD = 5;
 
 type Env = Record<string, string | undefined>;
 

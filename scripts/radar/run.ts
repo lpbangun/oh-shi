@@ -14,7 +14,7 @@
  * fundable-audit: 10 recent small rounds from Fundable ($0.60), recall of our list.
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
- *      PAID_MONTHLY_CAP_USD (default 10, shared by all paid calls, 0 = none), PAID_STEPS_OFF (see AGENTS.md)
+ *      PAID_MONTHLY_CAP_USD (default 5, shared by all paid calls, 0 = none), PAID_STEPS_OFF (see AGENTS.md)
  *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
  *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): free-check only: raises the free sources could not answer, aviato.companies.funding_rounds, $0.01 each
  *      HEADCOUNT_PROVIDER=blitz (optional, default scrapecreators): blitzapi.companies.enrich, $0.001 per hit

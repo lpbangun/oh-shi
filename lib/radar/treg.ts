@@ -3,7 +3,7 @@
  * MCP connector), sends a per-call USD ceiling, tags every call with a
  * customer meta key so Treg's own daily cap applies, and refuses to call once
  * the month-to-date ledger reaches the step's cap, TREG_MONTHLY_CAP_USD
- * (default 5) or the cap shared by all paid calls (PAID_MONTHLY_CAP_USD).
+ * (default 2) or the cap shared by all paid calls (PAID_MONTHLY_CAP_USD).
  * An endpoint must be listed in TREG_STEPS, else the call is refused.
  *
  * Endpoints used, all direct provider ids (never routed `treg.*` ids, which
@@ -75,7 +75,7 @@ export function tregConfigFromEnv(env: Record<string, string | undefined>): Treg
   return {
     token,
     baseUrl: (env.TREG_BASE_URL?.trim() || "https://treg.to").replace(/\/+$/, ""),
-    monthlyCapUsd: Number.isFinite(cap) && cap >= 0 ? cap : 5,
+    monthlyCapUsd: Number.isFinite(cap) && cap >= 0 ? cap : 2,
     perCallMaxUsd: 0.01,
     customer: env.TREG_CUSTOMER?.trim() || "ohshi_radar",
     stepsOff: paidStepsOff(env),
