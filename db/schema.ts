@@ -609,3 +609,14 @@ export const historyDates = sqliteTable("history_dates", {
   firstSeenAt: text("first_seen_at").notNull(),
   previousFirstSeenAt: text("previous_first_seen_at").notNull(),
 });
+
+/** Past H-1B sponsorship by company domain, from US government records (lib/h1b.ts). */
+export const h1bSponsors = sqliteTable("h1b_sponsors", {
+  domain: text("domain").primaryKey(),
+  employer: text("employer").notNull(),
+  requests: integer("requests").notNull(),
+  lastRequest: text("last_request").notNull(),
+  approved: integer("approved").notNull(),
+  lastApprovedYear: integer("last_approved_year"),
+  run: text("run").notNull(),
+});
