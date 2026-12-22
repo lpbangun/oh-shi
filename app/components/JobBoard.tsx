@@ -404,10 +404,10 @@ export function JobBoard({
       <div className="strip">
         <div className="wrap">
           <div className="strip-top">
-            <h1>Startup jobs, <em>verified every two hours.</em></h1>
-            <Link href="/about" className="strip-more">How this works →</Link>
+            <h1>Startup jobs, <em>verified at least twice a day.</em></h1>
+            <Link href="/how-it-works" className="strip-more">How this works →</Link>
           </div>
-          <p>We recheck each active canonical board every two hours and write down exactly what moved.</p>
+          <p>Busy and recently funded boards are rechecked every 8 hours, quiet ones less often, and we write down exactly what moved.</p>
         </div>
       </div>
 

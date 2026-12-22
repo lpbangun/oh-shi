@@ -81,6 +81,11 @@ async function fixture(t: test.TestContext) {
       match_score_bps INTEGER NOT NULL,
       UNIQUE(provider, source_id, external_id)
     )`),
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
+    )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL,
       board_id TEXT NOT NULL, careers_url TEXT NOT NULL,
@@ -90,7 +95,7 @@ async function fixture(t: test.TestContext) {
       last_successful_at TEXT, last_error TEXT,
       consecutive_failures INTEGER NOT NULL DEFAULT 0,
       review_notes TEXT NOT NULL DEFAULT '', quarantine_snapshot_id TEXT,
-      quarantine_application_id TEXT
+      quarantine_application_id TEXT, next_check_at TEXT
     )`),
     database.prepare(`CREATE TABLE canonical_source_snapshots (
       id TEXT PRIMARY KEY, run_id TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -240,13 +245,14 @@ test("reviewed mass deletion closes only frozen missing observations and replays
   );
   assert.deepEqual(
     await database.prepare(`SELECT discovery_status AS discoveryStatus,
-      last_successful_at AS lastSuccessfulAt,
+      last_successful_at AS lastSuccessfulAt, next_check_at AS nextCheckAt,
       quarantine_snapshot_id AS quarantineSnapshotId,
       quarantine_application_id AS quarantineApplicationId
       FROM company_sources WHERE id=?`).bind(source.id).first(),
     {
       discoveryStatus: "active",
-      lastSuccessfulAt: "2026-07-29T00:00:00.000Z",
+      lastSuccessfulAt: "2026-07-30T01:00:00.000Z",
+      nextCheckAt: "2026-07-30T01:00:00.000Z",
       quarantineSnapshotId: null,
       quarantineApplicationId: null,
     }
@@ -336,6 +342,11 @@ test("snapshot-review migration upgrades legacy guard tables without rewriting r
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB") as unknown as D1Database;
   await database.batch([
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
+    )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL,
       board_id TEXT NOT NULL
@@ -392,5 +403,55 @@ test("snapshot-review migration upgrades legacy guard tables without rewriting r
       "SELECT COUNT(*) AS count FROM canonical_snapshot_applications"
     ).first<{ count: number }>())?.count),
     0
+  );
+});
+
+test("allowDrift closes only jobs missing from both the frozen snapshot and the fresh board", async (t) => {
+  const database = await fixture(t);
+  const current = Array.from({ length: 10 }, (_, index) => normalized(`existing-${index}`));
+  const guarded = await persistCanonicalSource(
+    database, source, current, "2026-07-30T00:00:00.000Z", "guarded-allow-drift"
+  );
+  const inspection = await inspectCanonicalSnapshot(database, guarded.snapshotId!);
+  const frozenMissing = inspection.missingExternalIds.length;
+  assert.ok(frozenMissing > 1);
+  const reappeared = inspection.missingExternalIds[0];
+  // Fresh board: one frozen-missing job came back, one frozen-observed job
+  // left, and one brand-new job appeared.
+  const fresh = [
+    ...current.slice(0, 9),
+    normalized(reappeared),
+    normalized("brand-new-role"),
+  ];
+  const before = Number((await database.prepare(
+    "SELECT COUNT(*) AS count FROM jobs WHERE status='verified_open'"
+  ).first<{ count: number }>())?.count);
+  const result = await applyCanonicalSnapshot({
+    database,
+    snapshotId: guarded.snapshotId!,
+    idempotencyKey: "review-allow-drift-application",
+    expectedFingerprint: inspection.snapshot!.fingerprint,
+    reason: "Reviewed; busy board drifted, close only still-missing jobs.",
+    now: "2026-07-30T01:00:00.000Z",
+    allowDrift: true,
+    fetchSource: async () => ({ jobs: fresh }),
+  });
+  assert.equal(result.status, "applied");
+  assert.equal(result.closed, frozenMissing - 1);
+  assert.equal(
+    Number((await database.prepare(
+      "SELECT COUNT(*) AS count FROM jobs WHERE status='verified_open'"
+    ).first<{ count: number }>())?.count),
+    before - (frozenMissing - 1)
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM jobs WHERE external_id=?")
+      .bind(reappeared).first<{ status: string }>())?.status,
+    "verified_open"
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM jobs WHERE external_id='existing-9'")
+      .first<{ status: string }>())?.status,
+    "verified_open"
   );
 });

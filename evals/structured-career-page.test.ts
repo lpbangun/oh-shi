@@ -86,7 +86,7 @@ test("structured JobPosting requires an actionable, current, US first-party role
   );
 });
 
-test("semantic career detail fallback requires title, apply action, requisition, and US evidence", () => {
+test("semantic career detail fallback requires title, apply action, requisition, and US or Canada evidence", () => {
   const html = `<html><body>
     <h1 class="job-title">Applied AI Engineer</h1>
     <div class="job-post-location">Remote US</div>
@@ -106,6 +106,13 @@ test("semantic career detail fallback requires title, apply action, requisition,
   assert.equal(
     parseStructuredCareerPage(
       html.replace("Remote US", "Remote Canada"),
+      "https://example.com/careers/position/R3070"
+    ).length,
+    1
+  );
+  assert.equal(
+    parseStructuredCareerPage(
+      html.replace("Remote US", "Remote Germany"),
       "https://example.com/careers/position/R3070"
     ).length,
     0

@@ -1,0 +1,46 @@
+/* /how-it-works. Prefix hm-. Built on design-a.css primitives. */
+.hm-head { padding: 72px 0 40px; }
+.hm-head .a-lede { margin-top: 20px; }
+
+.hm-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); }
+.hm-strip > div { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-width: 0; }
+.hm-strip dt { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.hm-strip small { font-size: 16px; letter-spacing: 0; color: var(--muted); }
+.hm-when { font-family: var(--font-display); font-weight: 500; font-size: 20px; letter-spacing: -0.02em; line-height: 1.2; }
+
+.hm-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 60px; margin-top: 56px; }
+.hm-toc ul { list-style: none; position: sticky; top: 104px; }
+.hm-toc a { display: block; padding: 6px 0; font-size: 14px; color: var(--ink2); }
+.hm-toc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.hm-section { padding: 0 0 56px; scroll-margin-top: 104px; }
+.hm-section + .hm-section { border-top: 1px solid var(--line); padding-top: 40px; }
+.hm-body { margin-top: 16px; display: grid; gap: 20px; }
+.hm-body p { font-size: 16px; line-height: 1.6; color: var(--ink2); max-width: 68ch; }
+
+.hm-facts > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 14px 0; border-top: 1px solid var(--line); }
+.hm-facts > div:last-child { border-bottom: 1px solid var(--line); }
+.hm-facts dt { font-size: 15px; font-weight: 500; line-height: 1.5; }
+.hm-facts dd { font-size: 15px; line-height: 1.55; color: var(--ink2); max-width: 62ch; }
+
+.hm-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 15px; }
+.hm-table th, .hm-table td { padding: 11px 0; border-bottom: 1px solid var(--line); text-align: left; font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; color: var(--ink); background: none; }
+.hm-table thead th { font-size: 13px; color: var(--muted); }
+.hm-table th + th, .hm-table td { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.hm-links { list-style: none; display: grid; gap: 8px; }
+.hm-links a { font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.hm-inline { font-size: inherit; }
+
+@media (max-width: 900px) {
+  .hm-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 32px; }
+  .hm-toc ul { position: static; columns: 2; column-gap: 24px; }
+  .hm-toc li { break-inside: avoid; }
+  .hm-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .hm-head { padding: 40px 0 28px; }
+  .hm-strip { padding: 18px; }
+  .hm-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .hm-table th + th, .hm-table td { width: 76px; }
+}

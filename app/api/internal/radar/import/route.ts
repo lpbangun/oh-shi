@@ -6,6 +6,8 @@ import {
   persistTrackers, persistXPosts, recordSpend,
 } from "@/lib/radar/store";
 import type { RaiseRecord } from "@/lib/radar/raises";
+import { validateCompanyFunding, type CompanyFundingRecord } from "@/lib/radar/funding-stage";
+import { persistCompanyFunding } from "@/lib/funding-store";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,11 @@ export async function POST(request: Request) {
     });
     if (errors.length) return Response.json({ error: "Invalid raises; nothing written.", errors }, { status: 400, headers });
     stored = (await persistRaises(db, parsed)).stored;
+  } else if (kind === "company_funding") {
+    const parsed = records.map(validateCompanyFunding);
+    const errors = parsed.flatMap((result, index) => typeof result === "string" ? [{ index, field: result }] : []);
+    if (errors.length) return Response.json({ error: "Invalid company funding; nothing written.", errors }, { status: 400, headers });
+    stored = await persistCompanyFunding(db, parsed as CompanyFundingRecord[]);
   } else if (kind === "x_posts") {
     stored = await persistXPosts(db, records as Parameters<typeof persistXPosts>[1]);
   } else if (kind === "linkedin") {

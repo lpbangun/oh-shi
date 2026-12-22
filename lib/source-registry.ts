@@ -7,6 +7,10 @@ export type AtsProvider =
   | "personio"
   | "smartrecruiters"
   | "yc"
+  | "gem"
+  | "rippling"
+  | "breezy"
+  | "bamboohr"
   | "structured"
   | "manual";
 export type DiscoveryAccess = "public_page" | "manual_import" | "awaiting_permission";

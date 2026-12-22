@@ -1,19 +1,30 @@
 name: Radar
 
 # Free jobs run daily. Paid jobs (Treg) run on sparse schedules sized to stay
-# under TREG_MONTHLY_CAP_USD (default $5): X every 2 days, LinkedIn weekly,
-# headcount monthly. LLM jobs run at 12:00-14:00 UTC, DeepSeek's off-peak.
+# under TREG_MONTHLY_CAP_USD (default $2): LinkedIn weekly, headcount monthly.
+# X runs daily on Treg's free allowance. The Fundable recall audit
+# (fundable-audit, $0.60 a run) has no schedule: the owner has not approved it.
+# News search runs every 3 hours on weekdays and every 6 hours at weekends: it
+# is free with TINYFISH_API_KEY, else about $0.03 a day through Treg.
+# Each source keeps a cursor (finished Form D days, seen links) in .radar-cache,
+# so runs do not read the same filing or story twice.
 on:
+  push:
+    # One-off 90-day backfill: change this file on the branch to start it.
+    branches: [claude/project-thread-wk1unl]
+    paths: [.github/radar-backfill.trigger]
   schedule:
-    - cron: "15 12 * * *"    # profiles, Form D, news, trackers (free)
-    - cron: "0 13 */2 * *"   # X signals
+    - cron: "15 12 * * *"    # profiles, Form D, news feeds, news search, trackers (free)
+    - cron: "0 13 * * *"     # X signals (Treg free allowance, getxapi fallback)
+    - cron: "50 */3 * * 1-5"  # news search, weekdays
+    - cron: "50 */6 * * 0,6"  # news search, weekends
     - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
-    - cron: "45 13 1 * *"    # headcount snapshots
+    - cron: "45 13 5 * *"    # headcount snapshots; on the 5th, so the daily free check goes first
     - cron: "30 14 * * *"    # free raise confirmation + public LinkedIn headcount (no paid calls unless switches are on)
   workflow_dispatch:
     inputs:
       job:
-        description: "probe (live sources, writes nothing) | profiles | form-d | news | x | linkedin | headcount | trackers | free-check | all-free"
+        description: "probe (live sources, writes nothing) | profiles | form-d | news | news-search | x | linkedin | headcount | trackers | free-check | resolve-domains | fundable-audit | backfill | all-free"
         required: true
         default: all-free
       max_calls:
@@ -31,7 +42,8 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The backfill reads ~90 days of Form D filings and news; everything else is short.
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -42,36 +54,46 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Restore LLM cache
-        uses: actions/cache@v4
+      # Restore and save are separate so cursors are kept even when a run ends red.
+      - name: Restore LLM cache and cursors
+        uses: actions/cache/restore@v4
         with:
           path: .radar-cache
-          key: radar-llm-${{ github.run_id }}
+          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: radar-llm-
       - name: Pick job
         id: pick
         env:
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_JOB: ${{ inputs.job }}
+          EVENT: ${{ github.event_name }}
         run: |
           case "$SCHEDULE" in
-            "0 13 */2 * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
+            "0 13 * * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
+            "50 */3 * * 1-5"|"50 */6 * * 0,6") echo "job=news-search" >> "$GITHUB_OUTPUT" ;;
             "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
-            "45 13 1 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
+            "45 13 5 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
             "30 14 * * *") echo "job=free-check" >> "$GITHUB_OUTPUT" ;;
-            "") echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT" ;;
+            "") if [ "$EVENT" = "push" ]; then echo "job=backfill" >> "$GITHUB_OUTPUT"; else echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT"; fi ;;
             *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Run radar job
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          # One cap for all paid data and AI calls (default $5, 0 = none), and a list of steps to stop. See AGENTS.md.
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
           TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
           # Paid extras are OFF unless these variables are set to "on" / "blitz".
           AVIATO_CONFIRM: ${{ vars.AVIATO_CONFIRM }}
           AVIATO_MAX_PER_RUN: ${{ vars.AVIATO_MAX_PER_RUN }}
           HEADCOUNT_PROVIDER: ${{ vars.HEADCOUNT_PROVIDER }}
+          # FinSMEs blocks datacenter IPs: read its home page with the paid page
+          # reader only when RADAR_PAGE_READER is "1" (page-reader step cap, shared with job sources).
+          RADAR_PAGE_READER: ${{ vars.RADAR_PAGE_READER }}
           RADAR_NEWS_FEEDS: ${{ vars.RADAR_NEWS_FEEDS }}
           RADAR_NEWS_MAX_LLM: ${{ vars.RADAR_NEWS_MAX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -91,10 +113,17 @@ jobs:
           FREE_CHECK_MAX_HEADCOUNT: ${{ vars.FREE_CHECK_MAX_HEADCOUNT }}
           FREE_MIN_RELIABILITY: ${{ vars.FREE_MIN_RELIABILITY }}
           FREE_CHECK_LINKEDIN: ${{ vars.FREE_CHECK_LINKEDIN }}
+          LINKEDIN_FALLBACK: ${{ vars.LINKEDIN_FALLBACK }}
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}
         run: |
-          case "$RADAR_JOB" in probe|profiles|form-d|news|x|linkedin|headcount|trackers|free-check|all-free) ;; *) echo "bad job"; exit 1 ;; esac
+          case "$RADAR_JOB" in probe|profiles|form-d|news|news-search|x|linkedin|headcount|trackers|free-check|resolve-domains|fundable-audit|backfill|all-free) ;; *) echo "bad job"; exit 1 ;; esac
           extra=""
           if [[ "$MAX_CALLS" =~ ^[0-9]+$ ]]; then extra="--max-calls=$MAX_CALLS"; fi
           pnpm exec tsx scripts/radar/run.ts "$RADAR_JOB" $extra
+      - name: Save LLM cache and cursors
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .radar-cache
+          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}

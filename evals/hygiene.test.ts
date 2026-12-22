@@ -58,8 +58,13 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /isMissingDatabaseSchema/);
   assert.match(data, /initialization \?\?= prepareDatabase\(\)/);
   assert.match(data, /getHomepageData/);
-  assert.match(homepage, /getHomepageData\(\)/);
-  assert.doesNotMatch(homepage, /listJobs\(true\)/);
+  // Design A home: sections read bounded D1 aggregates, never the full job index.
+  assert.doesNotMatch(homepage, /listJobs\(|listDashboardJobs\(|getHomepageData\(/);
+  for (const file of ["overview-stats", "postings", "long-open", "how-it-works", "raises-band"]) {
+    const source = await read(`lib/home/${file}.ts`);
+    assert.match(source, /ensureDatabase\(\)/, `${file} prepares the schema before reading`);
+    assert.doesNotMatch(source, /listJobs\(/, `${file} must not load the full job index`);
+  }
   assert.match(data, /const dashboardJobColumns/);
   assert.match(data, /export async function listDashboardJobs/);
   assert.match(data, /listDashboardJobs\(100\)/);
@@ -70,9 +75,6 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /companies\.name as companyName/);
   assert.match(jobBoard, /change\.companyName/);
   assert.match(data, /getHomepageCoverageMetrics\(now\)/);
-  assert.match(homepage, /jobs\.slice\(0, HOMEPAGE_JOB_LIMIT\)/);
-  assert.match(homepage, /changes\.slice\(0, HOMEPAGE_CHANGE_LIMIT\)/);
-  assert.match(homepage, /movements\.slice\(0, HOMEPAGE_MOVEMENT_LIMIT\)/);
   assert.doesNotMatch(worker, /caches\.default/);
   assert.match(worker, /max-age=0, s-maxage=300/);
   assert.match(worker, /request\.headers\.get\("rsc"\) !== "1"/);
@@ -121,7 +123,7 @@ test("CI enforces security, quality, and browser gates on main pushes and pull r
   }
 });
 
-test("two-hour discovery and refresh schedule proves reconciled source receipts and API freshness", async () => {
+test("scheduled discovery and refresh proves reconciled source receipts and API freshness", async () => {
   const workflow = await read(".github/workflows/daily-refresh.yml");
   const refreshRunner = await read("scripts/run-canonical-refresh.mjs");
   const refreshClient = await read("lib/refresh-client.mjs");
@@ -129,7 +131,7 @@ test("two-hour discovery and refresh schedule proves reconciled source receipts 
   const ticker = await read("app/components/Ticker.tsx");
   const readme = await read("README.md");
 
-  assert.match(workflow, /cron: "30 \*\/2 \* \* \*"/);
+  assert.match(workflow, /cron: "30 \*\/4 \* \* \*"/);
   assert.match(workflow, /OH_SHI_BASE_URL/);
   assert.match(workflow, /OH_SHI_INGEST_TOKEN/);
   assert.match(workflow, /id: directory_sync/);
@@ -150,11 +152,11 @@ test("two-hour discovery and refresh schedule proves reconciled source receipts 
   assert.match(refreshRunner, /jobsAddedLast24Hours/);
   assert.match(refreshRunner, /Canonical source failure/);
   assert.match(refreshRunner, /Company growth warning/);
-  assert.match(homepage, /verified every two hours/);
-  assert.match(ticker, /setUTCHours\(next\.getUTCHours\(\) \+ 2\)/);
+  assert.match(homepage, /verified at least twice a day/);
+  assert.match(ticker, /setUTCHours\(next\.getUTCHours\(\) \+ 4\)/);
   assert.match(ticker, /Math\.max\(180, ranked\.length \* 12\)/);
   assert.match(ticker, /Pause live ticker/);
-  assert.match(readme, /minute 30 every two hours/);
+  assert.match(readme, /minute 30 every four hours/);
   assert.doesNotMatch(homepage, /once a day|verified every day/);
 });
 
@@ -229,7 +231,7 @@ test("runtime, migration, and Drizzle discovery schemas stay aligned", async () 
     read("drizzle/0008_job_observations.sql"),
     read("drizzle/0009_hiring_signal_promotions.sql"),
     read("app/api/internal/refresh/route.ts"),
-    read("lib/refresh.ts"),
+    Promise.all([read("lib/refresh.ts"), read("lib/refresh-schedule-store.ts")]).then((parts) => parts.join("\n")),
     read("lib/canonical-refresh-store.ts"),
     read("drizzle/0010_canonical_snapshot_reviews.sql"),
     read("lib/canonical-snapshot-review.ts"),

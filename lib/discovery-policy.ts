@@ -34,6 +34,8 @@ export function discoveryRunnableSql(queueAlias = "q") {
       ${queueAlias}.status IN ('discovered','canonical_source_found')
       OR (${queueAlias}.status='needs_review'
         AND COALESCE(${queueAlias}.discovery_version, '') <> ?)
+      OR (${queueAlias}.status='needs_review'
+        AND ${queueAlias}.last_error LIKE '${WORKER_LIMIT_ERROR_PREFIX}%')
       OR (${queueAlias}.status='resolving' AND (
         ${queueAlias}.last_attempted_at IS NULL OR ${queueAlias}.last_attempted_at < ?
       ))
@@ -91,7 +93,19 @@ export function isTransientDiscoveryError(error: unknown) {
       candidate.status === 429 || candidate.status >= 500;
   }
   return typeof candidate.message === "string" &&
-    /timeout|timed out|abort|network|fetch failed|robots|429|5\d\d/i.test(candidate.message);
+    (/timeout|timed out|abort|network|fetch failed|robots|429|5\d\d/i.test(candidate.message) ||
+      isWorkerLimitError(candidate.message));
+}
+
+/**
+ * Cloudflare's per-invocation cap ("Too many subrequests by single Worker
+ * invocation") says nothing about the company: the batch ran out of budget.
+ * On the free plan it parked 4,119 registry domains in needs_review.
+ */
+export const WORKER_LIMIT_ERROR_PREFIX = "Too many subrequests";
+
+export function isWorkerLimitError(message: unknown) {
+  return typeof message === "string" && message.startsWith(WORKER_LIMIT_ERROR_PREFIX);
 }
 
 export function discoveryRetryAt(

@@ -1,0 +1,143 @@
+import type { RefreshAlarm } from "./refresh-alarms";
+import { SCHEDULED_PROVIDERS } from "./refresh-schedule-store";
+import type { AtsProvider } from "./source-registry";
+
+// Public, read-only pipeline status: per-board schedule, per-company
+// discovery status, and the last refresh run with its alarms. Kept free of the
+// Worker runtime import so it can be tested on local D1.
+
+/**
+ * A deliberately broken canary for testing alarms without touching real
+ * data. While switched on, every refresh also fetches this board, which does
+ * not exist, so the run must turn red with a canary_failed alarm. It switches
+ * itself off after TEST_CANARY_TTL_HOURS.
+ */
+export const TEST_CANARY = { provider: "greenhouse" as AtsProvider, boardId: "ohshi-test-canary-broken" };
+export const TEST_CANARY_TTL_HOURS = 24;
+
+async function ensureAppMeta(database: D1Database) {
+  await database.prepare(
+    "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  ).run();
+}
+
+async function readMeta(database: D1Database, key: string) {
+  await ensureAppMeta(database);
+  return (await database.prepare("SELECT value FROM app_meta WHERE key=?")
+    .bind(key).first<{ value: string }>())?.value ?? null;
+}
+
+async function writeMeta(database: D1Database, key: string, value: string) {
+  await ensureAppMeta(database);
+  await database.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key, value).run();
+}
+
+export type TestCanaryState = { broken: boolean; until: string | null };
+
+export async function getTestCanary(database: D1Database, now: string): Promise<TestCanaryState> {
+  const until = await readMeta(database, "test_canary_broken_until");
+  if (!until || Date.parse(until) <= Date.parse(now)) return { broken: false, until: null };
+  return { broken: true, until };
+}
+
+export async function setTestCanary(database: D1Database, broken: boolean, now: string) {
+  const until = broken
+    ? new Date(Date.parse(now) + TEST_CANARY_TTL_HOURS * 3_600_000).toISOString()
+    : "";
+  await writeMeta(database, "test_canary_broken_until", until);
+  return getTestCanary(database, now);
+}
+
+export type LastRefreshRun = {
+  runId: string;
+  finishedAt: string;
+  status: string;
+  boardsChecked: number;
+  successful: number;
+  unchanged: number;
+  failed: number;
+  quarantined: number;
+  opened: number;
+  closed: number;
+  alarms: RefreshAlarm[];
+};
+
+export async function recordLastRefreshRun(database: D1Database, run: LastRefreshRun) {
+  await writeMeta(database, "last_canonical_run", JSON.stringify(run));
+}
+
+export async function getLastRefreshRun(database: D1Database): Promise<LastRefreshRun | null> {
+  const value = await readMeta(database, "last_canonical_run");
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as LastRefreshRun;
+  } catch {
+    return null;
+  }
+}
+
+export type PublicBoard = {
+  sourceId: string;
+  companyId: string;
+  provider: string;
+  boardId: string;
+  enabled: boolean;
+  status: string;
+  checkTier: string | null;
+  lastCheckedAt: string | null;
+  lastSuccessfulAt: string | null;
+  lastChangedAt: string | null;
+  nextCheckAt: string | null;
+  consecutiveFailures: number;
+  lastError: string | null;
+  scheduled: boolean;
+};
+
+export async function listPublicBoards(database: D1Database): Promise<PublicBoard[]> {
+  const scheduled = new Set<string>(SCHEDULED_PROVIDERS);
+  const rows = await database.prepare(`SELECT id AS sourceId, company_id AS companyId,
+    provider, board_id AS boardId, enabled, discovery_status AS status,
+    check_tier AS checkTier, last_attempted_at AS lastCheckedAt,
+    last_successful_at AS lastSuccessfulAt, last_changed_at AS lastChangedAt,
+    next_check_at AS nextCheckAt, consecutive_failures AS consecutiveFailures,
+    last_error AS lastError
+    FROM company_sources ORDER BY company_id, id`).all<Omit<PublicBoard, "enabled" | "scheduled"> & {
+      enabled: number;
+    }>();
+  return rows.results.map((row) => ({
+    ...row,
+    enabled: Number(row.enabled) === 1,
+    consecutiveFailures: Number(row.consecutiveFailures || 0),
+    lastError: row.lastError ? row.lastError.slice(0, 300) : null,
+    scheduled: scheduled.has(row.provider),
+  }));
+}
+
+export type CompanyDiscoveryStatus =
+  | "board_active"      // at least one enabled board checked successfully
+  | "board_failing"     // boards exist but the last 2+ checks failed
+  | "board_quarantined" // held back for review after a suspicious snapshot
+  | "board_pending"     // a board is known but not yet checked
+  | "no_board";         // no job board known for this company
+
+/** One status per company, derived from its boards. */
+export function deriveDiscoveryStatus(boards: PublicBoard[]): CompanyDiscoveryStatus {
+  const enabled = boards.filter((board) => board.enabled);
+  if (!enabled.length) return "no_board";
+  if (enabled.some((board) => board.lastSuccessfulAt && board.consecutiveFailures < 2 &&
+    board.status !== "quarantined")) return "board_active";
+  if (enabled.some((board) => board.status === "quarantined" ||
+    board.status === "applying_quarantine")) return "board_quarantined";
+  if (enabled.some((board) => board.consecutiveFailures >= 2)) return "board_failing";
+  return "board_pending";
+}
+
+export async function companyDiscoveryStatuses(database: D1Database) {
+  const boards = await listPublicBoards(database);
+  const byCompany = new Map<string, PublicBoard[]>();
+  for (const board of boards) {
+    byCompany.set(board.companyId, [...(byCompany.get(board.companyId) || []), board]);
+  }
+  return { boards, byCompany };
+}

@@ -136,6 +136,47 @@ if (
 ) {
   throw new Error("Deployment changed between discovery and canonical refresh phases.");
 }
+
+// Backlog loop: one canonical call checks at most the Worker's per-call cap of
+// due boards (40). While a call checks any board, more may be due
+// (new boards from discovery, or overdue ones), so call again under a new
+// idempotency key, up to OH_SHI_CANONICAL_CALLS calls in all (default 10: 10 x 40 x 6 runs
+// = 2,400 checks a day, above the ~1,800 that new and recently raised hot boards need).
+const canonicalCallLimit = Math.min(20, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
+const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
+let lastCanonicalBoards = canonicalRun.result.canonical.boards;
+// A call can come back short of 40 when one provider's per-call cap is hit
+// while more boards are still due, so keep going until a call finds none.
+while (lastCanonicalBoards > 0 && extraCanonical.calls + 1 < canonicalCallLimit) {
+  extraCanonical.calls += 1;
+  try {
+    const more = await runVersionedRefresh(
+      refreshUrl,
+      headers,
+      `${runKey}-canonical-${extraCanonical.calls}`,
+      requestOptions
+    );
+    const c = more.result.canonical;
+    lastCanonicalBoards = c.boards;
+    extraCanonical.boards += c.boards;
+    extraCanonical.successful += c.successful_sources;
+    extraCanonical.opened += c.opened;
+    extraCanonical.closed += c.closed;
+    for (const alarm of c.alarms || []) {
+      console.error(`Refresh alarm, extra call ${extraCanonical.calls} (${alarm.code}): ${alarm.detail}`);
+    }
+    console.log(
+      `Canonical call ${extraCanonical.calls + 1}: ${c.successful_sources}/${c.boards} boards, ` +
+        `${c.opened} opened, ${c.closed} closed.`
+    );
+  } catch (error) {
+    extraCanonical.failures += 1;
+    console.warn(
+      `Extra canonical call ${extraCanonical.calls} failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+    break;
+  }
+}
 const preflight = canonicalRun.preflight;
 const result = {
   ...canonicalRun.result,
@@ -183,7 +224,11 @@ async function verifyFreshness(refreshedAt) {
   );
 }
 
-const verifiedRefresh = await verifyFreshness(result.canonical.refreshed_at);
+// Under the per-board schedule a run can find no board due; then no board's
+// last_successful_at moves and there is no new refresh time to confirm.
+const verifiedRefresh = result.canonical.boards > 0
+  ? await verifyFreshness(result.canonical.refreshed_at)
+  : "no boards were due this run";
 const discoveryCounts = result.discovery.source_counts;
 console.log(
   `Contract ${preflight.contract_version} at ${preflight.deployed_sha}; run ${result.run_key}.`
@@ -204,12 +249,21 @@ console.log(
     `${result.canonical.verified} roles checked, ${result.canonical.opened} opened, ` +
     `${result.canonical.closed} closed; coverage confirms ${verifiedRefresh}.`
 );
+if (extraCanonical.calls) {
+  console.log(
+    `Backlog: ${extraCanonical.calls} extra canonical calls checked ${extraCanonical.successful}/${extraCanonical.boards} more boards, ` +
+      `${extraCanonical.opened} opened, ${extraCanonical.closed} closed, ${extraCanonical.failures} failed calls.`
+  );
+}
 console.log(
   `Coverage: ${result.coverage.activeCompanies} companies with verified-open jobs; ` +
     `${result.coverage.companiesAddedLast1Day} companies added in 1d, ` +
     `${result.coverage.companiesAddedLast7Days} in 7d, ` +
     `${result.coverage.jobsAddedLast24Hours} jobs added in 24h.`
 );
+for (const alarm of result.canonical.alarms || []) {
+  console.error(`Refresh alarm (${alarm.code}): ${alarm.detail}`);
+}
 for (const source of result.source_receipts.canonical.filter((item) => item.status === "failed")) {
   console.warn(
     `Canonical source failure: ${source.provider}/${source.sourceId} (${source.error || "unknown error"}).`

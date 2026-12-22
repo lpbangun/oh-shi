@@ -1,0 +1,155 @@
+/* Raise radar band + /raises page + company outlook (Design A). Prefix rb-. */
+.rb-band { padding-bottom: 72px; overflow: hidden; }
+.rb-title { max-width: 18ch; color: #fff; margin: 0 0 22px; max-width: 760px; }
+.rb-band .a-lede { margin: 0; }
+.rb-band-empty { padding: 72px 0; }
+.rb-band-empty .a-lede { margin: 14px 0 24px; }
+
+.rb-card { margin-top: 72px; background: var(--bg); color: var(--ink); border-radius: 24px; overflow: hidden; }
+.rb-strip { display: grid; grid-template-columns: 1.3fr 1fr 1fr; padding: 48px 56px; gap: 0; align-items: start; }
+.rb-cell { padding: 4px 40px; border-left: 1px solid #c4471c; min-width: 0; }
+.rb-cell-main { padding-left: 0; border-left: 0; }
+.rb-big { font-size: 64px; max-width: 8.5em; }
+.rb-mid { font-family: var(--font-display); font-weight: 500; font-size: 28px; letter-spacing: -0.03em; line-height: 1.1; }
+.rb-cell-note { margin: 14px 0 0; color: var(--muted); line-height: 1.5; font-size: 12px; }
+
+.rb-list { list-style: none; margin: 0; padding: 0; background: var(--panel); border-top: 1px solid var(--line); }
+.rb-item + .rb-item { border-top: 1px solid var(--line); }
+.rb-item.is-open { border-bottom: 2px solid var(--ink); }
+.rb-item.is-open + .rb-item { border-top: 0; }
+.rb-row { display: grid; grid-template-columns: minmax(0, 260px) 150px minmax(0, 1fr) 56px auto 34px; align-items: center; column-gap: 24px; width: 100%; padding: 20px 28px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rb-row:hover { background: var(--bg); }
+.rb-row:focus-visible, .rb-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.rb-name { display: flex; align-items: center; gap: 18px; font-size: 18px; font-weight: 500; min-width: 0; }
+.rb-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-amount { font-size: 28px; letter-spacing: -0.03em; line-height: 1; }
+.rb-round { font-size: 16px; color: var(--ink2); }
+.rb-date { color: var(--muted); text-align: right; }
+.rb-pill { justify-content: center; }
+.rb-toggle { width: 28px; height: 28px; border: 1px solid var(--line2); border-radius: 50%; display: grid; place-items: center; font-size: 17px; line-height: 1; }
+.rb-item.is-open .rb-toggle { background: var(--bg); }
+
+.rb-panel { display: grid; grid-template-columns: minmax(0, 498px) minmax(0, 1fr); gap: 37px; padding: 4px 28px 28px; align-items: center; }
+.rb-tile { aspect-ratio: 498 / 298; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); display: grid; place-content: center; justify-items: center; gap: 18px; min-width: 0; }
+.a-logo.rb-logo-lg { width: 96px; height: 96px; border-radius: 22px; font-size: 40px; box-shadow: 0 6px 24px rgba(16, 15, 15, .08); }
+.rb-tile-domain { color: var(--ink2); font-size: 13px; max-width: 100%; overflow-wrap: anywhere; text-align: center; padding: 0 12px; }
+.rb-sentence { margin: 0 0 22px; font-family: var(--font-display); font-weight: 500; font-size: 32px; letter-spacing: -0.03em; line-height: 1.1; }
+.rb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rb-stat { background: var(--bg2); border-radius: 14px; padding: 16px; min-width: 0; }
+.rb-stat b { display: block; font-size: 32px; font-weight: 500; overflow-wrap: anywhere; }
+.rb-stat span { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); }
+.rb-actions { display: flex; align-items: center; gap: 24px; margin-top: 26px; flex-wrap: wrap; }
+.rb-cta { height: 40px; padding: 0 20px; }
+
+.rb-foot { display: flex; align-items: center; justify-content: space-between; gap: 32px; margin-top: 32px; }
+.rb-foot-note { margin: 0; font-size: 13px; line-height: 1.5; color: #bdbaaf; max-width: 80ch; }
+.rb-foot .a-btn { flex: none; height: 38px; }
+.rb-empty-cta { display: inline-flex; }
+
+@media (max-width: 1100px) {
+  .rb-strip { padding: 36px 32px; }
+  .rb-cell { padding: 4px 24px; }
+  .rb-big { font-size: 48px; }
+  .rb-mid { font-size: 22px; }
+  .rb-panel { grid-template-columns: 1fr; }
+  .rb-row { grid-template-columns: minmax(0, 200px) 110px minmax(0, 1fr) 48px auto 34px; column-gap: 16px; }
+}
+@media (max-width: 760px) {
+  .rb-card { margin-top: 40px; border-radius: 20px; }
+  .rb-strip { grid-template-columns: 1fr; padding: 28px 20px; gap: 22px; }
+  .rb-cell { padding: 20px 0 0; border-left: 0; border-top: 1px solid #c4471c; }
+  .rb-cell-main { border-top: 0; padding-top: 0; }
+  .rb-big { font-size: 44px; max-width: none; }
+  .rb-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "name name toggle" "amount round date" "pill pill pill"; row-gap: 10px; column-gap: 14px; padding: 16px; }
+  .rb-row > .rb-name { grid-area: name; }
+  .rb-row > .rb-amount { grid-area: amount; font-size: 22px; white-space: nowrap; }
+  .rb-row > .rb-toggle { grid-area: toggle; }
+  .rb-row > .rb-round { grid-area: round; font-size: 14px; }
+  .rb-row > .rb-date { grid-area: date; text-align: right; }
+  .rb-row > .rb-pill { grid-area: pill; justify-self: start; }
+  .rb-name { font-size: 16px; gap: 12px; }
+  .rb-panel { padding: 4px 16px 20px; gap: 18px; }
+  .rb-sentence { font-size: 24px; }
+  .rb-stats { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .rb-stat { padding: 10px; }
+  .rb-stat b { font-size: 20px; }
+  .rb-foot { flex-direction: column; align-items: flex-start; gap: 18px; }
+}
+
+/* /raises page */
+.rb-page { padding-top: 56px; padding-bottom: 0; }
+.rb-back { font-size: 14px; color: var(--muted); }
+.rb-page .a-h1 { margin: 22px 0 16px; max-width: 16ch; }
+.rb-page .a-lede a, .rb-sub a { text-decoration: underline; text-underline-offset: 3px; }
+.rb-controls { margin-top: 36px; display: grid; gap: 14px; }
+.rb-search { display: flex; gap: 10px; max-width: 560px; }
+.rb-search .a-input { flex: 1; min-width: 0; }
+.rb-search .a-btn { height: 40px; flex: none; }
+.rb-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.rb-chip { text-decoration: none; }
+.rb-table { margin-top: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.rb-thead, .rb-tr { display: grid; grid-template-columns: minmax(0, 2.2fr) 110px 120px 100px minmax(0, 1.3fr) minmax(0, 1.7fr); column-gap: 20px; align-items: center; padding: 0 28px; }
+.rb-thead { height: 46px; background: var(--bg); border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.rb-tr { min-height: 76px; padding-top: 14px; padding-bottom: 14px; }
+.rb-tr + .rb-tr { border-top: 1px solid var(--line); }
+.rb-cell-co { display: flex; align-items: center; gap: 16px; min-width: 0; font-size: 17px; font-weight: 500; }
+.rb-cell-co > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.rb-cell-co a { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.rb-sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); font-weight: 400; display: block; margin-top: 3px; }
+.rb-tr .rb-amount { font-size: 26px; }
+.rb-tr .rb-round { font-size: 15px; }
+.rb-tr .rb-date { text-align: left; font-size: 12.5px; }
+.rb-src { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rb-src a { text-decoration: underline; text-underline-offset: 3px; }
+.rb-confirmed { color: var(--up); background: var(--up-soft); }
+.rb-hiring { font-size: 14px; color: var(--ink2); line-height: 1.4; }
+.rb-hiring.is-hiring { color: var(--ink); font-weight: 500; }
+.rb-empty { margin-top: 28px; padding: 40px 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; color: var(--muted); }
+.rb-pager { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; flex-wrap: wrap; }
+.rb-pager-buttons { display: flex; gap: 10px; }
+.rb-lbl { display: none; }
+
+@media (max-width: 1100px) {
+  .rb-thead { display: none; }
+  .rb-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "co amount" "round date" "src hiring"; row-gap: 10px; padding: 16px 20px; }
+  .rb-tr > :nth-child(1) { grid-area: co; }
+  .rb-tr > :nth-child(2) { grid-area: round; }
+  .rb-tr > :nth-child(3) { grid-area: amount; text-align: right; }
+  .rb-tr > :nth-child(4) { grid-area: date; text-align: right; }
+  .rb-tr > :nth-child(5) { grid-area: src; }
+  .rb-tr > :nth-child(6) { grid-area: hiring; text-align: right; }
+}
+@media (max-width: 760px) {
+  .rb-page { padding-top: 36px; }
+  .rb-table, .rb-empty { border-radius: 20px; }
+  .rb-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "co amount" "round date" "src src" "hiring hiring"; }
+  .rb-tr > :nth-child(6) { text-align: left; }
+  .rb-search { max-width: none; }
+}
+
+/* company page: hiring outlook */
+.rb-outlook { margin-top: 56px; }
+.rb-outlook-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.rb-outlook-head h2 { margin: 0; }
+.rb-outlook-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.rb-ocard { min-width: 0; }
+.rb-ocard.is-wide { grid-column: 1 / -1; }
+.rb-ocard h3 { margin: 0 0 14px; }
+.rb-ocard .a-mono.rb-k { color: var(--muted); display: block; margin-bottom: 10px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.rb-ocard p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink2); }
+.rb-ocard p + p, .rb-ocard .a-small { margin-top: 10px; }
+.rb-ocard a { text-decoration: underline; text-underline-offset: 3px; }
+.rb-ocard-big { font-size: 40px; }
+.rb-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-receipts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 4px; }
+.rb-receipt { background: var(--bg2); border-radius: 14px; padding: 16px; min-width: 0; }
+.rb-receipt b { display: block; font-family: var(--font-display); font-weight: 500; font-size: 28px; letter-spacing: -0.03em; }
+.rb-receipt .a-mono { display: block; margin-bottom: 6px; color: var(--muted); }
+.rb-receipt p { font-size: 13.5px; }
+.rb-receipt-links { margin-top: 8px; display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+@media (max-width: 760px) {
+  .rb-outlook { margin-top: 36px; }
+  .rb-outlook-grid { grid-template-columns: 1fr; }
+  .rb-ocard-big { font-size: 32px; }
+}
+.rb-round { white-space: nowrap; }

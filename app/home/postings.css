@@ -1,0 +1,95 @@
+/* Postings section, /postings page and job page (Design A). Prefix po-. */
+
+.po-section { padding-top: 28px; }
+.po-stack { display: grid; gap: 24px; }
+
+/* 48h panel */
+.po-48 { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 0; padding: 9px; }
+.po-48-left { padding: 17px 17px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; min-width: 0; }
+.po-48-title { font-family: var(--font-display); font-weight: 500; font-size: 28px; letter-spacing: -0.03em; line-height: 1.1; margin: 0; }
+.po-48-inset { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 26px 22px; min-width: 0; }
+.po-48-note { margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.po-48 .a-bar-row { height: 35px; }
+.po-48 .a-bar-track { min-width: 0; }
+.po-empty { padding: 24px 0; color: var(--muted); font-size: 14px; }
+
+/* newest postings card */
+.po-card { padding: 26px; }
+.po-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+.po-head .a-h3 { font-size: 28px; margin: 0; }
+.po-note { flex: 1; min-width: 200px; color: var(--ink2); font-size: 11.5px; line-height: 1.5; }
+.po-controls { display: flex; align-items: center; gap: 8px; column-gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.po-search { width: 250px; flex: none; }
+.po-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+.po-chips .a-chip { height: 32px; padding: 0 11px; font-size: 13px; }
+.po-list { margin-top: 12px; transition: opacity .15s; }
+.po-list[aria-busy="true"] { opacity: .55; }
+
+.po-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 176px 150px 64px; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
+.po-row:hover .a-list-title { text-decoration: underline; text-underline-offset: 3px; }
+.po-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.po-text { min-width: 0; }
+.po-text .a-list-title, .po-text .a-list-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-pay { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.po-pay-inline { display: none; margin-top: 3px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
+.po-fam { color: var(--muted); font-size: 11.5px; }
+.po-date { text-align: right; font-size: 13px; color: var(--ink); }
+.po-empty-list { padding: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* pagination */
+.po-pager { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
+.po-pages { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.po-pages .a-mono { color: var(--muted); font-size: 11.5px; margin-right: 2px; }
+.po-page { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink); cursor: pointer; padding: 0; }
+.po-page:hover { border-color: var(--line2); }
+.po-page[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.po-next { height: 32px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink); cursor: pointer; }
+.po-next:disabled { opacity: .4; cursor: default; }
+.po-showing { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
+.po-more { display: flex; justify-content: center; margin-top: 18px; }
+.po-sentinel { height: 1px; }
+
+/* /postings page */
+.po-page-head { padding: 56px 0 28px; }
+.po-page-head .a-lede { margin-top: 14px; }
+.po-total { margin-top: 14px; }
+
+/* job page */
+.po-job { padding-top: 28px; }
+.po-back { display: inline-block; font-size: 14px; color: var(--ink2); margin-bottom: 22px; }
+.po-back:hover { color: var(--ink); }
+.po-job-top { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.po-job-top .a-logo { width: 40px; height: 40px; border-radius: 10px; }
+.po-job-company { font-size: 16px; font-weight: 500; }
+.po-job-title { margin: 0; font-size: 56px; max-width: 20ch; overflow-wrap: anywhere; }
+.po-job-status { margin-left: auto; }
+.po-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 32px 0 0; }
+.po-tile { background: var(--bg2); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.po-tile .a-mono { color: var(--muted); font-size: 11.5px; text-transform: none; }
+.po-tile-v { margin-top: 8px; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.01em; }
+.po-tile-v a { text-decoration: underline; text-underline-offset: 3px; }
+.po-job-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 24px; }
+.po-desc { white-space: pre-line; font-size: 15.5px; line-height: 1.65; color: var(--ink2); max-width: 70ch; overflow-wrap: anywhere; }
+.po-cta { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+@media (max-width: 900px) {
+  .po-48 { grid-template-columns: minmax(0, 1fr); }
+  .po-row { grid-template-columns: 30px minmax(0, 1fr) 64px; }
+  .po-row .po-fam, .po-row .po-pay { display: none; }
+  .po-pay-inline { display: block; }
+}
+@media (max-width: 760px) {
+  .po-card { padding: 18px; }
+  .po-text .a-list-sub { white-space: normal; }
+  .po-search { width: 100%; }
+  .po-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-cta .a-btn { height: auto; min-height: 38px; padding: 9px 16px; }
+  .po-48-inset { padding: 16px; }
+  .po-48-left { padding: 12px 10px 8px; }
+  .po-48 .a-bar-row { grid-template-columns: 96px minmax(0, 1fr) 36px; gap: 10px; font-size: 13px; }
+  .po-note { min-width: 0; flex-basis: 100%; }
+  .po-page-head { padding: 36px 0 20px; }
+  .po-job-title { font-size: 34px; }
+  .po-job-status { margin-left: 0; }
+  .po-job-top { flex-wrap: wrap; }
+}

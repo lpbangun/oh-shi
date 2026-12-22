@@ -34,6 +34,18 @@ function job(externalId: string): NormalizedJob {
   };
 }
 
+// Closures need a confirming second clean miss; seed the first one so a
+// single persist call below can exercise the closing path.
+async function seedFirstMiss(
+  database: D1Database, sourceId: string, jobId: string, firstMissAt: string
+) {
+  await database.prepare(`INSERT INTO fragile_job_misses (
+    job_id, source_id, first_miss_at, last_miss_at, clean_miss_count, last_run_id
+  ) VALUES (?, ?, ?, ?, 1, 'seeded-first-miss')`).bind(
+    jobId, sourceId, firstMissAt, firstMissAt
+  ).run();
+}
+
 test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
   const miniflare = new Miniflare({
     modules: true,
@@ -103,6 +115,11 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
       snapshot_run_id TEXT NOT NULL, match_method TEXT NOT NULL,
       match_score_bps INTEGER NOT NULL,
       UNIQUE(provider, source_id, external_id)
+    )`),
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
     )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY,
@@ -294,6 +311,7 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
   );
 
   const narrowPayload = completePayload.slice(0, 99);
+  await seedFirstMiss(database, source.id, "job-existing-99", "2026-07-29T23:00:00.000Z");
   const narrowClosure = await persistCanonicalSource(
     database,
     source,
@@ -446,6 +464,7 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
     "high_confidence"
   );
 
+  await seedFirstMiss(database, source.id, "job-existing-0", "2026-07-30T13:00:00.000Z");
   const primaryDisappeared = await persistCanonicalSource(
     database,
     source,
@@ -474,6 +493,7 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
       FROM jobs WHERE id='job-existing-0'`).first(),
     { provider: "workable", canonicalUrl: "https://apply.workable.com/j/ALTERNATE0/" }
   );
+  await seedFirstMiss(database, alternateSource.id, "job-existing-0", "2026-07-30T14:00:00.000Z");
   const allObservationsGone = await persistCanonicalSource(
     database,
     alternateSource,
@@ -694,6 +714,11 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       snapshot_run_id TEXT NOT NULL, match_method TEXT NOT NULL,
       match_score_bps INTEGER NOT NULL,
       UNIQUE(provider, source_id, external_id)
+    )`),
+    database.prepare(`CREATE TABLE fragile_job_misses (
+      job_id TEXT NOT NULL, source_id TEXT NOT NULL, first_miss_at TEXT NOT NULL,
+      last_miss_at TEXT NOT NULL, clean_miss_count INTEGER NOT NULL,
+      last_run_id TEXT NOT NULL, PRIMARY KEY (job_id, source_id)
     )`),
     database.prepare(`CREATE TABLE company_sources (
       id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL,

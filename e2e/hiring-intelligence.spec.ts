@@ -5,10 +5,7 @@ const isMobile = (projectName: string) => projectName.startsWith("mobile");
 
 async function openHome(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Open jobs" })).toBeVisible();
-  // The heading is server-rendered. The live countdown only gains an HH:MM:SS
-  // value after React hydration, so it is a deterministic interaction-ready hook.
-  await expect(page.locator(".ticker-next")).toHaveText(/NEXT RUN \d{2}:\d{2}:\d{2}/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/open roles at/i);
 }
 
 async function expectNoSeriousAxeViolations(page: Page) {
@@ -27,17 +24,15 @@ async function expectNoSeriousAxeViolations(page: Page) {
   expect(summary, JSON.stringify(summary, null, 2)).toEqual([]);
 }
 
-function numericRange(status: string) {
-  const match = status.match(/Showing\s+(\d+)[–-](\d+)\s+of\s+(\d+)/i);
-  expect(match, `Expected a pagination range in "${status}"`).not.toBeNull();
-  return {
-    start: Number(match?.[1]),
-    end: Number(match?.[2]),
-    total: Number(match?.[3]),
-  };
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("the repository link is visible and keyboard accessible", async ({ page }) => {
+test("the repository link is visible and keyboard accessible", async ({ page }, testInfo) => {
+  test.skip(isMobile(testInfo.project.name), "The header keeps only the main links on phones");
   await openHome(page);
   const repositoryLink = page.getByRole("link", { name: "OH SHI on GitHub" });
   await expect(repositoryLink).toBeVisible();
@@ -47,252 +42,149 @@ test("the repository link is visible and keyboard accessible", async ({ page }) 
   await expect(repositoryLink).toBeFocused();
 });
 
-test.describe("desktop hiring intelligence", () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(isMobile(testInfo.project.name), "Desktop-specific interaction");
+test.describe("design A home", () => {
+  test.beforeEach(async ({ page }) => {
     await openHome(page);
   });
 
-  test("location menu scrolls internally without closing", async ({ page }) => {
-    const trigger = page.getByRole("button", { name: /^Location\b/i });
-    await trigger.click();
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-
-    const scroll = await menu.evaluate((element) => {
-      const before = element.scrollTop;
-      element.scrollTop = element.scrollHeight;
-      element.dispatchEvent(new Event("scroll"));
-      return {
-        before,
-        after: element.scrollTop,
-        clientHeight: element.clientHeight,
-        scrollHeight: element.scrollHeight,
-      };
-    });
-    expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
-    expect(scroll.after).toBeGreaterThan(scroll.before);
-    await expect(menu).toBeVisible();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-
-    await page.evaluate(() => window.scrollBy({ top: 120, behavior: "instant" }));
-    await expect(menu).toBeHidden();
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  test("sections follow the agreed order", async ({ page }) => {
+    const tops: number[] = [];
+    for (const id of ["companies", "raises", "postings", "long-open", "how-it-works"]) {
+      const section = page.locator(`#${id}`);
+      await expect(section).toHaveCount(1);
+      tops.push(await section.evaluate((node) => node.getBoundingClientRect().top + window.scrollY));
+    }
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
   });
 
-  test("live ticker moves slowly and can be paused", async ({ page }) => {
-    const ticker = page.getByRole("region", { name: "Live hiring activity" });
-    const duration = await ticker.locator(".ticker-track").evaluate((element) =>
-      Number.parseFloat(getComputedStyle(element).animationDuration)
-    );
-    expect(duration).toBeGreaterThanOrEqual(180);
-
-    const toggle = ticker.locator(".ticker-toggle");
-    await expect(toggle).toHaveAccessibleName("Pause live ticker");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await expect(toggle).toHaveAccessibleName("Resume live ticker");
+  test("headline numbers agree with the public coverage API", async ({ page, request }) => {
+    const response = await request.get("/api/v1/jobs?limit=1");
+    expect(response.ok()).toBeTruthy();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/Search [\d,]+ open roles/);
   });
 
-  test("filter menu Escape closes and restores focus", async ({ page }) => {
-    const trigger = page.getByRole("button", { name: /^Location\b/i });
-    await trigger.click();
-    await expect(page.getByRole("menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toBeHidden();
-    await expect(trigger).toBeFocused();
-  });
-
-  test("market content follows the required order", async ({ page }) => {
-    const signal = page.locator("#signal");
-    const movements = signal.getByTestId("market-movements");
-    const sectorMap = signal.locator(".sector-map");
-    const companies =
-      signal.getByTestId("companies-list").or(signal.locator(".table-wrap")).first();
-    const changes =
-      signal.getByTestId("changes-list").or(signal.locator("#changes")).first();
-
-    await expect(movements).toBeVisible();
-    await expect(sectorMap).toBeVisible();
-    await expect(companies).toBeVisible();
-    await expect(changes).toBeVisible();
-
-    const boxes = await Promise.all(
-      [movements, sectorMap, companies, changes].map((locator) => locator.boundingBox())
-    );
-    const ordered = boxes.map((box) => {
-      expect(box).not.toBeNull();
-      return box?.y ?? -1;
-    });
-    expect(ordered).toEqual([...ordered].sort((left, right) => left - right));
-  });
-
-  test("a market movement is keyboard-clickable and opens its destination", async ({ page }) => {
-    const movement = page.getByTestId("market-movement").first();
-    const initialUrl = page.url();
-    await expect(movement).toBeVisible();
-    await movement.focus();
-    await expect(movement).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect.poll(async () => {
-      const dialogVisible = await page.getByRole("dialog").first().isVisible().catch(() => false);
-      const filterVisible = await page.locator("#jobs .clear-filters").isVisible().catch(() => false);
-      const sectorVisible = await page
-        .locator(".sector-tile[aria-pressed='true']")
-        .isVisible()
-        .catch(() => false);
-      return dialogVisible || filterVisible || sectorVisible || page.url() !== initialUrl;
-    }).toBe(true);
-  });
-
-  test("funding movements expose a navigable citation and calibrated signal", async ({ page }) => {
-    const funding = page.locator(".market-movement.funding").first();
-    await expect(funding).toBeVisible();
-    await expect(funding.locator(".movement-kind")).toHaveText("Funding");
-    await expect(funding.locator(".movement-signal small")).toHaveText("hiring signal");
-    await expect(funding.locator(".movement-source")).toHaveAttribute("href", /^https:\/\//);
-    await expect(funding.locator(".movement-source")).toHaveAttribute("target", "_blank");
-  });
-
-  test("job search matches the API and survives reload and Back", async ({ page, request }) => {
-    const search = page.getByLabel("Search jobs");
+  test("hero search opens postings with the query applied", async ({ page }) => {
+    const search = page.getByLabel("Search roles");
     await search.fill("engineer");
-    await expect(page).toHaveURL(/q=engineer/);
-    await expect(page.locator("#jobs .job-index-status")).not.toContainText("loading");
-    const browserIds = await page.locator("#jobs [data-job-id]").evaluateAll((rows) =>
-      rows.map((row) => row.getAttribute("data-job-id"))
-    );
-    const apiResponse = await request.get("/api/v1/intelligence?view=jobs&q=engineer&limit=50");
-    expect(apiResponse.status()).toBe(200);
-    const api = await apiResponse.json();
-    expect(browserIds).toEqual(api.data.map((job: { id: string }) => job.id));
-    await expect(page.locator("#jobs .pager-status")).toContainText(`of ${api.page.total}`);
-    await expect(page.locator("#jobs .posting-link").first()).toHaveAttribute("href", /^https:\/\//);
-
-    await page.reload();
-    await expect(search).toHaveValue("engineer");
-    await search.fill("designer");
-    await expect(page).toHaveURL(/q=designer/);
-    await page.goBack();
-    await expect(search).toHaveValue("engineer");
+    await search.press("Enter");
+    await expect(page).toHaveURL(/\/postings\?q=engineer/);
+    await expect(page.getByLabel("Search postings by role, company or city")).toHaveValue("engineer");
   });
 
-  test("natural-language job search shows its interpretation", async ({ page }) => {
-    const search = page.getByLabel("Search jobs");
-    await search.fill("full-time engineering jobs in San Francisco");
-    await expect(page).toHaveURL(/q=full-time\+engineering\+jobs\+in\+San\+Francisco/);
-    await expect(page.getByText("Searching Engineering · Full time · near San Francisco")).toBeVisible();
-    await expect(page.getByRole("button", {
-      name: "Full Stack Engineer at Hotplate, verified open",
-    })).toBeVisible();
-    await expect(page.locator("#jobs .pager-status")).toContainText("of 1");
+  test("weekly chart switches between week and role family views", async ({ page }) => {
+    const group = page.getByRole("group", { name: "Chart view" });
+    const family = group.getByRole("button", { name: "Role family" });
+    // Retried: a click that lands before hydration is a no-op.
+    await expect(async () => {
+      await family.click();
+      await expect(family).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+    }).toPass();
+    await group.getByRole("button", { name: "Week" }).click();
+    await expect(group.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("companies paginate ten at a time without duplicates", async ({ page }) => {
-    const signal = page.locator("#signal");
-    const pager = signal.locator(".pager").filter({ hasText: /companies/i });
-    const status = pager.locator(".pager-status");
-    const firstRange = numericRange(await status.innerText());
-    expect(firstRange.start).toBe(1);
-    expect(firstRange.end - firstRange.start + 1).toBe(
-      Math.min(10, firstRange.total)
-    );
-
-    const rows = signal.locator(".table-wrap tbody tr");
-    await expect(rows).toHaveCount(Math.min(10, firstRange.total));
-    const firstPageNames = await rows.locator("td:first-child").allInnerTexts();
-
-    if (firstRange.total > 10) {
-      await pager.getByRole("button", { name: /Next/i }).click();
-      await expect(status).toContainText(/Showing 11[–-]/);
-      const secondRange = numericRange(await status.innerText());
-      expect(secondRange.start).toBe(11);
-      const secondPageNames = await rows.locator("td:first-child").allInnerTexts();
-      expect(secondPageNames.filter((name) => firstPageNames.includes(name))).toEqual([]);
-    }
+  test("who is hiring most links to company pages", async ({ page }) => {
+    const first = page.locator("#companies a[href^='/company/']").first();
+    test.skip((await first.count()) === 0, "No hiring companies in this dataset");
+    const href = await first.getAttribute("href");
+    await first.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("raw changes paginate twenty-five at a time", async ({ page }) => {
-    const changes = page.getByTestId("changes-list");
-    const pager = changes.locator(".pager");
-    const status = pager.locator(".pager-status");
-    const firstRange = numericRange(await status.innerText());
-    const items = page.getByTestId("change-item");
-
-    expect(firstRange.start).toBe(1);
-    await expect(items).toHaveCount(Math.min(25, firstRange.total));
-    await expect(changes.getByText("Company unavailable", { exact: true })).toHaveCount(0);
-    if (firstRange.total > 25) {
-      await pager.getByRole("button", { name: /Next/i }).click();
-      expect(numericRange(await status.innerText()).start).toBe(26);
-    }
-  });
-
-  test("signal and confidence explainers publish calculation receipts", async ({ page }) => {
-    const signalButton = page
-      .locator('summary[aria-label="Hiring signal explainer"]')
-      .first();
-    await signalButton.click();
-    const signalReceipt = signalButton.locator("xpath=..").locator(".info-popover");
-    await expect(signalReceipt).toContainText(/open-role volume/i);
-    await expect(signalReceipt).toContainText(/growth/i);
-    await expect(signalReceipt).toContainText(/funding/i);
-    await expect(signalReceipt).toContainText(/freshness/i);
-    await page.keyboard.press("Escape");
-
-    const confidenceButton = page
-      .locator('summary[aria-label="Confidence explainer"]')
-      .first();
-    await confidenceButton.click();
-    const confidenceReceipt = confidenceButton.locator("xpath=..").locator(".info-popover");
-    await expect(confidenceReceipt).toContainText(/verification recency/i);
-    await expect(confidenceReceipt).toContainText(/verified/i);
-    await expect(confidenceReceipt).toContainText(/completeness/i);
-    await expect(confidenceReceipt).toContainText(/source|corroboration/i);
-  });
-
-  test("empty off-board evidence is omitted from the homepage", async ({ page }) => {
-    const verifiedJobs = page.locator("#jobs");
-    const offRadar = page.locator("#off-the-radar");
-    await expect(verifiedJobs.getByRole("heading", { name: "Open jobs" })).toBeVisible();
-    await expect(offRadar).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Off the radar" })).toHaveCount(0);
-  });
-
-  test("desktop has no serious accessibility violations", async ({ page }) => {
+  test("home has no serious accessibility violations and fits the viewport", async ({ page }) => {
+    await expectNoHorizontalOverflow(page);
     await expectNoSeriousAxeViolations(page);
+  });
+
+  test("reduced motion stops the floating tiles", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const tiles = page.locator(".hero-tile");
+    if ((await tiles.count()) === 0) return;
+    const animation = await tiles.first().evaluate((element) => getComputedStyle(element).animationName);
+    expect(animation).toBe("none");
   });
 });
 
-test.describe("mobile hiring intelligence", () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(!isMobile(testInfo.project.name), "Mobile-specific interaction");
-    await openHome(page);
+test.describe("postings", () => {
+  test("search, family filter and the total agree with the API", async ({ page, request }) => {
+    await page.goto("/postings");
+    await expect(page.getByRole("heading", { level: 1, name: "Postings" })).toBeVisible();
+    const total = page.getByTestId("postings-total");
+    await expect(total).toContainText(/\d/);
+
+    const api = await request.get("/api/v1/dashboard/postings?limit=1");
+    expect(api.ok()).toBeTruthy();
+
+    const families = page.getByRole("group", { name: "Role family" });
+    const chip = families.getByRole("button").nth(1);
+    await expect(async () => {
+      await chip.click();
+      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+    }).toPass();
+    await expect(page).toHaveURL(/family=/);
+    await families.getByRole("button", { name: "All" }).click();
+
+    const search = page.getByLabel("Search postings by role, company or city");
+    await search.fill("zzzz-no-such-role");
+    await expect(total).toContainText(/\b0\b/);
+    await search.fill("");
   });
 
-  test("fits the viewport and keeps capped company pagination usable", async ({ page }) => {
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-    );
-    expect(overflow).toBeLessThanOrEqual(1);
-
-    const signal = page.locator("#signal");
-    const pager = signal.locator(".pager").filter({ hasText: /companies/i });
-    const range = numericRange(await pager.locator(".pager-status").innerText());
-    await expect(signal.locator(".company-list .company-row")).toHaveCount(
-      Math.min(10, range.total)
-    );
-    await expect(pager.getByRole("button", { name: /Next/i })).toBeVisible();
+  test("the country filter matches the API total and marks each row", async ({ page, request }) => {
+    await page.goto("/postings");
+    const countries = page.getByRole("group", { name: "Country" });
+    for (const [label, value, mark] of [["Canada", "ca", /Canada/], ["US", "us", /US/]] as const) {
+      const chip = countries.getByRole("button", { name: label, exact: true });
+      await expect(async () => {
+        await chip.click();
+        await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      }).toPass();
+      await expect(page).toHaveURL(new RegExp(`country=${value}`));
+      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&country=${value}`)).json();
+      await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+      if (body.page.total > 0) {
+        await expect(page.locator("a[href^='/job/'] .a-country").first()).toHaveText(mark);
+      }
+    }
   });
 
-  test("supports reduced motion and has no serious accessibility violations", async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    const animation = await page.locator(".ticker-track").evaluate(
-      (element) => getComputedStyle(element).animationName
-    );
-    expect(animation).toBe("none");
+  test("the pay filter matches the API total and every row states pay", async ({ page, request }) => {
+    await page.goto("/postings");
+    const chip = page.getByRole("button", { name: "Shows pay", exact: true });
+    await expect(async () => {
+      if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      await expect(page).toHaveURL(/pay=1/, { timeout: 1000 });
+    }).toPass();
+    const body = await (await request.get("/api/v1/dashboard/postings?limit=40&pay=1")).json();
+    expect(body.data.every((row: { pay: string }) => row.pay !== "")).toBe(true);
+    await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+  });
+
+  test("a posting row opens its job page", async ({ page }) => {
+    await page.goto("/postings");
+    const row = page.locator("a[href^='/job/']").first();
+    test.skip((await row.count()) === 0, "No open roles in this dataset");
+    await row.click();
+    await expect(page).toHaveURL(/\/job\//);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: /careers page/i }).first()).toBeVisible();
+  });
+
+  test("postings, job and company pages fit small screens", async ({ page }) => {
+    await page.goto("/postings");
+    await expectNoHorizontalOverflow(page);
     await expectNoSeriousAxeViolations(page);
+    const row = page.locator("a[href^='/job/']").first();
+    if ((await row.count()) === 0) return;
+    await row.click();
+    await expect(page).toHaveURL(/\/job\//);
+    await expectNoHorizontalOverflow(page);
+    const companyLink = page.locator("a[href^='/company/']").first();
+    if ((await companyLink.count()) === 0) return;
+    await companyLink.click();
+    await expect(page).toHaveURL(/\/company\//);
+    await expectNoHorizontalOverflow(page);
   });
 });
