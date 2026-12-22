@@ -1,3 +1,4 @@
+import Link from "next/link";
 import "./longopen.css";
 import { getHowItWorksData } from "@/lib/home/how-it-works";
 import { getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
@@ -8,7 +9,7 @@ const STEPS = [
   "Reads the role from the company’s page",
   "Records the day it first appeared",
   "Sorts it into one of seven role families",
-  "Looks again each morning, and drops it when it closes",
+  "Checks again on a schedule, and drops it when it closes",
 ];
 
 function etClock(iso: string) {
@@ -68,9 +69,9 @@ export async function HowItWorksSection() {
 
           <div className="hw-diagram">
             <div className="hw-col hw-in">
-              <div className="hw-card hw-c1"><div><h3>Funded startups</h3><p>Domains found in funding news and investor portfolios</p></div><span className="a-num">{nf.format(data.domains)}</span></div>
+              <div className="hw-card hw-c1"><div><h3>Funded startups</h3><p>Domains found in startup directories and funding news</p></div><span className="a-num">{nf.format(data.domains)}</span></div>
               <div className="hw-card hw-c1"><div><h3>Their own careers pages</h3><p>Pages we can read directly, with no job board in between</p></div><span className="a-num">{nf.format(data.boards)}</span></div>
-              <div className="hw-card hw-c1"><div><h3>A read every morning</h3><p>Roles added in the last 24 hours</p></div><span className="a-num">{nf.format(data.addedLast24h)}</span></div>
+              <div className="hw-card hw-c1"><div><h3>New since yesterday</h3><p>Roles added in the last 24 hours</p></div><span className="a-num">{nf.format(data.addedLast24h)}</span></div>
             </div>
             <Lines side="in" ys={[50, 167, 285]} mid={167} />
             <div className="hw-centre a-dark">
@@ -114,17 +115,18 @@ export async function HowItWorksSection() {
               <li>
                 <span className="a-mono hw-n">03</span>
                 <div className="hw-body">
-                  <h3>We check again every morning</h3>
+                  <h3>We keep checking</h3>
                   <p>
                     {ex.roleTitle && ex.roleFirstListed
                       ? `${ex.roleTitle} was first listed on ${shortDate(ex.roleFirstListed, false)} and was still open at ${checked ? `${checked.time} ET ${checked.today ? "today" : `on ${checked.date}`}` : "our last check"}.`
-                      : "Each open role is read again every morning and dropped when it closes."}
+                      : "Each board is read again on its own schedule, and a role is dropped when it closes."}
                   </p>
                 </div>
                 <span className="a-pill a-pill-dark">Open</span>
               </li>
             </ol>
           ) : null}
+          <p className="hw-more"><Link href="/how-it-works" className="a-link">How we source, count and check, and what is missing</Link></p>
         </div>
       </div>
     </section>

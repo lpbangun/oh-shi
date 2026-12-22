@@ -31,6 +31,7 @@ last 30 days; no events in that window is reported as flat.
 - Market movements: ${origin}/api/v1/intelligence?view=movements
 - Sector totals: ${origin}/api/v1/intelligence?view=sectors
 - Coverage and freshness: ${origin}/api/v1/coverage
+- How it works: sources, counting rules, data age and known gaps (human page): ${origin}/how-it-works
 - Job boards and their check schedule (last/next check, tier, failures; ?company=<id>): ${origin}/api/v1/boards
 - Pipeline health (last refresh run, alarms, canaries, test canary, closure rules): ${origin}/api/v1/pipeline
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
