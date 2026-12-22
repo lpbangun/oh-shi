@@ -82,7 +82,10 @@ export async function resolveCanonicalSourceResult(
   const slugMatch = await probeAtsBySlug(
     candidate.normalizedDomain,
     candidate.companyName,
-    { fetcher: recordingFetcher, extraSlugs }
+    // Worker first pass: domain-label slugs only, inside a subrequest budget.
+    // Alias slugs, HN, rendering and paid indexes run in the Actions second
+    // pass (scripts/sources/deep-discover.ts).
+    { fetcher: recordingFetcher, extraSlugs, aliases: false, maxRequests: 24 }
   );
   if (!slugMatch || slugMatch.provider === "manual") {
     // YC-directory companies: when no other board exists, the YC jobs page

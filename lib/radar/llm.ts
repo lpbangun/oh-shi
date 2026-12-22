@@ -9,11 +9,13 @@
  * Any OpenAI-compatible gateway works, including OpenCode Zen and the
  * Command Code provider API.
  *
- * Every call is cached by input hash and checked against a spend ledger. With
+ * Every call is cached by input hash and checked against a spend ledger, for
+ * its own budget and for the cap shared by all paid calls (PAID_MONTHLY_CAP_USD).
+ * "llm" in PAID_STEPS_OFF turns it off. With
  * no key, an exhausted budget, or a provider failure, callers get `null` and
  * must use their deterministic fallback, so the pipeline never stops.
  */
-import type { SpendLedger } from "./spend";
+import { paidStepsOff, type SpendLedger } from "./spend";
 
 export type LlmTier = "fast" | "smart";
 
@@ -64,7 +66,7 @@ function positive(value: string | undefined, fallback: number) {
 
 export function llmConfigFromEnv(env: Env): LlmConfig | null {
   const apiKey = env.LLM_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!apiKey || paidStepsOff(env).has("llm")) return null;
   // OpenRouter keys start with sk-or-: default to OpenRouter and its DeepSeek
   // Flash id so only LLM_API_KEY needs setting.
   const openRouterKey = apiKey.startsWith("sk-or-");
@@ -163,7 +165,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     }
   }
   const spent = await deps.ledger.spentThisMonth("llm");
-  if (spent >= config.monthlyBudgetUsd) {
+  if (spent >= config.monthlyBudgetUsd || await deps.ledger.spentTotal() >= deps.ledger.totalCapUsd) {
     return { value: null, source: "fallback", reason: "budget", costUsd: 0 };
   }
   const fetcher = deps.fetcher || fetch;

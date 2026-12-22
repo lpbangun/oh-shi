@@ -4,11 +4,12 @@
  * and writes batches to the app's protected /api/internal/radar routes.
  *
  * Usage: tsx scripts/radar/run.ts <job> [--max-calls=N] [--dry-run]
- * Jobs: profiles | form-d | news | x | linkedin | headcount | trackers | free-check | all-free
+ * Jobs: profiles | form-d | news | resolve-domains | x | linkedin | headcount | trackers | free-check | all-free
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
+ *      PAID_MONTHLY_CAP_USD (default 10, shared by all paid calls, 0 = none), PAID_STEPS_OFF (see AGENTS.md)
  *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
- *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): confirm new raises with aviato.companies.funding_rounds, $0.01 each
+ *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): free-check only: raises the free sources could not answer, aviato.companies.funding_rounds, $0.01 each
  *      HEADCOUNT_PROVIDER=blitz (optional, default scrapecreators): blitzapi.companies.enrich, $0.001 per hit
  *      RADAR_NEWS_FEEDS (comma-separated RSS URLs, replaces the default list), RADAR_NEWS_MAX_LLM (LLM headline calls per run, default 120)
  *      LLM_API_KEY, LLM_BASE_URL, LLM_MODEL_FAST, LLM_MODEL_SMART, LLM_MONTHLY_BUDGET_USD
@@ -20,7 +21,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
-import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
+import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
@@ -33,12 +34,14 @@ import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "..
 import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import type { LinkedInRepostRow } from "../../lib/radar/reposts";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
-import { dedupeItems, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
-import { aviatoConfigFromEnv, confirmRaises, type StoredRaiseRef } from "../../lib/radar/aviato";
+import { dedupeItems, finsmesItemsFromMarkdown, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
+import { aviatoConfigFromEnv, confirmRaises } from "../../lib/radar/aviato";
 import { createDriver } from "../../lib/radar/free-check/driver";
 import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
+import { openRunLedger } from "./ledger";
+import { pacedFetcher, raisesNeedingDomain, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
 
 type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
 
@@ -89,16 +92,11 @@ async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
 
 let tregFactory: (() => TregDeps) | null = null;
 
-/** Optional paid confirmation of the new raises a free source just found. Off unless AVIATO_CONFIRM=on. */
-async function aviatoStep(raises: RaiseRecord[]) {
-  const config = aviatoConfigFromEnv(env);
-  if (!config.enabled || !raises.length) return;
-  if (!tregFactory) { console.warn("AVIATO_CONFIRM=on but TREG_TOKEN is not set: skipping confirmation"); return; }
-  const total = counters.aviato ||= { enabled: true, eligible: 0, checked: 0, confirmed: 0, conflicting: 0, notFound: 0, corrected: [], skippedByCap: 0, errors: 0 };
-  const stored = await context<StoredRaiseRef>("raises");
-  const report = await confirmRaises(raises, stored, { ...config, maxPerRun: Math.max(0, config.maxPerRun - total.checked) }, tregFactory, now);
-  for (const key of ["eligible", "checked", "confirmed", "conflicting", "notFound", "skippedByCap", "errors"] as const) total[key] += report[key];
-  total.corrected.push(...report.corrected);
+/** A cap or an off switch stopped a paid call before it was made. */
+function refused(error: unknown) {
+  if (!(error instanceof TregBudgetExceeded)) return false;
+  console.warn(`paid call not made: ${error.message}`);
+  return true;
 }
 
 function required(name: string) {
@@ -163,19 +161,7 @@ async function write(kind: string, records: unknown[]) {
   return stored;
 }
 
-// --------------------------------------------------------------- spend + cache
-
-async function openingLedger(): Promise<SpendLedger & { entries: ReturnType<typeof memorySpendLedger>["entries"] }> {
-  if (probe) return memorySpendLedger();
-  try {
-    const spend: { totals: { llm: number; treg: number } } = await api("/api/internal/radar/context?part=spend");
-    return memorySpendLedger(spend.totals);
-  } catch (error) {
-    // Unknown month-to-date spend: assume the cap is reached rather than overspend.
-    console.warn(`spend lookup failed, paid calls disabled this run: ${(error as Error).message}`);
-    return memorySpendLedger({ llm: Number.POSITIVE_INFINITY, treg: Number.POSITIVE_INFINITY });
-  }
-}
+// ----------------------------------------------------------------------- cache
 
 async function fileCache(): Promise<LlmCache & { save(): Promise<void> }> {
   const dir = env.RADAR_CACHE_DIR || ".radar-cache";
@@ -300,8 +286,30 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
   const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName, firstSale: formDFirstSale.get(raise) })), llm);
   counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
   counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
-  await aviatoStep(verified);
   return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
+}
+
+/**
+ * Paid fallback for the FinSMEs list (blocked from datacenter IPs): one
+ * Context.dev page read through Treg, only with RADAR_PAGE_READER=1. tregCall
+ * applies the caps: the page-reader step in TREG_STEPS ($0.50 a month, shared
+ * with the job-board finder), the Treg cap and PAID_MONTHLY_CAP_USD.
+ */
+async function finsmesByPageReader(feedName: string): Promise<RssItem[]> {
+  if (feedName !== "FinSMEs" || env.RADAR_PAGE_READER !== "1" || !tregFactory || dryRun) return [];
+  const deps = tregFactory();
+  try {
+    const { data, costUsd } = await tregCall<{ markdown?: { data?: string } | string }>("branddev.web.scrape", {
+      method: "POST", body: { url: "https://www.finsmes.com/", formats: { markdown: true } },
+    }, deps);
+    const markdown = typeof data.markdown === "string" ? data.markdown : data.markdown?.data || "";
+    const items = finsmesItemsFromMarkdown(markdown);
+    console.log(`page reader: FinSMEs home page, ${items.length} items, $${costUsd.toFixed(4)}`);
+    return items;
+  } catch (error) {
+    console.warn(`page reader: FinSMEs failed: ${(error as Error).message}`);
+    return [];
+  }
 }
 
 async function runNews(companies: Company[], llm: LlmDeps) {
@@ -324,7 +332,13 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     feedReports.push(feedReport);
     let items: RssItem[] = [];
     // One broken feed is a warning (see checkHealth), never a stop.
-    try { items = rssItems(await getText(feed.url)); } catch (error) { feedReport.error = (error as Error).message.slice(0, 200); console.warn(`feed failed ${feed.name}: ${feedReport.error}`); continue; }
+    try { items = rssItems(await getText(feed.url)); } catch (error) {
+      feedReport.error = (error as Error).message.slice(0, 200);
+      console.warn(`feed failed ${feed.name}: ${feedReport.error}`);
+      items = await finsmesByPageReader(feed.name);
+      if (!items.length) continue;
+      feedReport.error = `${feedReport.error} (read by paid page reader: ${items.length} items)`;
+    }
     feedReport.seen = items.length;
     feedItems.push(...items);
     for (const item of dedupeItems(items, seenStories)) {
@@ -374,7 +388,6 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   }
   const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
   counters.sources.news = { seen: headlines, kept: verified.length, ...(allFailed ? { error: `all ${feeds.length} news feeds failed` } : {}) };
-  await aviatoStep(verified);
   return { feeds: feedReports, headlines, llm_headline_calls: llmUsed, llm_capped: llmCapped, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
 }
 
@@ -394,7 +407,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
       failures = 0;
       for (const post of parseGetXApiSearch(data).posts) posts.set(post.id, post);
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) { calls -= 1; break; } // nothing was asked, so the source is not "empty"
       failures += 1;
       console.warn(`x query failed: ${(error as Error).message}`);
     }
@@ -452,12 +465,11 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
       item.raise.country = country === "US" || country === "CA" ? country : "other";
       counters.located!.push(`${item.raise.companyName} (${item.raise.companyDomain}): ${country}${item.raise.country === "other" ? ", dropped (outside US/Canada)" : ""}`);
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
   const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
-  await aviatoStep(raises);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
@@ -465,10 +477,15 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   };
 }
 
+// Weekly Treg LinkedIn job search (~$0.00045/call). Runs as before; set
+// LINKEDIN_FALLBACK=off to stop it. Zero-job companies go first, since those
+// are the ones the free boards can't explain.
 async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
+  if ((env.LINKEDIN_FALLBACK || "on").toLowerCase() === "off") return { skipped: "LINKEDIN_FALLBACK is off" };
   const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
   const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
     .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
+    .sort((a, b) => Number(a.openJobCount !== 0) - Number(b.openJobCount !== 0))
     .slice(0, maxCalls || 60);
   const rows = [];
   let calls = 0;
@@ -482,7 +499,7 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
       rejected += candidates.length - confirmed.accepted.length;
       for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
@@ -504,7 +521,7 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
       const observation = provider === "blitz" ? parseBlitzCompany(data, company.linkedinUrl!) : parseScrapeCreatorsCompany(data);
       if (observation) rows.push({ companyDomain: company.domain, observedOn: now.toISOString().slice(0, 10), employeeCount: observation.employeeCount, source: "linkedin", sourceUrl: company.linkedinUrl! });
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   if (targets.length) counters.sources.headcount = { seen: targets.length, kept: rows.length };
@@ -556,6 +573,9 @@ async function runFreeCheckJob(companies: Company[]) {
     paid.raise = async (raise) => {
       const record: RaiseRecord = { id: raise.id, companyName: raise.companyName, companyDomain: raise.companyDomain, roundType: raise.roundType, roundInferred: raise.roundInferred, amountUsd: raise.amountUsd, announcedOn: raise.announcedOn, sourceKind: raise.sourceKind as RaiseRecord["sourceKind"], sourceUrl: raise.sourceUrl, evidenceUrl: raise.sourceUrl, investors: [], industry: null, region: raise.region, country: null, confidence: 50 };
       const report = await confirmRaises([record], [], { ...aviato, maxPerRun: 1 }, tregFactory, now);
+      const total = counters.aviato ||= { enabled: true, eligible: 0, checked: 0, confirmed: 0, conflicting: 0, notFound: 0, corrected: [], skippedByCap: 0, errors: 0 };
+      for (const key of ["eligible", "checked", "confirmed", "conflicting", "notFound", "skippedByCap", "errors"] as const) total[key] += report[key];
+      total.corrected.push(...report.corrected);
       const status = record.confirmStatus;
       if (!status || report.checked === 0) return null;
       return { status, note: report.corrected[0] || `Aviato ${status}` };
@@ -596,6 +616,59 @@ async function runFreeCheckJob(companies: Company[]) {
   return { driver: driver.name, counts: result.counts, reliability: result.reliability, paid_enabled: { raise: Boolean(paid.raise), headcount: Boolean(paid.headcount) }, stored: written };
 }
 
+type DomainlessRaise = {
+  id: string; companyName: string; companyDomain: string | null; country: RaiseRecord["country"]; confidence: number;
+  announcedOn: string; sourceKind: string; sourceUrl: string; evidenceJson?: string;
+};
+
+/**
+ * Free domain resolution for raises stored without one (nearly all Form D).
+ * Verified domains are saved on the raise and queued for board discovery
+ * through /api/internal/radar/raise-domains. Env: RADAR_DOMAIN_MAX_RAISES (40),
+ * RADAR_DOMAIN_MAX_MINUTES (12).
+ */
+async function runResolveDomains() {
+  const maxRaises = Number(env.RADAR_DOMAIN_MAX_RAISES) >= 0 && env.RADAR_DOMAIN_MAX_RAISES ? Number(env.RADAR_DOMAIN_MAX_RAISES) : 40;
+  const deadline = Date.now() + (Number(env.RADAR_DOMAIN_MAX_MINUTES) || 12) * 60_000;
+  const stored: DomainlessRaise[] = probe
+    ? keptRaises.map((raise, index) => ({ ...raise, id: raise.id || `probe-${index}`, evidenceJson: JSON.stringify([raise.evidenceUrl]) }))
+    : await context<DomainlessRaise>("raises");
+  const targets = raisesNeedingDomain(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })), maxCalls || maxRaises);
+  const fetcher = pacedFetcher(fetch);
+  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string }> = [];
+  const misses: string[] = [];
+  let attempted = 0;
+  for (const raise of targets) {
+    if (Date.now() > deadline) break;
+    attempted += 1;
+    let evidence: string[] = [];
+    try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
+    evidence = [...new Set([raise.sourceUrl, ...evidence].filter(Boolean))];
+    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
+    const tried = outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ");
+    note("domains", Boolean(outcome.domain), `DOMAIN ${outcome.domain ? `FOUND ${outcome.domain} [${outcome.method}]` : "miss"} ${raise.companyName} :: ${tried}`);
+    if (!outcome.domain || !outcome.websiteUrl) { misses.push(raise.companyName); continue; }
+    found.push({
+      raiseId: raise.id, companyName: raise.companyName, domain: outcome.domain, websiteUrl: outcome.websiteUrl,
+      sourceKind: raise.sourceKind, evidenceUrl: raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl) || raise.sourceUrl,
+      announcedOn: raise.announcedOn,
+    });
+  }
+  if (attempted) counters.sources.domains = { seen: attempted, kept: found.length };
+  let written: unknown = null;
+  if (dryRun) {
+    console.log(`[dry-run] would attach ${found.length} raise domains; samples:\n${JSON.stringify(found.slice(0, 5), null, 1)}`);
+  } else if (found.length) {
+    const totals = { received: 0, registered: 0, raisesUpdated: 0, queued: 0 };
+    for (let index = 0; index < found.length; index += 100) {
+      const result: typeof totals = await api("/api/internal/radar/raise-domains", { method: "POST", body: JSON.stringify({ run_key: runKey, records: found.slice(index, index + 100) }) });
+      for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += Number(result[key]) || 0;
+    }
+    written = totals;
+  }
+  return { eligible: targets.length, attempted, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
+}
+
 /** Public list of who serves the model, at what price (probe runs only). */
 async function printOpenRouterEndpoints(model: string) {
   try {
@@ -634,9 +707,10 @@ async function probeSec() {
 }
 
 async function main() {
-  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "free-check", "all-free", "probe"];
+  const jobs = ["profiles", "form-d", "news", "resolve-domains", "x", "linkedin", "headcount", "trackers", "free-check", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
-  const ledger = await openingLedger();
+  // Probes and dry runs write no data, but their paid calls count too.
+  const ledger = await openRunLedger({ runKey, env });
   const cache = await fileCache();
   const llmErrors = new Map<string, number>();
   const usage = { calls: 0, prompt: 0, completion: 0, reasoning: 0, usd: 0, reported: 0, providers: {} as Record<string, number>, byTask: {} as Record<string, number> };
@@ -683,6 +757,8 @@ async function main() {
     await run("form-d", () => runFormD(companies, llm));
     await run("news", () => runNews(companies, llm));
   }
+  // After raises are written, so stored ids exist; before trackers, so new domains count.
+  if (["form-d", "news", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
@@ -690,7 +766,8 @@ async function main() {
   if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
-  if (spend.length && !dryRun) await write("spend", spend);
+  await ledger.save();
+  console.log(`paid calls this month: $${(await ledger.spentTotal()).toFixed(3)} of $${ledger.totalCapUsd} shared cap`);
   if (probe && audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.map((line) => line.text).join("\n")}\n----- end audit -----`);
   // Mistake #3: raises with no known company would add new companies.
   counters.newCompanies = newCompanyFlags(keptRaises, companies);

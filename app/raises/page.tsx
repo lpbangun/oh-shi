@@ -5,6 +5,8 @@ import {
   PAGE_SIZE, formatAmount, hiringStatusText, listRaisesView, roundLabel, sourceLabel,
   type RaiseStage, type RaiseView,
 } from "@/lib/raises-view";
+import { RaiseLogo } from "../home/RaisesAccordion";
+import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +30,21 @@ function href(state: { days: number; stage: RaiseStage; q: string; offset: numbe
   return query ? `/raises?${query}` : "/raises";
 }
 
+function shortDate(iso: string) {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}`;
+}
+
 function CompanyCell({ raise }: { raise: RaiseView }) {
   const label = raise.companySlug ? <Link href={`/company/${raise.companySlug}`}>{raise.companyName}</Link> : <>{raise.companyName}</>;
   return (
-    <td data-label="Company">
-      <strong>{label}</strong>
-      {raise.companyDomain ? <div className="raise-sub">{raise.companyDomain}</div> : null}
-    </td>
+    <div role="cell" className="rb-cell-co">
+      <RaiseLogo domain={raise.companyDomain} name={raise.companyName} />
+      <span>
+        {label}
+        {raise.companyDomain ? <span className="rb-sub">{raise.companyDomain}</span> : null}
+      </span>
+    </div>
   );
 }
 
@@ -50,76 +60,71 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const state = { days, stage, q, offset };
 
   return (
-    <main className="detail-page">
-      <Link href="/" className="back-link">Back to open jobs</Link>
-      <section className="truth-note" style={{ marginTop: 30 }}>
-        <span className="eyebrow">Raise radar</span>
-        <h1 style={{ fontSize: "clamp(26px, 3.4vw, 40px)", margin: "10px 0 12px" }}>Who raised, and are they hiring yet?</h1>
-        <p>
-          US and Canada funding rounds, newest first. Each row links to its source. Hiring status comes from
-          our Expected tracker, which estimates a posting window from past rounds and is not a prediction of any
-          single company. Also available as <Link href="/api/v1/raises">JSON</Link>.
-        </p>
-      </section>
+    <main className="a-wrap rb-page">
+      <Link href="/" className="rb-back">&larr; Back to open jobs</Link>
+      <span className="a-mono a-muted" style={{ display: "block", marginTop: 28, textTransform: "uppercase", letterSpacing: ".06em" }}>Raise radar</span>
+      <h1 className="a-h1">Who raised, and are they hiring yet?</h1>
+      <p className="a-lede">
+        US and Canada funding rounds, newest first. Each row links to its source. Hiring status comes from
+        our Expected tracker, which estimates a posting window from past rounds and is not a prediction of any
+        single company. Also available as <Link href="/api/v1/raises">JSON</Link>.
+      </p>
 
-      <form action="/raises" method="get" className="raise-filters" role="search" aria-label="Filter raises">
-        <input type="hidden" name="days" value={days} />
-        {stage !== "all" ? <input type="hidden" name="stage" value={stage} /> : null}
-        <div className="search-box">
-          <input name="q" defaultValue={q} placeholder="Search by company or domain" aria-label="Search raises by company" />
-          <button type="submit" className="secondary-cta" style={{ margin: 8 }}>Search</button>
-        </div>
-      </form>
-      <nav className="raise-filter-row" aria-label="Time window">
-        {DAY_OPTIONS.map((value) => (
-          <Link key={value} href={href({ ...state, days: value, offset: 0 })} className={value === days ? "raise-chip active" : "raise-chip"} aria-current={value === days ? "true" : undefined}>
-            Last {value} days
-          </Link>
-        ))}
-      </nav>
-      <nav className="raise-filter-row" aria-label="Round type">
-        {STAGES.map(([value, label]) => (
-          <Link key={value} href={href({ ...state, stage: value, offset: 0 })} className={value === stage ? "raise-chip active" : "raise-chip"} aria-current={value === stage ? "true" : undefined}>
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <div className="rb-controls">
+        <form action="/raises" method="get" className="rb-search" role="search" aria-label="Filter raises">
+          <input type="hidden" name="days" value={days} />
+          {stage !== "all" ? <input type="hidden" name="stage" value={stage} /> : null}
+          <input className="a-input" name="q" defaultValue={q} placeholder="Search by company or domain" aria-label="Search raises by company" />
+          <button type="submit" className="a-btn">Search</button>
+        </form>
+        <nav className="rb-chips" aria-label="Time window">
+          {DAY_OPTIONS.map((value) => (
+            <Link key={value} href={href({ ...state, days: value, offset: 0 })} className={value === days ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={value === days ? "true" : undefined}>
+              Last {value} days
+            </Link>
+          ))}
+        </nav>
+        <nav className="rb-chips" aria-label="Round type">
+          {STAGES.map(([value, label]) => (
+            <Link key={value} href={href({ ...state, stage: value, offset: 0 })} className={value === stage ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={value === stage ? "true" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
 
       {raises.length === 0 ? (
-        <p className="empty-state">{offset > 0 ? "No more raises." : "No raises match these filters yet."}</p>
+        <p className="rb-empty">{offset > 0 ? "No more raises." : "No raises match these filters yet."}</p>
       ) : (
-        <div className="raises-wrap">
-          <table className="raises-table">
-            <thead>
-              <tr><th>Company</th><th>Round</th><th>Amount</th><th>Announced</th><th>Source</th><th>Hiring status</th></tr>
-            </thead>
-            <tbody>
-              {raises.map((raise) => (
-                <tr key={raise.id}>
-                  <CompanyCell raise={raise} />
-                  <td data-label="Round">
-                    {roundLabel(raise.roundType)}
-                    {raise.roundInferred ? <span className="raise-sub" title="Round estimated from the amount"> est.</span> : null}
-                  </td>
-                  <td data-label="Amount">{formatAmount(raise.amountUsd)}</td>
-                  <td data-label="Announced"><time dateTime={raise.announcedOn}>{raise.announcedOn}</time></td>
-                  <td data-label="Source">
-                    <a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
-                    {raise.confirmed ? <span className="verified-pill raise-confirmed" title="Confirmed by a second source">confirmed</span> : null}
-                  </td>
-                  <td data-label="Hiring status">{hiringStatusText(raise.hiring)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="rb-table" role="table" aria-label="Recent raises">
+          <div className="rb-thead" role="row">
+            <span role="columnheader">Company</span><span role="columnheader">Round</span><span role="columnheader">Amount</span>
+            <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Hiring status</span>
+          </div>
+          {raises.map((raise) => (
+            <div className="rb-tr" role="row" key={raise.id}>
+              <CompanyCell raise={raise} />
+              <div role="cell" className="rb-round">
+                {roundLabel(raise.roundType)}
+                {raise.roundInferred ? <span className="rb-sub" title="Round estimated from the amount" style={{ display: "inline", marginLeft: 6 }}>est.</span> : null}
+              </div>
+              <div role="cell" className="a-num rb-amount">{formatAmount(raise.amountUsd)}</div>
+              <div role="cell"><time className="a-mono rb-date" dateTime={raise.announcedOn} title={raise.announcedOn}>{shortDate(raise.announcedOn)}</time></div>
+              <div role="cell" className="rb-src">
+                <a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
+                {raise.confirmed ? <span className="a-pill rb-confirmed" title="Confirmed by a second source">confirmed</span> : null}
+              </div>
+              <div role="cell" className={raise.hiring.kind === "hiring" ? "rb-hiring is-hiring" : "rb-hiring"}>{hiringStatusText(raise.hiring)}</div>
+            </div>
+          ))}
         </div>
       )}
 
-      <div className="pager">
-        <span className="pager-status">Showing {raises.length ? offset + 1 : 0}–{offset + raises.length}</span>
-        <div className="pager-buttons">
-          {offset > 0 ? <Link className="secondary-cta" href={href({ ...state, offset: Math.max(0, offset - PAGE_SIZE) })}>← Previous</Link> : null}
-          {hasMore ? <Link className="primary-cta" href={href({ ...state, offset: offset + PAGE_SIZE })}>Next →</Link> : null}
+      <div className="rb-pager">
+        <span className="a-mono a-muted">Showing {raises.length ? offset + 1 : 0}–{offset + raises.length}</span>
+        <div className="rb-pager-buttons">
+          {offset > 0 ? <Link className="a-btn a-btn-ghost" href={href({ ...state, offset: Math.max(0, offset - PAGE_SIZE) })}>← Previous</Link> : null}
+          {hasMore ? <Link className="a-btn" href={href({ ...state, offset: offset + PAGE_SIZE })}>Next →</Link> : null}
         </div>
       </div>
     </main>

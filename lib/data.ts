@@ -1,4 +1,6 @@
 import { env } from "cloudflare:workers";
+import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
+import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import { discoveryPermissionSql, discoveryRunnableSql } from "./discovery-policy";
@@ -858,8 +860,10 @@ async function prepareDatabase() {
     `).first<{ hasCompanies: number }>();
     if (Number(readiness?.hasCompanies || 0) > 0) {
       // Ready databases skip table creation, but must still receive taxonomy
-      // corrections when a new classifier is deployed.
-      await backfillCompanySectors();
+      // corrections when a new classifier is deployed (once per version, not
+      // on every cold Worker, which read the whole companies table each time).
+      await ensureRefreshScheduleSchema();
+      await backfillCompanySectorsOnce();
       return;
     }
   } catch (error) {
@@ -869,6 +873,63 @@ async function prepareDatabase() {
   // Empty local databases and recognized legacy schemas retain the idempotent
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
+  await ensureRefreshScheduleSchema();
+}
+
+// Bump when normalizeSector changes so existing rows are reclassified once.
+export const SECTOR_BACKFILL_VERSION = "2026-12-19";
+
+async function backfillCompanySectorsOnce() {
+  let stored: string | null = null;
+  try {
+    stored = (await env.DB.prepare("SELECT value FROM app_meta WHERE key='sector_backfill'")
+      .first<{ value: string }>())?.value ?? null;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+    ).run();
+  }
+  if (stored === SECTOR_BACKFILL_VERSION) return;
+  await backfillCompanySectors();
+  await env.DB.prepare(`INSERT INTO app_meta (key, value) VALUES ('sector_backfill', ?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(SECTOR_BACKFILL_VERSION).run();
+}
+
+// Per-board check schedule (lib/refresh-schedule.ts). Additive and run once:
+// the probe is a zero-row read when the columns already exist.
+async function ensureRefreshScheduleSchema() {
+  try {
+    await env.DB.prepare(`SELECT content_hash, last_changed_at, check_tier, next_check_at
+      FROM company_sources LIMIT 0`).all();
+    return;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+  }
+  const info = await env.DB.prepare("PRAGMA table_info(company_sources)")
+    .all<{ name: string }>();
+  const present = new Set(info.results.map((column) => column.name));
+  for (const column of ["content_hash", "last_changed_at", "check_tier", "next_check_at"]) {
+    if (!present.has(column)) {
+      await env.DB.prepare(`ALTER TABLE company_sources ADD COLUMN ${column} TEXT`).run();
+    }
+  }
+  await env.DB.batch([
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS company_sources_next_check_idx
+      ON company_sources(enabled, next_check_at)`),
+    // The rescore joins changes to jobs by entity_id; without this index each
+    // company scanned the whole changes table.
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS changes_entity_idx
+      ON changes(entity_id, occurred_at)`),
+    // Seed the schedule with each board's last real job change so active
+    // boards are not mistaken for dormant ones on the first scheduled run.
+    env.DB.prepare(`UPDATE company_sources SET last_changed_at=(
+      SELECT MAX(changes.occurred_at) FROM changes
+      JOIN jobs ON jobs.id = changes.entity_id
+      WHERE jobs.source_id = company_sources.id
+        AND changes.change_type IN ('job_opened', 'job_closed')
+    ) WHERE last_changed_at IS NULL`),
+  ]);
 }
 
 export async function ensureDatabase() {
@@ -1136,7 +1197,7 @@ export async function completeRefreshRun<T>(
 
 export async function listCompanies(): Promise<Company[]> {
   await ensureDatabase();
-  const [result, investors, providers, discovered] = await Promise.all([
+  const [result, investors, providers, discovered, boardStatus] = await Promise.all([
     env.DB.prepare(
     `SELECT ${companyColumns} FROM companies ORDER BY hiring_score DESC, name ASC`
     ).all<Company>(),
@@ -1147,9 +1208,11 @@ export async function listCompanies(): Promise<Company[]> {
       WHERE enabled=1 ORDER BY provider`).all<{ companyId: string; provider: string }>(),
     env.DB.prepare(`SELECT company_id as companyId, MIN(first_discovered_at) as firstDiscoveredAt
       FROM company_sources GROUP BY company_id`).all<{ companyId: string; firstDiscoveredAt: string }>(),
+    companyDiscoveryStatuses(env.DB),
   ]);
   return result.results.map((company) => ({
     ...company,
+    discoveryStatus: deriveDiscoveryStatus(boardStatus.byCompany.get(company.id) || []),
     investors: investors.results.filter((item) => item.companyId === company.id).map((item) => item.name),
     providers: providers.results.filter((item) => item.companyId === company.id).map((item) => item.provider),
     firstDiscoveredAt: discovered.results.find((item) => item.companyId === company.id)?.firstDiscoveredAt || null,
@@ -1186,9 +1249,19 @@ export type JobSearchResult = {
 };
 
 /** Execute the public browser/API job contract in D1, including the full count. */
+async function locationsInCountry(country: CountryFilter) {
+  const rows = await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>();
+  return rows.results.map((row) => row.location)
+    .filter((location) => matchesCountryFilter(location, country));
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
-  const plan = buildJobSearchSql(input, jobColumns);
+  const plan = buildJobSearchSql(
+    input,
+    jobColumns,
+    input.country ? await locationsInCountry(input.country) : []
+  );
   const [count, rows, companies] = await Promise.all([
     env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
     env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
@@ -1277,6 +1350,7 @@ function withDescriptionContract(job: Job): Job {
     description,
     descriptionAvailable: description !== null,
     descriptionUrl: job.canonicalUrl,
+    market: jobMarket(job),
     summaryTruncated: description === null || job.summary.length < description.length,
   };
 }
@@ -1422,9 +1496,13 @@ export async function getCompanyBySlug(slug: string): Promise<Company | null> {
 
 export async function getCompanyById(id: string): Promise<Company | null> {
   await ensureDatabase();
-  return env.DB.prepare(`SELECT ${companyColumns} FROM companies WHERE id = ?`)
+  const company = await env.DB.prepare(`SELECT ${companyColumns} FROM companies WHERE id = ?`)
     .bind(id)
     .first<Company>();
+  if (!company) return null;
+  const { byCompany } = await companyDiscoveryStatuses(env.DB);
+  const boards = byCompany.get(company.id) || [];
+  return { ...company, discoveryStatus: deriveDiscoveryStatus(boards), boards };
 }
 
 export async function getJobsForCompany(companyId: string): Promise<Job[]> {

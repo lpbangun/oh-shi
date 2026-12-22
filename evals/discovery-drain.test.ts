@@ -51,7 +51,7 @@ test("probe_blocked rows requeue under a new pipeline version and sort after nev
     id TEXT PRIMARY KEY, normalized_domain TEXT NOT NULL UNIQUE,
     status TEXT NOT NULL, first_discovered_at TEXT NOT NULL,
     attempt_count INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT,
-    discovery_version TEXT, last_attempted_at TEXT, last_outcome TEXT
+    discovery_version TEXT, last_attempted_at TEXT, last_outcome TEXT, last_error TEXT
   )`).run();
   await db.prepare(`CREATE TABLE startup_domain_evidence (
     canonical_domain TEXT NOT NULL, permission_status TEXT NOT NULL

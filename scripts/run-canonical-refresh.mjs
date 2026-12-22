@@ -183,7 +183,11 @@ async function verifyFreshness(refreshedAt) {
   );
 }
 
-const verifiedRefresh = await verifyFreshness(result.canonical.refreshed_at);
+// Under the per-board schedule a run can find no board due; then no board's
+// last_successful_at moves and there is no new refresh time to confirm.
+const verifiedRefresh = result.canonical.boards > 0
+  ? await verifyFreshness(result.canonical.refreshed_at)
+  : "no boards were due this run";
 const discoveryCounts = result.discovery.source_counts;
 console.log(
   `Contract ${preflight.contract_version} at ${preflight.deployed_sha}; run ${result.run_key}.`
@@ -210,6 +214,9 @@ console.log(
     `${result.coverage.companiesAddedLast7Days} in 7d, ` +
     `${result.coverage.jobsAddedLast24Hours} jobs added in 24h.`
 );
+for (const alarm of result.canonical.alarms || []) {
+  console.error(`Refresh alarm (${alarm.code}): ${alarm.detail}`);
+}
 for (const source of result.source_receipts.canonical.filter((item) => item.status === "failed")) {
   console.warn(
     `Canonical source failure: ${source.provider}/${source.sourceId} (${source.error || "unknown error"}).`

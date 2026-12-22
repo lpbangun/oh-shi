@@ -223,9 +223,14 @@ export const companySources = sqliteTable("company_sources", {
   reviewNotes: text("review_notes").notNull().default(""),
   quarantineSnapshotId: text("quarantine_snapshot_id"),
   quarantineApplicationId: text("quarantine_application_id"),
+  contentHash: text("content_hash"),
+  lastChangedAt: text("last_changed_at"),
+  checkTier: text("check_tier"),
+  nextCheckAt: text("next_check_at"),
 }, (table) => [
   unique("company_sources_provider_board_unique").on(table.provider, table.boardId),
   index("company_sources_company_idx").on(table.companyId, table.enabled),
+  index("company_sources_next_check_idx").on(table.enabled, table.nextCheckAt),
 ]);
 
 export const companyInvestors = sqliteTable("company_investors", {
@@ -563,4 +568,5 @@ export const changes = sqliteTable("changes", {
   sourceUrl: text("source_url").notNull(),
 }, (table) => [
   index("changes_occurred_idx").on(sql`${table.occurredAt} DESC`),
+  index("changes_entity_idx").on(table.entityId, table.occurredAt),
 ]);

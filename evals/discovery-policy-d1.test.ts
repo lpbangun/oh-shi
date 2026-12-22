@@ -30,7 +30,7 @@ test("discovery retry metadata migrates and runnable work is permission- and tim
   await database.prepare(`CREATE TABLE discovery_queue (
     id TEXT PRIMARY KEY, normalized_domain TEXT NOT NULL UNIQUE,
     status TEXT NOT NULL, first_discovered_at TEXT NOT NULL,
-    last_attempted_at TEXT, discovery_version TEXT
+    last_attempted_at TEXT, discovery_version TEXT, last_error TEXT
   )`).run();
   await database.prepare(`CREATE TABLE startup_domain_evidence (
     canonical_domain TEXT NOT NULL, permission_status TEXT NOT NULL
@@ -53,6 +53,7 @@ test("discovery retry metadata migrates and runnable work is permission- and tim
     ["active", "active.example", "active", null, null],
     ["stale-resolving", "resolving.example", "resolving", null, null],
     ["under-review", "review.example", "discovered", null, null],
+    ["worker-capped", "capped.example", "needs_review", "current-version", null],
   ] as const;
   for (const [id, domain, status, version, nextAttemptAt] of rows) {
     await database.prepare(`INSERT INTO discovery_queue (
@@ -67,6 +68,12 @@ test("discovery retry metadata migrates and runnable work is permission- and tim
       version,
       nextAttemptAt
     ).run();
+    if (id === "worker-capped") {
+      await database.prepare(`UPDATE discovery_queue SET last_error=? WHERE id=?`).bind(
+        "Too many subrequests by single Worker invocation. To configure this limit, refer to https://developers.cloudflare.com/workers/wrangler/configuration/#limits",
+        id
+      ).run();
+    }
     if (id !== "excluded") {
       await database.prepare(`INSERT INTO startup_domain_evidence
         (canonical_domain, permission_status) VALUES (?, 'permitted')`).bind(domain).run();
@@ -82,7 +89,7 @@ test("discovery retry metadata migrates and runnable work is permission- and tim
       "2026-09-15T12:00:00.000Z"
     ).all<{ id: string }>();
   assert.deepEqual(runnable.results.map((row) => row.id), [
-    "due", "stale-resolving", "stale-review",
+    "due", "stale-resolving", "stale-review", "worker-capped",
   ]);
 
   await database.prepare(`UPDATE discovery_queue SET last_outcome='probe_failed',
@@ -142,7 +149,7 @@ test("discovery queue processes never-attempted newest leads before older misses
     company_name TEXT, website_url TEXT,
     status TEXT NOT NULL, first_discovered_at TEXT NOT NULL,
     attempt_count INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT,
-    discovery_version TEXT, last_attempted_at TEXT, last_outcome TEXT
+    discovery_version TEXT, last_attempted_at TEXT, last_outcome TEXT, last_error TEXT
   )`).run();
   await database.prepare(`CREATE TABLE discovery_queue_investors (
     candidate_id TEXT NOT NULL, investor_source_id TEXT, evidence_url TEXT
@@ -289,4 +296,7 @@ test("discovery retry policy backs off exponentially and classifies transient fa
   assert.equal(isTransientDiscoveryError(new TypeError("fetch failed")), true);
   assert.equal(isTransientDiscoveryError({ status: 429 }), true);
   assert.equal(isTransientDiscoveryError({ status: 404 }), false);
+  assert.equal(isTransientDiscoveryError(new Error(
+    "Too many subrequests by single Worker invocation. To configure this limit, refer to https://developers.cloudflare.com/workers/wrangler/configuration/#limits"
+  )), true);
 });

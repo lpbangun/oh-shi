@@ -48,6 +48,6 @@ export function validateRaise(value: unknown): RaiseRecord | string {
   };
 }
 
-export const IMPORT_KINDS = ["raises", "x_posts", "linkedin", "headcount", "profiles", "trackers", "spend", "confirmations", "free_check_ledger"] as const;
+export const IMPORT_KINDS = ["raises", "x_posts", "linkedin", "headcount", "profiles", "trackers", "spend", "confirmations", "free_check_ledger", "company_funding"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 export const IMPORT_BATCH_LIMIT = 500;

@@ -96,6 +96,8 @@ matching total in `page.total`.
 | [`/api/v1/jobs`](https://ohshi.work/api/v1/jobs) | Job collection; pass `include_closed=true` for history |
 | [`/api/v1/changes`](https://ohshi.work/api/v1/changes) | Incremental change feed |
 | [`/api/v1/coverage`](https://ohshi.work/api/v1/coverage) | Freshness and source coverage |
+| [`/api/v1/boards`](https://ohshi.work/api/v1/boards) | Every job board with last/next check time, tier and failures |
+| [`/api/v1/pipeline`](https://ohshi.work/api/v1/pipeline) | Last refresh run, alarms, canaries, test canary and closure rules |
 | [`/api/v1/signals`](https://ohshi.work/api/v1/signals) | Active off-board hiring signals |
 | [`companies.jsonl`](https://ohshi.work/exports/companies.jsonl) | Stream-friendly company export |
 | [`jobs.jsonl`](https://ohshi.work/exports/jobs.jsonl) | Stream-friendly job export |
@@ -231,7 +233,12 @@ The production app uses a Cloudflare Sites project with a D1 binding named
 the GitHub Actions secret `OH_SHI_INGEST_TOKEN`, and the deployment secret
 `INGEST_TOKEN`.
 
-Canonical discovery and refresh runs at minute 30 every two hours. Funding
+Canonical discovery and refresh runs at minute 30 every four hours. Each run
+checks only boards that are due: every 8 hours for boards with a raise in the
+last 120 days or a change in the last 7 days, 12 hours for a change in the
+last 30 days, 24 hours for quiet boards and 7 days for dormant ones
+(`lib/refresh-schedule.ts`). A board whose content hash is unchanged costs one
+row write. Funding
 discovery runs daily at 11:20 UTC.
 
 Maintainers should follow [`docs/releasing.md`](docs/releasing.md) for the

@@ -8,6 +8,12 @@ const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
 
 const { d1, r2 } = hostingConfig;
+// Standalone Cloudflare deploy (workers.dev): set these at build time to bind
+// the real D1 database. Without them the Sites placeholder is kept.
+const d1DatabaseId =
+  process.env.CLOUDFLARE_D1_DATABASE_ID || SITE_CREATOR_PLACEHOLDER_DATABASE_ID;
+const d1DatabaseName = process.env.CLOUDFLARE_D1_DATABASE_NAME || "site-creator-d1";
+const workerName = process.env.CLOUDFLARE_WORKER_NAME;
 const deployedSha = process.env.DEPLOYED_SHA || (() => {
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -25,6 +31,7 @@ const localVars: Record<string, string> = {};
 if (process.env.INGEST_TOKEN) localVars.INGEST_TOKEN = process.env.INGEST_TOKEN;
 
 const localBindingConfig = {
+  ...(workerName ? { name: workerName } : {}),
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   vars: localVars,
@@ -32,8 +39,8 @@ const localBindingConfig = {
     ? [
         {
           binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          database_name: d1DatabaseName,
+          database_id: d1DatabaseId,
         },
       ]
     : [],

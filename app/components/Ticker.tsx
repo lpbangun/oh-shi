@@ -4,13 +4,13 @@ import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import type { Company } from "@/lib/types";
 
-/** Milliseconds until the next :30 UTC run in the two-hour schedule. */
+/** Milliseconds until the next :30 UTC run in the four-hour schedule. */
 function untilNextRun(now: Date) {
-  const slotHour = Math.floor(now.getUTCHours() / 2) * 2;
+  const slotHour = Math.floor(now.getUTCHours() / 4) * 4;
   const next = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), slotHour, 30, 0)
   );
-  if (next.getTime() <= now.getTime()) next.setUTCHours(next.getUTCHours() + 2);
+  if (next.getTime() <= now.getTime()) next.setUTCHours(next.getUTCHours() + 4);
   return next.getTime() - now.getTime();
 }
 
