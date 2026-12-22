@@ -67,15 +67,22 @@
 .a-header { border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 30; }
 .a-header .a-wrap { height: 76px; display: flex; align-items: center; justify-content: space-between; }
 .a-wordmark { font-family: var(--font-display); font-weight: 500; font-size: 23px; letter-spacing: -0.04em; }
-.a-nav { display: flex; gap: 36px; font-size: 15px; font-weight: 500; }
+.a-nav { display: flex; gap: 28px; white-space: nowrap; font-size: 15px; font-weight: 500; }
 .a-nav a:hover { color: var(--muted); }
-.a-header-spacer { width: 80px; }
+.a-header-end { display: flex; align-items: center; gap: 20px; }
+.a-header-cta { height: 36px; white-space: nowrap; }
+.a-nav .a-nav-phone { display: none; }
 .a-footer { margin-top: 96px; padding: 30px 0 40px; }
 .a-footer .a-wrap > div:first-child { border-top: 1px solid var(--line); padding-top: 30px; display: flex; justify-content: space-between; align-items: center; }
-.a-footer nav { display: flex; gap: 28px; font-size: 14px; color: var(--ink2); flex-wrap: wrap; }
+.a-footer .a-wordmark { white-space: nowrap; }
+.a-footer nav { display: flex; gap: 8px 28px; font-size: 14px; color: var(--ink2); flex-wrap: wrap; }
 .a-footer .a-note { margin-top: 18px; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
 .a-footer .a-legal { margin-top: 10px; font-size: 11.5px; color: var(--muted); max-width: 110ch; line-height: 1.5; }
 
+@media (max-width: 1180px) {
+  .a-nav { gap: 20px; }
+  .a-nav a[href="/#long-open"], .a-nav a[href="/#companies"] { display: none; }
+}
 @media (max-width: 1100px) {
   .a-grid-wide, .a-grid-narrow { grid-template-columns: 1fr; }
 }
@@ -88,7 +95,9 @@
   .a-num-l { font-size: 48px; }
   .a-nav { gap: 16px; font-size: 13.5px; }
   .a-nav .a-nav-opt { display: none; }
-  .a-header-spacer { display: none; }
+  .a-footer .a-wrap > div:first-child { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .a-header-end { display: none; }
+  .a-nav .a-nav-phone { display: inline; }
   .a-header .a-wrap { height: 60px; }
   .a-rank-row { grid-template-columns: 22px 30px 1fr 60px 44px; }
   .a-list-row { grid-template-columns: 30px 1fr 70px; }
