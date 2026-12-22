@@ -99,11 +99,11 @@ const NON_NORTH_AMERICA_CITY =
 export function locationCountries(value: string | null | undefined): Set<Country> {
   const found = new Set<Country>();
   for (const part of (value || "").split(/[;|/•]|\s+or\s+/i)) {
+    const before = found.size;
     let place = part.replace(CANADA_COUNTRY_CODE, "$1, Canada");
     const withoutNamesakes = place.replace(US_NAMESAKE, " ");
     if (withoutNamesakes !== place) found.add("us");
     place = withoutNamesakes;
-    if (NORTH_AMERICA.test(place) && /\bremote\b/i.test(place)) found.add("us").add("ca");
     if (CANADA_PLACE.test(place) || CANADA_PROVINCE_CODE.test(place)) found.add("ca");
     if (US_NAME.test(place) || US_PLACE.test(place) || US_STATE.test(place)) found.add("us");
     else if (
@@ -111,6 +111,13 @@ export function locationCountries(value: string | null | undefined): Set<Country
       !NON_NORTH_AMERICA_SIGNAL.test(place) &&
       !NON_NORTH_AMERICA_CITY.test(place)
     ) found.add("us");
+    // A region word counts only when the place names no country itself:
+    // "Remote, New York, United States, AMER" is a US role.
+    const named = found.size > before || CANADA_PLACE.test(place) || US_NAME.test(place) ||
+      US_PLACE.test(place) || US_STATE.test(place) || US_STATE_CODE.test(place);
+    if (!named && NORTH_AMERICA.test(place) && /\bremote\b/i.test(place)) {
+      found.add("us").add("ca");
+    }
   }
   // "North America | San Francisco" is a San Francisco role on a regional team.
   if (!found.size && NORTH_AMERICA.test(value || "")) found.add("us").add("ca");
