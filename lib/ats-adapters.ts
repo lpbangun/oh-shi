@@ -319,11 +319,28 @@ export function normalizeGreenhouse(payload: unknown): NormalizedJob[] {
       location: text(object(job.location).name),
       remote: /remote/i.test(text(object(job.location).name)),
       employmentType: text(metadata.find((item) => /employment.?type/i.test(text(item.name)))?.value),
+      // Many boards add a custom field such as "Workplace Type" or "Location Type".
+      workplace: greenhouseWorkplace(metadata),
       compensation: text(object(job.pay_input_ranges).formatted_pay_range),
       url: job.absolute_url, publishedAt: job.updated_at, description: job.content,
     });
     return result ? [result] : [];
   }));
+}
+
+function greenhouseWorkplace(metadata: JsonRecord[]) {
+  const field = metadata.find((item) =>
+    /workplace|location.?type|work.?(?:model|arrangement|setting|style|location)|remote|on.?site|hybrid/i.test(text(item.name))
+  );
+  if (!field) return "";
+  const raw = field.value;
+  const value = Array.isArray(raw) ? raw.map((item) => text(item)).join(" ") : text(raw);
+  if (/hybrid/i.test(value)) return "Hybrid";
+  if (/on.?site|in.?office|office|in.?person/i.test(value)) return "On-site";
+  if (/remote/i.test(value)) return "Remote";
+  // A yes/no field named like "Remote" or "Remote eligible".
+  if (/remote/i.test(text(field.name)) && /^(?:yes|true)$/i.test(value.trim())) return "Remote";
+  return "";
 }
 
 export function normalizeLever(payload: unknown): NormalizedJob[] {

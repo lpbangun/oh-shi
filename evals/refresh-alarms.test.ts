@@ -186,3 +186,15 @@ test("the MCP server offers coverage, board and pipeline-health tools when wired
   assert.deepEqual(tools.map((item) => item.name).slice(6), ["get_coverage", "list_boards", "get_pipeline_health"]);
   assert.deepEqual(await tools.find((item) => item.name === "list_boards")!.run({ company: "c1" }), { company: "c1" });
 });
+
+test("greenhouse custom workplace fields set the remote tag", async () => {
+  const { normalizeGreenhouse } = await import("../lib/ats-adapters");
+  const job = (metadata: unknown[]) => normalizeGreenhouse({ jobs: [{
+    id: 1, title: "Engineer", location: { name: "Boston, MA" }, metadata,
+    absolute_url: "https://boards.greenhouse.io/x/jobs/1", updated_at: "2026-12-01T00:00:00Z", content: "Build things.",
+  }] })[0]?.remoteStatus;
+  assert.equal(job([{ name: "Workplace Type", value: "Hybrid" }]), "Hybrid");
+  assert.equal(job([{ name: "Location Type", value: ["On-site"] }]), "On-site");
+  assert.equal(job([{ name: "Remote Eligible", value: "Yes" }]), "Remote");
+  assert.equal(job([]), "On-site (inferred)");
+});
