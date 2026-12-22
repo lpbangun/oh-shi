@@ -56,7 +56,7 @@ export function windowStartIso(days: number, now = new Date()) {
   return new Date(Math.floor((now.valueOf() - days * 86_400_000) / hour) * hour).toISOString();
 }
 
-export type PostingsQuery = { q: string; family: string; country: string; remote: boolean; sort: "listed" | "listed_oldest"; page: number };
+export type PostingsQuery = { q: string; family: string; country: string; remote: boolean; pay: boolean; sort: "listed" | "listed_oldest"; page: number };
 
 export function postingsSearchParams(query: PostingsQuery, extra: Record<string, string> = {}) {
   const p = new URLSearchParams();
@@ -64,6 +64,7 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.family) p.set("role_family", query.family);
   if (query.country) p.set("country", query.country);
   if (query.remote) p.set("remote", "1");
+  if (query.pay) p.set("pay", "1");
   p.set("sort", query.sort);
   p.set("page", String(query.page));
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
