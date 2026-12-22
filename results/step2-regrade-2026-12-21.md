@@ -74,3 +74,11 @@ Evidence: results/jobs-20261222T031057Z.json (seed 202612220310). 82 of 103 boar
   - If an inferred tag that no text contradicts is correct: 48 of 49 = 98%. PASS.
 - The decision is for Logani. The question is the same as before: do postings that do not state the arrangement count?
 - Other: 30 of 30 jobs are live (b holds). There are 0 duplicates by URL or ATS id.
+
+## Step 2 final grade (05:45 UTC 22 Dec)
+Rule from Logani (22 Dec): an "On-site (inferred)" tag counts as correct when nothing in the posting goes against it.
+- a. Refresh healthy: PASS. 3 green runs on 94f48d8 (06:19, 08:19, 10:20 on 21 Dec). 0 boards overdue.
+- b. Jobs real: PASS. 30 of 30 live in the 22 Dec run, and in each run on 21 Dec. 0 duplicates by URL or ATS id. 0 wrong closures.
+- c. Alarms: PASS. The 18:21 run on 21 Dec was red with the canary on. The 20:21 run was green with the canary off. The canary cause is from the builder's report. A run with 0 boards was not tested.
+- d. Location: PASS. Country is 49 of 49. Remote tag is 48 of 49 (98%) under the rule. The miss is Lumari ("See posting").
+STEP 2: PASS.
