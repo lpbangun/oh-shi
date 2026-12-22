@@ -1,0 +1,169 @@
+/** D1 persistence for the pool of people we read and their hiring statements. */
+import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
+
+export type PoolPerson = { handle: string; name: string; bio: string };
+export type BoardStatus = "posted" | "unposted" | "unknown";
+export type ContactAsk = "dm" | "email" | "form" | "comment";
+export type HiringStatement = {
+  /** The post id. */
+  id: string;
+  url: string;
+  personName: string;
+  personHandle: string;
+  personTitle: string | null;
+  companyName: string;
+  companyDomain: string | null;
+  /** Roles the person named; empty when they named none. */
+  roles: string[];
+  /** The named roles that a complete read of the company's job board did not show. */
+  unpostedRoles: string[];
+  contact: ContactAsk | null;
+  postedAt: string;
+  boardStatus: BoardStatus;
+  boardUrl: string | null;
+  boardRoleCount: number | null;
+  boardCheckedAt: string | null;
+};
+
+const ready = new WeakSet<object>();
+export async function ensurePeopleSchema(db: D1Database) {
+  if (ready.has(db)) return;
+  await db.batch(PEOPLE_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  ready.add(db);
+}
+
+const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+const DOMAIN = /^[a-z0-9.-]+\.[a-z]{2,}$/;
+const CONTACTS = new Set(["dm", "email", "form", "comment"]);
+const STATUSES = new Set(["posted", "unposted", "unknown"]);
+const POST_URL = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/;
+
+function httpsUrl(value: unknown) {
+  try { return typeof value === "string" && new URL(value).protocol === "https:"; } catch { return false; }
+}
+const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
+const isoTime = (value: unknown) => {
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+};
+const roleList = (value: unknown) => Array.isArray(value)
+  ? value.map((item) => text(item, 80)).filter((item): item is string => Boolean(item)).slice(0, 8) : [];
+
+export function validatePoolPerson(value: unknown): PoolPerson | string {
+  const item = value as Record<string, unknown> | null;
+  const handle = String(item?.handle || "").replace(/^@/, "");
+  if (!HANDLE.test(handle)) return "handle";
+  return { handle, name: text(item?.name, 100) || handle, bio: text(item?.bio, 500) || "" };
+}
+
+/** Returns the clean record, or the name of the first bad field. */
+export function validateStatement(value: unknown): HiringStatement | string {
+  const item = value as Record<string, unknown> | null;
+  if (!item || typeof item !== "object") return "not an object";
+  if (!/^\d{5,25}$/.test(String(item.id || ""))) return "id";
+  if (typeof item.url !== "string" || !POST_URL.test(item.url)) return "url";
+  if (!HANDLE.test(String(item.personHandle || ""))) return "personHandle";
+  const personName = text(item.personName, 100);
+  if (!personName) return "personName";
+  const companyName = text(item.companyName, 100);
+  if (!companyName) return "companyName";
+  const companyDomain = item.companyDomain ?? null;
+  if (companyDomain !== null && !DOMAIN.test(String(companyDomain))) return "companyDomain";
+  const postedAt = isoTime(item.postedAt);
+  if (!postedAt) return "postedAt";
+  if (!STATUSES.has(String(item.boardStatus))) return "boardStatus";
+  if (item.contact != null && !CONTACTS.has(String(item.contact))) return "contact";
+  if (item.boardUrl != null && !httpsUrl(item.boardUrl)) return "boardUrl";
+  const count = item.boardRoleCount ?? null;
+  if (count !== null && !(Number.isInteger(count) && Number(count) >= 0)) return "boardRoleCount";
+  const roles = roleList(item.roles);
+  const unpostedRoles = roleList(item.unpostedRoles).filter((role) => roles.includes(role));
+  // "Unposted" is a claim about a named role, never about a general "we are hiring".
+  if (item.boardStatus === "unposted" && !unpostedRoles.length) return "unpostedRoles";
+  return {
+    id: String(item.id), url: item.url, personName, personHandle: String(item.personHandle),
+    personTitle: text(item.personTitle, 60), companyName, companyDomain: companyDomain as string | null,
+    roles, unpostedRoles: item.boardStatus === "unposted" ? unpostedRoles : [],
+    contact: (item.contact as ContactAsk | null) ?? null, postedAt,
+    boardStatus: item.boardStatus as BoardStatus, boardUrl: (item.boardUrl as string | null) ?? null,
+    boardRoleCount: count as number | null, boardCheckedAt: isoTime(item.boardCheckedAt),
+  };
+}
+
+async function inBatches(db: D1Database, statements: D1PreparedStatement[]) {
+  for (let index = 0; index < statements.length; index += 50) await db.batch(statements.slice(index, index + 50));
+  return statements.length;
+}
+
+export async function persistPool(db: D1Database, people: PoolPerson[], now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  return inBatches(db, people.map((person) => db.prepare(`INSERT INTO people_pool (handle, name, bio, added_at)
+    VALUES (?, ?, ?, ?) ON CONFLICT(handle) DO UPDATE SET name=excluded.name, bio=excluded.bio
+    WHERE people_pool.name <> excluded.name OR people_pool.bio <> excluded.bio`)
+    .bind(person.handle.toLowerCase(), person.name, person.bio, now)));
+}
+
+/**
+ * Upsert statements. Once a role is found on the board it stays "posted": a
+ * role that later leaves the board was filled or closed, it is not unposted.
+ * A check that could not read the board never replaces an earlier answer.
+ */
+export async function persistStatements(db: D1Database, rows: HiringStatement[], now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  const takeNew = "(excluded.board_status <> 'unknown' AND hiring_statements.board_status <> 'posted')";
+  return inBatches(db, rows.map((row) => db.prepare(`INSERT INTO hiring_statements (
+      id, url, person_name, person_handle, person_title, company_name, company_domain, roles_json, unposted_roles_json,
+      contact, posted_at, board_status, board_url, board_role_count, board_checked_at, first_seen_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      company_domain=COALESCE(hiring_statements.company_domain, excluded.company_domain),
+      unposted_roles_json=CASE WHEN ${takeNew} THEN excluded.unposted_roles_json ELSE hiring_statements.unposted_roles_json END,
+      board_status=CASE WHEN ${takeNew} THEN excluded.board_status ELSE hiring_statements.board_status END,
+      board_url=COALESCE(excluded.board_url, hiring_statements.board_url),
+      board_role_count=COALESCE(excluded.board_role_count, hiring_statements.board_role_count),
+      board_checked_at=COALESCE(excluded.board_checked_at, hiring_statements.board_checked_at),
+      updated_at=excluded.updated_at`).bind(
+    row.id, row.url, row.personName, row.personHandle.toLowerCase(), row.personTitle, row.companyName, row.companyDomain,
+    JSON.stringify(row.roles), JSON.stringify(row.unpostedRoles), row.contact, row.postedAt, row.boardStatus,
+    row.boardUrl, row.boardRoleCount, row.boardCheckedAt, now, now,
+  )));
+}
+
+/** A person asked to be left out: hide their statements and stop reading their posts. */
+export async function hidePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  const key = handle.replace(/^@/, "").toLowerCase();
+  await db.batch([
+    db.prepare(`INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', '', 1, ?)
+      ON CONFLICT(handle) DO UPDATE SET hidden=1, name='', bio=''`).bind(key, now),
+    db.prepare("UPDATE hiring_statements SET hidden=1, updated_at=? WHERE person_handle=?").bind(now, key),
+  ]);
+}
+
+export async function readPool(db: D1Database): Promise<PoolPerson[]> {
+  await ensurePeopleSchema(db);
+  return (await db.prepare("SELECT handle, name, bio FROM people_pool WHERE hidden=0 ORDER BY handle LIMIT 5000").all<PoolPerson>()).results;
+}
+
+type StatementRow = {
+  id: string; url: string; person_name: string; person_handle: string; person_title: string | null;
+  company_name: string; company_domain: string | null; roles_json: string; unposted_roles_json: string;
+  contact: ContactAsk | null; posted_at: string; board_status: BoardStatus; board_url: string | null;
+  board_role_count: number | null; board_checked_at: string | null;
+};
+
+/** Visible statements from the last `days` days, never older. */
+export async function readStatements(db: D1Database, days: number, now = new Date()): Promise<HiringStatement[]> {
+  await ensurePeopleSchema(db);
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const rows = await db.prepare(`SELECT s.* FROM hiring_statements s
+    LEFT JOIN people_pool p ON p.handle = s.person_handle
+    WHERE s.hidden=0 AND COALESCE(p.hidden, 0)=0 AND s.posted_at >= ? AND s.posted_at <= ?
+    ORDER BY s.posted_at DESC, s.id DESC LIMIT 300`).bind(since, now.toISOString()).all<StatementRow>();
+  return rows.results.map((row) => ({
+    id: row.id, url: row.url, personName: row.person_name, personHandle: row.person_handle, personTitle: row.person_title,
+    companyName: row.company_name, companyDomain: row.company_domain, roles: JSON.parse(row.roles_json),
+    unpostedRoles: JSON.parse(row.unposted_roles_json), contact: row.contact, postedAt: row.posted_at,
+    boardStatus: row.board_status, boardUrl: row.board_url, boardRoleCount: row.board_role_count, boardCheckedAt: row.board_checked_at,
+  }));
+}

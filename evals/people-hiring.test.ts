@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { Miniflare } from "miniflare";
+import { pickStatements } from "../lib/home/people-hiring-pick";
+import { checkBoard } from "../lib/people/board";
+import { cleanName, compareWithBoard, labelStatements, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard } from "../lib/people/scan";
+import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
+import { hidePerson, persistPool, persistStatements, readPool, readStatements, validateStatement, type HiringStatement } from "../lib/people/store";
+import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
+import { memorySpendLedger } from "../lib/radar/spend";
+import type { XPost } from "../lib/radar/x-signals";
+
+const now = new Date("2026-12-22T12:00:00Z");
+const statement = (over: Partial<HiringStatement> = {}): HiringStatement => ({
+  id: "2130000000000000001", url: "https://x.com/ann/status/2130000000000000001", personName: "Ann Lee", personHandle: "ann",
+  personTitle: "CEO", companyName: "Northwind", companyDomain: null, roles: ["Head of Design"], unpostedRoles: [], contact: "dm",
+  postedAt: "2026-12-20T10:00:00.000Z", boardStatus: "unknown", boardUrl: null, boardRoleCount: null, boardCheckedAt: null, ...over,
+});
+const post = (over: Partial<XPost> = {}): XPost => ({
+  id: "1", url: "https://x.com/ann/status/1", text: "We're hiring a Head of Design. DM me", authorHandle: "ann", authorName: "Ann Lee",
+  authorBio: "CEO @northwind", authorWebsite: null, postedAt: "2026-12-20T10:00:00.000Z", links: [], isReply: false, ...over,
+});
+/** An LLM that gives the same JSON to every call; null = every call fails. */
+const llm = (reply: unknown): LlmDeps => ({
+  config: { baseUrl: "https://llm.example", apiKey: "k", models: { fast: "m", smart: "m" }, monthlyBudgetUsd: 1, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none", reasoningTokenBudget: 0 },
+  cache: memoryLlmCache(), ledger: memorySpendLedger(),
+  fetcher: (async () => reply === null ? new Response("{}", { status: 400 }) : Response.json({ choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: "stop" }], usage: {} })) as typeof fetch,
+});
+
+test("pool queries hold every person once, 10 at most, inside X's query limit", () => {
+  const handles = Array.from({ length: 744 }, (_, index) => `person_name_${String(index).padStart(3, "0")}`);
+  const queries = poolQueries([...handles, "@Person_Name_000", "bad handle"], "2026-12-20");
+  assert.ok(queries.every((query) => query.length <= QUERY_LIMIT));
+  const found = queries.flatMap((query) => [...query.matchAll(/from:(\w+)/g)].map((match) => match[1]));
+  assert.deepEqual(found, handles);
+  assert.ok(queries.length <= 120, `${queries.length} searches must fit the free allowance`);
+});
+
+test("free rules keep hiring posts and drop replies and small talk", () => {
+  assert.ok(mayBeHiring(post()));
+  assert.ok(mayBeHiring(post({ text: "Looking for someone to help manage socials" })));
+  assert.ok(!mayBeHiring(post({ text: "What a sunset" })));
+  assert.ok(!mayBeHiring(post({ isReply: true })));
+});
+
+test("labels drop companies, other countries and unsure answers", async () => {
+  const row = (id: string, over = {}) => ({ id, hiring: true, is_person: true, company: "Northwind", title: "CEO", roles: ["Head of Design"], contact: "dm", country: "US", confidence: 90, ...over });
+  const ids = ["1", "2", "3", "4", "5", "6"];
+  const { labels, failed } = await labelStatements(ids.map((id) => post({ id })), llm({ posts: [
+    row("1"), row("2", { is_person: false }), row("3", { country: "GB" }), row("4", { confidence: 40 }), row("5", { company: null }), row("6", { hiring: false }), row("99"),
+  ] }));
+  assert.deepEqual([...labels.keys()], ["1"]);
+  assert.deepEqual(failed, []);
+  assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
+});
+
+test("a role is matched to board titles by its words", () => {
+  assert.ok(roleOnBoard("security engineers", ["Security Engineer, Cloud"]));
+  assert.ok(roleOnBoard("Head of Marketing", ["Head of Marketing"]));
+  assert.ok(!roleOnBoard("Head of Marketing", ["Head of Design", "Marketing Manager"]));
+});
+
+test("unposted needs a complete board and a clear no from the LLM", async () => {
+  const titles = ["Founding Social Growth Lead"];
+  assert.deepEqual(await compareWithBoard(["Social media person"], titles, llm({ roles: { "Social media person": true } })), { status: "posted", unposted: [] });
+  assert.deepEqual(await compareWithBoard(["Fractional CFO"], titles, llm({ roles: { "Fractional CFO": false } })), { status: "unposted", unposted: ["Fractional CFO"] });
+  assert.equal((await compareWithBoard(["Fractional CFO"], titles, llm(null))).status, "unknown", "no answer is never unposted");
+  assert.equal((await compareWithBoard([], [], llm(null))).status, "unknown", "a general statement is never unposted");
+});
+
+test("the board must be linked by the person or by the company's own site", async () => {
+  const site = (html: string): typeof fetch => (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname === "/robots.txt") return new Response("", { status: 404 });
+    if (url.hostname === "api.ashbyhq.com") return Response.json({ jobs: [{ id: "a", title: "Account Executive", jobUrl: "https://jobs.ashbyhq.com/northwind/a", location: "New York", isListed: true, publishedAt: "2026-12-01T00:00:00Z" }] });
+    if (url.hostname === "northwind.com" && url.pathname === "/") return new Response(html, { headers: { "content-type": "text/html" } });
+    return new Response("no", { status: 404 });
+  }) as typeof fetch;
+  const evidence = { bio: "CEO @northwindhq", text: "We're hiring a Head of Design" };
+  const deps = (html: string) => ({ fetcher: site(html), llm: llm({ roles: { "Head of Design": false } }), now });
+
+  const sameName = await checkBoard(statement(), evidence, deps(`<html><head><title>Northwind</title></head><a href="https://jobs.ashbyhq.com/northwind">Jobs</a></html>`));
+  assert.equal(sameName.boardStatus, "unknown", "a site with the same name but no link to the person's company account is not accepted");
+  assert.equal(sameName.companyDomain, null);
+
+  const own = await checkBoard(statement(), evidence, deps(`<html><head><title>Northwind</title></head><a href="https://x.com/northwindhq">X</a><a href="https://jobs.ashbyhq.com/northwind">Jobs</a></html>`));
+  assert.equal(own.companyDomain, "northwind.com");
+  assert.equal(own.boardStatus, "unposted");
+  assert.deepEqual(own.unpostedRoles, ["Head of Design"]);
+  assert.equal(own.boardRoleCount, 1);
+});
+
+test("statements are validated", () => {
+  assert.equal(typeof validateStatement(statement()), "object");
+  assert.equal(validateStatement(statement({ url: "javascript:alert(1)" })), "url");
+  assert.equal(validateStatement(statement({ boardUrl: "http://a.example" })), "boardUrl");
+  assert.equal(validateStatement(statement({ boardStatus: "unposted" })), "unpostedRoles");
+});
+
+test("names lose emoji and slogans", () => {
+  assert.equal(cleanName("Ann Lee 🚀 | hiring"), "Ann Lee");
+  assert.equal(cleanName("Niko McCarty."), "Niko McCarty");
+});
+
+test("one row per person and company: unposted, then a named role, then the newest", () => {
+  const rows = [
+    statement({ id: "10001", roles: [], postedAt: "2026-12-21T00:00:00.000Z" }),
+    statement({ id: "10002", postedAt: "2026-12-17T00:00:00.000Z" }),
+    statement({ id: "10003", personHandle: "bo", companyName: "Orbit", boardStatus: "unposted", unpostedRoles: ["Head of Design"], postedAt: "2026-12-10T00:00:00.000Z" }),
+    statement({ id: "10004", personHandle: "cy", roles: [] }), statement({ id: "10005", personHandle: "di", roles: [] }),
+  ];
+  const picked = pickStatements(rows).map((row) => row.id);
+  assert.equal(picked[0], "10003");
+  assert.ok(picked.includes("10002") && !picked.includes("10001"));
+  assert.equal(picked.length, 3, "at most two people per company");
+});
+
+test("storage: 14-day window, one-way board status, and hidden people", async () => {
+  const migration = await readFile("drizzle/0020_people_hiring.sql", "utf8");
+  for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
+  const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
+  try {
+    const db = await mf.getD1Database("DB") as unknown as D1Database;
+    const unposted = statement({ boardStatus: "unposted", unpostedRoles: ["Head of Design"], boardRoleCount: 7 });
+    await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }, { handle: "Bo", name: "Bo", bio: "" }]);
+    await persistStatements(db, [unposted, statement({ id: "10002", postedAt: "2026-12-08T11:59:00.000Z" })]);
+    const read = async () => readStatements(db, 14, now);
+    assert.deepEqual((await read()).map((row) => row.id), [unposted.id], "older than 14 days is never returned");
+
+    await persistStatements(db, [statement()]);
+    assert.equal((await read())[0].boardStatus, "unposted", "an unreadable board changes nothing");
+    await persistStatements(db, [statement({ boardStatus: "posted" })]);
+    assert.equal((await read())[0].boardStatus, "posted");
+    assert.deepEqual((await read())[0].unpostedRoles, []);
+    await persistStatements(db, [unposted]);
+    assert.equal((await read())[0].boardStatus, "posted", "a role that left the board is not unposted");
+
+    await hidePerson(db, "@Ann");
+    assert.deepEqual(await read(), []);
+    assert.deepEqual((await readPool(db)).map((person) => person.handle), ["bo"]);
+    await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }]);
+    await persistStatements(db, [statement({ id: "10003" })]);
+    assert.deepEqual(await read(), [], "a new import does not bring a hidden person back");
+  } finally { await mf.dispose(); }
+});

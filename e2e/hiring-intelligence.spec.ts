@@ -5,7 +5,7 @@ const isMobile = (projectName: string) => projectName.startsWith("mobile");
 
 async function openHome(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/open roles at/i);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/open roles at|said they are hiring/i);
 }
 
 async function expectNoSeriousAxeViolations(page: Page) {
@@ -60,7 +60,8 @@ test.describe("design A home", () => {
   test("headline numbers agree with the public coverage API", async ({ page, request }) => {
     const response = await request.get("/api/v1/jobs?limit=1");
     expect(response.ok()).toBeTruthy();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(/Search [\d,]+ open roles/);
+    await expect(page.getByLabel("Search roles")).toBeVisible();
+    await expect(page.locator(".hero-hint")).toContainText(/Search [\d,]+ roles/);
   });
 
   test("hero search opens postings with the query applied", async ({ page }) => {
