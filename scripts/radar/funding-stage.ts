@@ -4,7 +4,7 @@
  * Usage: tsx scripts/radar/funding-stage.ts [--mode=dry-run|write|apply] [--max=N]
  *   dry-run: look companies up, print the results and keep them in a pending file.
  *   apply:   write the pending file from the last dry run, no new search or LLM call.
- *            FUNDING_STAGE_SKIP (company ids, comma-separated) leaves rows out.
+ *            FUNDING_STAGE_SKIP (company ids, comma-separated) leaves rows out; in a dry run it looks them up again.
  *   write:   look up and write at once (the daily run).
  *
  * Free TinyFish search (30 a minute) and the raises table give the evidence;
@@ -71,12 +71,14 @@ async function saveJson(name: string, value: unknown) {
   await writeFile(path.join(dir, name), JSON.stringify(value));
 }
 
+const skipIds = () => new Set((env.FUNDING_STAGE_SKIP || "").split(",").map((id) => id.trim()).filter(Boolean));
+
 type Pending = { records: CompanyFundingRecord[]; lookedUp: string[] };
 
 async function apply() {
   const pending = await readJson<Pending>("pending.json", { records: [], lookedUp: [] });
   if (!pending.records.length) throw new Error("No pending results; do a dry run first.");
-  const skip = new Set((env.FUNDING_STAGE_SKIP || "").split(",").map((id) => id.trim()).filter(Boolean));
+  const skip = skipIds();
   const records = pending.records.filter((record) => !skip.has(record.companyId));
   const updated = await send("company_funding", records);
   const state = await readJson<Record<string, string>>("looked-up.json", {});
@@ -103,6 +105,8 @@ async function lookUp() {
   const lookedUp = await readJson<Record<string, string>>("looked-up.json", {});
   // A dry run adds to the pending results of the one before; only the gaps are looked up again.
   const pending = mode === "dry-run" ? await readJson<Pending>("pending.json", { records: [], lookedUp: [] }) : { records: [], lookedUp: [] };
+  // Rows a person rejected: drop them and look the company up again.
+  pending.records = pending.records.filter((record) => !skipIds().has(record.companyId));
   const held = new Set(pending.records.map((record) => record.companyId));
   const targets = stageTargets(companies, raises, lookedUp, now).filter((company) => !held.has(company.id)).slice(0, Number(flag("max")) || 120);
   console.log(`${companies.length} companies, ${raises.length} raises, ${targets.length} to look up; ${config.models.fast} reasoning=${config.reasoningEffort}`);
