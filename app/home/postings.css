@@ -80,6 +80,7 @@
 }
 @media (max-width: 760px) {
   .po-card { padding: 18px; }
+  .po-text .a-list-sub { white-space: normal; }
   .po-search { width: 100%; }
   .po-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .po-cta .a-btn { height: auto; min-height: 38px; padding: 9px 16px; }
