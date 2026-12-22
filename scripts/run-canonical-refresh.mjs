@@ -136,6 +136,45 @@ if (
 ) {
   throw new Error("Deployment changed between discovery and canonical refresh phases.");
 }
+
+// Backlog loop: one canonical call checks at most the Worker's per-call cap of
+// due boards (40). When a call comes back full, more boards are probably due
+// (new boards from discovery, or overdue ones), so call again under a new
+// idempotency key, up to OH_SHI_CANONICAL_CALLS calls in all.
+const CANONICAL_PER_CALL = 40;
+const canonicalCallLimit = Math.min(10, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 5)));
+const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
+let lastCanonicalBoards = canonicalRun.result.canonical.boards;
+while (lastCanonicalBoards >= CANONICAL_PER_CALL && extraCanonical.calls + 1 < canonicalCallLimit) {
+  extraCanonical.calls += 1;
+  try {
+    const more = await runVersionedRefresh(
+      refreshUrl,
+      headers,
+      `${runKey}-canonical-${extraCanonical.calls}`,
+      requestOptions
+    );
+    const c = more.result.canonical;
+    lastCanonicalBoards = c.boards;
+    extraCanonical.boards += c.boards;
+    extraCanonical.successful += c.successful_sources;
+    extraCanonical.opened += c.opened;
+    extraCanonical.closed += c.closed;
+    for (const alarm of c.alarms || []) {
+      console.error(`Refresh alarm, extra call ${extraCanonical.calls} (${alarm.code}): ${alarm.detail}`);
+    }
+    console.log(
+      `Canonical call ${extraCanonical.calls + 1}: ${c.successful_sources}/${c.boards} boards, ` +
+        `${c.opened} opened, ${c.closed} closed.`
+    );
+  } catch (error) {
+    extraCanonical.failures += 1;
+    console.warn(
+      `Extra canonical call ${extraCanonical.calls} failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+    break;
+  }
+}
 const preflight = canonicalRun.preflight;
 const result = {
   ...canonicalRun.result,
@@ -208,6 +247,12 @@ console.log(
     `${result.canonical.verified} roles checked, ${result.canonical.opened} opened, ` +
     `${result.canonical.closed} closed; coverage confirms ${verifiedRefresh}.`
 );
+if (extraCanonical.calls) {
+  console.log(
+    `Backlog: ${extraCanonical.calls} extra canonical calls checked ${extraCanonical.successful}/${extraCanonical.boards} more boards, ` +
+      `${extraCanonical.opened} opened, ${extraCanonical.closed} closed, ${extraCanonical.failures} failed calls.`
+  );
+}
 console.log(
   `Coverage: ${result.coverage.activeCompanies} companies with verified-open jobs; ` +
     `${result.coverage.companiesAddedLast1Day} companies added in 1d, ` +
