@@ -13,7 +13,8 @@ ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
 No MCP? Read ${origin}/api/v1/intelligence?view=jobs&q=chief+of+staff+in+New+York and change q.
 OH SHI does not know the person. Match jobs to them with what you know: search once per
-target role, use posted_since for recent jobs, and read the posting for experience and visa rules.
+target role, use posted_since for recent jobs, and send their visa, citizenship, experience and
+excluded-company rules as filters (see "Visa, citizenship and experience" below).
 
 ## Freshness, sectors, and scoring
 Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
@@ -58,7 +59,7 @@ round-robin order across the browser, preferred API, and compatibility API.
 Job queries default to status=verified_open, execute in D1, and return page.total
 for the complete matching dataset. Supported job sorts are signal, title,
 title_desc, company, company_desc, sector, dept, loc, comp_low, comp_high,
-recent, and oldest; every order has a stable job-id tie-breaker.
+recent, oldest, listed, listed_oldest, and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
 The q parameter also accepts deterministic natural-language job requests. It can
 match job titles ("or" separates them), resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
 phrases, company stage, locations, and relative date phrases such as "posted in the last 7 days".
@@ -77,6 +78,17 @@ country=not_stated; a job open in both countries matches us and ca.
 Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
 never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
+
+## Visa, citizenship and experience
+Simple rules read these facts from the posting text. Each job has visaSponsorship (offered,
+limited, not_offered, not_stated), workEligibility (us_citizens_only, us_persons_only,
+us_persons_or_licence, not_stated) and minYearsExperience (null = not stated). not_checked
+means the text was not read yet. Most postings say nothing about visas: not_stated is not
+a "no". These filters keep not-stated jobs: hide_no_sponsorship=true, hide_us_persons_only=true
+and max_years=3. visa=offered keeps only postings that promise sponsorship. Send
+exclude_companies=acme,example.com with each request to leave companies out; the list is not
+stored, and names that match no company come back in unknown_excluded_companies.
+Read the posting before you apply: the rules can miss an unusual sentence.
 
 Alarm testing: /api/v1/pipeline lists canary boards checked every run and a
 deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operator

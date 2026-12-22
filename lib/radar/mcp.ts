@@ -1,3 +1,5 @@
+import { describeRequirements } from "../job-requirements";
+
 /**
  * A remote MCP server (Streamable HTTP transport, stateless, JSON responses)
  * so any agent can query OH SHI directly. Read-only tools; no auth needed
@@ -16,16 +18,18 @@ export type McpTool = {
 type SearchedJob = {
   id: string; title: string; location: string; remoteStatus: string; compensation: string; canonicalUrl: string;
   firstSeenAt: string; publishedAt?: string | null;
+  visaSponsorship?: string | null; workEligibility?: string | null; minYearsExperience?: number | null;
   company?: { name: string; domain: string; stage: string; latestFundingLabel?: string | null; latestFundingDate?: string | null };
 };
 const known = (value: string | null | undefined) =>
   value && !/^(?:not published|unknown|see posting)$/i.test(value) ? value : null;
 
 /**
- * One search result in about 100 tokens. The full record holds the posting
+ * One search result in about 150 tokens. The full record holds the posting
  * text (about 9 KB), so 20 of them would fill an agent's context.
  */
-export function compactJob(job: SearchedJob) {
+export function compactJob(job: SearchedJob, now = Date.now()) {
+  const posted = Date.parse(job.publishedAt || "");
   return {
     id: job.id,
     title: job.title,
@@ -37,7 +41,9 @@ export function compactJob(job: SearchedJob) {
     arrangement: known(job.remoteStatus),
     pay: known(job.compensation),
     posted_on: job.publishedAt?.slice(0, 10) ?? null,
+    posted_days_ago: Number.isFinite(posted) ? Math.max(0, Math.floor((now - posted) / 86_400_000)) : null,
     first_seen_on: job.firstSeenAt.slice(0, 10),
+    ...describeRequirements(job),
     url: job.canonicalUrl,
   };
 }
@@ -69,16 +75,25 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. For a broad request such as 'find me the best opportunities', first take the person's target roles, places and interests from what you know about them, then search once per role: matching to a person is your job, not the server's. q takes job titles, separated by 'or', with a place and a time, e.g. 'chief of staff or business operations in New York posted in the last 7 days'. Results are short; call get_job for the full text and check experience, visa and citizenship rules there, because there is no filter for them. Give the person the url.",
+      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. For a broad request such as 'find me the best opportunities', first take the person's target roles, places and interests from what you know about them, then search once per role: matching to a person is your job, not the server's. q takes job titles, separated by 'or', with a place and a time, e.g. 'chief of staff or business operations in New York posted in the last 7 days'. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. Results are short; call get_job for the full text before you recommend a job. Give the person the url and say how old the posting is (posted_days_ago).",
       inputSchema: { type: "object", properties: {
         q: str("Free-text or natural-language query"), company: str("Company slug"), role_family: str("Role family"),
-        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"), posted_since: str("ISO date: only jobs the employer posted after it. Use this for 'recent' jobs"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), sort: str("signal (default, best match first) | listed | comp_high"),
+        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"), posted_since: str("ISO date: only jobs the employer posted after it. Use this for 'recent' jobs"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
+        visa: str("offered | limited | not_offered | not_stated. Few postings state it, so 'offered' hides most jobs; prefer hide_no_sponsorship"),
+        hide_no_sponsorship: str("true = drop jobs whose posting refuses visa sponsorship; keeps 'not stated'"),
+        hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
+        max_years: { type: "integer", minimum: 0, maximum: 50, description: "Drop jobs that ask for more years of experience than this; keeps 'not stated'" },
+        exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
+        sort: str("signal (default, best match first) | posted (newest posting first) | listed | comp_high"),
         limit: int("Results, default 10", 100),
       } },
       run: (args) => {
         const params = new URLSearchParams();
-        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "stage", "sort"]) {
-          if (typeof args[key] === "string" && args[key]) params.set(key, args[key] as string);
+        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "stage", "sort",
+          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies"]) {
+          // Agents also send true, 3 or ["a", "b"]; dropping them would hide a filter that was asked for.
+          const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
+          if (["string", "number", "boolean"].includes(typeof value) && value !== "") params.set(key, String(value));
         }
         params.set("limit", String(clampInt(args.limit, 10, 100)));
         return handlers.searchJobs(params);
@@ -86,7 +101,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     ...(handlers.getJob ? [{
       name: "get_job",
-      description: "One job by id from search_jobs, with the full posting text. Use it to check years of experience, visa sponsorship and citizenship rules.",
+      description: "One job by id from search_jobs, with the full posting text. Use it to check the visa, citizenship and experience rules in the employer's own words.",
       inputSchema: { type: "object", required: ["id"], properties: { id: str("Job id") } },
       run: (args: Record<string, unknown>) => handlers.getJob!(String(args.id || "")),
     }] : []),

@@ -15,9 +15,13 @@ import { matchSql, normalizedSql, parseQueryMatch, rankSql } from "./job-query-m
 import { PAY_UNKNOWN } from "./pay-range";
 
 export const JOB_SORTS = [
-  "signal", "title", "title_desc", "company", "company_desc", "sector",
+  "signal", "posted", "title", "title_desc", "company", "company_desc", "sector",
   "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest",
 ] as const;
+
+export const VISA_FILTERS = ["offered", "limited", "not_offered", "not_stated"] as const;
+export type VisaFilter = (typeof VISA_FILTERS)[number];
+const MAX_EXCLUDED_COMPANIES = 200;
 
 export type JobSort = (typeof JOB_SORTS)[number];
 
@@ -40,6 +44,16 @@ export type JobSearchInput = {
   /** Posted by the employer. Jobs without a posting date do not match. */
   postedSince: string | null;
   stage: string | null;
+  /** What the posting says about visa sponsorship. */
+  visa: VisaFilter | null;
+  /** Drops only postings that refuse sponsorship; "not stated" stays. */
+  hideNoSponsorship: boolean;
+  /** Drops only postings for US citizens or US persons; "not stated" stays. */
+  hideUsPersonsOnly: boolean;
+  /** Drops postings that ask for more years; "not stated" stays. */
+  maxYears: number | null;
+  /** Names, slugs or domains that the caller does not want to see. */
+  excludeCompanies: string[];
   /** Title words used to rank; also set when they became a role family. */
   rankText: string | null;
   /** What q was understood to mean, for the caller to check. */
@@ -83,8 +97,11 @@ function boundedInteger(
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "stage", "sort",
+  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
+
+const VISA_PHRASE = /\s*\b(?:(?:and|with|that|who|which|jobs?)\s+)*(?:(?:offer(?:s|ing)?|provid(?:es?|ing))\s+)?(?:(?:visa|h-?1-?b) sponsorship|sponsor(?:s|ing)? (?:a )?(?:visas?|h-?1-?b))(?:\s+(?:offered|available|provided))?\b/i;
 
 function countryFromCountryPhrase(value: string | null | undefined) {
   // "CA" alone is California to most people, so only the full name counts.
@@ -112,7 +129,10 @@ export function parseJobSearch(
     throw new JobSearchError("include_closed must be true or false.");
   }
   const includeClosed = includeClosedRaw === "true";
-  const rawQuery = one(params, "q");
+  // "with visa sponsorship" is a rule about the posting, not a job title.
+  const askedQuery = one(params, "q");
+  const rawQuery = askedQuery?.replace(VISA_PHRASE, " ").trim() || null;
+  const visaInQuery = Boolean(askedQuery && VISA_PHRASE.test(askedQuery));
   const natural = rawQuery ? parseNaturalLanguageJobSearch(rawQuery) : null;
   const status = statusRaw !== null
     ? statusRaw
@@ -174,9 +194,23 @@ export function parseJobSearch(
   const naturalCountry = countryFromCountryPhrase(natural?.filters.location);
   const naturalLocation = naturalCountry ? null : natural?.filters.location;
   const naturalQ = natural?.filters.q || null;
-  const hasPayRaw = one(params, "has_pay");
-  if (params.has("has_pay") && !["true", "false"].includes(hasPayRaw || "")) {
-    throw new JobSearchError("has_pay must be true or false.");
+  const flag = (name: string) => {
+    const value = one(params, name);
+    if (params.has(name) && !["true", "false"].includes(value || "")) {
+      throw new JobSearchError(`${name} must be true or false.`);
+    }
+    return value === "true";
+  };
+  const hasPay = flag("has_pay");
+  const visaRaw = one(params, "visa");
+  if (visaRaw && !(VISA_FILTERS as readonly string[]).includes(visaRaw)) {
+    throw new JobSearchError(`visa must be one of: ${VISA_FILTERS.join(", ")}.`);
+  }
+  const visa = (visaRaw as VisaFilter | null) || (visaInQuery ? "offered" : null);
+  const excludeCompanies = [...new Set((one(params, "exclude_companies") || "")
+    .split(/[,;\n]/).map((name) => name.trim()).filter(Boolean))];
+  if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
+    throw new JobSearchError(`exclude_companies takes at most ${MAX_EXCLUDED_COMPANIES} companies.`);
   }
   return {
     q: naturalQ,
@@ -187,16 +221,26 @@ export function parseJobSearch(
     location: placeName(one(params, "location") || naturalLocation || null),
     country: (countryRaw as CountryFilter | null) || naturalCountry,
     remoteStatus: one(params, "remote_status") || natural?.filters.remote_status || null,
-    hasPay: hasPayRaw === "true",
+    hasPay,
     employmentType,
     provider: one(params, "provider"),
     investor: one(params, "investor"),
     newSince: newSince || natural?.filters.new_since || null,
     postedSince: postedSince || natural?.filters.posted_since || null,
     stage: one(params, "stage") || natural?.filters.stage || null,
+    visa,
+    hideNoSponsorship: flag("hide_no_sponsorship"),
+    hideUsPersonsOnly: flag("hide_us_persons_only"),
+    maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : null,
+    excludeCompanies,
     rankText: natural?.rankText || null,
     interpretation: natural?.interpretation || null,
-    warnings: natural?.warnings || [],
+    warnings: [
+      ...(natural?.warnings || []),
+      ...(visa === "offered"
+        ? ["Few postings state visa sponsorship, so visa=offered hides most jobs. Use hide_no_sponsorship=true to drop only the postings that refuse it."]
+        : []),
+    ],
     sort: sortRaw as JobSort,
     limit,
     offset: cursorOffset || explicitOffset || (page - 1) * limit,
@@ -225,6 +269,7 @@ const ORDER_BY: Record<JobSort, string> = {
     PARTITION BY jobs.company_id
     ORDER BY jobs.first_seen_at DESC, jobs.id ASC
   ) ASC, companies.hiring_score DESC, companies.name COLLATE NOCASE ASC, jobs.id ASC`,
+  posted: "jobs.published_at IS NULL, jobs.published_at DESC, jobs.id ASC",
   title: "jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   title_desc: "jobs.title COLLATE NOCASE DESC, jobs.id ASC",
   company: "companies.name COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
@@ -243,6 +288,27 @@ const ORDER_BY: Record<JobSort, string> = {
 const SEARCH_TEXT = normalizedSql(`jobs.title || ' ' || companies.name || ' ' || jobs.role_family || ' ' ||
   jobs.location || ' ' || jobs.employment_type || ' ' || companies.sector || ' ' || companies.industry`);
 
+const companyKey = (value: string) => value.toLowerCase()
+  .replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "")
+  .replace(/[,\s]+(?:inc|llc|ltd|corp|corporation)\.?$/, "").replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Finds the companies the caller named, and says which names match none. */
+export function resolveExcludedCompanies(
+  names: string[],
+  companies: ReadonlyArray<{ id: string; name: string; slug: string; domain: string }>
+) {
+  const ids = new Set<string>();
+  const unknown: string[] = [];
+  for (const name of names) {
+    const key = companyKey(name);
+    const found = key ? companies.filter((company) =>
+      [company.id, company.name, company.slug, company.domain].some((value) => companyKey(value) === key)) : [];
+    if (!found.length) unknown.push(name);
+    for (const company of found) ids.add(company.id);
+  }
+  return { ids: [...ids], unknown };
+}
+
 /**
  * `countryLocations` holds the stored location texts that match input.country.
  * SQL cannot read a country out of free text, so searchJobs works them out first.
@@ -250,7 +316,8 @@ const SEARCH_TEXT = normalizedSql(`jobs.title || ' ' || companies.name || ' ' ||
 export function buildJobSearchSql(
   input: JobSearchInput,
   columns: string,
-  countryLocations: string[] = []
+  countryLocations: string[] = [],
+  excludedCompanyIds: string[] = []
 ) {
   const where: string[] = [];
   const bindings: unknown[] = [];
@@ -318,6 +385,24 @@ export function buildJobSearchSql(
     bindings.push(input.postedSince);
   }
   equalInsensitive("companies.stage", input.stage);
+  if (input.visa === "not_stated") {
+    where.push("jobs.requirements_version > 0 AND jobs.visa_sponsorship IS NULL");
+  } else if (input.visa) {
+    where.push("jobs.visa_sponsorship = ?");
+    bindings.push(input.visa);
+  }
+  if (input.hideNoSponsorship) where.push("COALESCE(jobs.visa_sponsorship, '') <> 'not_offered'");
+  if (input.hideUsPersonsOnly) {
+    where.push("COALESCE(jobs.work_eligibility, '') NOT IN ('us_citizens_only', 'us_persons_only')");
+  }
+  if (input.maxYears !== null) {
+    where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
+    bindings.push(input.maxYears);
+  }
+  if (excludedCompanyIds.length) {
+    where.push("jobs.company_id NOT IN (SELECT value FROM json_each(?))");
+    bindings.push(JSON.stringify(excludedCompanyIds));
+  }
   const predicate = where.length ? ` WHERE ${where.join(" AND ")}` : "";
   const from = " FROM jobs JOIN companies ON companies.id=jobs.company_id";
   // Only the default order ranks by relevance; an explicit sort is kept as asked.

@@ -20,8 +20,9 @@ function tools() {
         total: result.total,
         ...(query.interpretation ? { understood_as: query.interpretation } : {}),
         ...(query.warnings.length ? { warnings: query.warnings } : {}),
+        ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
         ...(result.total ? {} : { hint: "No open job matches all of this. Use fewer words, one job title at a time, or a longer period." }),
-        jobs: result.jobs.map(compactJob),
+        jobs: result.jobs.map((job) => compactJob(job)),
       };
     },
     async getJob(id) {
