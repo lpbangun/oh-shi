@@ -6,7 +6,7 @@ import type { TickerItem } from "@/lib/home/signal-feed";
 import { HeroLogo } from "./HeroLogo";
 import "./homebar.css";
 
-const LINKS = [["/postings", "Jobs"], ["/#signals", "Signals"], ["/#companies", "Companies"], ["/raises", "Raises"]];
+const LINKS = [["/postings", "Jobs"], ["/#signals", "Signals"], ["/companies", "Companies"], ["/raises", "Raises"]];
 
 function Items({ items, copy }: { items: TickerItem[]; copy?: boolean }) {
   return (
@@ -39,8 +39,8 @@ function RunningLine({ items }: { items: TickerItem[] }) {
   );
 }
 
-/** The home page bar. "split": the running line is its own strip above the bar. "joined": it runs inside the bar. */
-export function HomeBar({ items, joined }: { items: TickerItem[]; joined: boolean }) {
+/** One bar on every page: clear at the top of the page, glass when the page moves. */
+export function HomeBar({ items }: { items: TickerItem[] }) {
   const [moved, setMoved] = useState(false);
   useEffect(() => {
     const check = () => setMoved(window.scrollY > 24);
@@ -48,13 +48,11 @@ export function HomeBar({ items, joined }: { items: TickerItem[]; joined: boolea
     window.addEventListener("scroll", check, { passive: true });
     return () => window.removeEventListener("scroll", check);
   }, []);
-  const line = items.length ? <RunningLine items={items} /> : null;
   return (
-    <header className={`hb ${joined ? "hb-joined" : "hb-split"}${moved ? " is-moved" : ""}`}>
-      {joined ? null : line}
+    <header className={moved ? "hb is-moved" : "hb"}>
       <div className="hb-bar">
         <Link href="/" className="a-wordmark hb-mark" aria-label="OH SHI home">OH SHI</Link>
-        {joined ? line : null}
+        {items.length ? <RunningLine items={items} /> : <span className="tk" />}
         <nav className="hb-nav" aria-label="Primary navigation">{LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
         <Link href="/connect" className="a-btn hb-cta">Connect your agent</Link>
         <details className="hb-menu">

@@ -67,6 +67,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   return (
     <main className="a-company">
       <div className="a-wrap co-wrap">
+        <div className="ph ph-companies">
         <Link href="/companies" className="a-link co-back">Back to all companies</Link>
         <header className="co-head" aria-labelledby="company-name">
           <LongOpenLogo domain={company.domain} name={company.name} size={64} />
@@ -80,6 +81,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             </div>
           </div>
         </header>
+        </div>
 
         <div className="co-tiles">
           <div className="a-card co-tile"><span className="a-mono co-k">Open roles</span><span className="a-num a-num-m">{nf.format(openJobs.length)}</span><span className="a-small">tracked at {company.name}</span></div>

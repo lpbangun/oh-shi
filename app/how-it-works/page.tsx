@@ -80,7 +80,7 @@ export default async function HowItWorksPage() {
   return (
     <main className="hm-page">
       <div className="a-wrap">
-        <header className="hm-head">
+        <header className="ph ph-roles">
           <h1 className="a-h1">How OH SHI works</h1>
           <p className="a-lede">
             We read startup jobs from the pages where companies post them, and we record when each job appears and

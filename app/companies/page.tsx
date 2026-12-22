@@ -95,7 +95,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
 
   return (
     <main className="a-wrap">
-      <header className="po-page-head">
+      <header className="ph ph-companies">
         <h1 className="a-h1">Companies</h1>
         <p className="a-lede">
           {nf.format(all.length)} startups in the US and Canada. {nf.format(all.filter((row) => row.open > 0).length)} have open jobs now.

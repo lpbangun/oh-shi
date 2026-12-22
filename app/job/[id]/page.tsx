@@ -53,6 +53,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   ];
   return (
     <main className="a-wrap po-job">
+      <div className="ph ph-roles">
       <Link href="/postings" className="po-back">&larr; All postings</Link>
       <header aria-labelledby="job-title">
         <div className="po-job-top">
@@ -62,6 +63,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         </div>
         <h1 id="job-title" className="a-h1 po-job-title">{job.title}</h1>
       </header>
+      </div>
       <section className="po-tiles" aria-label="Posting facts">
         {tiles.map(([label, value]) => (
           <div className="po-tile" key={label}>
@@ -107,8 +109,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 function OldPosting({ job }: { job: OldJob }) {
   return (
     <main className="a-wrap po-job">
+      <div className="ph ph-roles">
       <Link href="/postings" className="po-back">&larr; All postings</Link>
       <h1 className="a-h1 po-job-title">{job.title}</h1>
+      </div>
       <p className="a-lede" style={{ marginTop: 16 }}>OH SHI does not list this job at {job.companyName} now. The employer&apos;s own page shows if it is still open.</p>
       <div className="po-cta">
         <a href={job.url} target="_blank" rel="noreferrer" className="a-btn">Check the employer&apos;s page</a>

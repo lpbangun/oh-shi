@@ -7,12 +7,13 @@ import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
 import { SwapTiles } from "./SwapTiles";
+import type { Look } from "@/lib/look";
 import "./hero.css";
 import "./hero-looks.css";
+import "./board.css";
+import "./pop.css";
 
 const n = (v: number) => v.toLocaleString("en-US");
-/** "wall": light, a moving wall of company sites. "pop": colour blocks, with company sites that change one at a time. */
-export type Look = "wall" | "pop";
 
 /** The company's own site with a white card: what it raised, or the role that it posted. */
 function Tile({ tile, hidden }: { tile: HeroTile; hidden?: boolean }) {
@@ -68,8 +69,8 @@ export async function HeroSection({ look }: { look: Look }) {
   return (
     <section className={`hero hero-${look}`}>
       {look === "pop" ? (
-        <div className="pop-blocks" aria-hidden="true"><i /><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i /><i><b /><b /><b /></i></div>
-      ) : s ? <DotField open={s.open} fresh={fresh} /> : null}
+        <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i><b /><b /><b /></i></div>
+      ) : null}
       <div className="hero-inner">
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
         <p className="hero-sub">
@@ -89,7 +90,7 @@ export async function HeroSection({ look }: { look: Look }) {
         </div>
       </div>
       {shown.length && look === "pop" ? <SwapTiles>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
-      {tiles.length && look === "wall" ? (
+      {tiles.length && look === "board" ? (
         <div className="hero-stream">
           {columns.map((column, index) => (
             <div className="hero-col" key={index}>
@@ -99,7 +100,7 @@ export async function HeroSection({ look }: { look: Look }) {
           ))}
         </div>
       ) : null}
-      {s ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} {look === "pop" ? "large" : "coloured"} dots were posted in the last 7 days.</p> : null}
+      {s && look === "pop" ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} large dots were posted in the last 7 days.</p> : null}
     </section>
   );
 }

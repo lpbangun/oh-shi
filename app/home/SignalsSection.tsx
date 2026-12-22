@@ -5,9 +5,8 @@ import { getPeopleHiring, type PeopleHiring } from "@/lib/home/people-hiring";
 import { getRaisesBand, type BandRaise } from "@/lib/home/raises-band";
 import { signalCompanies, type SignalCompany } from "@/lib/home/signal-feed";
 import { formatAmount } from "@/lib/raises-view";
-import type { Look } from "./Hero";
+import type { Look } from "@/lib/look";
 import { HeroLogo } from "./HeroLogo";
-import { SignalsAccordion } from "./SignalsAccordion";
 import "./signals.css";
 
 const REMOVE_URL = "https://github.com/lpbangun/oh-shi/issues/new?title=Remove%20my%20post%20from%20the%20home%20page";
@@ -60,6 +59,21 @@ function Tile({ item }: { item: SignalCompany }) {
   );
 }
 
+/** The role first and large, then who said it. */
+function Row({ item }: { item: SignalCompany }) {
+  return (
+    <li className="sn-row">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {item.shot ? <img src={item.shot} alt="" width={960} height={600} loading="lazy" decoding="async" /> : <span className="sn-row-none" aria-hidden="true">{item.company}</span>}
+      <div>
+        <p className="sn-role">{list(item.roles)}</p>
+        <p className="sn-co"><HeroLogo domain={item.domain} name={item.company} size={26} />{item.company}</p>
+      </div>
+      <div><Proof item={item} /></div>
+    </li>
+  );
+}
+
 function Raise({ raise }: { raise: BandRaise }) {
   return (
     <li>
@@ -73,11 +87,10 @@ function Raise({ raise }: { raise: BandRaise }) {
 }
 
 /** Directly below the hero: the signals fill the screen, first the roles that no job board shows. */
-export async function SignalsSection({ look }: { look: Look | "list" }) {
-  const { unposted, others, fresh, total, days } = await loadSignals();
+export async function SignalsSection({ look }: { look: Look }) {
+  const { unposted, others, fresh, total } = await loadSignals();
   if (!unposted.length && !others.length && !fresh.raises.length) return null;
   const count = unposted.reduce((sum, item) => sum + item.roles.length, 0);
-  const direct = new Set([...unposted, ...others].flatMap((item) => item.people.filter((person) => person.dm).map((person) => person.name))).size;
   return (
     <section className={`sn sn-${look}`} id="signals" aria-labelledby="sn-title">
       <div className="a-wrap">
@@ -87,15 +100,9 @@ export async function SignalsSection({ look }: { look: Look | "list" }) {
           </h2>
           <p className="sn-lede">A founder or an employee wrote that they are hiring. We checked the job board of the company and did not find these roles. Open the post and write to the person.</p>
         </header>
-        {look === "list" ? (
-          <SignalsAccordion unposted={unposted} others={others} stats={[
-            { value: String(total), label: `people said they are hiring in the last ${days} days` },
-            { value: String(direct), label: "of them ask for a direct message" },
-            { value: formatAmount(fresh.totalUsd), label: `raised in ${plural(fresh.count, "round")} in the last 14 days` },
-          ]} />
-        ) : (
-          <>
-            {unposted.length ? <ul className="sn-grid">{unposted.slice(0, 5).map((item) => <Tile key={item.key} item={item} />)}</ul> : null}
+            {unposted.length ? look === "pop"
+              ? <ul className="sn-grid">{unposted.slice(0, 5).map((item) => <Tile key={item.key} item={item} />)}</ul>
+              : <ul className="sn-rows">{unposted.slice(0, 6).map((item) => <Row key={item.key} item={item} />)}</ul> : null}
             <div className="sn-cols">
               <div>
                 <h3 className="sn-sub">Also hiring</h3>
@@ -117,8 +124,6 @@ export async function SignalsSection({ look }: { look: Look | "list" }) {
                 <Link className="sn-all" href="/raises">See every raise</Link>
               </div>
             </div>
-          </>
-        )}
         <p className="sn-foot">From public posts by a fixed list of founders and operators. <a href={REMOVE_URL} target="_blank" rel="noreferrer">Remove my post</a></p>
       </div>
     </section>

@@ -1,4 +1,5 @@
-import { searchJobs } from "@/lib/data";
+import { env } from "cloudflare:workers";
+import { ensureDatabase, searchJobs } from "@/lib/data";
 import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch, type JobSearchInput } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";

@@ -62,14 +62,15 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
 
   return (
     <main className="a-wrap rb-page">
+      <header className="ph ph-raises">
       <Link href="/" className="rb-back">&larr; Back to open jobs</Link>
-      <span className="a-mono a-muted" style={{ display: "block", marginTop: 28, textTransform: "uppercase", letterSpacing: ".06em" }}>Raise radar</span>
       <h1 className="a-h1">Who raised, and are they hiring yet?</h1>
       <p className="a-lede">
         US and Canada funding rounds, newest first. Each row links to its source. Hiring status comes from
         our Expected tracker, which estimates a posting window from past rounds and is not a prediction of any
         single company. Also available as <Link href="/api/v1/raises">JSON</Link>.
       </p>
+      </header>
 
       <div className="rb-controls">
         <form action="/raises" method="get" className="rb-search" role="search" aria-label="Filter raises">

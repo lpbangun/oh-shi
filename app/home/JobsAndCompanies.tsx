@@ -15,6 +15,13 @@ function ago(value: string, now: number) {
   const hours = Math.max(0, Math.floor((now - Date.parse(value)) / 3_600_000));
   return hours < 1 ? "just now" : hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
 }
+/** The day in New York: a large number, and the words beside it. */
+function dayOf(value: string, now: number) {
+  const format = (time: number, options: Intl.DateTimeFormatOptions) => new Date(time).toLocaleDateString("en-GB", { timeZone: "America/New_York", ...options });
+  const time = Date.parse(value), full: Intl.DateTimeFormatOptions = { dateStyle: "short" };
+  const word = format(time, full) === format(now, full) ? "Today" : format(time, full) === format(now - 86_400_000, full) ? "Yesterday" : format(time, { weekday: "long" });
+  return { number: format(time, { day: "numeric" }), month: format(time, { month: "long" }), word };
+}
 const place = (locations: string[]) => locations.length > 1 ? `${locations.length} locations` : (locations[0] || "").split(/;|\|/)[0].trim();
 
 /** New jobs, one card for each company, with the company list beside them. */
@@ -29,7 +36,7 @@ export async function JobsAndCompanies() {
     const [lead, ...rest] = group.roles;
     return {
       slug: group.slug, company: group.company, domain: group.domain, stage: group.stage, id: lead.id, title: lead.title,
-      place: place(lead.locations), pay: lead.pay, when: ago(lead.publishedAt, now), iso: lead.publishedAt, more: rest.length,
+      place: place(lead.locations), pay: lead.pay, when: ago(lead.publishedAt, now), iso: lead.publishedAt, day: dayOf(lead.publishedAt, now), more: rest.length,
     };
   });
   return (

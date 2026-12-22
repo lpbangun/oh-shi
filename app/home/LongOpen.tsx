@@ -57,36 +57,6 @@ export async function LongOpenSection() {
             <p className="a-small lo-foot">Days since the posting was first listed, as of {asOf}.</p>
           </div>
 
-          <div className="a-dark lo-dark">
-            <div className="a-card-head">
-              <h2 className="a-h3" id="lo-dark-title">Listed more than 90 days ago</h2>
-              <Info text="Open roles first listed more than 90 days ago, out of all open roles with a usable listing date." />
-            </div>
-            <div className="a-num a-num-l lo-big">{nf.format(data.over90)}</div>
-            <div className="a-mono lo-of">of {nf.format(data.total)} open roles, or {pct(data.over90, data.total)}</div>
-            <div className="lo-prog" role="img" aria-label={`${pct(data.over90, data.total)} of open roles listed more than 90 days ago`}>
-              <span style={{ width: pct(data.over90, data.total, 1) }} />
-            </div>
-            <dl className="lo-stats">
-              {[
-                ["Over 180 days", data.over180],
-                ["Over a year", data.over365],
-                ["Edited 30+ days after listing, still open", data.editedLate],
-              ].map(([label, n]) => (
-                <div key={label as string}>
-                  <dt>{label}</dt>
-                  <dd className="a-mono"><b>{nf.format(n as number)}</b><i>{pct(n as number, data.total, 1)}</i></dd>
-                </div>
-              ))}
-            </dl>
-            {data.excluded > 0 ? (
-              <p className="a-small lo-excl">
-                {nf.format(data.excluded)} open roles are left out: dates in the future or more than five years old, and boards where most roles share one publish date.
-              </p>
-            ) : null}
-          </div>
-        </div>
-
         <div className="a-card lo-card lo-conc">
           <div className="lo-conc-head">
             <h2 className="a-h3" id="lo-conc-title">Where long-open roles concentrate</h2>
@@ -116,6 +86,7 @@ export async function LongOpenSection() {
           <p className="a-small lo-foot">
             Each bar is one company&rsquo;s open roles, split by how long ago they were first listed. The figure on the right is the share listed more than 180 days ago. Read from {nf.format(data.total)} open postings on {asOf}. A role can stay open for good reasons, so treat this as a place to look, not a verdict.
           </p>
+        </div>
         </div>
       </div>
     </section>

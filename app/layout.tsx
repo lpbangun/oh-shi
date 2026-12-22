@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
+import { Suspense } from "react";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
+import { SiteBar } from "./home/SiteBar";
+import { readLook } from "@/lib/look";
 import "./design-a.css";
+import "./looks.css";
 
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
@@ -32,35 +36,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const look = readLook((await cookies()).get("look")?.value);
   return (
-    <html lang="en" data-theme="light" className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-look={look} className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <body>
-        <header className="a-header">
-          <div className="a-wrap">
-            <Link href="/" className="a-wordmark" aria-label="OH SHI home">OH SHI</Link>
-            <nav className="a-nav" aria-label="Primary navigation">
-              <Link href="/postings">Postings</Link>
-              <Link href="/companies">Companies</Link>
-              <Link href="/raises">Raises</Link>
-              <Link href="/#long-open" className="a-nav-opt">Long-open roles</Link>
-              <Link href="/how-it-works" className="a-nav-opt">How it works</Link>
-              <Link href="/connect" className="a-nav-phone" aria-label="Connect your agent">Connect</Link>
-            </nav>
-            <div className="a-header-end">
-            <a
-              className="a-header-spacer a-small"
-              href="https://github.com/lpbangun/oh-shi"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="OH SHI on GitHub"
-            >
-              GitHub
-            </a>
-            <Link href="/connect" className="a-btn a-header-cta">Connect your agent</Link>
-            </div>
-          </div>
-        </header>
+        <Suspense fallback={null}><SiteBar /></Suspense>
 
         {children}
 
