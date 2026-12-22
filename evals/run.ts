@@ -49,3 +49,4 @@ import "./sources.test";
 import "./radar-news-search.test";
 import "./listing-dates.test";
 import "./next-roles.test";
+import "./meaning-search.test";

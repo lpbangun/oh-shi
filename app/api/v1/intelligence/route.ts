@@ -25,6 +25,7 @@ import {
   type IntelligenceView,
 } from "@/lib/intelligence-query";
 import { getCoverageMetrics, listChanges, listCompanies, listJobs, searchJobs } from "@/lib/data";
+import { answerJobSearch } from "@/lib/agent-answer";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
 import { JobSearchError, parseJobSearch, VISA_FILTERS } from "@/lib/job-search";
 import { COUNTRY_FILTERS, ROLE_FAMILIES, ROLE_FAMILY_ALIASES } from "@/lib/job-normalization";
@@ -62,6 +63,9 @@ const capabilities = {
         "investor",
         "new_since",
         "posted_since",
+        "posted_within_days",
+        "format",
+        "offset",
         "stage",
         "visa",
         "hide_no_sponsorship",
@@ -78,6 +82,7 @@ const capabilities = {
       filter_values: {
         country: { canonical: COUNTRY_FILTERS },
         visa: { canonical: VISA_FILTERS },
+        format: { canonical: ["full", "short"] },
         role_family: {
           canonical: ROLE_FAMILIES,
           aliases: ROLE_FAMILY_ALIASES,
@@ -264,8 +269,16 @@ export async function GET(request: Request) {
     }
 
     if (view === "jobs") {
+      const format = enumFilter(url.searchParams, "format", ["full", "short"]);
+      if (format === "short") {
+        const answer = await answerJobSearch(url.searchParams);
+        return conditionalJsonResponse(request, answer, {
+          cacheControl: "public, max-age=180, s-maxage=600",
+          validator: JSON.stringify(answer),
+        });
+      }
       const changeFeedStart = new Date().toISOString();
-      const query = parseJobSearch(url.searchParams, { defaultLimit: 25 });
+      const query = parseJobSearch(url.searchParams, { defaultLimit: 25, allowOffset: true });
       const [result, coverage] = await Promise.all([searchJobs(query), getCoverageMetrics()]);
       const dataAsOf = coverage.lastCanonicalRefresh || latestTimestamp([], result.jobs, []);
       const payload = {

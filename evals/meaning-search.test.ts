@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { Miniflare } from "miniflare";
+import { buildJobSearchSql, parseJobSearch, type JobSearchInput } from "../lib/job-search";
+import {
+  DAILY_NEURON_LIMIT, INDEX_NEURON_LIMIT, indexJobVectors, meaningModel, meaningText, mixRankings,
+  reserveNeurons, searchByMeaning, worstCaseNeurons, type MeaningModel,
+} from "../lib/meaning-search";
+
+const FREE_NEURONS_PER_DAY = 10_000;
+
+/** A stand-in model: climate words point one way, all other text another way. */
+function fakeModel() {
+  const calls: string[][] = [];
+  const model: MeaningModel = {
+    async run(_model, { text }) {
+      calls.push(text);
+      return { data: text.map((value) => Array.from({ length: 384 }, (_, index) =>
+        index === (/climate|carbon|emissions/i.test(value) ? 0 : 1) ? 1 : 0.01)) };
+    },
+  };
+  return { model, calls };
+}
+
+async function openDatabase(t: { after(fn: () => unknown): void }) {
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "meaning" } });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  for (const statement of (await readFile("drizzle/0024_job_vectors.sql", "utf8")).split("--> statement-breakpoint")) {
+    await db.prepare(statement).run();
+  }
+  await db.batch([
+    db.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
+    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, description TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT)"),
+    db.prepare("INSERT INTO companies VALUES ('c', 'Acme', 'acme', 'Other', 'Not published', 'Not published', 50)"),
+    ...([["carbon-ny", "Analyst", "We cut carbon emissions.", "New York"], ["carbon-sf", "Designer", "We cut carbon emissions.", "San Francisco"],
+      ["climate-word", "Climate Lead", "We sell software.", "New York"], ["other", "Accountant", "We sell shoes.", "New York"]] as const)
+      .map(([id, title, text, place]) => db.prepare(`INSERT INTO jobs VALUES (?, 'c', ?, ?, 'Other', ?, 'Full-time', 'verified_open',
+        '2026-12-22T00:00:00.000Z', '2026-12-21T00:00:00.000Z')`).bind(id, title, `<p>${text}</p>`, place)),
+  ]);
+  return db;
+}
+
+test("the free allowance is a hard stop, also for calls at the same moment", async (t) => {
+  const db = await openDatabase(t);
+  const day = new Date("2026-12-22T23:59:00Z");
+  const answers = await Promise.all(Array.from({ length: 20 }, () => reserveNeurons(db, 1_000, DAILY_NEURON_LIMIT, day)));
+  assert.equal(answers.filter(Boolean).length, 8);
+  assert.equal(await reserveNeurons(db, 1, DAILY_NEURON_LIMIT, day), false);
+  assert.equal(await reserveNeurons(db, 1, DAILY_NEURON_LIMIT, new Date("2026-12-23T00:00:00Z")), true);
+  assert.equal(await reserveNeurons(db, Number.NaN, DAILY_NEURON_LIMIT, day), false);
+  assert.equal(await reserveNeurons(db, DAILY_NEURON_LIMIT + 1, DAILY_NEURON_LIMIT, new Date("2026-12-24T00:00:00Z")), false);
+  assert.ok(INDEX_NEURON_LIMIT < DAILY_NEURON_LIMIT && DAILY_NEURON_LIMIT < FREE_NEURONS_PER_DAY);
+  // Even if every token of 4,000 postings is used, one day is enough.
+  assert.ok(worstCaseNeurons(Array.from({ length: 4_000 }, () => "x".repeat(2_000))) < INDEX_NEURON_LIMIT);
+});
+
+test("jobs are read once, again when the text changes, and dropped when they close", async (t) => {
+  const db = await openDatabase(t);
+  const { model, calls } = fakeModel();
+  assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 3, not_indexed_yet: 1, stopped: null });
+  assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 1, not_indexed_yet: 0, stopped: null });
+  assert.equal((await indexJobVectors(db, model, 3)).indexed, 0);
+  assert.equal(calls.length, 2);
+  await db.prepare("UPDATE jobs SET description='<p>We now sell boots.</p>' WHERE id='other'").run();
+  assert.equal((await indexJobVectors(db, model, 3)).indexed, 1);
+  await db.prepare("UPDATE jobs SET status='verified_closed' WHERE id='other'").run();
+  await indexJobVectors(db, model, 3);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM job_vectors").first<{ n: number }>())?.n, 3);
+
+  // With the share for postings used up, the model is not called.
+  await db.prepare("UPDATE jobs SET title='Senior Analyst' WHERE id='carbon-ny'").run();
+  await db.prepare("UPDATE ai_free_usage SET neurons=?").bind(INDEX_NEURON_LIMIT).run();
+  const before = calls.length;
+  assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 0, not_indexed_yet: 0, stopped: "free_allowance_reserved" });
+  assert.equal(calls.length, before);
+});
+
+test("meaning adds jobs that the words miss, and never breaks an exact limit", async (t) => {
+  const db = await openDatabase(t);
+  const { model, calls } = fakeModel();
+  await indexJobVectors(db, model, 10);
+  const search = (ask: MeaningModel, filters: Record<string, string> = {}) => searchByMeaning({
+    database: db, model: ask, wish: "climate",
+    words: parseJobSearch(new URLSearchParams({ q: "climate", ...filters })),
+    limits: parseJobSearch(new URLSearchParams(filters)),
+    plan: async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns),
+  });
+  const everywhere = await search(model);
+  assert.deepEqual(everywhere?.[0], { id: "climate-word", matchedBy: "words and meaning" });
+  assert.deepEqual(everywhere?.slice(1, 3).map((job) => [job.id, job.matchedBy]).sort(), [["carbon-ny", "meaning"], ["carbon-sf", "meaning"]]);
+  assert.equal((await search(model, { location: "New York" }))?.some((job) => job.id === "carbon-sf"), false);
+
+  // An error, or no allowance left, means "use the words".
+  assert.equal(await search({ run: async () => { throw new Error("down"); } }), null);
+  assert.equal(await search({ run: async () => ({ data: [[1, 2]] }) }), null);
+  await db.prepare("UPDATE ai_free_usage SET neurons=?").bind(DAILY_NEURON_LIMIT).run();
+  const before = calls.length;
+  assert.equal(await search(model), null);
+  assert.equal(calls.length, before);
+});
+
+test("the off switch, the text that is read, and the mix of two rankings", () => {
+  const { model } = fakeModel();
+  assert.equal(meaningModel({}), null);
+  assert.equal(meaningModel({ AI: model, MEANING_SEARCH: "OFF" }), null);
+  assert.equal(meaningModel({ AI: model }), model);
+  const text = meaningText({ title: "Analyst", companyName: "Acme", description: `<p>We cut carbon.</p>${"Perks. ".repeat(200)}<h2>What you'll do</h2><p>Model supply chains.</p>` });
+  assert.match(text, /^Analyst at Acme\. We cut carbon\./);
+  assert.match(text, /Model supply chains/);
+  assert.ok(text.length < 1_100);
+  assert.deepEqual(mixRankings(["a", "b"], ["b", "c"]).map((job) => job.id), ["b", "a", "c"]);
+});

@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
-import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobsForCompany, searchJobs } from "@/lib/data";
+import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobsForCompany } from "@/lib/data";
 import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
 import { CANARY_BOARDS } from "@/lib/refresh-alarms";
 import { CHECK_TIERS } from "@/lib/refresh-schedule";
-import { parseJobSearch } from "@/lib/job-search";
+import { answerJobSearch } from "@/lib/agent-answer";
 import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, radarTools } from "@/lib/radar/mcp";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
@@ -13,18 +13,7 @@ export const dynamic = "force-dynamic";
 function tools() {
   const db = env.DB;
   return radarTools({
-    async searchJobs(params) {
-      const query = parseJobSearch(params, { defaultLimit: 10, allowOffset: true });
-      const result = await searchJobs(query);
-      return {
-        total: result.total,
-        ...(query.interpretation ? { understood_as: query.interpretation } : {}),
-        ...(query.warnings.length ? { warnings: query.warnings } : {}),
-        ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
-        ...(result.total ? {} : { hint: "No open job matches all of this. Use fewer words, one job title at a time, or a longer period." }),
-        jobs: result.jobs.map((job) => compactJob(job)),
-      };
-    },
+    searchJobs: answerJobSearch,
     async getJob(id) {
       const job = await getJobById(id);
       if (!job) return { found: false, id };

@@ -11,9 +11,12 @@ MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
 Claude: Customize > Connectors > Add custom connector, then paste that address.
 ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
-No MCP? Read ${origin}/api/v1/intelligence?view=jobs&q=chief+of+staff+in+New+York and change q.
+No MCP? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
+and change q. format=short gives 10 short records from the last 14 days, best match first; add
+posted_within_days=0 for any age, and offset=10 for the next ones. q takes job titles, separated
+by "or", with a place. Without format=short each job holds the full posting text.
 OH SHI does not know the person. Match jobs to them with what you know: search once per
-target role, use posted_since for recent jobs, and send their visa, citizenship, experience and
+target role (or ask one question if you know nothing about them), and send their visa, citizenship, experience and
 excluded-company rules as filters (see "Visa, citizenship and experience" below).
 
 ## Freshness, sectors, and scoring
@@ -61,7 +64,7 @@ round-robin order across the browser, preferred API, and compatibility API.
 Job queries default to status=verified_open, execute in D1, and return page.total
 for the complete matching dataset. Supported job sorts are signal, title,
 title_desc, company, company_desc, sector, dept, loc, comp_low, comp_high,
-recent, oldest, listed, listed_oldest, and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
+recent, oldest, listed, listed_oldest, newest_match (best match, then newest), and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
 The q parameter also accepts deterministic natural-language job requests. It can
 match job titles ("or" separates them), resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
 phrases, company stage, locations, and relative date phrases such as "posted in the last 7 days".

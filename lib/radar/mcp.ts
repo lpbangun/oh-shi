@@ -75,21 +75,23 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. For a broad request such as 'find me the best opportunities', first take the person's target roles, places and interests from what you know about them, then search once per role: matching to a person is your job, not the server's. q takes job titles, separated by 'or', with a place and a time, e.g. 'chief of staff or business operations in New York posted in the last 7 days'. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. Results are short; call get_job for the full text before you recommend a job. Give the person the url and say how old the posting is (posted_days_ago).",
+      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q matches words in job titles, company names and sectors, so turn what the person says into job titles first. 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. Results also include postings with a close meaning (matched_by says which), so q can name a field of work or an interest, such as 'climate' or 'help teachers'. Try other titles when the results are few. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role, choose the best jobs yourself and say why each one fits. Results cover the last 14 days, best match first and newest first inside that; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. Results are short; call get_job for the full text before you recommend a job. Give the person the url and say how old the posting is (posted_days_ago).",
       inputSchema: { type: "object", properties: {
         q: str("Free-text or natural-language query"), company: str("Company slug"), role_family: str("Role family"),
-        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"), posted_since: str("ISO date: only jobs the employer posted after it. Use this for 'recent' jobs"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
+        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"), posted_within_days: { type: "integer", minimum: 0, maximum: 3650, description: "Only jobs the employer posted in this many days. Default 14; 0 = any age, also jobs with no posting date" },
+        posted_since: str("ISO date, in place of posted_within_days"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
         visa: str("offered | limited | not_offered | not_stated. Few postings state it, so 'offered' hides most jobs; prefer hide_no_sponsorship"),
         hide_no_sponsorship: str("true = drop jobs whose posting refuses visa sponsorship; keeps 'not stated'"),
         hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
         max_years: { type: "integer", minimum: 0, maximum: 50, description: "Drop jobs that ask for more years of experience than this; keeps 'not stated'" },
         exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
-        sort: str("signal (default, best match first) | posted (newest posting first) | listed | comp_high"),
+        sort: str("newest_match (default: best match first, then newest) | signal (one job per company first) | posted (newest posting first) | listed | comp_high"),
         limit: int("Results, default 10", 100),
+        offset: { type: "integer", minimum: 0, description: "next_offset from the previous answer, for more results" },
       } },
       run: (args) => {
         const params = new URLSearchParams();
-        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "stage", "sort",
+        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "posted_within_days", "offset", "stage", "sort",
           "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies"]) {
           // Agents also send true, 3 or ["a", "b"]; dropping them would hide a filter that was asked for.
           const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
@@ -184,7 +186,7 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ohshi", title: "OH SHI startup hiring intelligence", version: "1.0.0" },
-        instructions: "Read-only. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and ghost scores are estimates with their basis included. Jobs carry a market label (us, remote_us, canada, remote_canada, us_and_canada, remote, other). Check get_pipeline_health before relying on freshness.",
+        instructions: "Read-only. OH SHI lists startup jobs and does not know the person: use what you know about them, or ask. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and ghost scores are estimates with their basis included. Jobs carry a market label (us, remote_us, canada, remote_canada, us_and_canada, remote, other). Check get_pipeline_health before relying on freshness.",
       } };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
