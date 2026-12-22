@@ -6,7 +6,7 @@ import { pickStatements } from "../lib/home/people-hiring-pick";
 import { checkBoard } from "../lib/people/board";
 import { cleanName, compareWithBoard, labelStatements, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
-import { deletePerson, hidePerson, persistPool, persistStatements, readPool, readStatements, validateStatement, type HiringStatement } from "../lib/people/store";
+import { hidePerson, persistPool, persistStatements, readPool, readStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
 import type { XPost } from "../lib/radar/x-signals";
@@ -117,8 +117,8 @@ test("one row per person and company: unposted, then a named role, then the newe
   assert.equal(picked.length, 3, "at most two people per company");
 });
 
-test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {
-  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
+test("storage: 14-day window, one-way board status, and hidden people", async () => {
+  const migration = await readFile("drizzle/0020_people_hiring.sql", "utf8");
   for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
   try {
@@ -143,16 +143,6 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
     await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }]);
     await persistStatements(db, [statement({ id: "10003" })]);
     assert.deepEqual(await read(), [], "a new import does not bring a hidden person back");
-
-    await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10005", url: "https://x.com/cy/status/10005", personHandle: "cy", personName: "Cy" })]);
-    assert.deepEqual(await deletePerson(db, "@BO"), { statements: 1, pool: 1 });
-    assert.deepEqual(await deletePerson(db, "ann"), { statements: 3, pool: 1 }, "a hidden person can be deleted");
-    await persistPool(db, [{ handle: "Bo", name: "Bo Ray", bio: "" }, { handle: "cy", name: "Cy", bio: "" }]);
-    await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10006", personHandle: "BO", personName: "Bo Ray" })]);
-    assert.deepEqual((await readPool(db)).map((person) => person.handle), ["cy"], "a deleted person stays out of the pool, others still import");
-    assert.deepEqual((await read()).map((row) => row.id), ["10005"]);
-    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all()].map((result) => result.results));
-    assert.ok(!/bo ray|"bo"|ann/i.test(kept), "no name or handle of a deleted person stays");
   } finally { await mf.dispose(); }
 });
 

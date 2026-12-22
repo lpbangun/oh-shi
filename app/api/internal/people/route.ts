@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import {
-  deletePerson, hidePerson, persistPool, persistStatements, readPool, readStatements, validatePoolPerson, validateStatement,
+  hidePerson, persistPool, persistStatements, readPool, readStatements, validatePoolPerson, validateStatement,
   type HiringStatement, type PoolPerson,
 } from "@/lib/people/store";
 import { WINDOW_DAYS } from "@/lib/people/scan";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   return Response.json({ pool: await readPool(env.DB), statements: await readStatements(env.DB, WINDOW_DAYS) }, { headers });
 }
 
-/** {kind: "pool" | "statements", records} or {kind: "hide" | "delete", handle}. A bad record rejects the whole batch. */
+/** {kind: "pool" | "statements", records} or {kind: "hide", handle}. A bad record rejects the whole batch. */
 export async function POST(request: Request) {
   const refusal = denied(request);
   if (refusal) return refusal;
@@ -28,9 +28,8 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch {
     return Response.json({ error: "Body must be valid JSON." }, { status: 400, headers });
   }
-  if (body.kind === "hide" || body.kind === "delete") {
+  if (body.kind === "hide") {
     if (!/^@?[A-Za-z0-9_]{1,15}$/.test(body.handle || "")) return Response.json({ error: "handle is required." }, { status: 400, headers });
-    if (body.kind === "delete") return Response.json({ kind: "delete", deleted: await deletePerson(env.DB, body.handle!) }, { headers });
     await hidePerson(env.DB, body.handle!);
     return Response.json({ kind: "hide", stored: 1 }, { status: 202, headers });
   }
