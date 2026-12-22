@@ -232,7 +232,12 @@ export function resolveCompensation(structured: string, description: string) {
   if (structured && structured !== PAY_UNKNOWN) {
     // Feeds that give a code and raw numbers ("USD 160000–200000 per year").
     const fields = /^[A-Z]{3}\s?\d/.test(structured) ? parsePayRange(`Pay: ${structured}`) : null;
-    return fields ? formatPayRange(fields) : structured;
+    const label = fields ? formatPayRange(fields) : structured;
+    // Pay fields never say "on-target earnings"; the text does. Keep its label
+    // when both give the same numbers, so commission is not shown as salary.
+    const stated = parsePayRange(description);
+    const text = stated && stated.kind !== "base" ? formatPayRange(stated) : "";
+    return text.replace(/ (?:OTE|total)$/, "") === label ? text : label;
   }
   const parsed = parsePayRange(description);
   return parsed ? formatPayRange(parsed) : PAY_UNKNOWN;
