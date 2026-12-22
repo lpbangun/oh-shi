@@ -62,7 +62,9 @@ people_operations map to People operations; call the capabilities endpoint for
 the complete alias map. Unknown role families return HTTP 400.
 Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
 remote (no country given), or other. Filter with country=us, country=ca, or
-country=not_stated; a job open in both countries matches us and ca. Companies carry a discoveryStatus:
+country=not_stated; a job open in both countries matches us and ca.
+Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
+never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
 
 Alarm testing: /api/v1/pipeline lists canary boards checked every run and a

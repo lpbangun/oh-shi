@@ -23,11 +23,13 @@ with cron.
 | `free-check` | Free raise confirmation (SEC Form D, Google News, company site) and public LinkedIn headcount, with a reliability ledger | daily 14:30 | none; paid Aviato / Blitz per item only if their switches are on (see "Free checks first") |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
-| `headcount` | Exact LinkedIn employee count for companies with openings | 1st of month 13:45 | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
+| `headcount` | Exact LinkedIn employee count for companies with openings | 5th of month 13:45, after the free check has had its turn | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
 
 Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
-to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `TREG_MONTHLY_CAP_USD` (default 5) and
-`LLM_MONTHLY_BUDGET_USD` (default 3). Every run starts from the stored
+to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `PAID_MONTHLY_CAP_USD` (default 10)
+for all paid calls together, and under it `TREG_MONTHLY_CAP_USD` (default 5),
+`LLM_MONTHLY_BUDGET_USD` (default 3) and one cap per Treg endpoint (`TREG_STEPS`
+in `lib/radar/treg.ts`). Spend is saved during the run, so a cancelled run counts too. Every run starts from the stored
 month-to-date spend and stops calling once a cap is reached. If spend cannot be
 read, paid calls are skipped for that run.
 
@@ -41,13 +43,15 @@ commit them or paste them into chat.
 | `OH_SHI_BASE_URL` | variable | Already used by the refresh workflows |
 | `OH_SHI_INGEST_TOKEN` | secret | Already used; authorizes `/api/internal/radar/*` |
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
-| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5 |
+| `PAID_MONTHLY_CAP_USD` | variable | Optional, default 10. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
+| `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount and HQ lookup), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
+| `TREG_MONTHLY_CAP_USD` | variable | Optional, default 5; `0` stops Treg |
 | `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
 | `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |
 | `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
 | `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 3 |
-| `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. Confirms NEW raises with `aviato.companies.funding_rounds` ($0.01 per success). See "Raise discovery and confirmation" |
+| `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. `free-check` then confirms raises that the free sources could not answer with `aviato.companies.funding_rounds` ($0.01 per success) |
 | `AVIATO_MAX_PER_RUN` | variable | Optional, default 10 Aviato calls per run |
 | `HEADCOUNT_PROVIDER` | variable | Optional, `scrapecreators` (default) or `blitz` (`blitzapi.companies.enrich`, $0.001 per hit) |
 | `RADAR_NEWS_FEEDS` | variable | Optional comma-separated RSS URLs that replace the default feed list |
@@ -70,13 +74,13 @@ Per headline: story dedupe across feeds, then a **rules prefilter** (the headlin
 
 Feeds fail one at a time. A broken or empty feed is a warning on the run page (and a row in its per-feed table); the run goes red only when every news feed fails.
 
-**Aviato confirm** (`AVIATO_CONFIRM=on`, `lib/radar/aviato.ts`): after a free source finds raises, up to `AVIATO_MAX_PER_RUN` of them that have a resolved domain, and that no stored raise within 45 days has already been checked, are looked up. Outcomes, stored on the raise (`confirm_status`, `confirmed_by`, `confirmed_at`) and returned by `/api/v1/raises` and `listRecentRaises`:
+**Aviato confirm** (`AVIATO_CONFIRM=on`, `lib/radar/aviato.ts`): only the `free-check` job calls it, and only for a raise that the free sources could not answer. The jobs that find raises do not pay for a check. Outcomes, stored on the raise (`confirm_status`, `confirmed_by`, `confirmed_at`) and returned by `/api/v1/raises` and `listRecentRaises`:
 
 - `confirmed`: an Aviato round within 45 days of the announcement with the same stage (ours known, not inferred) or an amount within 25%. Unknown or inferred rounds and missing amounts are filled from Aviato.
-- `conflicting`: a round in the window that matches neither. Our amount and round are replaced by Aviato's, and the run report lists the correction.
+- `conflicting`: a round in the window that matches neither. The run report lists the difference; our amount and round stay as they are.
 - `not_found`: no round in the window. Aviato lags the news, so the raise stays as is. The attempt is stored so it is not paid for again.
 
-Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmation stops when the cap is reached. At the default 10 calls per run, a daily run costs at most $0.10 a day.
+Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmation stops when the cap is reached. Its own cap is $1 a month.
 
 ## People who say they are hiring
 

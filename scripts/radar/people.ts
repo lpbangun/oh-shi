@@ -9,7 +9,8 @@
  *
  * X searches use only Treg's free daily allowance. When it is used up the scan
  * stops; it never moves to a paid search. The LLM reads only posts that pass
- * the free rules, inside LLM_MONTHLY_BUDGET_USD.
+ * the free rules, inside LLM_MONTHLY_BUDGET_USD and
+ * PAID_MONTHLY_CAP_USD.
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, TREG_TOKEN, LLM_* (see lib/radar/llm.ts), RADAR_CACHE_DIR
  */
@@ -20,9 +21,10 @@ import { labelStatements, mayBeHiring, poolQueries, toStatement } from "../../li
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
-import { memorySpendLedger, summarizeSpend } from "../../lib/radar/spend";
+import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregCallError } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
+import { openRunLedger } from "./ledger";
 
 const env = process.env;
 const args = process.argv.slice(2);
@@ -86,10 +88,8 @@ async function scan() {
   for (const statement of statements) known.add(statement.id);
   const people = new Map(pool.map((person) => [person.handle.toLowerCase(), person]));
 
-  // The month's LLM spend counts against the shared budget; if it is unknown, do not spend.
-  let opening = { llm: Number.POSITIVE_INFINITY, treg: 0 };
-  try { opening = (await api<{ totals: typeof opening }>("/api/internal/radar/context?part=spend")).totals; } catch (error) { console.warn(`spend lookup failed, LLM disabled: ${(error as Error).message}`); }
-  const ledger = memorySpendLedger(opening);
+  // Opens with this month's spend. If that is unknown, the ledger stops all paid calls.
+  const ledger = await openRunLedger({ runKey, env });
   const llm: LlmDeps = { config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`) };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
 
@@ -128,8 +128,9 @@ async function scan() {
   const valid = checked.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
   await store("statements", valid);
   const spend = summarizeSpend(ledger.entries);
+  // Paid use counts against the monthly caps in a dry run too.
+  await ledger.save();
   if (!dryRun) {
-    if (spend.length) await api("/api/internal/radar/import", { kind: "spend", run_key: runKey, records: spend });
     const retry = new Set(failed);
     await mkdir(path.dirname(cacheFile), { recursive: true });
     await writeFile(cacheFile, JSON.stringify([...new Set([...seen, ...fresh.map((post) => post.id).filter((id) => !retry.has(id))])].slice(-10_000)));

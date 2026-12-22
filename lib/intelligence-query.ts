@@ -13,6 +13,7 @@ const VIEW_PARAMETERS: Record<IntelligenceView, Set<string>> = {
     "location",
     "country",
     "remote_status",
+    "has_pay",
     "employment_type",
     "provider",
     "investor",

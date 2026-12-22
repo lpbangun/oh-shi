@@ -126,6 +126,16 @@ test("browser URL state and incremental feed contracts are explicit", async () =
   assert.match(store, /stableIdentityHash/);
 });
 
+test("has_pay keeps only jobs that state pay and rejects other values", () => {
+  const query = parseJobSearch(new URLSearchParams("has_pay=true"));
+  assert.equal(query.hasPay, true);
+  const { countSql, bindings } = buildJobSearchSql(query, "jobs.id");
+  assert.match(countSql, /jobs\.compensation NOT IN/);
+  assert.ok(bindings.includes("See posting"));
+  assert.equal(parseJobSearch(new URLSearchParams()).hasPay, false);
+  assert.throws(() => parseJobSearch(new URLSearchParams("has_pay=yes")), JobSearchError);
+});
+
 test("country filter accepts us, ca and not_stated, and a query that names the country", () => {
   const query = parseJobSearch(new URLSearchParams("country=ca"));
   assert.equal(query.country, "ca");

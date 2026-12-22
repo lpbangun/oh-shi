@@ -10,6 +10,7 @@ import { hidePerson, persistPool, persistStatements, readPool, readStatements, v
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
 import type { XPost } from "../lib/radar/x-signals";
+import { tregCall, tregConfigFromEnv } from "../lib/radar/treg";
 
 const now = new Date("2026-12-22T12:00:00Z");
 const statement = (over: Partial<HiringStatement> = {}): HiringStatement => ({
@@ -143,4 +144,19 @@ test("storage: 14-day window, one-way board status, and hidden people", async ()
     await persistStatements(db, [statement({ id: "10003" })]);
     assert.deepEqual(await read(), [], "a new import does not bring a hidden person back");
   } finally { await mf.dispose(); }
+});
+
+test("the free X search runs when no money is left, and its off switch stops it", async () => {
+  let calls = 0;
+  const fetcher = (async () => { calls += 1; return new Response("{}", { headers: { "x-treg-cost-micro": "0" } }); }) as typeof fetch;
+  const ledger = memorySpendLedger({ llm: 10 }, 0);
+  const run = (env: Record<string, string>, id: string) =>
+    tregCall(id, { method: "GET" }, { config: tregConfigFromEnv({ TREG_TOKEN: "test", ...env })!, ledger, fetcher });
+  await run({}, "treg.x.search.posts:free");
+  assert.equal(calls, 1);
+  assert.equal(ledger.entries.length, 0);
+  await assert.rejects(run({}, "getxapi.x.search.posts"), /paid_monthly_cap_reached/);
+  await assert.rejects(run({}, "treg.x.search.posts"), /routed_treg_endpoints_are_not_allowed/);
+  await assert.rejects(run({ PAID_STEPS_OFF: "x-search-free" }, "treg.x.search.posts:free"), /paid_step_off:x-search-free/);
+  assert.equal(calls, 1);
 });
