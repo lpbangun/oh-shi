@@ -5,7 +5,8 @@
  *   scan [--days=2] [--max-calls=120]   read the pool's posts, then check job boards
  *   import-pool <file.csv>              columns: handle, name, bio
  *   import-statements <file.json>       reviewed statements (HiringStatement[])
- *   hide <handle>                       a person asked to be left out
+ *   hide <handle>                       take a person off the page, keep the records
+ *   delete <handle>                     delete a person and their statements for good, and refuse them later
  *
  * X searches use only Treg's free daily allowance. When it is used up the scan
  * stops; it never moves to a paid search. The LLM reads only posts that pass
@@ -53,7 +54,11 @@ async function api<T>(pathname: string, body?: unknown): Promise<T> {
 }
 
 async function store(kind: "pool" | "statements", records: unknown[]) {
-  if (dryRun) { console.log(`[dry-run] would write ${records.length} ${kind}:\n${JSON.stringify(records.slice(0, 5), null, 1)}`); return; }
+  if (dryRun) {
+    // GitHub keeps job logs, out of reach of the delete command, so names stay out of them.
+    console.log(`[dry-run] would write ${records.length} ${kind}${env.GITHUB_ACTIONS ? "" : `:\n${JSON.stringify(records.slice(0, 5), null, 1)}`}`);
+    return;
+  }
   for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, records: records.slice(index, index + 200) });
 }
 
@@ -154,7 +159,8 @@ async function main() {
   if (command === "import-pool") return store("pool", parseCsv(await readFile(target, "utf8")).map(({ handle, name, bio }) => ({ handle, name, bio })));
   if (command === "import-statements") return store("statements", JSON.parse(await readFile(target, "utf8")));
   if (command === "hide" && target) return void await api("/api/internal/people", { kind: "hide", handle: target });
-  throw new Error("Usage: people.ts scan | import-pool <csv> | import-statements <json> | hide <handle>");
+  if (command === "delete" && target) return void console.log(JSON.stringify(await api("/api/internal/people", { kind: "delete", handle: target })));
+  throw new Error("Usage: people.ts scan | import-pool <csv> | import-statements <json> | hide <handle> | delete <handle>");
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });
