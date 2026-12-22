@@ -199,7 +199,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
       <div className="rb-outlook-grid">
         {raise ? (
           <div className="a-card rb-ocard">
-            <span className="a-mono rb-k">Latest raise</span>
+            <span className="a-mono rb-k">{raise.roundInferred ? "Latest SEC filing" : "Latest raise"}</span>
             <div className="a-num rb-ocard-big">{formatAmount(raise.amountUsd)}</div>
             <p style={{ marginTop: 12 }}>
               {raise.roundInferred ? "Round not stated" : roundLabel(raise.roundType)} · {raise.announcedOn}
