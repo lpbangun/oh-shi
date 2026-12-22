@@ -7,7 +7,8 @@ import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "..
 import { classifyByRules, classifyPosts, handleBatchQueries, parseGetXApiSearch, raiseFromPost } from "../lib/radar/x-signals";
 import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../lib/radar/linkedin";
 import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJsonReply } from "../lib/radar/llm";
-import { memorySpendLedger } from "../lib/radar/spend";
+import { memorySpendLedger, totalCapFromEnv } from "../lib/radar/spend";
+import { openRunLedger } from "../scripts/radar/ledger";
 import { TregBudgetExceeded, tregCall, tregConfigFromEnv } from "../lib/radar/treg";
 import { buildTimingModel, expectedTracker, ghostTracker, predictRoles } from "../lib/radar/trackers";
 import { classifyTitles, roleFromTitle } from "../lib/radar/roles";
@@ -176,6 +177,50 @@ test("Treg client sends ceilings, records cost and refuses past the monthly cap"
     TregBudgetExceeded,
   );
   await assert.rejects(tregCall("treg.x.search.posts", { method: "GET" }, { config, ledger, fetcher }), /routed/);
+});
+
+test("Paid calls stop at the shared cap, at the step cap and at an off switch", async () => {
+  const x = "getxapi.x.search.posts";
+  const env = { TREG_TOKEN: "tok" };
+  const never = (async () => { throw new Error("must not be called"); }) as typeof fetch;
+  const refused = (endpoint: string, config: Record<string, string>, ledger: ReturnType<typeof memorySpendLedger>, reason: RegExp) =>
+    assert.rejects(tregCall(endpoint, { method: "GET" }, { config: tregConfigFromEnv({ ...env, ...config })!, ledger, fetcher: never }), reason);
+  assert.equal(totalCapFromEnv({}), 10);
+  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "" }), 10, "empty GitHub variable means unset");
+  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "0" }), 0);
+  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "$10" }), 0, "an unreadable cap stops paid calls");
+  await refused(x, {}, memorySpendLedger({ llm: 2, treg: 1 }, 3), /paid_monthly_cap_reached/);
+  await refused(x, { TREG_MONTHLY_CAP_USD: "0" }, memorySpendLedger(), /treg_monthly_cap_reached/);
+  await refused(x, {}, memorySpendLedger({ treg: 1, byProvider: [{ provider: x, usd: 1 }] }), /step_monthly_cap_reached:x-search/);
+  await refused(x, { PAID_STEPS_OFF: "llm, X-search" }, memorySpendLedger(), /paid_step_off:x-search/);
+  await refused("new.vendor.endpoint", {}, memorySpendLedger(), /paid_endpoint_not_registered/);
+
+  const job = { task: "t", system: "s", user: "u", validate: (value: unknown) => value };
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k" });
+  const over = await completeJson(job, { config, cache: memoryLlmCache(), ledger: memorySpendLedger({ llm: 1, treg: 2 }, 3), fetcher: never });
+  assert.equal(over.reason, "budget", "Treg spend counts against the AI calls too");
+  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "k", PAID_STEPS_OFF: "llm" }), null);
+});
+
+test("Run ledger opens with the stored spend, saves during the run, and blocks paid calls when it cannot read", async () => {
+  const saved: Array<{ run_key: string; records: Array<{ provider: string; usd: number; units: number }> }> = [];
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).includes("part=spend")) return Response.json({ totals: { llm: 1, treg: 0.5 }, byProvider: [{ provider: "m", usd: 1 }] });
+    saved.push(JSON.parse(String(init?.body)));
+    return Response.json({ stored: 1 });
+  }) as typeof fetch;
+  const env = { OH_SHI_BASE_URL: "https://app.test/", OH_SHI_INGEST_TOKEN: "t", PAID_MONTHLY_CAP_USD: "4" };
+  const ledger = await openRunLedger({ runKey: "run-ledger-1", env, saveEvery: 2, fetcher });
+  assert.equal(await ledger.spentTotal(), 1.5);
+  assert.equal(ledger.totalCapUsd, 4);
+  for (let call = 0; call < 3; call += 1) await ledger.record({ kind: "llm", provider: "m", usd: 0.25, units: 1 });
+  assert.deepEqual(saved.map((item) => item.records[0].usd), [0.5], "saved before the run ends");
+  await ledger.save();
+  assert.equal(saved[1].run_key, saved[0].run_key, "same key, so the app replaces the row");
+  assert.equal(saved[1].records[0].usd, 0.75, "only this run's spend, not the opening total");
+  assert.equal(await ledger.spentOnProvider("m"), 1.75);
+  const blind = await openRunLedger({ runKey: "run-ledger-2", env, fetcher: (async () => new Response("", { status: 500 })) as typeof fetch });
+  assert.equal(await blind.spentTotal(), Number.POSITIVE_INFINITY);
 });
 
 test("LinkedIn and headcount parsing keep only the searched employer", () => {

@@ -8,7 +8,7 @@ on:
     - cron: "15 12 * * *"    # profiles, Form D, news, trackers (free)
     - cron: "0 13 */2 * *"   # X signals
     - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
-    - cron: "45 13 1 * *"    # headcount snapshots
+    - cron: "45 13 5 * *"    # headcount snapshots; on the 5th, so the daily free check goes first
     - cron: "30 14 * * *"    # free raise confirmation + public LinkedIn headcount (no paid calls unless switches are on)
   workflow_dispatch:
     inputs:
@@ -57,7 +57,7 @@ jobs:
           case "$SCHEDULE" in
             "0 13 */2 * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
             "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
-            "45 13 1 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
+            "45 13 5 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
             "30 14 * * *") echo "job=free-check" >> "$GITHUB_OUTPUT" ;;
             "") echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT" ;;
             *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
@@ -66,6 +66,9 @@ jobs:
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          # One cap for all paid data and AI calls (default $10, 0 = none), and a list of steps to stop. See AGENTS.md.
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
           TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
           # Paid extras are OFF unless these variables are set to "on" / "blitz".

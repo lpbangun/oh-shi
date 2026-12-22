@@ -4,12 +4,15 @@
  *
  *   LLM_API_KEY=sk-or-... pnpm tsx scripts/radar/llm-bench.ts
  *
+ * OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN are required: the bench counts against
+ * the same monthly caps as the other paid jobs, and stops after $1 in one run.
+ *
  * BENCH_MODELS (optional) overrides the candidate list: comma-separated
  * "label=regex@effort" entries; regex is matched against OpenRouter model ids.
  */
 import { readFile } from "node:fs/promises";
 import { llmConfigFromEnv, memoryLlmCache, type LlmConfig, type LlmDeps, type ReasoningEffort } from "../../lib/radar/llm";
-import { memorySpendLedger } from "../../lib/radar/spend";
+import { openRunLedger } from "./ledger";
 import { classifyPosts, outsideUsCanada, type XPost } from "../../lib/radar/x-signals";
 import { headlineToRaise } from "../../lib/radar/news";
 
@@ -33,6 +36,8 @@ const DEFAULT_CANDIDATES = [
 const X_POSTS_TO_LLM_PER_MONTH = 15 * 120 * 20 * 0.7;
 const NEWS_TO_LLM_PER_MONTH = 30 * 30 * 0.45;
 
+const MAX_RUN_USD = 1;
+
 async function openRouterModels() {
   const response = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(30_000) });
   const payload = await response.json() as { data: Array<{ id: string; pricing?: Record<string, string> }> };
@@ -53,15 +58,18 @@ async function main() {
     id: post.id, url: `https://x.com/${post.handle}/status/${post.id}`, text: post.text, authorHandle: post.handle,
     authorName: post.handle, authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false,
   }));
+  const ledger = await openRunLedger({ runKey: `llm-bench:${new Date().toISOString().replace(/[:.]/g, "-")}`, env: process.env });
+  const spentBefore = await ledger.spentThisMonth("llm");
+  if (!Number.isFinite(spentBefore)) throw new Error("Month-to-date spend is unknown, so the bench does not start.");
   const rows: string[] = [];
   for (const candidate of candidates) {
     const found = models.filter((model) => candidate.pattern.test(model.id)).sort((a, b) => a.id.length - b.id.length)[0];
     if (!found) { rows.push(`${candidate.label}: not on OpenRouter (${candidate.pattern})`); continue; }
-    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, reasoningEffort: candidate.effort, monthlyBudgetUsd: 1 };
+    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, reasoningEffort: candidate.effort, monthlyBudgetUsd: Math.min(base.monthlyBudgetUsd, spentBefore + MAX_RUN_USD) };
     const usage = { calls: 0, usd: 0, reasoning: 0, completion: 0, errors: [] as string[], x: 0, news: 0 };
     let phase: "x" | "news" = "x";
     const deps: LlmDeps = {
-      config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
+      config, cache: memoryLlmCache(), ledger,
       onUsage: (item) => { usage.calls += 1; usage.usd += item.costUsd; usage.reasoning += item.reasoningTokens; usage.completion += item.completionTokens; usage[phase] += item.costUsd; },
       onError: (reason) => usage.errors.push(reason.slice(0, 120)),
     };
@@ -104,6 +112,7 @@ async function main() {
     ].join("\n"));
     console.log(rows.at(-1));
   }
+  await ledger.save();
   console.log(`\n===== bench summary =====\n${rows.join("\n")}`);
 }
 
