@@ -272,3 +272,29 @@ export function discoveryCandidateId(domain: string) {
   }
   return `candidate_${(hash >>> 0).toString(36)}`;
 }
+
+/**
+ * Raises that already carry a domain, worth (re)sending to discovery: US/Canada,
+ * confidence >= 70, announced within `days`, newest first, one per domain.
+ * The queue insert is idempotent, so a domain already queued is left as it is.
+ */
+export function raisesWithDomainToQueue<T extends Pick<RaiseRecord, "companyName" | "companyDomain" | "country" | "confidence" | "announcedOn">>(raises: T[], options: { limit?: number; minConfidence?: number; days?: number; now?: number } = {}) {
+  const { limit = 100, minConfidence = 70, days = 90, now = Date.now() } = options;
+  const since = new Date(now - days * 86_400_000).toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  return raises
+    .filter((raise) => Boolean(raise.companyDomain) && inUsCanada(raise) && Number(raise.confidence) >= minConfidence && raise.announcedOn >= since)
+    .sort((a, b) => b.announcedOn.localeCompare(a.announcedOn))
+    .filter((raise) => {
+      const key = String(raise.companyDomain).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit);
+}
+
+/** Pure: may this raise's domain go to discovery on homepage evidence alone? */
+export function homepageEvidenceAllowed(sourceKind: string, evidenceUrl: string, switchValue: string | undefined) {
+  return (switchValue || "").trim().toLowerCase() === "on" && !evidenceTerms(sourceKind, evidenceUrl);
+}

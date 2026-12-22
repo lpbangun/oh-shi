@@ -49,7 +49,7 @@ import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoute
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { openRunLedger } from "./ledger";
-import { pacedFetcher, raisesNeedingDomain, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
+import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
@@ -890,7 +890,8 @@ async function runResolveDomains() {
     : await context<DomainlessRaise>("raises");
   const targets = raisesNeedingDomain(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })), maxCalls || maxRaises);
   const fetcher = pacedFetcher(fetch);
-  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string }> = [];
+  const homepageSwitch = env.RADAR_HOMEPAGE_EVIDENCE;
+  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string; homepageEvidence?: boolean; via?: string }> = [];
   const misses: string[] = [];
   let attempted = 0;
   for (const raise of targets) {
@@ -908,11 +909,38 @@ async function runResolveDomains() {
       sourceKind: raise.sourceKind, evidenceUrl: raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl) || raise.sourceUrl,
       announcedOn: raise.announcedOn,
     });
+    const last = found[found.length - 1];
+    last.homepageEvidence = homepageEvidenceAllowed(last.sourceKind, last.evidenceUrl, homepageSwitch);
   }
-  if (attempted) counters.sources.domains = { seen: attempted, kept: found.length };
+  // Raises stored with a domain never went through the resolver, so nothing
+  // queued them. Re-check each homepage (one request) and send it on; the queue
+  // insert is idempotent. News raises without reuse terms need the switch.
+  const resolvedIds = new Set(found.map((item) => item.raiseId));
+  const withDomain = raisesWithDomainToQueue(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })),
+    { limit: Number(env.RADAR_DOMAIN_REQUEUE_MAX) || 60 }).filter((raise) => !resolvedIds.has(raise.id));
+  let requeueChecked = 0;
+  for (const raise of withDomain) {
+    if (Date.now() > deadline) break;
+    let evidence: string[] = [];
+    try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
+    const evidenceUrl = raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl && /^https:/.test(url) && !url.includes(String(raise.companyDomain))) || raise.sourceUrl;
+    const allowedByTerms = Boolean(evidenceTerms(raise.sourceKind, evidenceUrl));
+    const homepageEvidence = homepageEvidenceAllowed(raise.sourceKind, evidenceUrl, homepageSwitch);
+    if (!allowedByTerms && !homepageEvidence) continue;
+    requeueChecked += 1;
+    const domain = String(raise.companyDomain).toLowerCase();
+    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence: [`https://${domain}/`] }, fetcher, { maxCandidates: 1 });
+    const ok = outcome.domain === domain && Boolean(outcome.websiteUrl);
+    note("domains", ok, `REQUEUE ${ok ? "OK" : "skip"} ${raise.companyName} -> ${domain} :: ${outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ")}`);
+    if (!ok) continue;
+    found.push({ raiseId: raise.id, companyName: raise.companyName, domain, websiteUrl: outcome.websiteUrl as string,
+      sourceKind: raise.sourceKind, evidenceUrl, announcedOn: raise.announcedOn, homepageEvidence, via: "requeue" });
+  }
+  if (attempted || requeueChecked) counters.sources.domains = { seen: attempted + requeueChecked, kept: found.length };
   let written: unknown = null;
   if (dryRun) {
-    console.log(`[dry-run] would attach ${found.length} raise domains; samples:\n${JSON.stringify(found.slice(0, 5), null, 1)}`);
+    console.log(`[dry-run] would attach ${found.length} raise domains (${found.filter((item) => item.homepageEvidence).length} on homepage evidence); matches:`);
+    for (const item of found.slice(0, 40)) console.log(`  ${item.via || "resolve"} ${item.homepageEvidence ? "homepage" : "terms"} ${item.companyName} -> ${item.websiteUrl} (raise ${item.announcedOn}, ${item.sourceKind})`);
   } else if (found.length) {
     const totals = { received: 0, registered: 0, raisesUpdated: 0, queued: 0 };
     for (let index = 0; index < found.length; index += 100) {
@@ -921,7 +949,8 @@ async function runResolveDomains() {
     }
     written = totals;
   }
-  return { eligible: targets.length, attempted, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
+  return { eligible: targets.length, attempted, requeue_checked: requeueChecked, requeued: found.filter((item) => item.via === "requeue").length,
+    homepage_evidence: found.filter((item) => item.homepageEvidence).length, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
 }
 
 /** Public list of who serves the model, at what price (probe runs only). */

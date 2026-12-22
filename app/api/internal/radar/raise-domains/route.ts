@@ -13,6 +13,8 @@ const MAX_RECORDS = 100;
 type Incoming = {
   raiseId?: unknown; companyName?: unknown; domain?: unknown; websiteUrl?: unknown;
   sourceKind?: unknown; evidenceUrl?: unknown; announcedOn?: unknown;
+  /** The runner verified this domain's homepage names the company (switch RADAR_HOMEPAGE_EVIDENCE). */
+  homepageEvidence?: unknown;
 };
 
 const https = (value: unknown) => {
@@ -52,14 +54,26 @@ export async function POST(request: Request) {
     if (!websiteUrl || new URL(websiteUrl).hostname.replace(/^www\./, "") !== domain && !new URL(websiteUrl).hostname.endsWith(`.${domain}`)) return errors.push({ index, field: "websiteUrl" });
     if (!evidenceUrl) return errors.push({ index, field: "evidenceUrl" });
     const terms = evidenceTerms(sourceKind, evidenceUrl);
-    rows.push({ raiseId, companyName, domain, websiteUrl, queue: Boolean(terms),
-      note: `Queued from a ${sourceKind === "form_d" ? "SEC Form D" : "funding news"} raise; domain verified on the company homepage.` });
+    // A news raise whose source carries no reuse terms can still enter board
+    // discovery when the company's own homepage confirms the name and domain.
+    // This is discovery evidence only: the raise keeps its own source label.
+    const homepage = !terms && record.homepageEvidence === true;
+    rows.push({ raiseId, companyName, domain, websiteUrl, queue: Boolean(terms) || homepage,
+      note: homepage
+        ? "Queued from a funding news raise; the company's own homepage confirms the name and domain."
+        : `Queued from a ${sourceKind === "form_d" ? "SEC Form D" : "funding news"} raise; domain verified on the company homepage.` });
     if (terms) {
       evidence.push({
         companyName, websiteUrl, sourceId: `radar-raise:${raiseId}`.slice(0, 200), sourceKind: "radar-raise",
         sourceClassification: sourceKind === "form_d" ? "sec_form_d_filing" : "recent_funding_announcement",
         evidenceUrl, permissionStatus: "permitted", sourceTermsUrl: terms, observedAt,
         activityState: "unknown", reviewStatus: "pending",
+      });
+    } else if (homepage) {
+      evidence.push({
+        companyName, websiteUrl, sourceId: `radar-homepage:${raiseId}`.slice(0, 200), sourceKind: "radar-raise",
+        sourceClassification: "company_homepage", evidenceUrl: websiteUrl, permissionStatus: "permitted",
+        sourceTermsUrl: websiteUrl, observedAt, activityState: "unknown", reviewStatus: "pending",
       });
     }
     return undefined;
