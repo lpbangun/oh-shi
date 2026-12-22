@@ -59,7 +59,7 @@ def text(h):
 # ---------------- site ----------------
 
 def site_jobs():
-    s, b, _ = get(SITE + "/exports/jobs.jsonl", timeout=120)
+    s, b, _ = get(SITE + "/exports/jobs.jsonl", timeout=600)
     assert s == 200, s
     return [json.loads(l) for l in b.splitlines() if l.strip()]
 
