@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import "./copy-button.css";
 
 /** Copies `text`. When the browser refuses, it selects the text in `targetId` so the reader can copy it. */
 export function CopyButton({ text, label, targetId, primary }: { text: string; label: string; targetId: string; primary?: boolean }) {

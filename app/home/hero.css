@@ -1,6 +1,6 @@
 /* Hero + overview (Design A). Prefixes: hero-, ov-. Tokens come from globals.css. */
 .hero { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
-.hero-inner { position: relative; z-index: 2; max-width: 640px; margin: 0 auto; padding: 112px 18px 72px; text-align: center; }
+.hero-inner { position: relative; z-index: 2; max-width: 640px; margin: 0 auto; padding: 84px 18px 52px; text-align: center; }
 .hero-h1 { text-wrap: balance; }
 .hero-sub { margin-top: 16px; font-size: 15px; color: var(--ink2); }
 .hero-sub-mono { font-size: 13px; }
@@ -11,6 +11,15 @@
 .hero-hint { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--muted); pointer-events: none; white-space: nowrap; }
 .hero-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .hero-chips { margin-top: 18px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+
+.hero-agent { margin-top: 26px; text-align: left; }
+.hero-agent-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding: 0 4px; font-size: 13.5px; }
+.hero-agent-title { margin: 0; font-size: inherit; font-weight: 500; }
+.hero-agent-head a { color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; }
+.hero-agent-head a:hover { color: var(--ink); }
+.hero-agent-line { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 12px 12px 12px 18px; border-radius: 16px; background: var(--bg2); }
+.hero-agent-line p { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.hero-agent a:focus-visible, .hero-agent button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 .hero-tiles { position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: 1200px; margin-left: -600px; pointer-events: none; }
 .hero-tile {
@@ -33,7 +42,7 @@
 .hero-t4 { left: 962px; top: 206px; --r: -4deg; width: 195px; animation-delay: -5s; }
 .hero-t5 { left: 944px; top: 318px; --r: 3deg; width: 195px; animation-delay: -6s; }
 /* Without room for the tiles, the raises become a short list below the search. */
-.hero-raises { display: none; margin: 28px auto 0; max-width: 420px; text-align: left; }
+.hero-raises { display: none; margin: 28px 0 0; text-align: left; }
 .hero-raises-title { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 500; }
 .hero-raises ul { list-style: none; margin: 0; padding: 0; }
 .hero-raises a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }

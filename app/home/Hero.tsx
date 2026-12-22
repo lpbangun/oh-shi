@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import { getOverviewStats, formatEt, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
+import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
+import { CopyButton } from "../connect/CopyButton";
 import { HeroLogo } from "./HeroLogo";
 import "./hero.css";
 
@@ -82,6 +84,16 @@ export async function HeroSection() {
           {checked ? <> Checked at <span className="a-mono hero-sub-mono">{checked} ET</span>.</> : null}
         </p>
         <SearchBox s={s} />
+        <div className="hero-agent">
+          <div className="hero-agent-head">
+            <h2 className="hero-agent-title">Or paste this to your AI agent</h2>
+            <Link href="/connect">Steps for each app</Link>
+          </div>
+          <div className="hero-agent-line">
+            <p id="hero-instruction">{SHORT_INSTRUCTION}</p>
+            <CopyButton text={SHORT_INSTRUCTION} label="Copy" targetId="hero-instruction" primary />
+          </div>
+        </div>
         {raises.length ? (
           <div className="hero-raises">
             <h2 className="hero-raises-title">Just raised</h2>

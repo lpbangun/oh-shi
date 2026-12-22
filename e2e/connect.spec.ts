@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { AGENT_INSTRUCTION, MCP_URL } from "../lib/connect-agent";
+import { AGENT_INSTRUCTION, MCP_URL, SHORT_INSTRUCTION } from "../lib/connect-agent";
 
 test("a person can copy the instruction, the link and a command for their agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -29,4 +29,17 @@ test("a person can copy the instruction, the link and a command for their agent"
   expect(overflow).toBeLessThanOrEqual(0);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.filter((item) => item.impact === "serious" || item.impact === "critical")).toEqual([]);
+});
+
+test("the home page has a short instruction to copy", async ({ page, context, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await expect(async () => {
+    await page.getByRole("main").getByRole("button", { name: /^(Copy|Copied)$/ }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SHORT_INSTRUCTION);
+  }).toPass();
+  // The short text sends the agent to llms.txt, so that file must name the MCP endpoint.
+  expect(await (await request.get("/llms.txt")).text()).toContain("/api/mcp");
+  await page.getByRole("link", { name: "Steps for each app" }).click();
+  await expect(page).toHaveURL(/\/connect$/);
 });

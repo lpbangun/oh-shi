@@ -8,6 +8,9 @@ MCP server: ${MCP_URL}
 If you can add MCP servers, add this one. If you cannot, read ${SITE_URL}/llms.txt and use the web links in it.
 Then find startup jobs that fit me. Use what you know about me, and ask me about the work I want if you do not know it. Give me the link to each job and say why it fits.`;
 
+/** The one-sentence version for the home page. llms.txt holds the MCP address and the web links. */
+export const SHORT_INSTRUCTION = `Connect to OH SHI with ${SITE_URL}/llms.txt and find startup jobs that fit me.`;
+
 export type ConnectApp = { id: string; name: string; steps?: string[]; command?: string; note?: string };
 
 /** Steps for the web apps come from each company's help pages, December 2026. */
