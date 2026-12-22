@@ -38,8 +38,11 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const openJobs = jobs.filter((job) => job.status === "verified_open");
   const closedJobs = jobs.filter((job) => job.status !== "verified_open");
   const split = ageSplit(openJobs);
-  const raise = outlook?.raise ?? null;
-  const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
+  // The round on a Form D raise is only estimated from its amount, so it never
+  // replaces a round that a source states.
+  const outlookRaise = outlook?.raise ?? null;
+  const raise = outlookRaise?.roundInferred && company.latestFundingDate ? null : outlookRaise;
+  const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${raise.roundInferred ? "raise" : roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
   const raiseDate = raise ? raise.announcedOn : company.latestFundingDate || "";
   const raiseSub = /^\d{4}-\d{2}-\d{2}/.test(raiseDate)
     ? new Date(`${raiseDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
@@ -199,7 +202,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
             <span className="a-mono rb-k">Latest raise</span>
             <div className="a-num rb-ocard-big">{formatAmount(raise.amountUsd)}</div>
             <p style={{ marginTop: 12 }}>
-              {roundLabel(raise.roundType)}{raise.roundInferred ? " (est.)" : ""} · {raise.announcedOn}
+              {raise.roundInferred ? "Round not stated" : roundLabel(raise.roundType)} · {raise.announcedOn}
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
             </p>

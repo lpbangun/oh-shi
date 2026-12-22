@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { decideStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
+import { persistCompanyFunding } from "../lib/funding-store";
+
+const now = new Date("2026-12-22T00:00:00Z");
+const company: StageCompany = { id: "company_acme", name: "Acme", domain: "acme.ai", description: "Robots", industry: "Robotics", stage: "Not published", latestFundingDate: null };
+const item = (text: string, url = "https://techcrunch.com/a", date: string | null = "2026-01-10"): StageEvidence => ({ title: "", text, url, date });
+const reading = (rounds: Array<{ round: string | null; amountUsd: number | null; date: string | null; source: number }>, extra = {}) => ({ matching: [0, 1, 2], rounds, accelerator: null, status: "private", ...extra });
+
+test("funding stage: round names and what a text states", () => {
+  assert.equal(stageName("Series B1 extension"), "Series B");
+  assert.equal(stageName("pre seed"), "Pre-seed");
+  assert.equal(stageName("strategic"), null);
+  assert.equal(textStatesRound("a pre-seed round", "Seed"), false);
+  assert.equal(textStatesRound("its Series A round", "Series B"), false);
+  assert.equal(textStatesAmount("raised $12.5 million", 12_500_000), true);
+  assert.equal(textStatesAmount("raised $12.5 million", 15_000_000), false);
+  assert.equal(textNamesCompany("Acmeology raises", company), false);
+  assert.equal(textNamesCompany("Acme raises", company), true);
+});
+
+test("funding stage: the latest stated round wins, unstated claims are dropped", () => {
+  const evidence = [item("Acme raises $5M seed round"), item("Acme raises $20M Series A led by X", "https://techcrunch.com/b"), item("Acme raised money", "https://techcrunch.com/c")];
+  const { record } = decideStage(company, evidence, reading([
+    { round: "Seed", amountUsd: 5e6, date: "2024-02", source: 0 },
+    { round: "Series A", amountUsd: 20e6, date: "2025-06-03", source: 1 },
+    { round: "Series B", amountUsd: 50e6, date: "2026-02-01", source: 2 },
+  ]), now);
+  assert.deepEqual([record?.stage, record?.label, record?.announcedOn, record?.sourceUrl], ["Series A", "$20M Series A", "2025-06-03", "https://techcrunch.com/b"]);
+});
+
+test("funding stage: a newer unlabelled raise keeps the last stated stage", () => {
+  const evidence = [item("Acme raises $20M Series A"), item("Acme raises $90M", "https://techcrunch.com/b")];
+  const { record } = decideStage(company, evidence, reading([
+    { round: "Series A", amountUsd: 20e6, date: "2025-06-03", source: 0 }, { round: null, amountUsd: 90e6, date: "2026-10-05", source: 1 },
+  ]), now);
+  assert.deepEqual([record?.stage, record?.label, record?.announcedOn], ["Series A", "$90M funding round", "2026-10-05"]);
+});
+
+test("funding stage: Form D evidence never states a round; other companies are ignored", () => {
+  const filing = raiseEvidence({ companyName: "Acme Inc.", companyDomain: "acme.ai", roundType: "series_a", roundInferred: 1, amountUsd: 13e6, announcedOn: "2026-12-17", sourceUrl: "https://sec.gov/x", sourceKind: "form_d" });
+  const fromFiling = decideStage(company, [filing], reading([{ round: "Series A", amountUsd: 13e6, date: "2026-12-17", source: 0 }]), now);
+  assert.equal(fromFiling.record?.stage, null);
+  assert.equal(fromFiling.record?.label, "$13M funding round");
+  assert.equal(decideStage(company, [item("Acme raises $5M seed")], reading([{ round: "Seed", amountUsd: 5e6, date: "2024-02", source: 0 }], { matching: [] }), now).record, null);
+});
+
+test("funding stage: year-only dates are not shown as a day; Y Combinator is the fallback", () => {
+  const { record } = decideStage(company, [item("Acme raised a $5M seed in 2024", "https://acme.ai/a", null)], reading([{ round: "Seed", amountUsd: 5e6, date: "2024", source: 0 }]), now);
+  assert.equal(record?.announcedOn, null);
+  const yc = decideStage(company, [item("Acme (YC W25) builds robots", "https://www.ycombinator.com/companies/acme")], reading([], { accelerator: { name: "Y Combinator", batch: "W25", source: 0 } }), now);
+  assert.deepEqual([yc.record?.stage, yc.record?.label], ["Accelerator", "Y Combinator W25"]);
+});
+
+test("funding stage: who gets looked up", () => {
+  const known = { ...company, id: "k", domain: "k.ai", name: "Kay", stage: "Seed", latestFundingDate: "2026-10-01" };
+  assert.deepEqual(stageTargets([company, known], [], {}, now).map((row) => row.id), ["company_acme"]);
+  assert.deepEqual(stageTargets([company, known], [], { company_acme: "2026-12-20" }, now), []);
+  const raise = { companyName: "Kay", companyDomain: "k.ai", roundType: "series_a", roundInferred: 0, amountUsd: 1e7, announcedOn: "2026-12-21", sourceUrl: "https://x.test", sourceKind: "news" };
+  assert.deepEqual(stageTargets([known], [raise], { k: "2026-12-20" }, now).map((row) => row.id), ["k"]);
+});
+
+test("funding stage: storing never replaces a newer round", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`CREATE TABLE companies (id TEXT PRIMARY KEY, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT, funding_mode TEXT);
+    CREATE TABLE changes (id TEXT PRIMARY KEY, entity_type TEXT, entity_id TEXT, change_type TEXT, title TEXT, description TEXT, occurred_at TEXT, source_url TEXT);
+    INSERT INTO companies VALUES ('a','Not published','Not published',NULL,''),('b','Series D','$150M Series D','2025-07-23','');`);
+  const db = {
+    prepare: (sql: string) => ({ bind: (...values: Array<string | number | null>) => ({ run: () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } }) }) }),
+    batch: async (statements: Array<{ run(): unknown }>) => statements.map((statement) => statement.run()),
+  } as unknown as D1Database;
+  const base = { amountUsd: null, sourceUrl: "https://x.test/a", title: "t" };
+  assert.equal(await persistCompanyFunding(db, [
+    { ...base, companyId: "a", stage: "Seed", label: "$5M Seed", announcedOn: "2025-01-01" },
+    { ...base, companyId: "b", stage: "Series C", label: "$1M Series C", announcedOn: "2024-01-01" },
+  ]), 1);
+  assert.equal(await persistCompanyFunding(db, [{ ...base, companyId: "a", stage: "Accelerator", label: "Y Combinator", announcedOn: null }]), 0);
+  assert.deepEqual(sqlite.prepare("SELECT stage FROM companies ORDER BY id").all().map((row) => row.stage), ["Seed", "Series D"]);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM changes").get()?.n, 1);
+  assert.equal(validateCompanyFunding({ ...base, companyId: "a", stage: "Series Z", label: "x", announcedOn: null }), "stage");
+});
+
+test("funding stage: homepage text says what the company does", () => {
+  assert.equal(homepageProfile(`<title>Acme &amp; Co</title><meta content="Robots that don't fall" name="description"><meta property="og:description" content="Robots that don't fall">`), "Acme & Co. Robots that don't fall");
+  assert.equal(homepageProfile("<p>nothing</p>"), "");
+});
+
+test("funding stage: one startup database is not enough, two sources or a news story are", () => {
+  const claim = [{ round: "Series C", amountUsd: null, date: "2025-09", source: 0 }];
+  const weak = item("Acme Series C", "https://wellrun.test/acme");
+  assert.equal(decideStage(company, [weak], reading(claim), now).record, null);
+  assert.equal(decideStage(company, [weak, item("Acme closed its Series C", "https://other.test/x")], reading(claim), now).record?.stage, "Series C");
+  assert.equal(decideStage(company, [weak, item("Acme closed its Series C", "https://acme.ai/blog")], reading(claim), now).record?.sourceUrl, "https://acme.ai/blog");
+});
+
+test("funding stage: the Y Combinator cheque is not a round", () => {
+  const evidence = [item("Acme (YC S26) raised $500K pre-seed", "https://acme.ai/x")];
+  const { record } = decideStage(company, evidence, reading([{ round: "Pre-seed", amountUsd: 500_000, date: "2026-09-01", source: 0 }], { accelerator: { name: "Y Combinator", batch: "S26", source: 0 } }), now);
+  assert.deepEqual([record?.stage, record?.label], ["Accelerator", "Y Combinator S26"]);
+});
+
+test("funding stage: search rows parse, repeats go, results about the company come first", () => {
+  const rows = parseSearchResults({ results: [{ title: "Other", url: "https://a.test", snippet: "x" }, { title: "Acme raises <b>seed</b>", url: "https://b.test", snippet: "acme.ai", date: "2 days ago" }, { title: "no link" }] }, now);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].date?.slice(0, 10), "2026-12-20");
+  assert.equal(rankEvidence([...rows, ...rows], company).map((row) => row.url).join(), "https://b.test,https://a.test");
+});
