@@ -1,5 +1,6 @@
 import { ensureDatabase, searchJobs } from "@/lib/data";
 import { env } from "cloudflare:workers";
+import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch } from "@/lib/job-search";
 import { windowStartIso, type PostingRow, type PostingsPage } from "./postings-shared";
 
@@ -43,6 +44,8 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (q) search.set("q", q);
   const family = params.get("role_family")?.trim();
   if (family) search.set("role_family", family);
+  const country = params.get("country")?.trim();
+  if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   const sort = params.get("sort") === "listed_oldest" ? "listed_oldest" : "listed";
   search.set("sort", sort);
@@ -63,6 +66,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     company: job.company?.name || "",
     domain: job.company?.domain || "",
     location: job.location,
+    country: countryMark(job.location),
     family: job.roleFamily,
     firstSeenAt: job.firstSeenAt,
   }));

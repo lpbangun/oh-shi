@@ -165,3 +165,66 @@ test("Canada roles are kept and every role gets a US / remote-US / Canada market
   assert.equal(jobMarket({ location: "Remote", remoteStatus: "Remote" }), "remote");
   assert.equal(jobMarket({ location: "London, UK", remoteStatus: "On-site" }), "other");
 });
+
+test("locationCountries reads US and Canadian places, including look-alike names", async () => {
+  const { locationCountries } = await import("../lib/job-normalization");
+  const cases: Array<[string, string[]]> = [
+    ["Raleigh, NC", ["us"]],
+    ["Cambridge, MA", ["us"]],
+    ["Austin, Texas", ["us"]],
+    ["NY, US", ["us"]],
+    ["US", ["us"]],
+    ["NYC or Toronto", ["ca", "us"]],
+    ["USA/Canada", ["ca", "us"]],
+    ["Canada and US Remote", ["ca", "us"]],
+    ["Remote - North America", ["ca", "us"]],
+    ["Guelph, ON", ["ca"]],
+    ["Moncton, NB", ["ca"]],
+    ["Toronto, ON, CA", ["ca"]],
+    ["Toronto, CA", ["ca"]],
+    ["Québec City", ["ca"]],
+    ["Vancouver, WA", ["us"]],
+    ["Ontario, CA", ["us"]],
+    ["San Francisco, CA", ["us"]],
+    ["Berlin, DE", []],
+    ["Bangalore, IN", []],
+    ["Tel Aviv, IL", []],
+    ["Bogotá, CO", []],
+    ["Mexico City", []],
+    ["Contact us", []],
+    ["Remote", []],
+    ["", []],
+  ];
+  for (const [location, expected] of cases) {
+    assert.deepEqual([...locationCountries(location)].sort(), expected, location);
+  }
+});
+
+test("a role with a US and a Canadian office keeps both, and keeps the board's own text", async () => {
+  const { normalizeAshby, normalizeLever } = await import("../lib/ats-adapters");
+  const ashby = (id: string, location: string, country: string, secondary: Array<[string, string]> = [], isRemote = false) => ({
+    id, title: "Engineer", location, isRemote, jobUrl: `https://jobs.ashbyhq.com/acme/${id}`,
+    address: { postalAddress: { addressCountry: country } },
+    secondaryLocations: secondary.map(([label, addressCountry]) => ({
+      location: label, address: { addressCountry },
+    })),
+  });
+  const jobs = normalizeAshby({ jobs: [
+    ashby("a", "New York", "United States", [["Toronto", "Canada"], ["San Francisco", "United States"]]),
+    ashby("b", "London", "United Kingdom", [["Kingston", "Canada"]]),
+    ashby("c", "London", "United Kingdom"),
+    ashby("d", "Remote", "Canada", [], true),
+    ashby("e", "San Francisco", "United States", [["New York", "United States"]]),
+  ] });
+  assert.deepEqual(jobs.map((job) => [job.externalId, job.location]), [
+    ["a", "New York; Toronto"],
+    ["b", "Kingston, Canada"],
+    ["d", "Remote, Canada"],
+    ["e", "San Francisco"],
+  ]);
+  const lever = normalizeLever([{
+    id: "l", text: "Engineer", hostedUrl: "https://jobs.lever.co/acme/l", country: "GB",
+    categories: { location: "London", allLocations: ["London", "Toronto, ON"] },
+  }]);
+  assert.equal(lever[0]?.location, "Toronto, ON");
+});

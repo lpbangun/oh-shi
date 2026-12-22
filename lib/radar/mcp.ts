@@ -38,15 +38,15 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search verified startup job openings (US-eligible). Supports natural-language q, e.g. 'remote founding engineer at seed fintech'.",
+      description: "Search verified startup job openings in the US and Canada. Supports natural-language q, e.g. 'remote founding engineer at seed fintech'.",
       inputSchema: { type: "object", properties: {
         q: str("Free-text or natural-language query"), company: str("Company slug"), role_family: str("Role family"),
-        location: str("Location text"), remote_status: str("remote | hybrid | onsite"), new_since: str("ISO date: only jobs first seen after it"),
+        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), new_since: str("ISO date: only jobs first seen after it"),
         limit: int("Results, default 20", 100),
       } },
       run: (args) => {
         const params = new URLSearchParams();
-        for (const key of ["q", "company", "role_family", "location", "remote_status", "new_since"]) {
+        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "new_since"]) {
           if (typeof args[key] === "string" && args[key]) params.set(key, args[key] as string);
         }
         params.set("limit", String(clampInt(args.limit, 20, 100)));

@@ -96,3 +96,6 @@
   .a-card, .a-tint { padding: 18px; }
   .a-band-dark { padding: 72px 0 60px; }
 }
+
+/* country mark on a job row */
+.a-country { display: inline-block; margin-right: 7px; padding: 0 6px; border: 1px solid var(--line2); border-radius: 5px; font-size: 11px; line-height: 16px; color: var(--ink2); vertical-align: 1px; }
