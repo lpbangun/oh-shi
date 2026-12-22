@@ -179,6 +179,8 @@ test("locationCountries reads US and Canadian places, including look-alike names
     ["Canada and US Remote", ["ca", "us"]],
     ["Remote - North America", ["ca", "us"]],
     ["Remote, AMER", ["ca", "us"]],
+    ["Remote, New York, United States, AMER", ["us"]],
+    ["North America | San Francisco", ["us"]],
     ["Guelph, ON", ["ca"]],
     ["Moncton, NB", ["ca"]],
     ["Toronto, ON, CA", ["ca"]],
