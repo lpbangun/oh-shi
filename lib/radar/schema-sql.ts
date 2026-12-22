@@ -93,6 +93,16 @@ export const RADAR_SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS spend_ledger_month_idx ON spend_ledger(month, kind)`,
 ];
 
+/** Mirrors drizzle/0023_next_role_forecasts.sql. */
+export const NEXT_ROLE_SCHEMA_STATEMENT = `CREATE TABLE IF NOT EXISTS next_role_forecasts (
+  company_domain TEXT NOT NULL,
+  frozen_week TEXT NOT NULL,
+  frozen_at TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  roles_json TEXT NOT NULL,
+  PRIMARY KEY (company_domain, frozen_week)
+)`;
+
 /**
  * Columns added after 0015 shipped. CREATE TABLE above stays as released, so
  * these run as ALTERs (guarded by a column check) and live in

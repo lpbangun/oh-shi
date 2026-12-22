@@ -3,7 +3,8 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
-import { RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
+import type { FrozenForecast, NextRolesForecast } from "./next-roles";
+import { NEXT_ROLE_SCHEMA_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
@@ -15,7 +16,7 @@ const ready = new WeakSet<object>();
 
 export async function ensureRadarSchema(db: D1Database) {
   if (ready.has(db)) return;
-  await db.batch(RADAR_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
+  await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT].map((statement) => db.prepare(statement)));
   for (const table of new Set(RADAR_UPGRADE_COLUMNS.map((item) => item.table))) {
     const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
     const have = new Set(info.results.map((row) => row.name));
@@ -205,6 +206,28 @@ export async function persistTrackers(db: D1Database, rows: TrackerSnapshotInput
   return statements.length;
 }
 
+/** Null for rows that an older method wrote. */
+export function readNextRoles(json: string | null | undefined): NextRolesForecast | null {
+  try {
+    const value = JSON.parse(json || "null") as NextRolesForecast | null;
+    return value && typeof value.method === "string" && Array.isArray(value.roles) ? value : null;
+  } catch { return null; }
+}
+
+/** Keeps the first forecast of each week. A later run cannot change it. */
+export async function persistNextRoleForecasts(db: D1Database, rows: FrozenForecast[]) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => {
+    const day = new Date(row.frozenAt);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    return db.prepare(`INSERT OR IGNORE INTO next_role_forecasts (company_domain, frozen_week, frozen_at, model_version, roles_json)
+      VALUES (?, ?, ?, ?, ?)`).bind(row.companyDomain, day.toISOString().slice(0, 10), row.frozenAt, row.modelVersion, JSON.stringify(row.roles));
+  });
+  let stored = 0;
+  for (const group of chunks(statements, 50)) stored += (await db.batch(group)).reduce((sum, result) => sum + (result.meta.changes || 0), 0);
+  return stored;
+}
+
 type TrackerRow = {
   company_domain: string; company_name: string; computed_at: string; model_version: string;
   expected_json: string; roles_json: string; ghost_json: string;
@@ -217,7 +240,7 @@ function trackerRow(row: TrackerRow) {
     computed_at: row.computed_at,
     model_version: row.model_version,
     expected: JSON.parse(row.expected_json),
-    predicted_roles: JSON.parse(row.roles_json),
+    next_roles: readNextRoles(row.roles_json),
     ghost: JSON.parse(row.ghost_json),
   };
 }

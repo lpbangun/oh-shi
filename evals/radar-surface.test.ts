@@ -66,7 +66,7 @@ test("tracker computation learns timing only from boards tracked before the rais
   ];
   const raises = [{ companyDomain: "fresh.com", roundType: "series_a" as const, announcedOn: "2026-12-01", industry: "Fintech" }];
   assert.equal(latestRaises(companies, raises).get("tracked.com")?.roundType, "seed");
-  const snapshots = computeTrackers({ companies, jobs, raises, headcount: [], roles: new Map([["Founding Engineer", "Founding engineer"]]), now });
+  const snapshots = computeTrackers({ companies, jobs, raises, headcount: [], now });
   const fresh = snapshots.find((item) => item.companyDomain === "fresh.com")!;
   assert.equal(fresh.expected.status, "expected");
   assert.equal(snapshots.find((item) => item.companyDomain === "tracked.com")!.expected.status, "hiring");

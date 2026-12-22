@@ -47,3 +47,4 @@ import "./radar-domain-resolve.test";
 import "./sources.test";
 import "./radar-news-search.test";
 import "./listing-dates.test";
+import "./next-roles.test";

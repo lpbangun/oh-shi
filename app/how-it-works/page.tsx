@@ -202,6 +202,16 @@ export default async function HowItWorksPage() {
               ]} />
             </Section>
 
+            <Section id="next-roles" title="Most probable next roles">
+              <p>For companies with an Ashby job board, we estimate which roles they will post in the next 30 days. The estimate uses the company’s own open and recent jobs, how fast it posts, its sector, and how often startups post each role. It does not use a recent raise, because we do not have enough cases to measure that.</p>
+              <Facts rows={[
+                ["Our test", "In December 2026 we made forecasts for two past 30-day periods, with data from before each period only. In 253 cases the company then posted a job. One of our 3 roles was correct in 66% of them. The 3 most common startup roles were correct in 63%, so our gain is small and can be luck."],
+                ["The percentages", "When we said about 24%, it happened 25% of the time. When we said about 38%, it happened 39%. Above 50% we were too high, so we show only “50% or more”."],
+                ["Early signal", "This is the most probable role with no open job at the company. In 198 cases the company posted a role that it did not have open. The early signal was correct in 28% of them, and the most common role in 24%. Treat it as a hint."],
+                ["What it does not show", "It is about job posts, not hires. Companies fill some jobs without a post. We save the forecasts each week before we know the result, and we score them after 30 days."],
+              ]} />
+            </Section>
+
             <Section id="gaps" title="What is missing">
               {data ? (
                 <Facts rows={[
