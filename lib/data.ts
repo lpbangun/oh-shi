@@ -1,3 +1,5 @@
+import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
+import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
@@ -1561,6 +1563,36 @@ export async function getJobById(id: string): Promise<Job | null> {
   const contracted = withDescriptionContract(job);
   contracted.company = (await getCompanyById(job.companyId)) || undefined;
   return contracted;
+}
+
+/**
+ * Listing dates for one job, from data we already store: careers-page dates
+ * plus the matched LinkedIn card (weekly crawl). No paid call here.
+ */
+export async function getJobListingDates(job: Job) {
+  let linkedin: { postedOn: string | null; listedBy: string | null; url: string } | null = null;
+  const domain = job.company?.domain;
+  if (domain) {
+    try {
+      const cards = (await env.DB.prepare(`SELECT job_id AS jobId, title, location,
+        posted_on AS postedOn, url FROM linkedin_postings WHERE company_domain = ?
+        ORDER BY last_seen_at DESC LIMIT 200`).bind(domain).all<LinkedInCard>()).results || [];
+      const card = matchLinkedInCard(job, cards);
+      if (card) {
+        const anchors = (await env.DB.prepare(`SELECT job_id AS jobId, MIN(posted_on) AS postedOn
+          FROM linkedin_postings WHERE posted_on IS NOT NULL AND CAST(job_id AS INTEGER) >= CAST(? AS INTEGER)
+          GROUP BY job_id ORDER BY postedOn LIMIT 1`).bind(card.jobId).all<LinkedInAnchor>()).results || [];
+        linkedin = {
+          postedOn: card.postedOn,
+          listedBy: linkedInListedBy(card.jobId, [...LINKEDIN_ID_ANCHORS, ...anchors]),
+          url: card.url,
+        };
+      }
+    } catch {
+      // linkedin_postings exists only after the first radar run; dates then come from the careers page.
+    }
+  }
+  return listingDates({ ...job, linkedin });
 }
 
 export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {

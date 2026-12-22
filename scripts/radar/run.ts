@@ -735,13 +735,34 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
 // Weekly Treg LinkedIn job search (~$0.00045/call). Runs as before; set
 // LINKEDIN_FALLBACK=off to stop it. Zero-job companies go first, since those
 // are the ones the free boards can't explain.
+//
+// Listing dates (owner approved 2026-12-22, under $0.20 a month): Ashby boards
+// reset their publish date and give no first date, so up to
+// LINKEDIN_DATES_PER_RUN Ashby companies with open jobs are also searched.
+// The stored LinkedIn job ids prove a "listed by" date (lib/linkedin-dates.ts).
+// LINKEDIN_DATES=off stops only this part. Greenhouse needs no call: its feed
+// gives first_published for free.
+const LINKEDIN_DATES_PER_RUN = 15;
+const isAshbyBoard = (careersUrl: string) => /(^|\/\/)jobs\.ashbyhq\.com\//i.test(careersUrl);
 async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
   if ((env.LINKEDIN_FALLBACK || "on").toLowerCase() === "off") return { skipped: "LINKEDIN_FALLBACK is off" };
   const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
-  const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
-    .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
+  const due = (company: Company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000;
+  const fallback = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
+    .filter(due)
     .sort((a, b) => Number(a.openJobCount !== 0) - Number(b.openJobCount !== 0))
     .slice(0, maxCalls || 60);
+  const datesOn = (env.LINKEDIN_DATES || "on").toLowerCase() !== "off";
+  const datesLimit = Math.max(0, Number(env.LINKEDIN_DATES_PER_RUN) || LINKEDIN_DATES_PER_RUN);
+  const taken = new Set(fallback.map((company) => company.domain));
+  const dates = datesOn
+    ? companies.filter((company) => !taken.has(company.domain) && isAshbyBoard(company.careersUrl) && company.openJobCount > 0)
+      .filter(due)
+      // Never-checked first, then the longest unchecked; more open jobs first within that.
+      .sort((a, b) => (checked.get(a.domain) || "").localeCompare(checked.get(b.domain) || "") || b.openJobCount - a.openJobCount)
+      .slice(0, datesLimit)
+    : [];
+  const targets = [...fallback, ...dates];
   const rows = [];
   let calls = 0;
   let rejected = 0;
@@ -758,7 +779,7 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
     }
   }
   if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
-  return { calls, companies: targets.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
+  return { calls, companies: targets.length, listing_date_companies: dates.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
 }
 
 async function runHeadcount(companies: Company[], treg: TregDeps) {

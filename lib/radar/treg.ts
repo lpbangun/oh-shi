@@ -42,7 +42,8 @@ export type TregConfig = {
  */
 export const TREG_STEPS: Readonly<Record<string, { step: string; usdPerCall: number; monthlyCapUsd: number }>> = {
   "getxapi.x.search.posts": { step: "x-search", usdPerCall: 0.00033, monthlyCapUsd: 1 },
-  "crawl4ai.linkedin.search.jobs": { step: "linkedin-jobs", usdPerCall: 0.00045, monthlyCapUsd: 0.25 },
+  // 0.25 for the no-board fallback + 0.20 for Ashby listing dates (owner approved 2026-12-22).
+  "crawl4ai.linkedin.search.jobs": { step: "linkedin-jobs", usdPerCall: 0.00045, monthlyCapUsd: 0.45 },
   "scrapecreators.x.v1-linkedin-company": { step: "linkedin-company", usdPerCall: 0.00188, monthlyCapUsd: 0.5 },
   "aviato.companies.funding_rounds": { step: "aviato", usdPerCall: 0.01, monthlyCapUsd: 1 },
   "blitzapi.companies.enrich": { step: "blitz-headcount", usdPerCall: 0.001, monthlyCapUsd: 0.25 },

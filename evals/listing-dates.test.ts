@@ -31,7 +31,7 @@ test("an update 30+ days after the first listing is shown as new, with no score"
   assert.equal(dates.firstListedBasis, "careers_page");
   assert.equal(dates.shownAsNewAt, "2026-12-15T15:19:30.000Z");
   assert.equal(dates.shownAsNewAfterDays, 173);
-  assert.deepEqual(Object.keys(dates).sort(), ["firstListedAt", "firstListedBasis", "shownAsNewAfterDays", "shownAsNewAt"]);
+  assert.deepEqual(Object.keys(dates).sort(), ["firstListedAt", "firstListedBasis", "linkedinShownAsNewAt", "linkedinUrl", "shownAsNewAfterDays", "shownAsNewAt"]);
 });
 
 test("a small gap or a missing update date shows nothing", () => {
@@ -46,4 +46,42 @@ test("we saw it before the careers page date: our first sighting wins", () => {
   assert.equal(dates.firstListedBasis, "first_seen");
   assert.equal(dates.firstListedAt, "2026-08-01T00:00:00.000Z");
   assert.equal(dates.shownAsNewAfterDays, 122);
+});
+
+test("LinkedIn id gives a proven 'listed by' date: the earliest post date of any later id", async () => {
+  const { linkedInListedBy, LINKEDIN_ID_ANCHORS } = await import("../lib/linkedin-dates");
+  // Ramp Partner Development Representative: LinkedIn shows 4 Dec, the id is from before 21 May.
+  assert.equal(linkedInListedBy("4387483965", LINKEDIN_ID_ANCHORS), "2026-05-21");
+  assert.equal(linkedInListedBy("4387483965", [...LINKEDIN_ID_ANCHORS, { jobId: "4390000000", postedOn: "2026-03-20" }]), "2026-03-20");
+  // A newer id than every anchor proves nothing.
+  assert.equal(linkedInListedBy("4600000000", LINKEDIN_ID_ANCHORS), null);
+  assert.equal(linkedInListedBy("not-a-number", LINKEDIN_ID_ANCHORS), null);
+});
+
+test("LinkedIn card matches our job by role and city only", async () => {
+  const { matchLinkedInCard } = await import("../lib/linkedin-dates");
+  const cards = [
+    { jobId: "1", title: "Enterprise Account Executive", location: "Chicago, IL", postedOn: "2026-12-17", url: "https://www.linkedin.com/jobs/view/1/" },
+    { jobId: "2", title: "Enterprise Account Executive", location: "Austin, TX", postedOn: "2026-12-09", url: "https://www.linkedin.com/jobs/view/2/" },
+    { jobId: "3", title: "Staff Software Engineer", location: "United States", postedOn: "2026-12-15", url: "https://www.linkedin.com/jobs/view/3/" },
+  ];
+  assert.equal(matchLinkedInCard({ title: "Enterprise Account Executive", location: "Austin, Texas, United States" }, cards)?.jobId, "2");
+  assert.equal(matchLinkedInCard({ title: "Enterprise Account Executive", location: "Remote" }, cards), null);
+  assert.equal(matchLinkedInCard({ title: "Staff Software Engineer (Remote, US)", location: "Remote - US" }, cards)?.jobId, "3");
+  assert.equal(matchLinkedInCard({ title: "Product Designer", location: "Chicago, IL" }, cards), null);
+});
+
+test("LinkedIn dates: older id moves first listed earlier, and the reset LinkedIn date is shown", () => {
+  const dates = listingDates({
+    firstSeenAt: "2026-11-01T00:00:00Z",
+    publishedAt: "2026-09-30T00:00:00Z",
+    sourceUpdatedAt: "2026-09-30T00:00:00Z",
+    linkedin: { postedOn: "2026-12-04", listedBy: "2026-05-21", url: "https://www.linkedin.com/jobs/view/4387483965/" },
+  });
+  assert.equal(dates.firstListedBasis, "linkedin");
+  assert.equal(dates.firstListedAt, "2026-05-21T00:00:00.000Z");
+  // The careers page date (30 Sep) is itself a reset, 132 days after the LinkedIn proof.
+  assert.equal(dates.shownAsNewAt, "2026-09-30T00:00:00.000Z");
+  assert.equal(dates.shownAsNewAfterDays, 132);
+  assert.equal(dates.linkedinShownAsNewAt, "2026-12-04T00:00:00.000Z");
 });

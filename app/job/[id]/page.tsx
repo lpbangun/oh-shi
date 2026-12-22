@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { countryMark } from "@/lib/job-normalization";
-import { getJobById } from "@/lib/data";
-import { listingDates } from "@/lib/listing-dates";
+import { getJobById, getJobListingDates } from "@/lib/data";
 import { postingPlainText } from "@/lib/pay-range";
 import "@/app/home/postings.css";
 
@@ -24,7 +23,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const job = await getJobById(id);
   if (!job || !job.company) notFound();
   const open = job.status === "verified_open";
-  const dates = listingDates(job);
+  const dates = await getJobListingDates(job);
   const first = new Date(dates.firstListedAt ?? job.firstSeenAt);
   const end = job.closedAt ? new Date(job.closedAt) : new Date();
   const days = Number.isNaN(first.valueOf()) ? null : Math.max(0, Math.floor((end.valueOf() - first.valueOf()) / 86_400_000));
@@ -34,6 +33,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     ["Role family", job.roleFamily || "Other"],
     ["First listed", Number.isNaN(first.valueOf()) ? "Unknown" : dateFmt(first.toISOString())],
     ...(dates.shownAsNewAt ? [["Shown as new", dateFmt(dates.shownAsNewAt)] as [string, React.ReactNode]] : []),
+    ...(dates.linkedinShownAsNewAt && dates.linkedinUrl
+      ? [["Shown as new on LinkedIn", <a key="li" href={dates.linkedinUrl} target="_blank" rel="noreferrer">{dateFmt(dates.linkedinShownAsNewAt)}</a>] as [string, React.ReactNode]]
+      : []),
     [open ? "Days open" : "Days it was open", days === null ? "Unknown" : `${days.toLocaleString("en-US")} ${days === 1 ? "day" : "days"}`],
     ["Work", job.remoteStatus || "See posting"],
     ["Type", job.employmentType || "See posting"],
@@ -72,10 +74,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             Last checked {new Date(job.lastVerifiedAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET.
             A listing counts as open only while its careers page still shows it.
           </p>
-          {dates.shownAsNewAt && (
+          {dates.firstListedBasis === "linkedin" && (
             <p className="a-small" style={{ marginTop: 8 }}>
-              The careers page updated this listing on {dateFmt(dates.shownAsNewAt)}, {dates.shownAsNewAfterDays} days after it was first listed.
-              Job sites such as LinkedIn show that date as the post date, so the job can look new.
+              The first-listed date comes from LinkedIn: this job&apos;s LinkedIn number is older than a LinkedIn job posted on that date.
+            </p>
+          )}
+          {(dates.shownAsNewAt || dates.linkedinShownAsNewAt) && (
+            <p className="a-small" style={{ marginTop: 8 }}>
+              {dates.shownAsNewAt
+                ? <>The careers page updated this listing on {dateFmt(dates.shownAsNewAt)}, {dates.shownAsNewAfterDays} days after it was first listed. </>
+                : null}
+              Job sites such as LinkedIn show the latest update as the post date, so the job can look new.
               An update can be an automatic sync or a small edit. It does not show that the job is fake.
             </p>
           )}
