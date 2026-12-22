@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 const COLOURS = ["#2f6fed", "#e5b93c", "#1ea65e", "#e1662b"];
 
 /** One dot for each open role. The coloured dots are the roles posted in the last 7 days, by role family. */
-export function DotField({ open, fresh }: { open: number; fresh: number[] }) {
+export function DotField({ open, fresh, onBlue }: { open: number; fresh: number[]; onBlue?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current, host = canvas?.parentElement, ctx = canvas?.getContext("2d");
@@ -24,11 +24,11 @@ export function DotField({ open, fresh }: { open: number; fresh: number[] }) {
       if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const cols = Math.max(1, Math.round(Math.sqrt((open * w) / h))), rows = Math.ceil(open / cols), gx = w / cols, gy = h / rows, base = Math.min(gx, gy) * 0.115;
+      const cols = Math.max(1, Math.round(Math.sqrt((open * w) / h))), rows = Math.ceil(open / cols), gx = w / cols, gy = h / rows, base = Math.min(gx, gy) * (onBlue ? 0.17 : 0.115);
       for (let i = 0; i < open; i++) {
         const x = (i % cols + 0.5) * gx, y = (Math.floor(i / cols) + 0.5) * gy, c = colour.get(i);
         const near = pointer ? Math.max(0, 1 - Math.hypot(pointer.x - x, pointer.y - y) / 130) : 0;
-        ctx.fillStyle = c || (near ? "#a9a698" : "#c9c7b8");
+        ctx.fillStyle = onBlue ? (c ? "#fff" : "rgba(255,255,255,.42)") : c || (near ? "#a9a698" : "#c9c7b8");
         ctx.beginPath(); ctx.arc(x, y, (c ? base * 1.7 : base) * (1 + near * 1.5), 0, 7); ctx.fill();
       }
     };
@@ -40,6 +40,6 @@ export function DotField({ open, fresh }: { open: number; fresh: number[] }) {
     if (!still) { host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave); }
     draw();
     return () => { watch.disconnect(); cancelAnimationFrame(frame); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); };
-  }, [open, fresh]);
+  }, [open, fresh, onBlue]);
   return <canvas ref={ref} className="hero-dots" aria-hidden="true" />;
 }

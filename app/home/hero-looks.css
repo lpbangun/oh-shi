@@ -1,4 +1,4 @@
-/* Two looks of the hero. Shared: a dot for each open role, and cards that show the company's own site. */
+/* Shared: a dot for each open role, and cards that show the company's own site. */
 .hero { isolation: isolate; }
 .hero-dots { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; }
 .hero-inner::before { content: ""; position: absolute; z-index: -1; inset: -20px -90px; background: radial-gradient(closest-side, var(--bg) 74%, transparent); }
@@ -18,31 +18,10 @@
 .hero-tile-when { font-size: 13px; color: #17794a; }
 .hero-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 16px; }
 
-/* Look 1: the company sites lie around the search, as on a desk. */
-.hero-desk { min-height: 744px; padding-bottom: 26px; }
-.hero-desk .hero-inner { padding: 112px 18px 96px; }
-.hero-desk .hero-tiles { position: absolute; z-index: 1; inset: 0; width: 1400px; left: 50%; margin-left: -700px; pointer-events: none; }
-.hero-desk .hero-tile { --r: 0deg; position: absolute; width: 246px; transform: rotate(var(--r)); pointer-events: auto; animation: hero-float 9s ease-in-out infinite; transition: transform .25s; }
-.hero-desk .hero-tile:hover { z-index: 3; transform: rotate(0deg) scale(1.05); animation-play-state: paused; }
-.hero-desk .hero-card { position: absolute; width: 196px; }
-.hero-desk .hero-tile:nth-child(1) { left: 34px; top: 34px; --r: -6deg; }
-.hero-desk .hero-tile:nth-child(1) .hero-card { left: 104px; bottom: -36px; }
-.hero-desk .hero-tile:nth-child(2) { right: 40px; top: 30px; --r: 5deg; animation-delay: -4s; }
-.hero-desk .hero-tile:nth-child(2) .hero-card { left: -42px; bottom: -48px; }
-.hero-desk .hero-tile:nth-child(3) { right: 12px; top: 272px; --r: -4deg; animation-delay: -2s; }
-.hero-desk .hero-tile:nth-child(3) .hero-card { left: -30px; bottom: -32px; }
-.hero-desk .hero-tile:nth-child(4) { left: 8px; top: 262px; --r: 5deg; animation-delay: -6s; }
-.hero-desk .hero-tile:nth-child(4) .hero-card { left: 86px; bottom: -42px; }
-.hero-desk .hero-tile:nth-child(5) { left: 54px; top: 484px; --r: -4deg; animation-delay: -3s; }
-.hero-desk .hero-tile:nth-child(5) .hero-card { left: 96px; bottom: -22px; }
-.hero-desk .hero-tile:nth-child(6) { right: 56px; top: 494px; --r: 6deg; animation-delay: -7s; }
-.hero-desk .hero-tile:nth-child(6) .hero-card { left: -46px; bottom: -24px; }
-@keyframes hero-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
-
-/* Look 2: search on the left, a wall of company sites that moves slowly on the right. */
-.hero-stream { position: absolute; z-index: 1; top: 0; bottom: 0; left: calc(50% + 48px); right: 0; display: grid; grid-template-columns: repeat(3, 236px); gap: 18px; overflow: hidden; mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent); }
-.hero-wall { height: 760px; }
-.hero-wall .hero-inner { width: 100%; max-width: 1200px; padding: 88px 60px 0; text-align: left; }
+/* Search on the left, a wall of company sites that moves slowly on the right. */
+.hero-stream { position: absolute; z-index: 1; top: 108px; bottom: 0; left: calc(50% + 48px); right: 0; display: grid; grid-template-columns: repeat(3, 236px); gap: 18px; overflow: hidden; mask-image: linear-gradient(transparent, #000 5%, #000 88%, transparent); }
+.hero-wall { height: 800px; }
+.hero-wall .hero-inner { width: 100%; max-width: 1200px; padding: 158px 60px 0; text-align: left; }
 .hero-wall .hero-inner::before { inset: 30px auto -40px -60px; width: 700px; }
 .hero-wall .hero-inner { pointer-events: none; }
 .hero-wall .hero-inner > * { pointer-events: auto; }
@@ -55,28 +34,19 @@
 .hero-col .hero-tile { margin-bottom: 18px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(16,15,15,.08), 0 16px 34px -16px rgba(16,15,15,.3); overflow: hidden; }
 .hero-col .hero-shot { border-radius: 0; box-shadow: none; }
 .hero-col .hero-card { box-shadow: none; border-radius: 0; }
-.hero-stream:hover .hero-col, .hero-stream:focus-within .hero-col, [data-still] .hero-col, [data-still] .hero-tile { animation-play-state: paused; }
+.hero-stream:hover .hero-col, .hero-stream:focus-within .hero-col, [data-still] .hero-col { animation-play-state: paused; }
 @keyframes hero-rise { to { transform: translateY(-50%); } }
 @keyframes hero-fall { from { transform: translateY(-50%); } to { transform: none; } }
 
-@media (max-width: 1240px) {
-  .hero-desk { min-height: 0; }
-  .hero-desk .hero-inner { padding: 68px 18px 34px; }
-  /* Without room at the sides, the cards become one row to swipe. */
-  .hero-desk .hero-tiles { position: relative; left: auto; margin: 0; width: auto; display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 12px 18px 58px; pointer-events: auto; scrollbar-width: none; }
-  .hero-desk .hero-tile, .hero-desk .hero-tile:nth-child(n) { position: relative; inset: auto; flex: none; width: 252px; --r: 0deg; animation: none; scroll-snap-align: center; }
-  .hero-desk .hero-tile:nth-child(n) .hero-card { left: 14px; right: 14px; bottom: -38px; width: auto; }
-}
 @media (max-width: 1100px) {
   .hero-wall { height: auto; }
-  .hero-wall .hero-inner { padding: 64px 18px 28px; }
+  .hero-wall .hero-inner { padding: 150px 18px 28px; }
   .hero-wall .hero-inner > * { max-width: 640px; }
-  .hero-stream { position: relative; left: auto; height: 420px; justify-content: center; }
+  .hero-stream { position: relative; top: 0; left: auto; height: 420px; justify-content: center; }
   .hero-wall .hero-key { position: relative; left: auto; bottom: auto; margin: 14px auto 18px; }
 }
 @media (max-width: 760px) {
-  .hero-desk .hero-inner { padding: 40px 18px 26px; }
-  .hero-wall .hero-inner { padding-top: 40px; }
+  .hero-wall .hero-inner { padding-top: 128px; }
   .hero-stream { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 12px; }
   .hero-stream .hero-col:nth-child(3) { display: none; }
   .hero-col .hero-tile { margin-bottom: 12px; }
@@ -87,4 +57,6 @@
   .hero-key { border-radius: 14px; }
   .hero-inner::before { inset: 0 -18px; }
 }
-@media (prefers-reduced-motion: reduce) { .hero-desk .hero-tile, .hero-col { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-col { animation: none; transition: none; } }
+/* The clear bar needs a quiet ground: the dots start below it. */
+.hero-wall::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 128px; background: linear-gradient(var(--bg) 78%, transparent); pointer-events: none; }

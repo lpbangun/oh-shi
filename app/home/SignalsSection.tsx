@@ -14,6 +14,12 @@ const REMOVE_URL = "https://github.com/lpbangun/oh-shi/issues/new?title=Remove%2
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 const list = (roles: string[], max = 3) => roles.length > max ? `${roles.slice(0, max).join(", ")} and ${roles.length - max} more` : roles.join(", ");
 
+/** The large first card needs a real job title and a picture: "Product role" alone says too little. */
+const leadFirst = (items: SignalCompany[]) => {
+  const lead = items.find((item) => item.shot && item.roles.some((role) => / /.test(role) && !/ role$/.test(role)));
+  return lead ? [lead, ...items.filter((item) => item !== lead)] : items;
+};
+
 export const loadSignals = async () => {
   const [people, band] = await Promise.all([
     getPeopleHiring(env.DB).catch((error): PeopleHiring | null => { console.error("signals failed", error); return null; }),
@@ -21,7 +27,7 @@ export const loadSignals = async () => {
   ]);
   return {
     total: people?.total ?? 0, days: people?.windowDays ?? 14,
-    unposted: signalCompanies(people?.unposted ?? [], true), // A company with a known site shows its logo, so it comes before one without.
+    unposted: leadFirst(signalCompanies(people?.unposted ?? [], true)), // A company with a known site shows its logo, so it comes before one without.
     others: signalCompanies(people?.others ?? [], false).sort((a, b) => Number(Boolean(b.domain)) - Number(Boolean(a.domain)) || Number(b.roles.length > 0) - Number(a.roles.length > 0)),
     fresh: band?.fresh ?? { raises: [], count: 0, totalUsd: 0 },
   };
@@ -67,7 +73,7 @@ function Raise({ raise }: { raise: BandRaise }) {
 }
 
 /** Directly below the hero: the signals fill the screen, first the roles that no job board shows. */
-export async function SignalsSection({ look }: { look: Look }) {
+export async function SignalsSection({ look }: { look: Look | "list" }) {
   const { unposted, others, fresh, total, days } = await loadSignals();
   if (!unposted.length && !others.length && !fresh.raises.length) return null;
   const count = unposted.reduce((sum, item) => sum + item.roles.length, 0);
@@ -81,7 +87,7 @@ export async function SignalsSection({ look }: { look: Look }) {
           </h2>
           <p className="sn-lede">A founder or an employee wrote that they are hiring. We checked the job board of the company and did not find these roles. Open the post and write to the person.</p>
         </header>
-        {look === "desk" ? (
+        {look === "list" ? (
           <SignalsAccordion unposted={unposted} others={others} stats={[
             { value: String(total), label: `people said they are hiring in the last ${days} days` },
             { value: String(direct), label: "of them ask for a direct message" },
@@ -105,9 +111,10 @@ export async function SignalsSection({ look }: { look: Look }) {
                   ))}
                 </ul>
               </div>
-              <div>
+              <div className="sn-raises">
                 <h3 className="sn-sub sn-sub-raise">Raised in the last 14 days</h3>
                 <ul className="sn-lines">{fresh.raises.slice(0, 6).map((raise) => <Raise key={raise.id} raise={raise} />)}</ul>
+                <Link className="sn-all" href="/raises">See every raise</Link>
               </div>
             </div>
           </>

@@ -1,0 +1,58 @@
+/* Home page bar: glass, few links, with the running line above it or inside it. */
+body:has(.hb) > .a-header { display: none; }
+.hb { position: fixed; z-index: 40; top: 0; left: 0; right: 0; }
+.hb-bar { position: relative; display: flex; align-items: center; gap: 28px; height: 62px; transition: background .3s, box-shadow .3s, margin .3s, border-radius .3s; }
+.hb-mark { flex: none; }
+.hb-nav { display: flex; gap: 26px; margin-left: auto; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.hb-nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.hb-cta { flex: none; white-space: nowrap; }
+.hb-menu { display: none; margin-left: auto; }
+.hb-menu summary { display: flex; align-items: center; height: 44px; padding: 0 6px; font-weight: 500; cursor: pointer; list-style: none; }
+.hb-menu summary::-webkit-details-marker { display: none; }
+.hb-menu nav { position: absolute; top: calc(100% + 8px); right: 0; display: grid; min-width: 220px; padding: 8px; border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 50px rgba(16,15,15,.25); }
+.hb-menu nav a { padding: 12px 14px; }
+.hb a:focus-visible, .hb button:focus-visible, .hb summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+
+/* The running line */
+.tk { display: flex; min-width: 0; height: 40px; background: #0d0c0b; color: #f6f5ef; font-size: 13.5px; }
+.tk-pause { flex: none; display: grid; place-items: center; width: 48px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.tk-pause svg { fill: currentColor; }
+.tk-go, [data-still] .tk-stop { display: none; }
+[data-still] .tk-go { display: block; }
+.tk-view { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); }
+.tk-track { display: flex; width: max-content; height: 100%; animation: tk-run 180s linear infinite; }
+.tk-list { display: flex; list-style: none; }
+.tk-item { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px; white-space: nowrap; }
+.tk-item b { font-weight: 500; }
+.tk-item span:not(.a-logo) { color: #d9d6cc; }
+.tk-item time { font-family: var(--font-mono); font-size: 12px; }
+.tk-item .a-logo { border: 0; border-radius: 5px; color: var(--ink); }
+.tk-job time { color: #5fe0a0; }
+.tk-people time { color: #ffb486; }
+.tk-raise time { color: #a9baff; }
+.tk-item:hover span:not(.a-logo) { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.tk-track:hover, .tk-track:focus-within, [data-still] .tk-track { animation-play-state: paused; }
+@keyframes tk-run { to { transform: translateX(-50%); } }
+
+/* Split: a strip that stays, and a bar that is clear at the top and turns to light glass on scroll. */
+.hb-split .hb-bar { width: min(1140px, calc(100% - 36px)); margin: 8px auto 0; padding: 0 12px 0 30px; border-radius: 18px; }
+.hb-split.is-moved .hb-bar { background: rgba(252,252,248,.62); backdrop-filter: blur(22px) saturate(1.7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.75), inset 0 1px 0 #fff, 0 14px 40px -10px rgba(16,15,15,.28); }
+
+/* Joined: one bar of dark glass that holds the name, the running line and the links. */
+.hb-joined { top: 14px; }
+.hb-joined .hb-bar { width: min(1392px, calc(100% - 28px)); height: 60px; margin: 0 auto; padding: 0 10px 0 22px; gap: 18px; border-radius: 12px; background: rgba(18,17,17,.6); color: #fff; backdrop-filter: blur(22px) saturate(1.8); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.22), 0 14px 40px -12px rgba(0,0,0,.5); }
+.hb-joined.is-moved .hb-bar { background: rgba(18,17,17,.74); }
+.hb-joined .tk { flex: 1; background: transparent; border-left: 1px solid rgba(255,255,255,.18); border-right: 1px solid rgba(255,255,255,.18); }
+.hb-joined .tk-pause { width: 40px; }
+.hb-joined .hb-nav { margin-left: 0; padding: 0 8px; gap: 22px; }
+.hb-joined .hb-cta { background: #fff; color: #141414; border-radius: 8px; height: 40px; }
+
+@media (max-width: 1100px) { .hb-nav, .hb-cta { display: none; } .hb-menu { display: block; } .hb-joined .hb-menu { margin-left: 0; } .hb-split .hb-bar { padding-right: 18px; } }
+@media (max-width: 760px) {
+  .hb-bar { height: 54px; }
+  .hb-split .hb-bar { padding: 0 14px 0 18px; }
+  .hb-joined { top: 8px; }
+  .hb-joined .hb-bar { width: calc(100% - 16px); height: auto; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding: 0 12px 0 16px; }
+  .hb-joined .tk { order: 3; flex: 0 0 calc(100% + 28px); margin: 0 -12px 0 -16px; border: 0; border-top: 1px solid rgba(255,255,255,.18); }
+}
+@media (prefers-reduced-motion: reduce) { .tk-track { animation: none; } .tk-view { overflow-x: auto; } .tk-list[aria-hidden], .tk-pause { display: none; } .hb-bar { transition: none; } }

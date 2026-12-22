@@ -176,7 +176,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     seen.add(r.name);
     roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, title: r.title, location: r.location, date: etDayWord(r.posted, now).replace(/^on /, "") });
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 24; i++) {
     const a = i % 2 === 0 ? raiseTiles : roleTiles;
     const b = i % 2 === 0 ? roleTiles : raiseTiles;
     const next = a.shift() || b.shift();

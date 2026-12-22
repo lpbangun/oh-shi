@@ -6,11 +6,13 @@ import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
 import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
+import { SwapTiles } from "./SwapTiles";
 import "./hero.css";
 import "./hero-looks.css";
 
 const n = (v: number) => v.toLocaleString("en-US");
-export type Look = "desk" | "wall";
+/** "wall": light, a moving wall of company sites. "pop": colour blocks, with company sites that change one at a time. */
+export type Look = "wall" | "pop";
 
 /** The company's own site with a white card: what it raised, or the role that it posted. */
 function Tile({ tile, hidden }: { tile: HeroTile; hidden?: boolean }) {
@@ -59,12 +61,15 @@ export async function HeroSection({ look }: { look: Look }) {
   }
   const checked = s ? formatEt(s.checkedAt) : null;
   const tiles = s?.tiles ?? [];
+  const shown = tiles.filter((tile) => siteShot(tile.domain)).slice(0, 18);
   const fresh = s ? GROUP_ORDER.map((group) => s.fresh[group]) : [];
-  const columns = [0, 1, 2].map((column) => tiles.filter((_, index) => index % 3 === column));
+  const columns = [0, 1, 2].map((column) => tiles.slice(0, 15).filter((_, index) => index % 3 === column));
 
   return (
     <section className={`hero hero-${look}`}>
-      {s ? <DotField open={s.open} fresh={fresh} /> : null}
+      {look === "pop" ? (
+        <div className="pop-blocks" aria-hidden="true"><i /><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i /><i><b /><b /><b /></i></div>
+      ) : s ? <DotField open={s.open} fresh={fresh} /> : null}
       <div className="hero-inner">
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
         <p className="hero-sub">
@@ -83,7 +88,7 @@ export async function HeroSection({ look }: { look: Look }) {
           </div>
         </div>
       </div>
-      {tiles.length && look === "desk" ? <div className="hero-tiles">{tiles.slice(0, 6).map((tile) => <Tile key={tile.company} tile={tile} />)}</div> : null}
+      {shown.length && look === "pop" ? <SwapTiles>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
       {tiles.length && look === "wall" ? (
         <div className="hero-stream">
           {columns.map((column, index) => (
@@ -94,7 +99,7 @@ export async function HeroSection({ look }: { look: Look }) {
           ))}
         </div>
       ) : null}
-      {s ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} coloured dots were posted in the last 7 days.</p> : null}
+      {s ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} {look === "pop" ? "large" : "coloured"} dots were posted in the last 7 days.</p> : null}
     </section>
   );
 }

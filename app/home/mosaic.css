@@ -1,0 +1,51 @@
+/* Market figures as colour blocks: straight edges, no gaps, one gradient in each block. */
+:root { --pop-warm: linear-gradient(90deg, #f26a3d, #ff62a8 52%, #f28a3c); --pop-blue: linear-gradient(160deg, #1a66e8, #2b22a6); --pop-red: linear-gradient(180deg, #ffa04a, #ff4a50); --pop-pink: linear-gradient(180deg, #ff4a45, #ff4fa6); --pop-black: #141313; }
+.mo { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); background: var(--pop-black); color: #141313; scroll-margin-top: 80px; }
+.mo > div { min-width: 0; padding: 34px 36px 32px; }
+.mo ul, .mo ol { list-style: none; }
+.mo h2 { font-size: 21px; letter-spacing: -0.02em; line-height: 1.15; }
+.mo a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.mo-big { font-family: var(--font-display); font-weight: 500; font-size: clamp(74px, 8vw, 124px); letter-spacing: -0.055em; line-height: .95; }
+.mo-week { grid-column: span 6; background: var(--pop-black); color: #fff; --fam-eng: #3f82ff; --fam-gtm: #ff9a45; --fam-product: #ff62a8; --fam-other: #f0443f; }
+.mo-week .ov-weekly { height: 100%; min-height: 440px; padding: 0; border-radius: 0; background: transparent; }
+.mo-week .ov-stack { opacity: 1; border-radius: 0; gap: 0; }
+.mo-week .ov-col.is-dim .ov-stack { opacity: .5; }
+.mo-now { grid-column: span 3; display: flex; flex-direction: column; background: var(--pop-warm); }
+.mo-now .mo-big, .mo-raised .mo-big { margin-top: auto; padding-top: 60px; margin-bottom: 18px; }
+.mo-now p, .mo-raised p { font-size: 15px; line-height: 1.45; }
+.mo-now a, .mo-raised a { margin-top: 18px; padding-top: 14px; border-top: 1.5px solid currentColor; font-weight: 500; }
+.mo-now a:hover, .mo-raised a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.mo-now p.mo-big { font-size: clamp(60px, 6.8vw, 104px); line-height: .95; }
+.mo-family { grid-column: span 3; display: flex; flex-direction: column; background: var(--pop-blue); color: #fff; }
+.mo-family ul { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; margin-top: 26px; }
+.mo-family a { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mo-family a:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.mo-family i { grid-column: 1 / -1; height: 9px; background: #fff; }
+.mo-top { grid-column: span 6; background: #f4f3ef; }
+.mo-top ol { margin-top: 18px; }
+.mo-top a { display: grid; grid-template-columns: 30px 130px minmax(0, 1fr) 44px; gap: 14px; align-items: center; min-height: 49px; border-bottom: 1px solid #d9d7cf; font-size: 16px; }
+.mo-top li:last-child a { border-bottom: 0; }
+.mo-top a > span:not(.a-logo) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mo-top a > i { display: block; height: 12px; }
+.mo-top a > i > i { display: block; height: 100%; background: #141313; }
+.mo-top a:hover > i > i { background: var(--pop-warm); }
+.mo-top b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.mo-age { grid-column: span 3; display: flex; flex-direction: column; background: var(--pop-red); }
+.mo-age .mo-big { margin: auto 0 22px; padding-top: 30px; }
+.mo-agebar { display: flex; height: 22px; gap: 2px; }
+.mo-agebar i { min-width: 4px; background: #141313; }
+.mo-agebar i:nth-child(1) { background: #fff; }
+.mo-agebar i:nth-child(2) { opacity: .45; }
+.mo-agebar i:nth-child(3) { opacity: .72; }
+.mo-age dl { margin-top: 14px; font-size: 15px; }
+.mo-age dl div { display: flex; justify-content: space-between; padding: 4px 0; }
+.mo-age dd { font-variant-numeric: tabular-nums; }
+.mo-raised { grid-column: span 3; display: flex; flex-direction: column; background: var(--pop-black); color: #fff; }
+.mo-raised p.mo-big { font-size: clamp(50px, 5.4vw, 84px); line-height: .95; }
+@media (max-width: 1100px) { .mo-week, .mo-top { grid-column: span 12; } .mo-now, .mo-family { grid-column: span 6; } .mo-age, .mo-raised { grid-column: span 6; } }
+@media (max-width: 760px) {
+  .mo > div { grid-column: span 12; padding: 26px 18px 24px; }
+  .mo-now .mo-big, .mo-raised .mo-big { padding-top: 34px; }
+  .mo-big, .mo-now p.mo-big { font-size: 88px; }
+  .mo-top a { grid-template-columns: 30px 108px minmax(0, 1fr) 40px; gap: 10px; }
+}

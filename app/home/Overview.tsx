@@ -8,6 +8,20 @@ import "./hero.css";
 const n = (v: number) => v.toLocaleString("en-US");
 const pct = (v: number, total: number) => (total ? `${((v / total) * 100).toFixed(1)}%` : "0.0%");
 
+/** The four figures under the hero. */
+export async function KeyFigures() {
+  const s = await getOverviewStats(env.DB).catch(() => null);
+  if (!s || s.open === 0) return null;
+  const figures = [[n(s.open), "Open roles"], [n(s.companies), "Companies hiring"], [n(s.postedDay), "Posted in the last 24 hours"], [`${s.over90Pct}%`, "Listed over 90 days"]];
+  return (
+    <div className="a-wrap">
+      <div className="ov-kpis">
+        {figures.map(([value, label]) => <div key={label} className="ov-kpi"><div className="a-num a-num-m">{value}</div><div className="ov-kpi-label">{label}</div></div>)}
+      </div>
+    </div>
+  );
+}
+
 export async function OverviewSection() {
   let s: OverviewStats | null = null;
   try {
@@ -26,27 +40,8 @@ export async function OverviewSection() {
     { label: "180 days to a year", count: s.age.d180to365, cls: "ov-age-2" },
     { label: "Over a year", count: s.age.over365, cls: "ov-age-3" },
   ];
-  const kpis = [
-    { value: n(s.open), label: "Open roles" },
-    { value: n(s.companies), label: "Companies hiring" },
-    { value: n(s.postedDay), label: "Posted in the last 24 hours" },
-    { value: `${s.over90Pct}%`, label: "Listed over 90 days" },
-  ];
-
   return (
-    <>
-      <div className="a-wrap">
-        <div className="ov-kpis">
-          {kpis.map((k) => (
-            <div key={k.label} className="ov-kpi">
-              <div className="a-num a-num-m">{k.value}</div>
-              <div className="ov-kpi-label">{k.label}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="a-wrap ov-block">
+      <div className="a-wrap ov-block" id="market">
         <div className="a-grid-wide ov-top">
           <OverviewWeekly
             weeks={s.weeks.map((w) => ({ label: w.label, start: w.start, total: w.total, groups: w.groups }))}
@@ -100,7 +95,7 @@ export async function OverviewSection() {
             </div>
           </div>
 
-          <div className="a-card" id="companies">
+          <div className="a-card">
             <h2 className="a-h3 ov-card-title ov-mb">Who is hiring most</h2>
             {s.top.map((c, i) => (
               <div key={c.slug} className="a-rank-row">
@@ -114,6 +109,5 @@ export async function OverviewSection() {
           </div>
         </div>
       </div>
-    </>
   );
 }

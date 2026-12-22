@@ -20,11 +20,11 @@
 .hero-agent a:focus-visible, .hero-agent button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ── overview ─────────────────────────────────────────── */
-.ov-kpis { display: grid; grid-template-columns: repeat(4, 1fr); padding: 28px 0 0; }
+.ov-kpis { display: grid; grid-template-columns: repeat(4, 1fr); padding: 28px 0 34px; }
 .ov-kpi { padding: 0 24px; border-left: 1px solid var(--line); min-width: 0; height: 68px; margin-top: 2px; }
 .ov-kpi:first-child { padding-left: 0; border-left: 0; }
 .ov-kpi-label { margin-top: 8px; font-size: 15px; color: var(--muted); }
-.ov-block { padding-top: 110px; display: flex; flex-direction: column; gap: 40px; }
+.ov-block { padding-top: 20px; display: flex; flex-direction: column; gap: 40px; }
 .ov-card-title { margin: 0; }
 .ov-bottom .ov-card-title { font-size: 22px; }
 .ov-mb { margin-bottom: 18px; display: flex; align-items: center; gap: 12px; }
