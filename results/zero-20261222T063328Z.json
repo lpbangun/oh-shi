@@ -1,0 +1,92 @@
+{
+ "mode": "zero",
+ "at": "2026-12-22T06:33:28.872724+00:00",
+ "companies": 105,
+ "zeroJobCompanies": 5,
+ "zeroButLiveNaElsewhere": 4,
+ "share": 0.8,
+ "rows": [
+  {
+   "slug": "unify-ai",
+   "name": "Unify",
+   "domain": "unify.ai",
+   "careersUrl": "https://jobs.ashbyhq.com/unify",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "unify",
+     "total": 13,
+     "naJobs": 13,
+     "example": "https://jobs.ashbyhq.com/unify/cf6a04a0-dd94-4345-aef2-168f38b50ae1"
+    }
+   ],
+   "liveNaJobsElsewhere": 13,
+   "liveAnyJobsElsewhere": 13
+  },
+  {
+   "slug": "conduct",
+   "name": "Conduct",
+   "domain": "conduct.ai",
+   "careersUrl": "https://jobs.ashbyhq.com/conduct",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "conduct",
+     "total": 28,
+     "naJobs": 13,
+     "example": "https://jobs.ashbyhq.com/conduct/2f180813-d234-4d6a-9cbb-af0ff781f837"
+    }
+   ],
+   "liveNaJobsElsewhere": 13,
+   "liveAnyJobsElsewhere": 28
+  },
+  {
+   "slug": "trybloom-ai",
+   "name": "Bloom",
+   "domain": "trybloom.ai",
+   "careersUrl": "https://www.trybloom.ai/",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "bloom",
+     "total": 17,
+     "naJobs": 15,
+     "example": "https://jobs.lever.co/bloom/c1da0bb6-5701-4b6f-9921-34ff133c319d"
+    }
+   ],
+   "liveNaJobsElsewhere": 15,
+   "liveAnyJobsElsewhere": 17
+  },
+  {
+   "slug": "aseon-com",
+   "name": "Aseon Labs",
+   "domain": "aseon.com",
+   "careersUrl": "https://www.ycombinator.com/companies/aseon-labs/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/aseon-labs/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "getconduit-ai",
+   "name": "Conduit",
+   "domain": "getconduit.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/conduit/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "conduit",
+     "total": 1,
+     "naJobs": 1,
+     "example": "https://jobs.ashbyhq.com/Conduit/6ecee07a-09e4-49bd-9de3-4ff00fd9b601"
+    }
+   ],
+   "liveNaJobsElsewhere": 1,
+   "liveAnyJobsElsewhere": 1
+  }
+ ]
+}
