@@ -26,7 +26,7 @@ import {
 } from "@/lib/intelligence-query";
 import { getCoverageMetrics, listChanges, listCompanies, listJobs, searchJobs } from "@/lib/data";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
-import { JobSearchError, parseJobSearch } from "@/lib/job-search";
+import { JobSearchError, parseJobSearch, VISA_FILTERS } from "@/lib/job-search";
 import { COUNTRY_FILTERS, ROLE_FAMILIES, ROLE_FAMILY_ALIASES } from "@/lib/job-normalization";
 import { EMPLOYMENT_TYPES } from "@/lib/natural-language-job-search";
 import { isBoardTracked } from "@/lib/tracked-boards";
@@ -61,6 +61,13 @@ const capabilities = {
         "provider",
         "investor",
         "new_since",
+        "posted_since",
+        "stage",
+        "visa",
+        "hide_no_sponsorship",
+        "hide_us_persons_only",
+        "max_years",
+        "exclude_companies",
         "sort",
         "limit",
         "cursor",
@@ -70,6 +77,7 @@ const capabilities = {
       },
       filter_values: {
         country: { canonical: COUNTRY_FILTERS },
+        visa: { canonical: VISA_FILTERS },
         role_family: {
           canonical: ROLE_FAMILIES,
           aliases: ROLE_FAMILY_ALIASES,
@@ -275,6 +283,13 @@ export async function GET(request: Request) {
           provider: query.provider,
           investor: query.investor,
           new_since: query.newSince,
+          posted_since: query.postedSince,
+          visa: query.visa,
+          hide_no_sponsorship: query.hideNoSponsorship ? "true" : null,
+          hide_us_persons_only: query.hideUsPersonsOnly ? "true" : null,
+          max_years: query.maxYears === null ? null : String(query.maxYears),
+          exclude_companies: query.excludeCompanies.join(",") || null,
+          stage: query.stage,
           sort: query.sort,
           limit: query.limit,
         }, result.jobs, {
@@ -283,6 +298,8 @@ export async function GET(request: Request) {
           next_cursor: result.nextOffset === null ? null : `v2.jobs.${result.nextOffset}`,
           total: result.total,
         }),
+        ...(query.warnings.length ? { warnings: query.warnings } : {}),
+        ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
         coverage,
         incremental: {
           after: changeFeedStart,

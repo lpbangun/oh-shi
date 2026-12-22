@@ -18,6 +18,7 @@ export async function GET(request: Request) {
     const payload = {
       ...apiEnvelope(result.jobs),
       applied_filters: query,
+      ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
       page: {
         limit: result.limit,
         offset: result.offset,

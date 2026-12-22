@@ -86,6 +86,8 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
       linkedin_presence_state TEXT NOT NULL,
       linkedin_evidence_url TEXT,
       linkedin_checked_at TEXT,
+      visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
+      requirements_version INTEGER NOT NULL DEFAULT 0,
       description TEXT,
       summary TEXT NOT NULL,
       CHECK(linkedin_presence_state='unknown' OR (
@@ -695,6 +697,8 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       parser_version TEXT NOT NULL, snapshot_run_id TEXT NOT NULL,
       linkedin_presence_state TEXT NOT NULL DEFAULT 'unknown',
       linkedin_evidence_url TEXT, linkedin_checked_at TEXT,
+      visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
+      requirements_version INTEGER NOT NULL DEFAULT 0,
       description TEXT, summary TEXT NOT NULL
     )`),
     database.prepare(`CREATE TABLE changes (
@@ -745,7 +749,10 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
     "https://jobs.ashbyhq.com/integration-board", "2026-07-01T00:00:00.000Z"
   ).run();
 
-  const first = job("role-1");
+  const first = {
+    ...job("role-1"),
+    description: "We sponsor visas. Must be a U.S. person. 3+ years of engineering experience.",
+  };
   await persistCanonicalSource(
     database,
     source,
@@ -770,6 +777,11 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
     await database.prepare(`SELECT description, summary FROM jobs WHERE external_id='role-1'`)
       .first(),
     { description: first.description, summary: first.summary }
+  );
+  assert.deepEqual(
+    await database.prepare(`SELECT visa_sponsorship AS visa, work_eligibility AS eligibility,
+      min_years AS years, requirements_version AS version FROM jobs WHERE external_id='role-1'`).first(),
+    { visa: "offered", eligibility: "us_persons_only", years: 3, version: 1 }
   );
   assert.deepEqual(
     await database.prepare(

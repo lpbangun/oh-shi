@@ -18,7 +18,7 @@ import { fundingLeadEvidenceInput } from "./funding-discovery";
 import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
-import { buildJobSearchSql, JobSearchError, type JobSearchInput } from "./job-search";
+import { buildJobSearchSql, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -65,7 +65,12 @@ const jobColumns = `
   jobs.snapshot_run_id as snapshotRunId,
   jobs.linkedin_presence_state as linkedInPresenceState,
   jobs.linkedin_evidence_url as linkedInEvidenceUrl,
-  jobs.linkedin_checked_at as linkedInCheckedAt, jobs.description, jobs.summary
+  jobs.linkedin_checked_at as linkedInCheckedAt, jobs.description, jobs.summary,
+  CASE WHEN jobs.requirements_version = 0 THEN 'not_checked'
+    ELSE COALESCE(jobs.visa_sponsorship, 'not_stated') END as visaSponsorship,
+  CASE WHEN jobs.requirements_version = 0 THEN 'not_checked'
+    ELSE COALESCE(jobs.work_eligibility, 'not_stated') END as workEligibility,
+  jobs.min_years as minYearsExperience
 `;
 
 /** Just what hiring scores read: no descriptions, so full-table reads stay small. */
@@ -515,6 +520,13 @@ async function initializeDatabase() {
     ["linkedin_evidence_url", "ALTER TABLE jobs ADD COLUMN linkedin_evidence_url TEXT"],
     ["linkedin_checked_at", "ALTER TABLE jobs ADD COLUMN linkedin_checked_at TEXT"],
     ["description", "ALTER TABLE jobs ADD COLUMN description TEXT"],
+    ["visa_sponsorship", "ALTER TABLE jobs ADD COLUMN visa_sponsorship TEXT"],
+    ["work_eligibility", "ALTER TABLE jobs ADD COLUMN work_eligibility TEXT"],
+    ["min_years", "ALTER TABLE jobs ADD COLUMN min_years REAL"],
+    [
+      "requirements_version",
+      "ALTER TABLE jobs ADD COLUMN requirements_version INTEGER NOT NULL DEFAULT 0",
+    ],
     [
       "linkedin_presence_state",
       `ALTER TABLE jobs ADD COLUMN linkedin_presence_state TEXT NOT NULL DEFAULT 'unknown'
@@ -1246,6 +1258,8 @@ export type JobSearchResult = {
   offset: number;
   limit: number;
   nextOffset: number | null;
+  /** Names in exclude_companies that match no company here. */
+  unknownExcludedCompanies: string[];
 };
 
 /** Execute the public browser/API job contract in D1, including the full count. */
@@ -1257,15 +1271,20 @@ async function locationsInCountry(country: CountryFilter) {
 
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
+  const companiesRead = listCompanies();
+  const excluded = input.excludeCompanies.length
+    ? resolveExcludedCompanies(input.excludeCompanies, await companiesRead)
+    : { ids: [], unknown: [] };
   const plan = buildJobSearchSql(
     input,
     jobColumns,
-    input.country ? await locationsInCountry(input.country) : []
+    input.country ? await locationsInCountry(input.country) : [],
+    excluded.ids
   );
   const [count, rows, companies] = await Promise.all([
     env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
     env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
-    listCompanies(),
+    companiesRead,
   ]);
   const total = Number(count?.total || 0);
   if (input.offset > total && total > 0) {
@@ -1279,6 +1298,7 @@ export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult
     offset: input.offset,
     limit: input.limit,
     nextOffset: input.offset + attached.length < total ? input.offset + attached.length : null,
+    unknownExcludedCompanies: excluded.unknown,
   };
 }
 
