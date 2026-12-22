@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
 import "./design-a.css";
 
@@ -15,19 +16,19 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
   const protocol = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
   const origin = `${protocol}://${host}`;
-  const title = "OH SHI - Startup Hiring Intelligence";
-  const description = "Operational Headquarters for Startup Hiring Intelligence. Verified startup jobs, directional hiring momentum, and evidence confidence from canonical career sources rechecked every 8 hours to 7 days depending on activity.";
   return {
     metadataBase: new URL(origin),
-    title,
-    description,
+    ...pageMeta({
+      title: "OH SHI: startup jobs and hiring signals",
+      description: "Open jobs at startups in the US and Canada, read from the companies' own job boards, with the raises and signals behind them.",
+      path: "/",
+    }),
+    alternates: undefined, // Each page names its own address.
     icons: {
       icon: [{ url: "/favicon.png", type: "image/png", sizes: "512x512" }],
       shortcut: "/favicon.png",
       apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
     },
-    openGraph: { title, description, type: "website", url: origin, images: [{ url: `${origin}/og.png`, width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title, description, images: [`${origin}/og.png`] },
   };
 }
 

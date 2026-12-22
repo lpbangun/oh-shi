@@ -6,6 +6,7 @@ import { countryMark } from "@/lib/job-normalization";
 import { getJobById, getJobListingDates } from "@/lib/data";
 import type { OldJob } from "@/lib/old-link-store";
 import { getOldJob } from "@/lib/old-links";
+import { jobMeta } from "@/lib/page-meta";
 import { postingPlainText } from "@/lib/pay-range";
 import "@/app/home/postings.css";
 
@@ -17,8 +18,8 @@ const dateFmt = (iso: string) =>
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const job = await getJobById(id).catch(() => null);
-  if (job?.company) return { title: `${job.title} at ${job.company.name}` };
-  return { title: "Posting", robots: { index: false } };
+  if (job?.company) return jobMeta(job);
+  return { title: "Posting | OH SHI", robots: { index: false } };
 }
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
