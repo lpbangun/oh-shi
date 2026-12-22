@@ -25,8 +25,6 @@ export type RaisesBand = {
   monthCount: number;
   monthStart: string;
   raises: BandRaise[];
-  /** Companies in the window with live jobs, newest raise first. */
-  hiring: BandRaise[];
   totalUsd: number;
   companyCount: number;
   rolesTotal: number;
@@ -103,7 +101,6 @@ export async function getRaisesBand(db: D1Database, now = new Date()): Promise<R
       monthCount,
       monthStart,
       raises: all.slice(0, 10),
-      hiring: unique.filter((r) => r.openRoles > 0),
       totalUsd: all.reduce((sum, r) => sum + (r.amountUsd || 0), 0),
       companyCount: unique.length,
       rolesTotal: withRoles.reduce((sum, r) => sum + r.openRoles, 0),
