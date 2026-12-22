@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { getJobById } from "@/lib/data";
+import { postingPlainText } from "@/lib/pay-range";
 import "@/app/home/postings.css";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       <div className="po-job-grid">
         <section className="a-card">
           <h2 className="a-h3">About the role</h2>
-          {job.description ? <div className="po-desc" style={{ marginTop: 14 }}>{job.description}</div>
+          {job.description ? <div className="po-desc" style={{ marginTop: 14 }}>{postingPlainText(job.description)}</div>
             : <p className="a-lede" style={{ marginTop: 14 }}>{job.summary}</p>}
           <div className="po-cta">
             <a href={job.canonicalUrl} target="_blank" rel="noreferrer" className="a-btn">Read on the company&apos;s careers page</a>

@@ -148,6 +148,23 @@ export function parseJobSearch(
   };
 }
 
+/**
+ * Yearly pay in thousands, read from the stored label ("$180K–$250K",
+ * "$38–$41/hr", "CA$120K–CA$150K", "$25 - $35 / hourly"). NULL when unknown.
+ * Used only to sort, so Canadian dollars use a fixed rough rate.
+ */
+function annualPaySql(end: "low" | "high") {
+  const pay = "replace(replace(jobs.compensation, 'CA$', '$'), ' - $', '–$')";
+  const figure = end === "low" ? `substr(${pay}, 2)`
+    : `CASE WHEN instr(${pay}, '–$') > 0 THEN substr(${pay}, instr(${pay}, '–$') + 2) ELSE substr(${pay}, 2) END`;
+  return `(CASE WHEN jobs.compensation LIKE '$%' OR jobs.compensation LIKE 'CA$%' THEN
+    CAST(${figure} AS REAL)
+    * CASE WHEN jobs.compensation LIKE '%/hr%' OR jobs.compensation LIKE '%hourly%' THEN 2.08
+      WHEN jobs.compensation LIKE '%/day%' THEN 0.26 WHEN jobs.compensation LIKE '%/wk%' THEN 52
+      WHEN jobs.compensation LIKE '%/mo%' THEN 12 ELSE 1 END
+    * CASE WHEN jobs.compensation LIKE 'CA$%' THEN 0.72 ELSE 1 END END)`;
+}
+
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
     PARTITION BY jobs.company_id
@@ -160,8 +177,8 @@ const ORDER_BY: Record<JobSort, string> = {
   sector: "companies.sector COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   dept: "jobs.role_family COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   loc: "jobs.location COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
-  comp_low: "CASE WHEN jobs.compensation LIKE '$%' THEN jobs.compensation ELSE '~~~~' END ASC, jobs.id ASC",
-  comp_high: "CASE WHEN jobs.compensation LIKE '$%' THEN jobs.compensation ELSE '' END DESC, jobs.id ASC",
+  comp_low: `${annualPaySql("low")} IS NULL, ${annualPaySql("low")} ASC, jobs.id ASC`,
+  comp_high: `${annualPaySql("high")} IS NULL, ${annualPaySql("high")} DESC, jobs.id ASC`,
   recent: "jobs.last_verified_at DESC, jobs.id ASC",
   oldest: "jobs.last_verified_at ASC, jobs.id ASC",
   listed: "jobs.first_seen_at DESC, jobs.id ASC",

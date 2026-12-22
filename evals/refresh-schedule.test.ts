@@ -84,7 +84,7 @@ test("content hash ignores order but sees any written field change", () => {
   assert.notEqual(boardContentHash(a), boardContentHash([job("1"), job("2", "Staff Engineer 2")]));
   assert.notEqual(boardContentHash(a), boardContentHash([job("1")]));
   assert.notEqual(boardContentHash(a), boardContentHash([job("1"), { ...job("2"), location: "New York, NY" }]));
-  assert.match(boardContentHash([]), /^v1:[0-9a-f]{16}:0$/);
+  assert.match(boardContentHash([]), /^v2:[0-9a-f]{16}:0$/);
 });
 
 test("D1: only due boards are picked, unchanged boards skip job writes, failures back off", async (t) => {
