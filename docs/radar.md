@@ -19,7 +19,7 @@ with cron.
 | `profiles` | Reads company homepages for X and LinkedIn links | daily 12:15 (`all-free`) | none |
 | `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
 | `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
-| `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
+| `trackers` | Expected window, next roles, ghost score; freezes and scores the next-role forecasts | daily 12:15 | none |
 | `free-check` | Free raise confirmation (SEC Form D, Google News, company site) and public LinkedIn headcount, with a reliability ledger | daily 14:30 | none; paid Aviato / Blitz per item only if their switches are on (see "Free checks first") |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
@@ -92,8 +92,14 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
   accumulates). Output: start, likely and end dates (p25, median, p75), the
   basis, sample size and confidence. Status is `hiring`, `expected`, `quiet`
   (window passed, no posting) or `no_recent_raise`.
-- **Predicted roles.** Role mix opened in the 120 days after comparable
-  raises, at the most specific level with at least 10 observations.
+- **Next roles.** The 3 roles with the highest chance of a new post in 30 days,
+  plus `early_signal`: the most probable role with no open job (weak evidence).
+  A logistic regression over the company's own board (`lib/radar/next-roles.ts`),
+  for Ashby boards only. `scripts/radar/next-role-fit.ts` tests it on past
+  periods, then writes the parameters with `--write`. It is free. The test of
+  22 December 2026 gave 66% for one of 3 correct, against 63% for the 3 most
+  common roles. The first run of each week stores all probabilities in
+  `next_role_forecasts`. Rows never change, and the job scores them after 30 days.
 - **Ghost.** Neutral posting-health score from 0 (fresh) to 100, with receipts:
   share open over 60 and 90 days, reposts within 30 days (board reposts plus LinkedIn reposts, with job ids, urls and dates), days since the last
   new role, and openings against headcount growth. Needs 3 or more open roles.

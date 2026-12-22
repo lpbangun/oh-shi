@@ -8,6 +8,7 @@ import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
+import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
 import "../../home/longopen.css";
 import { LongOpenLogo } from "../../home/LongOpenLogo";
@@ -185,12 +186,49 @@ const POSTING_SUMMARY: Record<string, string> = {
 };
 const CONFIDENCE_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High" };
 
+const longDate = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+const compared = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
+  const early = forecast.early_signal;
+  return (
+    <div className="a-card rb-ocard is-wide nr">
+      <div className="nr-head">
+        <h3 className="a-h3">Most probable next roles</h3>
+        <span className="a-mono a-muted">new posts by {longDate(forecast.period!.to)}</span>
+      </div>
+      <ol className="nr-list">
+        {forecast.roles.map((item) => (
+          <li key={item.role} className="nr-row">
+            <span className="a-num nr-pct">{item.percent}</span>
+            <div>
+              <b className="nr-role">{item.role}</b>
+              <p>{item.reason}</p>
+            </div>
+            <span className="nr-typical">{compared(item.compared_with_typical)}</span>
+          </li>
+        ))}
+      </ol>
+      {early ? (
+        <div className="nr-early">
+          <span className="a-pill">Early signal, weak evidence</span>
+          {forecast.roles.some((item) => item.role === early.role)
+            ? <p><b>{early.role}</b>, in the list above, has no open job at this company yet.</p>
+            : <p><b>{early.role}</b>: {early.percent}. This company has no open job for this role yet. {compared(early.compared_with_typical)}.</p>}
+        </div>
+      ) : null}
+      <p className="a-small">{forecast.note} <Link href="/how-it-works#next-roles">How we test this</Link></p>
+    </div>
+  );
+}
+
 function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
-  const { raise, expected, roles, posting } = outlook;
+  const { raise, expected, nextRoles, posting } = outlook;
   const window = expected?.window;
   const hasExpected = Boolean(expected && expected.status !== "no_recent_raise" && (window || expected.status === "hiring"));
   const hasPosting = Boolean(posting && posting.receipts?.length);
-  if (!raise && !hasExpected && !roles && !hasPosting) return null;
+  const hasForecast = nextRoles?.status === "forecast";
+  if (!raise && !hasExpected && !hasForecast && !hasPosting) return null;
   return (
     <section className="rb-outlook" aria-labelledby="hiring-outlook-heading">
       <div className="rb-outlook-head">
@@ -198,6 +236,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
         {outlook.computedAt ? <span className="a-mono a-muted">Computed {outlook.computedAt.slice(0, 10)}</span> : null}
       </div>
       <div className="rb-outlook-grid">
+        {hasForecast ? <NextRoles forecast={nextRoles!} /> : null}
         {raise ? (
           <div className="a-card rb-ocard">
             <span className="a-mono rb-k">{raise.roundInferred ? "Latest SEC filing" : "Latest raise"}</span>
@@ -220,15 +259,6 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
                   : `Likely posts between ${window?.start} and ${window?.end}.`}
             </p>
             <p className="a-small">Basis: {expected.basis || "n/a"} (n={expected.sampleSize}) · Confidence {CONFIDENCE_LABEL[expected.confidence] || expected.confidence}</p>
-          </div>
-        ) : null}
-        {roles ? (
-          <div className="a-card rb-ocard">
-            <span className="a-mono rb-k">Predicted top roles</span>
-            <ul className="rb-chips">
-              {roles.roles.map((item) => <li key={item.role} className="a-pill">{item.role} ({Math.round(item.share * 100)}%)</li>)}
-            </ul>
-            <p className="a-small">Basis: {roles.basis} (n={roles.sampleSize})</p>
           </div>
         ) : null}
         {hasPosting && posting ? (

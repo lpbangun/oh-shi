@@ -8,6 +8,9 @@ Notable changes to OH SHI are recorded here. The format follows
 
 ### Added
 
+- Next-role forecast on company pages, in the API and in MCP: the 3 most probable roles for new
+  posts in 30 days, a weaker early signal, and weekly frozen forecasts. `next_roles` replaces
+  `predicted_roles`, which used an untested method.
 - Deterministic natural-language job search across the public API and job board.
 - A persistent GitHub repository link in the site header.
 

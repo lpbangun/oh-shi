@@ -35,7 +35,7 @@ import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
-import { classifyTitles } from "../../lib/radar/roles";
+import { freezeForecast, scoreForecasts, type FrozenForecast } from "../../lib/radar/next-roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
 import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
@@ -783,15 +783,28 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
   return { provider, companies: targets.length, snapshots: rows.length, stored: await write("headcount", rows) };
 }
 
-async function runTrackers(companies: Company[], llm: LlmDeps) {
+/** Saves this week's forecasts before the outcome is known, and scores those whose 30 days are over. */
+async function freezeAndScoreNextRoles(companies: Company[], jobs: ContextJob[]) {
+  try {
+    const byCompany = new Map<string, ContextJob[]>();
+    for (const job of jobs) byCompany.set(job.companyDomain, [...(byCompany.get(job.companyDomain) || []), job]);
+    const frozen = companies.flatMap((company) => freezeForecast(company.domain, byCompany.get(company.domain) || [], company.sector, now) || []);
+    const due = await context<FrozenForecast>("next-role-forecasts");
+    return { frozen: await write("next_role_forecasts", frozen), score: due.length ? scoreForecasts(due, byCompany, now) : "no forecast is 30 days old yet" };
+  } catch (error) {
+    // The site may still run a version without this table. The trackers must not fail for that.
+    return { skipped: (error as Error).message.slice(0, 160) };
+  }
+}
+
+async function runTrackers(companies: Company[]) {
   const [jobs, raises, headcount, linkedin] = await Promise.all([
     context<ContextJob>("jobs"),
     context<ContextRaise>("raises"),
     context<{ companyDomain: string; observedOn: string; employeeCount: number }>("headcount"),
     context<LinkedInRepostRow>("linkedin-postings"),
   ]);
-  const roles = await classifyTitles([...new Set(jobs.map((item) => item.title))], llm);
-  const snapshots = computeTrackers({ companies, jobs, raises, headcount, roles, linkedin, now });
+  const snapshots = computeTrackers({ companies, jobs, raises, headcount, linkedin, now });
   counters.raisedNoBoard = raisedWithoutBoard(companies, raises, now);
   // Ghost check: are a sample of long-open postings really still open?
   const old = oldPostingSample(jobs, now, 10, runKey.slice(0, 22));
@@ -811,6 +824,7 @@ async function runTrackers(companies: Company[], llm: LlmDeps) {
     expected: snapshots.filter((item) => item.expected.status === "expected").length,
     scored_ghost: snapshots.filter((item) => item.ghost.score !== null).length,
     stored: await write("trackers", snapshots),
+    next_roles: await freezeAndScoreNextRoles(companies, jobs),
   };
 }
 
@@ -1054,7 +1068,7 @@ async function main() {
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "free-check") await run("free-check", () => runFreeCheckJob(companies));
-  if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
+  if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
   await ledger.save();

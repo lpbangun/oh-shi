@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { forecastNextRoles } from "../lib/radar/next-roles";
 
 const token = process.env.INGEST_TOKEN || "e2e-local-token";
 const today = new Date().toISOString().slice(0, 10);
@@ -33,7 +34,10 @@ test.describe("raise radar pages", () => {
     expect((await post(request, "trackers", [{
       companyDomain: "cognition.ai", companyName: "Cognition", modelVersion: "e2e",
       expected: { status: "expected", raiseDate: daysAgo(10), roundType: "series_a", window: { start: daysAgo(-5), likely: daysAgo(-12), end: daysAgo(-30) }, basis: "industry+round (n=12)", sampleSize: 12, confidence: "medium" },
-      roles: { basis: "round", sampleSize: 40, roles: [{ role: "Founding engineer", share: 0.5 }] },
+      roles: forecastNextRoles([
+        { id: "job_ashby_1", title: "Account Executive", publishedAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), closedAt: null },
+        { id: "job_ashby_2", title: "Senior Account Executive", publishedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), closedAt: null },
+      ], "Artificial Intelligence", new Date()),
       ghost: { score: 42, label: "mixed", openJobs: 4, receipts: [{ metric: "open_over_90_days", value: "2/4", detail: "Open roles first seen more than 90 days ago.", examples: ["https://example.com/job/1"] }] },
     }])).status()).toBe(202);
   });
@@ -61,7 +65,14 @@ test.describe("raise radar pages", () => {
     await expect(outlook).toBeVisible();
     await expect(outlook).toContainText("Posting health");
     await expect(outlook).toContainText("Open more than 90 days");
-    await expect(outlook).toContainText("Founding engineer");
+    await expect(outlook.getByRole("heading", { name: "Most probable next roles" })).toBeVisible();
+    await expect(outlook.locator(".nr-row")).toHaveCount(3);
+    await expect(outlook.locator(".nr-row").first()).toContainText("Account executive / sales");
+    await expect(outlook.locator(".nr-early")).toContainText("weak evidence");
+    const mcp = await page.request.post("/api/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_trackers", arguments: { company: "cognition.ai" } } } });
+    const tracker = JSON.parse((await mcp.json()).result.content[0].text);
+    expect(tracker.next_roles.roles).toHaveLength(3);
+    expect(tracker.predicted_roles).toBeUndefined();
     await expect(outlook).not.toContainText(/ghost/i);
   });
 });

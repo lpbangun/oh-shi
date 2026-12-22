@@ -109,7 +109,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     }] : []),
     {
       name: "get_company",
-      description: "One company with its open jobs, latest raise, Expected-hiring window, predicted roles and ghost-posting metrics.",
+      description: "One company with its open jobs, latest raise, Expected-hiring window, next roles and ghost-posting metrics. tracker.next_roles gives the 3 roles that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable role with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
       inputSchema: { type: "object", required: ["company"], properties: { company: str("Company slug, id or domain") } },
       run: (args) => handlers.getCompany(String(args.company || "")),
     },
@@ -132,7 +132,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     {
       name: "get_trackers",
-      description: "Hiring trackers. view=expected lists companies likely to start posting soon; view=ghost lists the most stale-looking job boards with receipts. Pass company for one company.",
+      description: "Hiring trackers. view=expected lists companies likely to start posting soon; view=ghost lists the most stale-looking job boards with receipts. Each company has next_roles: the 3 most probable roles for its next posts in 30 days, plus early_signal (weak evidence) for a role that is not listed. Pass company for one company.",
       inputSchema: { type: "object", properties: { company: str("Company domain"), view: { type: "string", enum: ["expected", "ghost"] }, limit: int("Results, default 25") } },
       run: (args) => handlers.getTrackers({
         company: typeof args.company === "string" && args.company ? args.company : undefined,
