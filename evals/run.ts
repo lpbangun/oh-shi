@@ -39,3 +39,4 @@ import "./free-check.test";
 import "./refresh-schedule.test";
 import "./refresh-alarms.test";
 import "./pay-range.test";
+import "./radar-funding-stage.test";
