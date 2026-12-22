@@ -15,7 +15,7 @@ import { matchSql, normalizedSql, parseQueryMatch, rankSql } from "./job-query-m
 import { PAY_UNKNOWN } from "./pay-range";
 
 export const JOB_SORTS = [
-  "signal", "posted", "title", "title_desc", "company", "company_desc", "sector",
+  "signal", "newest_match", "posted", "title", "title_desc", "company", "company_desc", "sector",
   "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest",
 ] as const;
 
@@ -43,6 +43,8 @@ export type JobSearchInput = {
   newSince: string | null;
   /** Posted by the employer. Jobs without a posting date do not match. */
   postedSince: string | null;
+  /** True when the caller named no period and the default one was used. */
+  usedDefaultPeriod: boolean;
   stage: string | null;
   /** What the posting says about visa sponsorship. */
   visa: VisaFilter | null;
@@ -96,7 +98,7 @@ function boundedInteger(
 
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
-  "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "stage", "sort",
+  "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "posted_within_days", "stage", "sort",
   "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
@@ -118,7 +120,7 @@ function placeName(value: string | null) {
 
 export function parseJobSearch(
   params: URLSearchParams,
-  options: { defaultLimit?: number; allowPage?: boolean; allowOffset?: boolean } = {}
+  options: { defaultLimit?: number; allowPage?: boolean; allowOffset?: boolean; defaultPostedDays?: number; defaultSort?: JobSort } = {}
 ): JobSearchInput {
   const statusRaw = one(params, "status");
   const includeClosedRaw = one(params, "include_closed");
@@ -142,7 +144,7 @@ export function parseJobSearch(
   if (!["verified_open", "verified_closed", "all"].includes(status)) {
     throw new JobSearchError("status must be verified_open, verified_closed, or all.");
   }
-  const sortRaw = one(params, "sort") || "signal";
+  const sortRaw = one(params, "sort") || options.defaultSort || "signal";
   if (!(JOB_SORTS as readonly string[]).includes(sortRaw)) {
     throw new JobSearchError(`sort must be one of: ${JOB_SORTS.join(", ")}.`);
   }
@@ -171,7 +173,16 @@ export function parseJobSearch(
     return new Date(Date.parse(value)).toISOString();
   };
   const newSince = since("new_since");
-  const postedSince = since("posted_since");
+  const newSinceAsked = newSince || natural?.filters.new_since || null;
+  if (params.has("posted_since") && params.has("posted_within_days")) {
+    throw new JobSearchError("Use posted_since or posted_within_days, not both.");
+  }
+  const days = params.has("posted_within_days") ? boundedInteger(params, "posted_within_days", 0, 0, 3650) : null;
+  const daysAgo = (count: number) => new Date(Date.now() - count * 86_400_000).toISOString();
+  const postedAsked = since("posted_since") || (days ? daysAgo(days) : null) ||
+    (days === null ? natural?.filters.posted_since : null) || null;
+  const usedDefaultPeriod = Boolean(options.defaultPostedDays) && days === null && !postedAsked && !newSinceAsked;
+  const postedSince = usedDefaultPeriod ? daysAgo(options.defaultPostedDays!) : postedAsked;
   const roleFamilyRaw = one(params, "role_family") || natural?.filters.role_family;
   const roleFamily = roleFamilyRaw ? normalizeRoleFamily(roleFamilyRaw) : null;
   if (roleFamilyRaw && !roleFamily) {
@@ -225,8 +236,9 @@ export function parseJobSearch(
     employmentType,
     provider: one(params, "provider"),
     investor: one(params, "investor"),
-    newSince: newSince || natural?.filters.new_since || null,
-    postedSince: postedSince || natural?.filters.posted_since || null,
+    newSince: newSinceAsked,
+    postedSince,
+    usedDefaultPeriod,
     stage: one(params, "stage") || natural?.filters.stage || null,
     visa,
     hideNoSponsorship: flag("hide_no_sponsorship"),
@@ -269,6 +281,7 @@ const ORDER_BY: Record<JobSort, string> = {
     PARTITION BY jobs.company_id
     ORDER BY jobs.first_seen_at DESC, jobs.id ASC
   ) ASC, companies.hiring_score DESC, companies.name COLLATE NOCASE ASC, jobs.id ASC`,
+  newest_match: "jobs.published_at IS NULL, jobs.published_at DESC, jobs.id ASC",
   posted: "jobs.published_at IS NULL, jobs.published_at DESC, jobs.id ASC",
   title: "jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   title_desc: "jobs.title COLLATE NOCASE DESC, jobs.id ASC",
@@ -359,7 +372,11 @@ export function buildJobSearchSql(
     where.push("jobs.compensation NOT IN (?, '')");
     bindings.push(PAY_UNKNOWN);
   }
-  if (input.employmentType) {
+  if (input.employmentType === "Internship") {
+    // Boards say "Intern", "FullTime" or nothing, so the title counts too.
+    const title = `(' ' || ${normalizedSql("jobs.title")} || ' ')`;
+    where.push(`(LOWER(jobs.employment_type) LIKE 'intern%' OR instr(${title}, ' intern ') > 0 OR instr(${title}, ' internship ') > 0)`);
+  } else if (input.employmentType) {
     where.push(
       "LOWER(REPLACE(REPLACE(REPLACE(jobs.employment_type, '-', ''), ' ', ''), '_', '')) = " +
       "LOWER(REPLACE(REPLACE(REPLACE(?, '-', ''), ' ', ''), '_', ''))"
@@ -405,8 +422,8 @@ export function buildJobSearchSql(
   }
   const predicate = where.length ? ` WHERE ${where.join(" AND ")}` : "";
   const from = " FROM jobs JOIN companies ON companies.id=jobs.company_id";
-  // Only the default order ranks by relevance; an explicit sort is kept as asked.
-  const ranked = input.sort === "signal" && input.rankText ? parseQueryMatch(input.rankText) : [];
+  // Only these orders rank by relevance; any other sort is kept as asked.
+  const ranked = ["signal", "newest_match"].includes(input.sort) && input.rankText ? parseQueryMatch(input.rankText) : [];
   const rank = ranked.length ? rankSql(normalizedSql("jobs.title"), normalizedSql("companies.name"), ranked) : null;
   return {
     countSql: `SELECT COUNT(*) AS total${from}${predicate}`,

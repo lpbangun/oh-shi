@@ -19,6 +19,8 @@ const JOBS: Array<[title: string, company: string, family: string, location: str
   ["Account Executive", "Ramp", "GTM", "New York", "2026-12-21"],
   ["Product Specialist, Ramps", "Mesh", "Product", "New York", "2026-12-21"],
   ["Backend Engineer", "Mesh", "Engineering", "Remote - US", null],
+  ["Robotics Engineering Intern", "Mesh", "Engineering", "Boston", null],
+  ["Engineer, Internal Tools", "Mesh", "Engineering", "Boston", null],
 ];
 
 test("job search ranks real titles first, inside D1's limits", async (t) => {
@@ -52,10 +54,15 @@ test("job search ranks real titles first, inside D1's limits", async (t) => {
   assert.equal((await find({ q: "SDR" })).length, 2);
   assert.equal((await find({ q: "ramp" }))[0], "Account Executive");
   assert.deepEqual((await find({ q: "chief of staff or backend engineer" })).length, 3);
-  assert.equal((await find({ q: "engineering jobs" })).length, 2);
+  assert.equal((await find({ q: "engineering jobs" })).length, 4);
   // published_at, not first_seen_at: every row here was first seen today.
   assert.deepEqual((await find({ posted_since: "2026-12-19", role_family: "GTM" })).sort(), ["Account Executive", "Business Development Representative"]);
   assert.equal((await find({ stage: "Series D" })).length, 3);
+  // Most boards label these jobs "FullTime" or nothing; "Internal" is not an intern.
+  assert.deepEqual(await find({ q: "engineering intern" }), ["Robotics Engineering Intern"]);
+  // Best match first, then newest: the older exact title still leads.
+  assert.deepEqual(await find({ q: "sales development representative", sort: "newest_match" }), ["Sales Development Representative", "Business Development Representative"]);
+  assert.deepEqual((await find({ role_family: "GTM", sort: "newest_match" }))[0], "Account Executive");
   // D1 refused this one before: "LIKE or GLOB pattern too complex".
   await find({ q: "data engineer, account executive, finance or legal counsel, office manager, mechanical engineer or nurse jobs, plus analytics, partnerships, community and customer success manager in Boston", location: "a very long place name that is longer than the fifty bytes D1 allows" });
   await find({ q: "o'brien \"); DROP TABLE jobs; -- % _ é 日本" });
@@ -76,6 +83,21 @@ test("natural-language search reads titles, stages, places and posting dates", (
   assert.equal(stage.company, null);
   assert.equal(stage.q, "founding engineer fintech");
   assert.equal(parse("engineer at Cognition").company, "Cognition");
+});
+
+test("an agent's search looks back 14 days unless it names a period", () => {
+  const ask = (query: Record<string, string>) => parseJobSearch(new URLSearchParams(query), { defaultPostedDays: 14, defaultSort: "newest_match" });
+  const age = (iso: string | null) => Math.round((Date.now() - Date.parse(iso!)) / 86_400_000);
+  const plain = ask({ q: "chief of staff" });
+  assert.equal(age(plain.postedSince), 14);
+  assert.equal(plain.usedDefaultPeriod, true);
+  assert.equal(plain.sort, "newest_match");
+  assert.equal(ask({ posted_within_days: "0" }).postedSince, null);
+  assert.equal(age(ask({ posted_within_days: "3" }).postedSince), 3);
+  assert.equal(ask({ q: "sales jobs posted in the last 7 days" }).usedDefaultPeriod, false);
+  assert.equal(ask({ new_since: "2026-12-01" }).postedSince, null);
+  assert.equal(parseJobSearch(new URLSearchParams({ q: "chief of staff" })).postedSince, null, "the website and the API keep every job");
+  assert.throws(() => ask({ posted_since: "2026-12-01", posted_within_days: "3" }));
 });
 
 test("MCP answers stay small and tools are marked read-only", async () => {

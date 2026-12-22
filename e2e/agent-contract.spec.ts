@@ -37,9 +37,15 @@ test.describe("unified agent contract", () => {
     expect(kept.unknown_excluded_companies).toEqual(["No Such Company"]);
     expect((await request.get("/api/v1/intelligence?view=jobs&visa=maybe")).status()).toBe(400);
 
+    const short = await (await request.get("/api/v1/intelligence?view=jobs&format=short&posted_within_days=0&limit=5")).json();
+    expect(short.jobs).toHaveLength(5);
+    expect(short.next_offset).toBe(5);
+    expect(JSON.stringify(short).length).toBeLessThan(6_000);
+    expect(short.jobs[0]).not.toHaveProperty("description");
+
     const reply = await (await request.post("/api/mcp", { data: {
       jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "search_jobs", arguments: { hide_no_sponsorship: true, max_years: 50, exclude_companies: [company.name] } },
+      params: { name: "search_jobs", arguments: { posted_within_days: 0, hide_no_sponsorship: true, max_years: 50, exclude_companies: [company.name] } },
     } })).json();
     const answer = JSON.parse(reply.result.content[0].text);
     expect(answer.total).toBeGreaterThan(0);
