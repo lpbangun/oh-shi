@@ -20,6 +20,7 @@ import { fundingLeadEvidenceInput } from "./funding-discovery";
 import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
+import { findPlace } from "./places";
 import { buildJobSearchSql, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
@@ -1269,19 +1270,22 @@ export type JobSearchResult = {
 };
 
 /** Execute the public browser/API job contract in D1, including the full count. */
-async function locationsInCountry(country: CountryFilter) {
+async function distinctLocations() {
   const rows = await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>();
-  return rows.results.map((row) => row.location)
-    .filter((location) => matchesCountryFilter(location, country));
+  return rows.results.map((row) => row.location);
 }
 
 async function readJobSearchPlan(input: JobSearchInput, columns: string) {
-  const [countryLocations, companies] = await Promise.all([
-    input.country ? locationsInCountry(input.country) : [],
+  const country = input.country;
+  const place = findPlace(input.location);
+  const [locations, companies] = await Promise.all([
+    country || place ? distinctLocations() : [],
     input.excludeCompanies.length ? listCompanies() : [],
   ]);
   const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
-  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids), excluded };
+  const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
+  const placeLocations = place ? locations.filter((location) => place.pattern.test(location)) : null;
+  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids, placeLocations), excluded };
 }
 
 /** The SQL for a job search, with its country and excluded companies looked up. */

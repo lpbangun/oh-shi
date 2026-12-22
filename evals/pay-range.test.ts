@@ -96,6 +96,7 @@ test("D1: backfill fills only unknown pay, and pay sorts by value", async (t) =>
     ["a", "See posting", "Salary: $90,000 - $120,000"], ["b", "See posting", "No pay."],
     ["c", "$50K - $100K + 1.00% equity", "Salary: $1,000,000"], ["d", "$100–$110/hr", ""],
     ["e", "CA$120K–CA$140K", ""], ["f", "$180K–$250K", ""],
+    ["g", "$900 once, about 8 a month", ""],
   ];
   await database.batch(rows.map((row) => database.prepare("INSERT INTO jobs VALUES (?, ?, ?)").bind(...row)));
   const first = await backfillPayRanges(database, "", 1);
@@ -108,6 +109,6 @@ test("D1: backfill fills only unknown pay, and pay sorts by value", async (t) =>
     return (await database.prepare(`SELECT id FROM jobs ${clause}`).all<{ id: string }>())
       .results.map((row) => row.id).join("");
   };
-  assert.equal(await order("comp_high"), "fdaecb");
-  assert.equal(await order("comp_low"), "ceafdb");
+  assert.equal(await order("comp_high"), "fdaecbg");
+  assert.equal(await order("comp_low"), "ceafdbg");
 });
