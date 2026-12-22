@@ -538,6 +538,10 @@ async function initializeDatabase() {
   for (const [column, statement] of jobProvenanceColumns) {
     if (!jobColumnNames.has(column)) await env.DB.prepare(statement).run();
   }
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS job_vectors (job_id TEXT PRIMARY KEY NOT NULL, source_key TEXT NOT NULL, vector TEXT NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_free_usage (day TEXT PRIMARY KEY NOT NULL, neurons REAL NOT NULL)"),
+  ]);
   const observationInfo = await env.DB.prepare("PRAGMA table_info(job_observations)")
     .all<{ name: string }>();
   if (!observationInfo.results.some((column) => column.name === "description")) {
@@ -1269,18 +1273,25 @@ async function locationsInCountry(country: CountryFilter) {
     .filter((location) => matchesCountryFilter(location, country));
 }
 
+async function readJobSearchPlan(input: JobSearchInput, columns: string) {
+  const [countryLocations, companies] = await Promise.all([
+    input.country ? locationsInCountry(input.country) : [],
+    input.excludeCompanies.length ? listCompanies() : [],
+  ]);
+  const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
+  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids), excluded };
+}
+
+/** The SQL for a job search, with its country and excluded companies looked up. */
+export async function planJobSearch(input: JobSearchInput, columns: string) {
+  await ensureDatabase();
+  return readJobSearchPlan(input, columns);
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
   const companiesRead = listCompanies();
-  const excluded = input.excludeCompanies.length
-    ? resolveExcludedCompanies(input.excludeCompanies, await companiesRead)
-    : { ids: [], unknown: [] };
-  const plan = buildJobSearchSql(
-    input,
-    jobColumns,
-    input.country ? await locationsInCountry(input.country) : [],
-    excluded.ids
-  );
+  const { excluded, ...plan } = await readJobSearchPlan(input, jobColumns);
   const [count, rows, companies] = await Promise.all([
     env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
     env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),

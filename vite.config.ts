@@ -35,6 +35,8 @@ const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   vars: localVars,
+  // Search by meaning. Without it, the search uses words only.
+  ...(process.env.CLOUDFLARE_AI === "1" ? { ai: { binding: "AI" } } : {}),
   d1_databases: d1
     ? [
         {

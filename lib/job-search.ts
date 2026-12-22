@@ -56,6 +56,8 @@ export type JobSearchInput = {
   maxYears: number | null;
   /** Names, slugs or domains that the caller does not want to see. */
   excludeCompanies: string[];
+  /** Set by the server only: search inside these job ids. */
+  jobIds?: string[];
   /** Title words used to rank; also set when they became a role family. */
   rankText: string | null;
   /** What q was understood to mean, for the caller to check. */
@@ -415,6 +417,10 @@ export function buildJobSearchSql(
   if (input.maxYears !== null) {
     where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
     bindings.push(input.maxYears);
+  }
+  if (input.jobIds) {
+    where.push("jobs.id IN (SELECT value FROM json_each(?))");
+    bindings.push(JSON.stringify(input.jobIds));
   }
   if (excludedCompanyIds.length) {
     where.push("jobs.company_id NOT IN (SELECT value FROM json_each(?))");

@@ -577,3 +577,16 @@ export const changes = sqliteTable("changes", {
   index("changes_occurred_idx").on(sql`${table.occurredAt} DESC`),
   index("changes_entity_idx").on(table.entityId, table.occurredAt),
 ]);
+
+/** One set of numbers per open job, for search by meaning (lib/meaning-search.ts). */
+export const jobVectors = sqliteTable("job_vectors", {
+  jobId: text("job_id").primaryKey(),
+  sourceKey: text("source_key").notNull(),
+  vector: text("vector").notNull(),
+});
+
+/** Free Workers AI allowance booked per UTC day. */
+export const aiFreeUsage = sqliteTable("ai_free_usage", {
+  day: text("day").primaryKey(),
+  neurons: real("neurons").notNull(),
+});

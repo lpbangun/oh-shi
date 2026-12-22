@@ -21,6 +21,8 @@ env:
   CLOUDFLARE_WORKER_NAME: ohshi
   CLOUDFLARE_D1_DATABASE_NAME: ohshi-db
   CLOUDFLARE_D1_DATABASE_ID: 13cfa32c-5200-42f7-b6e5-204077117250
+  # Search by meaning (lib/meaning-search.ts). Free allowance only.
+  CLOUDFLARE_AI: "1"
 
 jobs:
   deploy:
