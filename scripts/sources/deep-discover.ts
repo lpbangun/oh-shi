@@ -10,14 +10,17 @@
  *   DEEP_DRY_RUN=1, and the registry flags (SOURCE_ADAPTERS, SOURCE_ADAPTERS_OFF,
  *   SOURCE_PAID, SOURCE_BUDGET_USD, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE).
  * Paid page reader (last step): SOURCE_PAID=1 and SOURCE_PAGE_READER=1, TREG_TOKEN,
- *   SOURCE_PAGE_READER_MONTHLY_USD (0.50). Spend goes to the radar spend ledger.
+ *   PAID_MONTHLY_CAP_USD / TREG_MONTHLY_CAP_USD / PAID_STEPS_OFF. Calls go through
+ *   tregCall: the "page-reader" step in TREG_STEPS caps it at $0.50 a month, and
+ *   each cent goes to the radar spend ledger.
  *
  * Order: free finders for every company, then a slow retry of the ones that
  * hit a 429, then the paid finders only for companies still not placed.
  */
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
-import { PAGE_READER_ENDPOINT } from "../../lib/sources/adapters";
-import { loadYcDirectory, makeContext, monthSpentUsd, nodeAdapters, pageReaderRunCap, pool, retryRateLimited, summary, ycIdentity } from "./shared";
+import { tregConfigFromEnv } from "../../lib/radar/treg";
+import { openRunLedger, type RunLedger } from "../radar/ledger";
+import { loadYcDirectory, makeContext, nodeAdapters, pool, retryRateLimited, summary, ycIdentity } from "./shared";
 
 type QueueItem = { domain: string; companyName: string; websiteUrl: string; careersUrl: string | null };
 
@@ -49,11 +52,13 @@ async function main() {
   const free = adapters.filter((adapter) => adapter.tier === "free");
   const paid = adapters.filter((adapter) => adapter.tier === "paid");
   const context = makeContext();
-  if (paid.some((adapter) => adapter.id === "page-reader")) {
-    const monthly = Number(process.env.SOURCE_PAGE_READER_MONTHLY_USD) || 0.5;
-    const spent = await monthSpentUsd(baseUrl, token, PAGE_READER_ENDPOINT);
-    context.spend.capUsd = pageReaderRunCap(context.spend.capUsd, monthly, spent);
-    console.log(`page reader: spent $${spent.toFixed(4)} of $${monthly} this month; run cap $${context.spend.capUsd.toFixed(4)}`);
+  const runId = process.env.GITHUB_RUN_ID || new Date().toISOString();
+  let ledger: RunLedger | null = null;
+  const tregConfig = tregConfigFromEnv(process.env);
+  if (paid.length && tregConfig) {
+    ledger = await openRunLedger({ runKey: `deep-discover:${runId}`, env: process.env });
+    context.treg = { config: tregConfig, ledger };
+    console.log(`paid calls this month: $${(await ledger.spentTotal()).toFixed(4)} of $${ledger.totalCapUsd} shared cap; run cap $${context.spend.capUsd}`);
   }
   console.log(`queue=${rows.length} adapters=${adapters.map((adapter) => adapter.id).join(",")}`);
   const results: ResolveResult[] = [];
@@ -105,19 +110,18 @@ async function main() {
       for (const { outcome } of batch) outcomes[outcome] = (outcomes[outcome] || 0) + 1;
     }
   }
-  const paidRuns = results.flatMap((result) => result.runs).filter((run) => run.costUsd > 0);
-  if (paidRuns.length && process.env.DEEP_DRY_RUN !== "1") {
-    const providers: Record<string, string> = { "page-reader": PAGE_READER_ENDPOINT, "treg-job-index": "treg.companies.jobs.search" };
-    const rows: Record<string, { kind: "treg"; provider: string; usd: number; units: number }> = {};
-    for (const run of paidRuns) {
-      const provider = providers[run.adapter] || run.adapter;
-      rows[provider] ||= { kind: "treg", provider, usd: 0, units: 0 };
-      rows[provider].usd += run.costUsd;
-      rows[provider].units += 1;
-    }
+  if (ledger && process.env.DEEP_DRY_RUN !== "1") {
+    await ledger.save().catch((error) => console.warn(`spend save failed: ${(error as Error).message}`));
+  }
+  // treg-job-index calls Treg with a plain fetch (off by default); record its cost under its own run key.
+  const indexRuns = results.flatMap((result) => result.runs).filter((run) => run.adapter === "treg-job-index" && run.costUsd > 0);
+  if (indexRuns.length && process.env.DEEP_DRY_RUN !== "1") {
     const response = await fetch(`${baseUrl}/api/internal/radar/import`, {
       method: "POST", headers,
-      body: JSON.stringify({ kind: "spend", run_key: `deep-discover:${process.env.GITHUB_RUN_ID || new Date().toISOString()}`, records: Object.values(rows) }),
+      body: JSON.stringify({ kind: "spend", run_key: `deep-discover-job-index:${runId}`, records: [{
+        kind: "treg", provider: "treg.companies.jobs.search",
+        usd: indexRuns.reduce((sum, run) => sum + run.costUsd, 0), units: indexRuns.length,
+      }] }),
       signal: AbortSignal.timeout(60_000),
     });
     if (!response.ok) console.warn(`spend record failed: HTTP ${response.status}`);

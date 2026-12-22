@@ -49,6 +49,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   const country = params.get("country")?.trim();
   if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
+  if (params.get("pay") === "1") search.set("has_pay", "true");
   const sort = params.get("sort") === "listed_oldest" ? "listed_oldest" : "listed";
   search.set("sort", sort);
   const days = params.get("days") ? Math.min(3650, Math.max(1, Number(params.get("days")) || 0)) : defaults.days;

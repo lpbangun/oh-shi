@@ -249,6 +249,9 @@ test("page reader is off unless both SOURCE_PAID and SOURCE_PAGE_READER are 1", 
 
 test("page reader checks /careers for free, reads it once, and keeps only the company's own boards", async () => {
   const { paidPageReaderAdapter } = await import("../lib/sources/adapters");
+  const { tregConfigFromEnv } = await import("../lib/radar/treg");
+  const { memorySpendLedger } = await import("../lib/radar/spend");
+  const ledger = memorySpendLedger();
   const seen: Array<{ url: string; body?: string }> = [];
   const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -267,7 +270,7 @@ test("page reader checks /careers for free, reads it once, and keeps only the co
   }) as typeof fetch;
   const finding = await paidPageReaderAdapter.find(
     { name: "Ember", domain: "ember.example", websiteUrl: "https://ember.example", careersUrl: null, ycSlug: "ember-ai" },
-    context(fetcher, { TREG_TOKEN: "t" }),
+    { ...context(fetcher), treg: { config: tregConfigFromEnv({ TREG_TOKEN: "t" })!, ledger } },
   );
   assert.deepEqual(finding.evidenceUrls.sort(), [
     "https://jobs.ashbyhq.com/ember/123",
@@ -277,9 +280,10 @@ test("page reader checks /careers for free, reads it once, and keeps only the co
   const call = seen.find((item) => item.url.includes("treg.to"))!;
   assert.deepEqual(JSON.parse(call.body!), { url: "https://www.ember.example/jobs", formats: { markdown: true } });
   assert.match(finding.note || "", /1 other-company board links dropped/);
+  assert.deepEqual(ledger.entries.map((entry) => [entry.provider, entry.usd]), [["branddev.web.scrape", 0.002534]]);
 });
 
-test("page reader without a Treg token makes no call", async () => {
+test("page reader without Treg deps makes no call", async () => {
   const { paidPageReaderAdapter } = await import("../lib/sources/adapters");
   let calls = 0;
   const finding = await paidPageReaderAdapter.find(
@@ -290,12 +294,28 @@ test("page reader without a Treg token makes no call", async () => {
   assert.equal(finding.costUsd, 0);
 });
 
-test("page reader run budget never passes the monthly cap", async () => {
-  const { pageReaderRunCap } = await import("../scripts/sources/shared");
-  assert.equal(pageReaderRunCap(0.1, 0.5, 0), 0.1);
-  assert.ok(Math.abs(pageReaderRunCap(0.1, 0.5, 0.45) - 0.05) < 1e-9);
-  assert.equal(pageReaderRunCap(0.1, 0.5, 0.6), 0);
-  assert.equal(pageReaderRunCap(0.1, 0.5, Number.POSITIVE_INFINITY), 0);
+test("page reader stops at its $0.50 step cap or when its step is off, before any Treg call", async () => {
+  const { paidPageReaderAdapter } = await import("../lib/sources/adapters");
+  const { TREG_STEPS, tregConfigFromEnv } = await import("../lib/radar/treg");
+  const { memorySpendLedger } = await import("../lib/radar/spend");
+  assert.deepEqual(TREG_STEPS["branddev.web.scrape"], { step: "page-reader", usdPerCall: 0.0026, monthlyCapUsd: 0.5 });
+  const company = { name: "A", domain: "a.example", websiteUrl: "https://a.example", careersUrl: "https://a.example/careers", ycSlug: null };
+  for (const [env, opening] of [
+    [{ TREG_TOKEN: "t" }, { treg: 0.499, byProvider: [{ provider: "branddev.web.scrape", usd: 0.499 }] }],
+    [{ TREG_TOKEN: "t", PAID_STEPS_OFF: "page-reader" }, {}],
+  ] as Array<[Record<string, string>, Parameters<typeof memorySpendLedger>[0]]>) {
+    let tregCalls = 0;
+    const fetcher = (async (input: string | URL | Request) => {
+      if (String(input).includes("treg.to")) tregCalls += 1;
+      return notFound();
+    }) as typeof fetch;
+    const ctx = { ...context(fetcher), spend: { usd: 0, capUsd: 0.1 }, treg: { config: tregConfigFromEnv(env)!, ledger: memorySpendLedger(opening) } };
+    const finding = await paidPageReaderAdapter.find(company, ctx);
+    assert.equal(tregCalls, 0);
+    assert.equal(finding.costUsd, 0);
+    assert.match(finding.note || "", /skipped/);
+    assert.equal(ctx.spend.capUsd, 0);
+  }
 });
 
 test("FinSMEs home page Markdown becomes feed items with country and date", async () => {

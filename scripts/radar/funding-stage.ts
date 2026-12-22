@@ -21,7 +21,8 @@ import {
   type CompanyFundingRecord, type StageCompany, type StageEvidence, type StageRaise,
 } from "../../lib/radar/funding-stage";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
-import { memorySpendLedger, summarizeSpend } from "../../lib/radar/spend";
+import { paidStepsOff, summarizeSpend } from "../../lib/radar/spend";
+import { openRunLedger } from "./ledger";
 
 const env = process.env;
 const flag = (name: string) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
@@ -92,10 +93,11 @@ async function apply() {
 }
 
 async function lookUp() {
+  const off = paidStepsOff(env);
+  if (off.has("funding-stage") || off.has("llm")) { console.log("PAID_STEPS_OFF stops this job; nothing was looked up."); return; }
   const key = required("TINYFISH_API_KEY");
   // LLM spend so far this month comes first, so the monthly budget holds.
-  const spend = await api<{ totals: { llm: number; treg: number } }>("/api/internal/radar/context?part=spend");
-  const ledger = memorySpendLedger(spend.totals);
+  const ledger = await openRunLedger({ runKey, env });
   const config = llmConfigFromEnv(env);
   if (!config) throw new Error("LLM_API_KEY is required");
   const errors: Record<string, number> = {};
@@ -173,7 +175,7 @@ async function lookUp() {
   }
   // Paid use counts against the monthly budget in every mode.
   const spent = summarizeSpend(ledger.entries);
-  await send("spend", spent);
+  await ledger.save();
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `## Funding stages (${mode})\n\n${lines.sort().map((line) => `- ${line.slice(6)}`).join("\n")}\n`);
   console.log(JSON.stringify({ run_key: runKey, mode, targets: targets.length, answered: answered.length, found: records.length, updated, searches, errors, spent }, null, 1));
   // Red when a source is broken, so the owner gets an email.

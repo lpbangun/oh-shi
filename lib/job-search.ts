@@ -11,6 +11,7 @@ import {
   parseNaturalLanguageJobSearch,
   type EmploymentType,
 } from "./natural-language-job-search";
+import { PAY_UNKNOWN } from "./pay-range";
 
 export const JOB_SORTS = [
   "signal", "title", "title_desc", "company", "company_desc", "sector",
@@ -28,6 +29,8 @@ export type JobSearchInput = {
   location: string | null;
   country: CountryFilter | null;
   remoteStatus: string | null;
+  /** Only jobs whose posting states pay. */
+  hasPay: boolean;
   employmentType: EmploymentType | null;
   provider: string | null;
   investor: string | null;
@@ -69,7 +72,7 @@ function boundedInteger(
 
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
-  "remote_status", "employment_type", "provider", "investor", "new_since", "sort",
+  "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "sort",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
 
@@ -148,6 +151,10 @@ export function parseJobSearch(
   const naturalCountry = countryFromCountryPhrase(natural?.filters.location);
   const naturalLocation = naturalCountry ? null : natural?.filters.location;
   const naturalQ = natural?.filters.q || null;
+  const hasPayRaw = one(params, "has_pay");
+  if (params.has("has_pay") && !["true", "false"].includes(hasPayRaw || "")) {
+    throw new JobSearchError("has_pay must be true or false.");
+  }
   return {
     q: naturalQ,
     status: status as JobSearchInput["status"],
@@ -157,6 +164,7 @@ export function parseJobSearch(
     location: one(params, "location") || naturalLocation || null,
     country: (countryRaw as CountryFilter | null) || naturalCountry,
     remoteStatus: one(params, "remote_status") || natural?.filters.remote_status || null,
+    hasPay: hasPayRaw === "true",
     employmentType,
     provider: one(params, "provider"),
     investor: one(params, "investor"),
@@ -253,6 +261,10 @@ export function buildJobSearchSql(
     where.push("LOWER(jobs.remote_status) LIKE 'on-site%'");
   } else {
     equalInsensitive("jobs.remote_status", input.remoteStatus);
+  }
+  if (input.hasPay) {
+    where.push("jobs.compensation NOT IN (?, '')");
+    bindings.push(PAY_UNKNOWN);
   }
   if (input.employmentType) {
     where.push(

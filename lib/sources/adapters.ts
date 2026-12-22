@@ -3,6 +3,7 @@
  * The browser renderer lives in scripts/sources/render-adapter.ts because it
  * needs Playwright.
  */
+import { tregCall, TregBudgetExceeded } from "../radar/treg";
 import { probeAtsBySlug } from "../ats-slug-probe";
 import { probeCanonicalSource } from "../canonical-source-discovery";
 import { isValidYcSlug, ycJobsUrl } from "../yc-jobs";
@@ -164,6 +165,8 @@ export const tregJobIndexAdapter: SourceAdapter = {
   tier: "paid",
   estCostUsd: 0.002,
   runtime: "any",
+  // Plain fetch to a routed treg.* endpoint, outside the spend ledger: off unless switched on by hand.
+  switchEnv: "SOURCE_TREG_JOB_INDEX",
   canaries: CANARIES["treg-job-index"],
   appliesTo: () => true,
   async find(company, context) {
@@ -241,29 +244,27 @@ export const paidPageReaderAdapter: SourceAdapter = {
   canaries: CANARIES["page-reader"],
   appliesTo: (company) => Boolean(company.websiteUrl),
   async find(company, context) {
-    const token = context.env.TREG_TOKEN || "";
-    if (!token) return { evidenceUrls: [], note: "TREG_TOKEN not set", costUsd: 0, requests: 0 };
+    if (!context.treg) return { evidenceUrls: [], note: "TREG_TOKEN or spend ledger not set", costUsd: 0, requests: 0 };
     const url = await pageReaderUrl(company, context.fetcher);
-    const response = await context.fetcher(`https://treg.to/call/${PAGE_READER_ENDPOINT}`, {
-      method: "POST",
-      headers: {
-        "X-Treg-Token": token,
-        "X-Treg-Route-Max-Cost": "0.004",
-        "X-Treg-Meta": "job=page-reader",
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ url, formats: { markdown: true } }),
-      signal: AbortSignal.timeout(90_000),
-    });
-    const micro = Number(response.headers.get("x-treg-cost-micro"));
-    const costUsd = Number.isFinite(micro) && micro >= 0 ? micro / 1_000_000 : response.ok ? PAGE_READER_PRICE_USD : 0;
-    if (!response.ok) {
-      try { await response.body?.cancel(); } catch { /* released */ }
-      return { evidenceUrls: [], note: `page-reader ${url} HTTP ${response.status}`, costUsd, requests: 2 };
+    let data: unknown;
+    let costUsd = 0;
+    try {
+      // tregCall checks the page-reader step cap, the Treg cap and the shared
+      // paid cap, and writes the cost to the run's spend ledger.
+      ({ data, costUsd } = await tregCall(PAGE_READER_ENDPOINT, {
+        method: "POST", body: { url, formats: { markdown: true } },
+      }, { ...context.treg, fetcher: context.fetcher }));
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) {
+        context.spend.capUsd = context.spend.usd; // stop the paid pass
+        return { evidenceUrls: [], note: `page-reader skipped: ${error.message}`, costUsd: 0, requests: 1 };
+      }
+      // A failed page is still billed (Treg bills 404 pages); the ledger has the exact cost.
+      return { evidenceUrls: [], note: `page-reader ${url} ${(error as Error).message}`, costUsd: PAGE_READER_PRICE_USD, requests: 2 };
     }
-    const body = await response.text();
-    const links = httpsUrlsIn(body.replace(/\\\//g, "/"));
+    const markdown = (data as { markdown?: { data?: unknown } } | null)?.markdown?.data;
+    const text = typeof markdown === "string" ? markdown : JSON.stringify(data);
+    const links = httpsUrlsIn(text.replace(/\\\//g, "/"));
     const ycSlug = company.ycSlug?.toLowerCase();
     const ownYc = ycSlug ? links.filter((link) => link.toLowerCase().includes(`ycombinator.com/companies/${ycSlug}/`)) : [];
     const boards = [...new Set([...boardLinksForCompany(links, company), ...ownYc])];

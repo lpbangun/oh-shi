@@ -113,26 +113,3 @@ export async function retryRateLimited(
   }
   return { tried: todo.length, recovered };
 }
-
-/**
- * Month-to-date spend of one paid provider, from the radar spend ledger.
- * Unknown spend counts as the cap reached, so a failed lookup never overspends.
- */
-export async function monthSpentUsd(baseUrl: string, token: string, provider: string) {
-  try {
-    const response = await fetch(`${baseUrl}/api/internal/radar/context?part=spend`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60_000),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json() as { byProvider?: Array<{ provider: string; usd: number }> };
-    return (body.byProvider || []).filter((row) => row.provider === provider).reduce((sum, row) => sum + row.usd, 0);
-  } catch (error) {
-    console.warn(`spend lookup failed, paid finders off this run: ${(error as Error).message}`);
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
-/** Run budget for the paid page reader: what is left of its monthly cap, never more than the run cap. */
-export function pageReaderRunCap(runCapUsd: number, monthlyCapUsd: number, spentThisMonthUsd: number) {
-  return Math.max(0, Math.min(runCapUsd, monthlyCapUsd - spentThisMonthUsd));
-}

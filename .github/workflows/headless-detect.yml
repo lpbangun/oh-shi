@@ -47,9 +47,11 @@ jobs:
           SOURCE_PAID: ${{ vars.SOURCE_PAID || '0' }}
           SOURCE_BUDGET_USD: ${{ vars.SOURCE_BUDGET_USD || '0.10' }}
           # Paid page reader (Context.dev via Treg), last step only. OFF unless
-          # both SOURCE_PAID and SOURCE_PAGE_READER are "1". Monthly cap shared
-          # with the radar's FinSMEs read.
+          # both SOURCE_PAID and SOURCE_PAGE_READER are "1". $0.50 a month cap (step
+          # "page-reader" in TREG_STEPS), shared with the radar FinSMEs read.
           SOURCE_PAGE_READER: ${{ vars.SOURCE_PAGE_READER || '0' }}
-          SOURCE_PAGE_READER_MONTHLY_USD: ${{ vars.SOURCE_PAGE_READER_MONTHLY_USD || '0.50' }}
           TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+          TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
         run: pnpm exec tsx scripts/sources/deep-discover.ts

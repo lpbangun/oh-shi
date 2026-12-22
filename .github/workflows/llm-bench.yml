@@ -29,6 +29,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run bench
         env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BENCH_MODELS: ${{ inputs.models }}
         run: pnpm exec tsx scripts/radar/llm-bench.ts

@@ -13,6 +13,7 @@
  * one off = SOURCE_ADAPTERS_OFF=id. Paid adapters only run with SOURCE_PAID=1
  * and stop at SOURCE_BUDGET_USD per run.
  */
+import type { TregDeps } from "../radar/treg";
 import {
   CanonicalHttpError,
   detectAtsCandidatesFromLinks,
@@ -48,6 +49,8 @@ export type SourceContext = {
   env: Record<string, string | undefined>;
   /** Shared per-run spend meter for paid adapters. */
   spend: { usd: number; capUsd: number };
+  /** Treg client deps (config + spend ledger). Paid Treg finders make no call without them. */
+  treg?: TregDeps | null;
 };
 
 export type SourceAdapter = {
