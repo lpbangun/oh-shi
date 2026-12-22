@@ -61,6 +61,8 @@ const capabilities = {
         "provider",
         "investor",
         "new_since",
+        "posted_since",
+        "stage",
         "sort",
         "limit",
         "cursor",
@@ -275,6 +277,8 @@ export async function GET(request: Request) {
           provider: query.provider,
           investor: query.investor,
           new_since: query.newSince,
+          posted_since: query.postedSince,
+          stage: query.stage,
           sort: query.sort,
           limit: query.limit,
         }, result.jobs, {

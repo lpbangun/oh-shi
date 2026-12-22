@@ -6,6 +6,15 @@ export async function GET(request: Request) {
 
 OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a public source of startup hiring facts for humans and AI agents.
 
+## Connect an agent
+MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
+Claude: Customize > Connectors > Add custom connector, then paste that address.
+ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
+Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
+No MCP? Read ${origin}/api/v1/intelligence?view=jobs&q=chief+of+staff+in+New+York and change q.
+OH SHI does not know the person. Match jobs to them with what you know: search once per
+target role, use posted_since for recent jobs, and read the posting for experience and visa rules.
+
 ## Freshness, sectors, and scoring
 Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
 Industry labels remain as sourced and are also normalized into a stable public sector
@@ -51,8 +60,10 @@ for the complete matching dataset. Supported job sorts are signal, title,
 title_desc, company, company_desc, sector, dept, loc, comp_low, comp_high,
 recent, and oldest; every order has a stable job-id tie-breaker.
 The q parameter also accepts deterministic natural-language job requests. It can
-resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
-phrases, locations, and relative date phrases such as "this week". Resolved values
+match job titles ("or" separates them), resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
+phrases, company stage, locations, and relative date phrases such as "posted in the last 7 days".
+posted_since filters on the employer's posting date; new_since filters on the day OH SHI first
+saw the job, which is later for a newly added board. Resolved values
 are returned in applied_filters. Explicit filters override values inferred from q.
 Canonical employment_type values are Full time, Part time, Contract, Temporary, and
 Internship; common aliases such as full-time, contractor, temp, and intern are accepted.
