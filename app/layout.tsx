@@ -43,19 +43,22 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/#signals" className="a-nav-opt">Signals</Link>
               <Link href="/#companies" className="a-nav-opt">Companies</Link>
               <Link href="/raises">Raises</Link>
-              <Link href="/#long-open">Long-open roles</Link>
+              <Link href="/#long-open" className="a-nav-opt">Long-open roles</Link>
               <Link href="/how-it-works" className="a-nav-opt">How it works</Link>
+              <Link href="/connect" className="a-nav-phone">Connect your agent</Link>
             </nav>
+            <div className="a-header-end">
             <a
               className="a-header-spacer a-small"
               href="https://github.com/lpbangun/oh-shi"
               target="_blank"
               rel="noreferrer"
               aria-label="OH SHI on GitHub"
-              style={{ textAlign: "right" }}
             >
               GitHub
             </a>
+            <Link href="/connect" className="a-btn a-header-cta">Connect your agent</Link>
+            </div>
           </div>
         </header>
 
@@ -71,6 +74,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/#companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
                 <Link href="/#long-open">Long-open roles</Link>
+                <Link href="/connect">Connect your agent</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>
                 <Link href="/how-it-works">How it works</Link>
