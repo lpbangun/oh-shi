@@ -97,6 +97,10 @@ test("funding stage: one startup database is not enough, two sources or a news s
   assert.equal(decideStage(company, [weak, item("Acme closed its Series C", "https://acme.ai/blog")], reading(claim), now).record?.sourceUrl, "https://acme.ai/blog");
 });
 
+test("funding stage: a seed round older than six years is not shown", () => {
+  assert.equal(decideStage(company, [item("Acme raised seed")], reading([{ round: "Seed", amountUsd: null, date: "2013-04", source: 0 }]), now).record, null);
+});
+
 test("funding stage: the Y Combinator cheque is not a round", () => {
   const evidence = [item("Acme (YC S26) raised $500K pre-seed", "https://acme.ai/x")];
   const { record } = decideStage(company, evidence, reading([{ round: "Pre-seed", amountUsd: 500_000, date: "2026-09-01", source: 0 }], { accelerator: { name: "Y Combinator", batch: "S26", source: 0 } }), now);
@@ -125,4 +129,10 @@ test("funding stage: a refused claim gets one more reading with the objection", 
   assert.equal(outcome.record?.stage, "Series B");
   assert.equal(sent.length, 4);
   assert.match(sent[2], /later Series B exists/);
+});
+
+test("funding stage: a small SEC filing does not hide a big labelled round", () => {
+  const evidence = [item("Acme raises $130M Series C"), item("Acme raised $20M, round not stated", "https://www.sec.gov/x")];
+  const { record } = decideStage(company, evidence, reading([{ round: "Series C", amountUsd: 130e6, date: "2026-01-13", source: 0 }, { round: null, amountUsd: 20e6, date: "2026-12-01", source: 1 }]), now);
+  assert.equal(record?.label, "$130M Series C");
 });

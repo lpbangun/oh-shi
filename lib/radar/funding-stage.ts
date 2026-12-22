@@ -207,7 +207,7 @@ async function readOnce(company: StageCompany, evidence: StageEvidence[], deps: 
     system: [
       "You find the equity funding rounds of ONE company from search results. Many company names are common words, so results often describe a different company with the same or a similar name.",
       "matching: ids of the results about exactly this company. Match by domain or by what the company does, never by name alone. When you are not sure, leave the result out.",
-      "rounds: every equity round of this company that a matching result states. round is the label the result states (pre-seed, seed, Series A to K, growth), or null when it states only an amount. Never infer a round from an amount. Leave out debt, grants, token sales, tenders and secondary sales, acquisitions, and totals raised to date.",
+      "rounds: every equity round of this company that a matching result states. When results differ on the amount of one round, use the newest news story or the company's own page. round is the label the result states (pre-seed, seed, Series A to K, growth), or null when it states only an amount. Never infer a round from an amount. Leave out debt, grants, token sales, tenders and secondary sales, acquisitions, and totals raised to date.",
       "date is when the round was announced: YYYY-MM-DD, or YYYY-MM or YYYY when only that is known, or null. amount_usd is in dollars, or null. source is the id of the result that states the round; use a news story or the company's own page rather than a database when both exist.",
       "A standard accelerator cheque (Y Combinator: $125K or $500K) is not a round, whatever label a database gives it.",
       "accelerator: set it only when a matching result says the company was in an accelerator such as Y Combinator, with the batch (for example W25). status: private, acquired or public.",
@@ -223,7 +223,7 @@ async function readOnce(company: StageCompany, evidence: StageEvidence[], deps: 
   const cited = evidence.filter((item) => item.url === record.sourceUrl);
   const check = await completeJson<{ ok: boolean; problem: string | null }>({
     task: "funding_stage_verify_v1",
-    system: "You are the last check before a company's funding stage is shown to job seekers. Answer ok=true only if the evidence is about exactly this company (same domain or same business, not only the same name) and it states the claim. A missing date or amount in the claim is fine. When stage and latest_round differ, stage is the last labelled round and latest_round is a newer raise with no stated label: that is fine, also when the newer raise is smaller (for example an SEC Form D). A later round in the other results makes it wrong. Otherwise ok=false and problem = a few words.",
+    system: "You are the last check before a company's funding stage is shown to job seekers. Answer ok=true only if the evidence is about exactly this company (same domain or same business, not only the same name) and it states the claim. A missing date or amount in the claim is fine. When stage and latest_round differ, stage is the last labelled round and latest_round is a newer raise with no stated label: that is fine, also when the newer raise is smaller. Debt and convertible notes are not later rounds. A claim that names an accelerator (stage Accelerator) is right when the evidence says the company was in it and no result states a later labelled round. A later round in the other results makes it wrong. Otherwise ok=false and problem = a few words.",
     user: JSON.stringify({
       company: profile, claim: { latest_round: record.label, stage: record.stage, date: record.announcedOn },
       evidence: cited.map((item) => ({ title: item.title, url: item.url, date: item.date, text: item.text.slice(0, 900) })),
@@ -272,10 +272,16 @@ export function decideStage(company: StageCompany, evidence: StageEvidence[], re
     rounds.push({ stage, amountUsd, date: date ? date.padEnd(10, "-01").slice(0, 10) : null, exact: Boolean(date && date.length >= 7), url: (trusted || item).url });
   }
   rounds.sort((a, b) => (b.date || "").localeCompare(a.date || "") || ROUND_ORDER.indexOf(b.stage || "") - ROUND_ORDER.indexOf(a.stage || ""));
-  const latest = rounds[0];
+  // A small unlabelled SEC filing after a big round is a top-up, not the latest raise.
+  const lastLabelled = rounds.find((round) => round.stage && round.amountUsd);
+  const latest = rounds.find((round) => !(!round.stage && lastLabelled && hostOf(round.url) === "sec.gov" && round.amountUsd! < lastLabelled.amountUsd! / 4));
   if (latest) {
     // A newer round with no label keeps the stage of the last labelled round.
     const stage = latest.stage || rounds.find((round) => round.stage)?.stage || null;
+    // A seed round from many years ago does not describe the company today.
+    if ((stage === "Seed" || stage === "Pre-seed") && latest.date && now.getTime() - Date.parse(latest.date) > 6 * 365 * 86_400_000) {
+      return { record: null, notes: [...notes, `${stage} from ${latest.date.slice(0, 4)} is too old to show`] };
+    }
     const amount = latest.amountUsd ?? rounds.find((round) => round.stage === latest.stage && round.amountUsd)?.amountUsd ?? null;
     const label = [amount ? moneyLabel(amount) : "", latest.stage || "funding round"].filter(Boolean).join(" ");
     return {
