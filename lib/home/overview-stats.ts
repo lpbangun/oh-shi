@@ -7,6 +7,7 @@ import { cache } from "react";
 import { ensureDatabase } from "../data";
 import { ROLE_FAMILIES } from "../job-normalization";
 import { recentRaisesStrip, formatAmount, roundLabel } from "../raises-view";
+import { siteShot } from "./site-shots";
 
 export const WEEKS = 16;
 export type FamilyGroup = "eng" | "gtm" | "product" | "other";
@@ -35,6 +36,8 @@ export type OverviewStats = {
   companies: number;
   /** Published by the company in the last 24 hours; a board we add today does not count. */
   postedDay: number;
+  /** Published in the last 7 days, by role family group. */
+  fresh: Record<FamilyGroup, number>;
   sources: number;
   over90: number;
   over90Pct: number;
@@ -92,7 +95,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   const mondayThis = addDays(todayUtc, -((todayUtc.getUTCDay() + 6) % 7));
   const firstMonday = addDays(mondayThis, -7 * (WEEKS - 1));
 
-  const [totals, fam, weekRows, topRows, roleRows, raises] = await Promise.all([
+  const [totals, fam, weekRows, topRows, roleRows, raises, freshRows] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS open, COUNT(DISTINCT jobs.company_id) AS companies,
         COUNT(DISTINCT jobs.provider || ':' || jobs.source_id) AS sources,
         SUM(CASE WHEN jobs.published_at >= ?1 AND jobs.published_at <= ?2 THEN 1 ELSE 0 END) AS posted_day,
@@ -112,8 +115,10 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
       GROUP BY jobs.company_id ORDER BY n DESC, c.name LIMIT 10`).all<{ name: string; slug: string; domain: string; n: number }>(),
     db.prepare(`SELECT jobs.title, jobs.location, jobs.published_at AS posted, c.name, c.slug, c.domain
       FROM jobs JOIN companies c ON c.id = jobs.company_id WHERE ${OPEN} AND jobs.published_at <= ?1
-      ORDER BY jobs.published_at DESC LIMIT 40`).bind(nowIso).all<{ title: string; location: string; posted: string; name: string; slug: string; domain: string }>(),
-    recentRaisesStrip(db, 100),
+      ORDER BY jobs.published_at DESC LIMIT 300`).bind(nowIso).all<{ title: string; location: string; posted: string; name: string; slug: string; domain: string }>(),
+    recentRaisesStrip(db, 400),
+    db.prepare(`SELECT jobs.role_family AS family, COUNT(*) AS n FROM jobs WHERE ${OPEN} AND jobs.published_at >= ?1 AND jobs.published_at <= ?2
+      GROUP BY jobs.role_family`).bind(addDays(now, -7).toISOString(), nowIso).all<{ family: string; n: number }>(),
   ]);
 
   const num = (v: unknown) => Number(v) || 0;
@@ -143,6 +148,9 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     w.total += row.n;
   }
 
+  const fresh: Record<FamilyGroup, number> = { eng: 0, gtm: 0, product: 0, other: 0 };
+  for (const row of freshRows.results) fresh[familyGroup(row.family)] += row.n;
+
   // Hero tiles: alternate recent raises (with an amount) and newly published roles, one per company.
   const seen = new Set<string>();
   const tiles: HeroTile[] = [];
@@ -150,7 +158,9 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   // Of the last two weeks, a company with open roles helps more than a larger round, and a larger round more than a small one.
   const twoWeeksAgo = iso(addDays(now, -14));
   const roles = (r: (typeof raises)[number]) => (r.hiring.kind === "hiring" ? 1 : 0);
-  const useful = [...raises].sort((a, b) => Number(b.announcedOn >= twoWeeksAgo) - Number(a.announcedOn >= twoWeeksAgo) || roles(b) - roles(a) || (b.amountUsd || 0) - (a.amountUsd || 0));
+  // A picture of the company's own site makes the card, so those companies come first.
+  const shot = (domain: string | null) => (siteShot(domain) ? 1 : 0);
+  const useful = [...raises].sort((a, b) => Number(b.announcedOn >= twoWeeksAgo) - Number(a.announcedOn >= twoWeeksAgo) || shot(b.companyDomain) - shot(a.companyDomain) || roles(b) - roles(a) || (b.amountUsd || 0) - (a.amountUsd || 0));
   for (const r of useful) {
     if (!r.amountUsd || seen.has(r.companyName)) continue;
     seen.add(r.companyName);
@@ -161,12 +171,12 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     });
   }
   const roleTiles: HeroTile[] = [];
-  for (const r of roleRows.results) {
+  for (const r of [...roleRows.results].sort((a, b) => shot(b.domain) - shot(a.domain))) {
     if (seen.has(r.name)) continue;
     seen.add(r.name);
-    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, title: r.title, location: r.location, date: dayMonth(r.posted) });
+    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, title: r.title, location: r.location, date: etDayWord(r.posted, now).replace(/^on /, "") });
   }
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = i % 2 === 0 ? raiseTiles : roleTiles;
     const b = i % 2 === 0 ? roleTiles : raiseTiles;
     const next = a.shift() || b.shift();
@@ -174,7 +184,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   }
 
   return {
-    open, companies: num(totals?.companies), postedDay: num(totals?.posted_day), sources: num(totals?.sources),
+    open, companies: num(totals?.companies), postedDay: num(totals?.posted_day), fresh, sources: num(totals?.sources),
     over90, over90Pct: open ? Math.round((over90 / open) * 100) : 0, age,
     checkedAt: (totals?.checked_at as string | null) || null,
     families, weeks, weeksTotal: weeks.reduce((s, w) => s + w.total, 0), weeksSince: dayMonth(weeks[0].start),

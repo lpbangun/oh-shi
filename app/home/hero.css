@@ -5,11 +5,9 @@
 .hero-sub { margin-top: 16px; font-size: 15px; color: var(--ink2); }
 .hero-sub-mono { font-size: 13px; }
 .hero-search { position: relative; margin-top: 30px; }
-.hero-input { width: 100%; height: 64px; padding: 0 170px 0 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--ink); font-size: 17px; }
+.hero-input { width: 100%; height: 64px; padding: 0 130px 0 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--ink); font-size: 17px; }
 .hero-input::placeholder { color: var(--muted); }
 .hero-input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(16,15,15,.08); }
-.hero-hint { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--muted); pointer-events: none; white-space: nowrap; }
-.hero-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .hero-chips { margin-top: 18px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 
 .hero-agent { margin-top: 26px; text-align: left; }
@@ -20,41 +18,6 @@
 .hero-agent-line { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 12px 12px 12px 18px; border-radius: 16px; background: var(--bg2); }
 .hero-agent-line p { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .hero-agent a:focus-visible, .hero-agent button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-
-.hero-tiles { position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: 1200px; margin-left: -600px; pointer-events: none; }
-.hero-tile {
-  --r: 0deg; position: absolute; width: 205px; display: flex; flex-direction: column; gap: 3px;
-  padding: 12px 16px 13px; background: #fff; border: 1px solid var(--line); border-radius: 20px;
-  box-shadow: 0 6px 20px rgba(16,15,15,.07); transform: rotate(var(--r)); pointer-events: auto;
-  animation: hero-float 7s ease-in-out infinite; transition: transform .2s, box-shadow .2s;
-}
-.hero-tile:hover { animation-play-state: paused; transform: rotate(var(--r)) translateY(-4px) scale(1.03); box-shadow: 0 14px 30px rgba(16,15,15,.13); }
-.hero-tile-head { display: flex; align-items: center; gap: 9px; }
-.hero-tile-name { font-family: var(--font-display); font-weight: 500; font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hero-tile-title { font-family: var(--font-display); font-weight: 500; font-size: 15px; line-height: 1.25; letter-spacing: -0.01em; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hero-tile-loc { font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hero-tile-mono { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Three tiles on each side, clear of the search column. */
-.hero-t0 { left: 62px; top: 40px; --r: -4deg; width: 195px; animation-delay: -1s; }
-.hero-t1 { left: 40px; top: 172px; --r: 4deg; width: 195px; animation-delay: -3s; }
-.hero-t2 { left: 66px; top: 352px; --r: -3deg; width: 195px; animation-delay: -2s; }
-.hero-t3 { left: 950px; top: 34px; --r: 5deg; width: 195px; animation-delay: -4s; }
-.hero-t4 { left: 962px; top: 206px; --r: -4deg; width: 195px; animation-delay: -5s; }
-.hero-t5 { left: 944px; top: 318px; --r: 3deg; width: 195px; animation-delay: -6s; }
-/* Without room for the tiles, the raises become a short list below the search. */
-.hero-raises { display: none; margin: 28px 0 0; text-align: left; }
-.hero-raises-title { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 500; }
-.hero-raises ul { list-style: none; margin: 0; padding: 0; }
-.hero-raises a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
-.hero-raises .a-mono { color: var(--ink2); white-space: nowrap; }
-@keyframes hero-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
-@media (prefers-reduced-motion: reduce) { .hero-tile { animation: none; transition: none; } }
-@media (max-width: 1140px) { .hero-tiles { display: none; } .hero-raises { display: block; } .hero-inner { padding-top: 72px; } }
-@media (max-width: 760px) {
-  .hero-inner { padding: 44px 18px 32px; }
-  .hero-input { height: 54px; padding-right: 18px; font-size: 16px; }
-  .hero-hint { display: none; }
-}
 
 /* ── overview ─────────────────────────────────────────── */
 .ov-kpis { display: grid; grid-template-columns: repeat(4, 1fr); padding: 28px 0 0; }

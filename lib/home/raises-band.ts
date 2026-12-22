@@ -27,6 +27,8 @@ export type RaisesBand = {
   raises: BandRaise[];
   /** Companies in the window with live jobs, newest raise first. */
   hiring: BandRaise[];
+  /** The last 14 days: the largest rounds of companies with a known site, and the sum of every round. */
+  fresh: { raises: BandRaise[]; count: number; totalUsd: number };
   totalUsd: number;
   companyCount: number;
   rolesTotal: number;
@@ -65,7 +67,7 @@ export async function getRaisesBand(db: D1Database, now = new Date()): Promise<R
         (SELECT COUNT(*) FROM jobs j JOIN companies c ON c.id = j.company_id
           WHERE c.domain = r.company_domain AND j.status = 'verified_open') AS open_roles
       FROM raises r WHERE r.announced_on >= ? AND r.announced_on <= ? AND ${SCOPE}
-      ORDER BY r.announced_on DESC, r.amount_usd DESC, r.company_name, r.id LIMIT 200`)
+      ORDER BY r.announced_on DESC, r.amount_usd DESC, r.company_name, r.id LIMIT 500`)
       .bind(day(windowDays), iso(now)).all<Row>();
 
     const all: BandRaise[] = rows.results.map((row) => ({
@@ -92,6 +94,8 @@ export async function getRaisesBand(db: D1Database, now = new Date()): Promise<R
     const sized = all.filter((r) => r.amountUsd);
     const top = sized.reduce<BandRaise | null>((best, r) => (!best || (r.amountUsd as number) > (best.amountUsd as number) ? r : best), null);
 
+    const recent = unique.filter((r) => r.announcedOn >= day(14));
+
     const cov = await db.prepare(`SELECT
         (SELECT COUNT(*) FROM companies) AS tracked,
         (SELECT COUNT(DISTINCT c.id) FROM companies c JOIN raises r ON r.company_domain = c.domain WHERE ${SCOPE}) AS with_raise`)
@@ -104,6 +108,10 @@ export async function getRaisesBand(db: D1Database, now = new Date()): Promise<R
       monthStart,
       raises: all.slice(0, 10),
       hiring: unique.filter((r) => r.openRoles > 0),
+      fresh: {
+        raises: recent.filter((r) => r.domain && r.amountUsd).sort((a, b) => (b.amountUsd || 0) - (a.amountUsd || 0)).slice(0, 8),
+        count: recent.length, totalUsd: recent.reduce((sum, r) => sum + (r.amountUsd || 0), 0),
+      },
       totalUsd: all.reduce((sum, r) => sum + (r.amountUsd || 0), 0),
       companyCount: unique.length,
       rolesTotal: withRoles.reduce((sum, r) => sum + r.openRoles, 0),

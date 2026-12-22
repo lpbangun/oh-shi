@@ -170,3 +170,4 @@
   .nr-typical { text-align: left; }
   .nr-early { flex-direction: column; align-items: flex-start; }
 }
+.rb-shot { display: block; width: 100%; height: auto; aspect-ratio: 8/5; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 16px; }

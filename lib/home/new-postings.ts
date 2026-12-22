@@ -9,7 +9,7 @@ import { PAY_UNKNOWN } from "../pay-range";
 import { stageWithYear } from "../stage-label";
 import { groupByCompany, NEW_WINDOWS, pickWindow, type NewPostingGroup } from "./new-postings-pick";
 
-export type NewPostings = { days: number; roles: number; companies: number; groups: NewPostingGroup[] };
+export type NewPostings = { days: number; roles: number; companies: number; groups: NewPostingGroup[]; /** The longest window, newest posting first, for the paged list. */ week: NewPostingGroup[] };
 
 type Row = {
   id: string; title: string; location: string | null; compensation: string | null; published_at: string;
@@ -25,11 +25,12 @@ export const getNewPostings = cache(async (db: D1Database): Promise<NewPostings>
     FROM jobs JOIN companies c ON c.id = jobs.company_id
     WHERE jobs.status = 'verified_open' AND jobs.published_at >= ? AND jobs.published_at <= ?
     ORDER BY jobs.published_at DESC LIMIT 2000`).bind(since, now.toISOString()).all<Row>();
-  const { days, rows } = pickWindow(results.map((row) => ({
+  const all = results.map((row) => ({
     id: row.id, title: row.title, location: row.location || "", pay: !row.compensation || row.compensation === PAY_UNKNOWN ? "" : row.compensation,
     publishedAt: row.published_at, company: row.name, slug: row.slug, domain: row.domain || "",
     stage: stageWithYear({ stage: row.stage || "", latestFundingLabel: row.label || "", latestFundingDate: row.funded }),
-  })), now);
+  }));
+  const { days, rows } = pickWindow(all, now);
   const groups = groupByCompany(rows);
-  return { days, roles: rows.length, companies: groups.length, groups };
+  return { days, roles: rows.length, companies: groups.length, groups, week: groupByCompany(all).sort((a, b) => b.roles[0].publishedAt.localeCompare(a.roles[0].publishedAt)) };
 });
