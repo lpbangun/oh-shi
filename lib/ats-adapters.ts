@@ -1,6 +1,8 @@
 import {
   classifyRole,
+  countryFromName,
   isNorthAmericaEligible,
+  northAmericaLocation,
   normalizeCanonicalJobDescription,
   summarizeCanonicalJob,
 } from "./job-normalization";
@@ -272,13 +274,33 @@ export function dedupeNormalizedJobs(rows: NormalizedJob[]) {
   return unique;
 }
 
+function ashbyLocation(job: JsonRecord) {
+  const place = (record: JsonRecord) => ({
+    label: text(record.location),
+    country: text(object(object(record.address).postalAddress).addressCountry) ||
+      text(object(record.address).addressCountry),
+  });
+  return northAmericaLocation([place(job), ...array(job.secondaryLocations).map((raw) => place(object(raw)))]);
+}
+
+function leverLocation(job: JsonRecord) {
+  const categories = object(job.categories);
+  const primary = text(categories.location);
+  const others = array(categories.allLocations).map(text).filter((label) => label && label !== primary);
+  // Lever's country field describes the primary location only.
+  return northAmericaLocation([
+    { label: primary, country: text(job.country) },
+    ...others.map((label) => ({ label })),
+  ]);
+}
+
 export function normalizeAshby(payload: unknown): NormalizedJob[] {
   return dedupeNormalizedJobs(array(object(payload).jobs).flatMap((raw) => {
     const job = object(raw);
     if (job.isListed === false) return [];
     const result = normalized({
       externalId: job.id, title: job.title, department: job.department,
-      location: job.location, remote: job.isRemote === true,
+      location: ashbyLocation(job), remote: job.isRemote === true,
       workplace: job.workplaceType, employmentType: job.employmentType,
       compensation: object(job.compensation).compensationTierSummary,
       url: job.jobUrl, publishedAt: job.publishedAt, description: job.descriptionPlain,
@@ -327,7 +349,7 @@ export function normalizeLever(payload: unknown): NormalizedJob[] {
     const categories = object(job.categories);
     const result = normalized({
       externalId: job.id, title: job.text, department: categories.department || categories.team,
-      location: categories.location, remote: String(job.workplaceType).toLowerCase() === "remote",
+      location: leverLocation(job), remote: String(job.workplaceType).toLowerCase() === "remote",
       workplace: job.workplaceType, employmentType: categories.commitment,
       compensation: text(object(job.salaryRange).min)
         ? `${object(job.salaryRange).currency || ""} ${object(job.salaryRange).min}–${object(job.salaryRange).max}`
@@ -382,10 +404,17 @@ function workableUsLocation(location: WorkableLocation) {
     /\b(?:United States|USA|U\.S\.|Remote[- /]US)\b/i.test(location.label);
 }
 
+function workableCanadaLocation(location: WorkableLocation) {
+  return countryFromName(location.countryCode) === "ca" ||
+    countryFromName(location.country) === "ca" ||
+    /\bCanada\b/i.test(location.label);
+}
+
 function workableLocationLabel(group: JsonRecord[]) {
   const all = group.flatMap(workableLocations);
-  const us = all.filter(workableUsLocation);
-  const selected = us.length ? us : all;
+  const covered = all.filter((location) =>
+    workableUsLocation(location) || workableCanadaLocation(location));
+  const selected = covered.length ? covered : all;
   return [...new Set(selected.map((location) => location.label).filter(Boolean))].join("; ");
 }
 
@@ -572,6 +601,10 @@ function smartRecruitersLocation(job: JsonRecord) {
   if (text(location.country).toLowerCase() === "us" &&
       !parts.some((part) => /united states|\busa?\b/i.test(part))) {
     parts.push("United States");
+  }
+  if (text(location.country).toLowerCase() === "ca" &&
+      !parts.some((part) => /\bcanada\b/i.test(part))) {
+    parts.push("Canada");
   }
   return [...new Set(parts.filter(Boolean))].join(", ");
 }

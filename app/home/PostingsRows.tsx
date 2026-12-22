@@ -10,7 +10,7 @@ export function PostingRows({ rows }: { rows: PostingRow[] }) {
           <PostingLogo domain={r.domain} name={r.company} />
           <span className="po-text">
             <span className="a-list-title" style={{ display: "block" }}>{r.title}</span>
-            <span className="a-list-sub" style={{ display: "block" }}>{r.company}{r.location ? ` · ${r.location}` : ""}</span>
+            <span className="a-list-sub" style={{ display: "block" }}>{r.country ? <span className="a-country">{r.country}</span> : null}{r.company}{r.location ? ` · ${r.location}` : ""}</span>
           </span>
           <span className="a-mono po-fam">{r.family}</span>
           <span className="a-mono po-date">{formatListed(r.firstSeenAt)}</span>
