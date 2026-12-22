@@ -50,3 +50,4 @@ import "./listing-dates.test";
 import "./next-roles.test";
 import "./meaning-search.test";
 import "./companies-table.test";
+import "./old-links.test";

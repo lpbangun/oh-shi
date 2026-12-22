@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { countryMark } from "@/lib/job-normalization";
 import { getJobById, getJobListingDates } from "@/lib/data";
+import type { OldJob } from "@/lib/old-link-store";
+import { getOldJob } from "@/lib/old-links";
 import { postingPlainText } from "@/lib/pay-range";
 import "@/app/home/postings.css";
 
@@ -15,13 +17,19 @@ const dateFmt = (iso: string) =>
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const job = await getJobById(id).catch(() => null);
-  return job?.company ? { title: `${job.title} at ${job.company.name}` } : { title: "Posting" };
+  if (job?.company) return { title: `${job.title} at ${job.company.name}` };
+  return { title: "Posting", robots: { index: false } };
 }
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const job = await getJobById(id);
-  if (!job || !job.company) notFound();
+  if (!job || !job.company) {
+    const old = await getOldJob(id);
+    if (!old) notFound();
+    if (old.jobId && old.jobId !== id) permanentRedirect(`/job/${old.jobId}`);
+    return <OldPosting job={old} />;
+  }
   const open = job.status === "verified_open";
   const dates = await getJobListingDates(job);
   const first = new Date(dates.firstListedAt ?? job.firstSeenAt);
@@ -89,6 +97,21 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             </p>
           )}
         </section>
+      </div>
+    </main>
+  );
+}
+
+/** A link from the first site to a posting that is not on this one. */
+function OldPosting({ job }: { job: OldJob }) {
+  return (
+    <main className="a-wrap po-job">
+      <Link href="/postings" className="po-back">&larr; All postings</Link>
+      <h1 className="a-h1 po-job-title">{job.title}</h1>
+      <p className="a-lede" style={{ marginTop: 16 }}>OH SHI does not list this job at {job.companyName} now. The employer&apos;s own page shows if it is still open.</p>
+      <div className="po-cta">
+        <a href={job.url} target="_blank" rel="noreferrer" className="a-btn">Check the employer&apos;s page</a>
+        {job.companySlug ? <Link href={`/company/${job.companySlug}`} className="a-link">Open jobs at {job.companyName}</Link> : null}
       </div>
     </main>
   );

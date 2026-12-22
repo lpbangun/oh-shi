@@ -590,3 +590,15 @@ export const aiFreeUsage = sqliteTable("ai_free_usage", {
   day: text("day").primaryKey(),
   neurons: real("neurons").notNull(),
 });
+
+/** Job ids of the first ohshi.work site (lib/old-links.ts). */
+export const oldJobLinks = sqliteTable("old_job_links", {
+  oldId: text("old_id").primaryKey(),
+  provider: text("provider").notNull(),
+  sourceId: text("source_id").notNull(),
+  externalId: text("external_id").notNull(),
+  title: text("title").notNull(),
+  companyName: text("company_name").notNull(),
+  companyDomain: text("company_domain").notNull(),
+  url: text("url").notNull(),
+});
