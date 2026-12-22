@@ -44,7 +44,7 @@ test("yc data-page JSON is parsed by shape and normalized like other providers",
   assert.equal(backend.employmentType, "Full-time");
   assert.equal(backend.compensation, "$150K - $220K + 0.5% - 1.5% equity");
   assert.equal(backend.publishedAt, "2026-11-20T10:00:00.000Z");
-  assert.equal(backend.remoteStatus, "See posting");
+  assert.equal(backend.remoteStatus, "On-site (inferred)");
   assert.equal(growth.remoteStatus, "Remote");
   assert.equal(growth.publishedAt, null);
   assert.deepEqual(board.observedJobs?.map((job) => job.externalId), ["abc123", "def456"]);

@@ -1,4 +1,10 @@
-import { normalizeRoleFamily, ROLE_FAMILIES } from "./job-normalization";
+import {
+  COUNTRY_FILTERS,
+  countryFromName,
+  normalizeRoleFamily,
+  ROLE_FAMILIES,
+  type CountryFilter,
+} from "./job-normalization";
 import {
   EMPLOYMENT_TYPES,
   normalizeEmploymentType,
@@ -8,7 +14,7 @@ import {
 
 export const JOB_SORTS = [
   "signal", "title", "title_desc", "company", "company_desc", "sector",
-  "dept", "loc", "comp_low", "comp_high", "recent", "oldest",
+  "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest",
 ] as const;
 
 export type JobSort = (typeof JOB_SORTS)[number];
@@ -20,6 +26,7 @@ export type JobSearchInput = {
   sector: string | null;
   roleFamily: string | null;
   location: string | null;
+  country: CountryFilter | null;
   remoteStatus: string | null;
   employmentType: EmploymentType | null;
   provider: string | null;
@@ -61,10 +68,16 @@ function boundedInteger(
 }
 
 export const JOB_SEARCH_PARAMETERS = new Set([
-  "q", "status", "company", "sector", "role_family", "location",
+  "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "employment_type", "provider", "investor", "new_since", "sort",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
+
+function countryFromCountryPhrase(value: string | null | undefined) {
+  // "CA" alone is California to most people, so only the full name counts.
+  if (/^ca$/i.test((value || "").trim())) return null;
+  return countryFromName((value || "").trim().replace(/^the\s+/i, ""));
+}
 
 export function parseJobSearch(
   params: URLSearchParams,
@@ -127,6 +140,13 @@ export function parseJobSearch(
       `employment_type must be one of: ${EMPLOYMENT_TYPES.join(", ")}.`
     );
   }
+  const countryRaw = one(params, "country");
+  if (countryRaw && !(COUNTRY_FILTERS as readonly string[]).includes(countryRaw)) {
+    throw new JobSearchError(`country must be one of: ${COUNTRY_FILTERS.join(", ")}.`);
+  }
+  // "engineer in Canada" means the country, so it must also find "Toronto".
+  const naturalCountry = countryFromCountryPhrase(natural?.filters.location);
+  const naturalLocation = naturalCountry ? null : natural?.filters.location;
   const naturalQ = natural?.filters.q || null;
   return {
     q: naturalQ,
@@ -134,7 +154,8 @@ export function parseJobSearch(
     company: one(params, "company") || natural?.filters.company || null,
     sector: one(params, "sector"),
     roleFamily,
-    location: one(params, "location") || natural?.filters.location || null,
+    location: one(params, "location") || naturalLocation || null,
+    country: (countryRaw as CountryFilter | null) || naturalCountry,
     remoteStatus: one(params, "remote_status") || natural?.filters.remote_status || null,
     employmentType,
     provider: one(params, "provider"),
@@ -146,6 +167,23 @@ export function parseJobSearch(
     limit,
     offset: cursorOffset || explicitOffset || (page - 1) * limit,
   };
+}
+
+/**
+ * Yearly pay in thousands, read from the stored label ("$180K–$250K",
+ * "$38–$41/hr", "CA$120K–CA$150K", "$25 - $35 / hourly"). NULL when unknown.
+ * Used only to sort, so Canadian dollars use a fixed rough rate.
+ */
+function annualPaySql(end: "low" | "high") {
+  const pay = "replace(replace(jobs.compensation, 'CA$', '$'), ' - $', '–$')";
+  const figure = end === "low" ? `substr(${pay}, 2)`
+    : `CASE WHEN instr(${pay}, '–$') > 0 THEN substr(${pay}, instr(${pay}, '–$') + 2) ELSE substr(${pay}, 2) END`;
+  return `(CASE WHEN jobs.compensation LIKE '$%' OR jobs.compensation LIKE 'CA$%' THEN
+    CAST(${figure} AS REAL)
+    * CASE WHEN jobs.compensation LIKE '%/hr%' OR jobs.compensation LIKE '%hourly%' THEN 2.08
+      WHEN jobs.compensation LIKE '%/day%' THEN 0.26 WHEN jobs.compensation LIKE '%/wk%' THEN 52
+      WHEN jobs.compensation LIKE '%/mo%' THEN 12 ELSE 1 END
+    * CASE WHEN jobs.compensation LIKE 'CA$%' THEN 0.72 ELSE 1 END END)`;
 }
 
 const ORDER_BY: Record<JobSort, string> = {
@@ -160,13 +198,23 @@ const ORDER_BY: Record<JobSort, string> = {
   sector: "companies.sector COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   dept: "jobs.role_family COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   loc: "jobs.location COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
-  comp_low: "CASE WHEN jobs.compensation LIKE '$%' THEN jobs.compensation ELSE '~~~~' END ASC, jobs.id ASC",
-  comp_high: "CASE WHEN jobs.compensation LIKE '$%' THEN jobs.compensation ELSE '' END DESC, jobs.id ASC",
+  comp_low: `${annualPaySql("low")} IS NULL, ${annualPaySql("low")} ASC, jobs.id ASC`,
+  comp_high: `${annualPaySql("high")} IS NULL, ${annualPaySql("high")} DESC, jobs.id ASC`,
   recent: "jobs.last_verified_at DESC, jobs.id ASC",
   oldest: "jobs.last_verified_at ASC, jobs.id ASC",
+  listed: "jobs.first_seen_at DESC, jobs.id ASC",
+  listed_oldest: "jobs.first_seen_at ASC, jobs.id ASC",
 };
 
-export function buildJobSearchSql(input: JobSearchInput, columns: string) {
+/**
+ * `countryLocations` holds the stored location texts that match input.country.
+ * SQL cannot read a country out of free text, so searchJobs works them out first.
+ */
+export function buildJobSearchSql(
+  input: JobSearchInput,
+  columns: string,
+  countryLocations: string[] = []
+) {
   const where: string[] = [];
   const bindings: unknown[] = [];
   const equalInsensitive = (column: string, value: string | null) => {
@@ -196,7 +244,16 @@ export function buildJobSearchSql(input: JobSearchInput, columns: string) {
     where.push("LOWER(jobs.location) LIKE LOWER(?)");
     bindings.push(`%${input.location}%`);
   }
-  equalInsensitive("jobs.remote_status", input.remoteStatus);
+  if (input.country) {
+    where.push("jobs.location IN (SELECT value FROM json_each(?))");
+    bindings.push(JSON.stringify(countryLocations));
+  }
+  if (input.remoteStatus && /^on-?site$/i.test(input.remoteStatus.trim())) {
+    // "On-site" also matches postings tagged "On-site (inferred)".
+    where.push("LOWER(jobs.remote_status) LIKE 'on-site%'");
+  } else {
+    equalInsensitive("jobs.remote_status", input.remoteStatus);
+  }
   if (input.employmentType) {
     where.push(
       "LOWER(REPLACE(REPLACE(REPLACE(jobs.employment_type, '-', ''), ' ', ''), '_', '')) = " +

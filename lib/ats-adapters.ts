@@ -1,6 +1,9 @@
+import { payFromFields, resolveCompensation } from "./pay-range";
 import {
   classifyRole,
-  isUsEligible,
+  countryFromName,
+  isNorthAmericaEligible,
+  northAmericaLocation,
   normalizeCanonicalJobDescription,
   summarizeCanonicalJob,
 } from "./job-normalization";
@@ -241,6 +244,8 @@ function normalized(input: {
   externalId: unknown; title: unknown; department?: unknown; location?: unknown;
   remote?: boolean | null; workplace?: unknown; employmentType?: unknown;
   compensation?: unknown; url: unknown; publishedAt?: unknown; description?: unknown;
+  /** Posting text that states pay but is not part of the stored description. */
+  payText?: unknown;
   country?: string;
 }): NormalizedJob | null {
   const title = text(input.title);
@@ -256,15 +261,17 @@ function normalized(input: {
     descriptionPlain: plain(input.description),
     ...(input.country ? { address: { postalAddress: { addressCountry: input.country } } } : {}),
   };
-  if (!isUsEligible(jobInput)) return null;
+  if (!isNorthAmericaEligible(jobInput)) return null;
   return {
     externalId,
     title,
     roleFamily: classifyRole(title, text(input.department)),
     location,
-    remoteStatus: input.remote ? "Remote" : text(input.workplace) || "See posting",
+    remoteStatus: workplaceLabel(input.workplace, input.remote, location, jobInput.descriptionPlain),
     employmentType: text(input.employmentType) || "See posting",
-    compensation: text(input.compensation) || "See posting",
+    compensation: resolveCompensation(
+      text(input.compensation), `${text(input.payText)} ${text(input.description)}`
+    ),
     canonicalUrl,
     publishedAt: iso(input.publishedAt),
     description: normalizeCanonicalJobDescription(jobInput),
@@ -288,15 +295,49 @@ export function dedupeNormalizedJobs(rows: NormalizedJob[]) {
   return unique;
 }
 
+/** Ashby returns pay as separate fields only when the request asks for them. */
+function ashbyPay(compensation: JsonRecord) {
+  const components = array(compensation.summaryComponents).map(object);
+  const salary = components.find((item) => /^salary$/i.test(text(item.compensationType)));
+  const pay = salary
+    ? payFromFields({
+      min: salary.minValue, max: salary.maxValue,
+      currency: salary.currencyCode, interval: salary.interval,
+    })
+    : "";
+  return pay || text(compensation.scrapeableCompensationSalarySummary) ||
+    text(compensation.compensationTierSummary);
+}
+
+function ashbyLocation(job: JsonRecord) {
+  const place = (record: JsonRecord) => ({
+    label: text(record.location),
+    country: text(object(object(record.address).postalAddress).addressCountry) ||
+      text(object(record.address).addressCountry),
+  });
+  return northAmericaLocation([place(job), ...array(job.secondaryLocations).map((raw) => place(object(raw)))]);
+}
+
+function leverLocation(job: JsonRecord) {
+  const categories = object(job.categories);
+  const primary = text(categories.location);
+  const others = array(categories.allLocations).map(text).filter((label) => label && label !== primary);
+  // Lever's country field describes the primary location only.
+  return northAmericaLocation([
+    { label: primary, country: text(job.country) },
+    ...others.map((label) => ({ label })),
+  ]);
+}
+
 export function normalizeAshby(payload: unknown): NormalizedJob[] {
   return dedupeNormalizedJobs(array(object(payload).jobs).flatMap((raw) => {
     const job = object(raw);
     if (job.isListed === false) return [];
     const result = normalized({
       externalId: job.id, title: job.title, department: job.department,
-      location: job.location, remote: job.isRemote === true,
+      location: ashbyLocation(job), remote: job.isRemote === true,
       workplace: job.workplaceType, employmentType: job.employmentType,
-      compensation: object(job.compensation).compensationTierSummary,
+      compensation: ashbyPay(object(job.compensation)),
       url: job.jobUrl, publishedAt: job.publishedAt, description: job.descriptionPlain,
     });
     return result ? [result] : [];
@@ -313,11 +354,28 @@ export function normalizeGreenhouse(payload: unknown): NormalizedJob[] {
       location: text(object(job.location).name),
       remote: /remote/i.test(text(object(job.location).name)),
       employmentType: text(metadata.find((item) => /employment.?type/i.test(text(item.name)))?.value),
+      // Many boards add a custom field such as "Workplace Type" or "Location Type".
+      workplace: greenhouseWorkplace(metadata),
       compensation: text(object(job.pay_input_ranges).formatted_pay_range),
       url: job.absolute_url, publishedAt: job.updated_at, description: job.content,
     });
     return result ? [result] : [];
   }));
+}
+
+function greenhouseWorkplace(metadata: JsonRecord[]) {
+  const field = metadata.find((item) =>
+    /workplace|location.?type|work.?(?:model|arrangement|setting|style|location)|remote|on.?site|hybrid/i.test(text(item.name))
+  );
+  if (!field) return "";
+  const raw = field.value;
+  const value = Array.isArray(raw) ? raw.map((item) => text(item)).join(" ") : text(raw);
+  if (/hybrid/i.test(value)) return "Hybrid";
+  if (/on.?site|in.?office|office|in.?person/i.test(value)) return "On-site";
+  if (/remote/i.test(value)) return "Remote";
+  // A yes/no field named like "Remote" or "Remote eligible".
+  if (/remote/i.test(text(field.name)) && /^(?:yes|true)$/i.test(value.trim())) return "Remote";
+  return "";
 }
 
 export function normalizeLever(payload: unknown): NormalizedJob[] {
@@ -326,11 +384,10 @@ export function normalizeLever(payload: unknown): NormalizedJob[] {
     const categories = object(job.categories);
     const result = normalized({
       externalId: job.id, title: job.text, department: categories.department || categories.team,
-      location: categories.location, remote: String(job.workplaceType).toLowerCase() === "remote",
+      location: leverLocation(job), remote: String(job.workplaceType).toLowerCase() === "remote",
       workplace: job.workplaceType, employmentType: categories.commitment,
-      compensation: text(object(job.salaryRange).min)
-        ? `${object(job.salaryRange).currency || ""} ${object(job.salaryRange).min}–${object(job.salaryRange).max}`
-        : "",
+      compensation: payFromFields(object(job.salaryRange)),
+      payText: `${text(job.salaryDescriptionPlain)} ${text(job.additionalPlain)}`,
       url: job.hostedUrl || job.applyUrl, publishedAt: job.createdAt,
       description: job.descriptionPlain || job.description,
     });
@@ -381,10 +438,17 @@ function workableUsLocation(location: WorkableLocation) {
     /\b(?:United States|USA|U\.S\.|Remote[- /]US)\b/i.test(location.label);
 }
 
+function workableCanadaLocation(location: WorkableLocation) {
+  return countryFromName(location.countryCode) === "ca" ||
+    countryFromName(location.country) === "ca" ||
+    /\bCanada\b/i.test(location.label);
+}
+
 function workableLocationLabel(group: JsonRecord[]) {
   const all = group.flatMap(workableLocations);
-  const us = all.filter(workableUsLocation);
-  const selected = us.length ? us : all;
+  const covered = all.filter((location) =>
+    workableUsLocation(location) || workableCanadaLocation(location));
+  const selected = covered.length ? covered : all;
   return [...new Set(selected.map((location) => location.label).filter(Boolean))].join("; ");
 }
 
@@ -572,6 +636,10 @@ function smartRecruitersLocation(job: JsonRecord) {
       !parts.some((part) => /united states|\busa?\b/i.test(part))) {
     parts.push("United States");
   }
+  if (text(location.country).toLowerCase() === "ca" &&
+      !parts.some((part) => /\bcanada\b/i.test(part))) {
+    parts.push("Canada");
+  }
   return [...new Set(parts.filter(Boolean))].join(", ");
 }
 
@@ -641,7 +709,7 @@ export function normalizeYc(payload: unknown): NormalizedJob[] {
 
 export function canonicalEndpoint(provider: AtsProvider, boardId: string) {
   const id = encodeURIComponent(boardId);
-  if (provider === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${id}`;
+  if (provider === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${id}?includeCompensation=true`;
   if (provider === "greenhouse") return `https://boards-api.greenhouse.io/v1/boards/${id}/jobs?content=true`;
   if (provider === "lever") return `https://api.lever.co/v0/postings/${id}?mode=json`;
   if (provider === "workable") return `https://www.workable.com/api/accounts/${id}?details=true`;
@@ -1109,6 +1177,49 @@ export async function paceCanonicalProviderRequest(
   if (provider === "workable" && fetcher === fetch) {
     await paceWorkableRequest();
   }
+}
+
+/**
+ * Workplace label. An explicit hybrid or on-site workplace type wins over a
+ * bare remote flag (Ashby marks some hybrid roles isRemote=true), and a
+ * location that says "hybrid" is not reported as fully remote.
+ */
+export function workplaceLabel(
+  workplace: unknown,
+  remote: boolean | null | undefined,
+  location = "",
+  description = ""
+) {
+  const declared = text(workplace).replace(/_/g, " ").toLowerCase();
+  if (/hybrid/.test(declared) || (/hybrid/i.test(location) && !/^remote$/.test(declared))) return "Hybrid";
+  if (/on.?site|onsite|in.?office|office/.test(declared)) return "On-site";
+  if (/remote/.test(declared) || remote || /\bremote\b/i.test(location)) return "Remote";
+  if (text(workplace)) return text(workplace);
+  // No workplace field (Greenhouse, many career pages): read the posting.
+  const body = description.slice(0, 20_000);
+  if (/\bhybrid\b/i.test(body)) return "Hybrid";
+  if (/\b(?:fully|100%)\s+remote\b|\bremote[- ]first\b|\bwork (?:from|remotely from) anywhere\b/i.test(body)) {
+    return "Remote";
+  }
+  if (/\b(?:on[- ]?site|in[- ]office|in[- ]person|(?:\d|five|four|three) days (?:a|per) week in (?:the |our )?office)\b/i.test(body)) {
+    return "On-site";
+  }
+  // Nothing stated anywhere. A posting pinned to a named place is treated as
+  // on-site, the usual job-board convention, and labelled as a guess.
+  if (namesSpecificPlace(location)) return INFERRED_ON_SITE;
+  return "See posting";
+}
+
+/** Shown when a posting names a place but never states its arrangement. */
+export const INFERRED_ON_SITE = "On-site (inferred)";
+
+const WHOLE_REGION = /^(?:the\s+)?(?:united states(?: of america)?|usa?|u\.s\.a?\.?|canada|north america|americas|anywhere|worldwide|global|international|multiple locations|various(?: locations)?|tbd|flexible|see posting)$/i;
+
+/** True when a location names a city or site, not just a country or region. */
+export function namesSpecificPlace(location: string) {
+  const value = location.trim();
+  if (!value || /\bremote\b|\bhybrid\b/i.test(value)) return false;
+  return !value.split(/\s*[;|/]\s*|\s+or\s+/i).every((part) => WHOLE_REGION.test(part.replace(/[.,]+$/, "").trim()));
 }
 
 /**

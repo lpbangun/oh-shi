@@ -7,7 +7,7 @@ export async function GET(request: Request) {
 OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a public source of startup hiring facts for humans and AI agents.
 
 ## Freshness, sectors, and scoring
-Canonical ATS and permitted first-party career sources are refreshed every two hours.
+Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
 Industry labels remain as sourced and are also normalized into a stable public sector
 taxonomy for filtering, aggregation, and movement views. When an industry is missing,
 high-confidence company and domain context can provide the sector; records without a
@@ -31,6 +31,9 @@ last 30 days; no events in that window is reported as flat.
 - Market movements: ${origin}/api/v1/intelligence?view=movements
 - Sector totals: ${origin}/api/v1/intelligence?view=sectors
 - Coverage and freshness: ${origin}/api/v1/coverage
+- How it works: sources, counting rules, data age and known gaps (human page): ${origin}/how-it-works
+- Job boards and their check schedule (last/next check, tier, failures; ?company=<id>): ${origin}/api/v1/boards
+- Pipeline health (last refresh run, alarms, canaries, test canary, closure rules): ${origin}/api/v1/pipeline
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
 - Off-board hiring signals: ${origin}/api/v1/signals
 - Recent US/Canada raises (human page): ${origin}/raises
@@ -57,6 +60,20 @@ Canonical role_family values are People operations, GTM, Operations,
 Data and research, Engineering, Product, and Other. The aliases people and
 people_operations map to People operations; call the capabilities endpoint for
 the complete alias map. Unknown role families return HTTP 400.
+Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
+remote (no country given), or other. Filter with country=us, country=ca, or
+country=not_stated; a job open in both countries matches us and ca. Companies carry a discoveryStatus:
+board_active, board_failing, board_quarantined, board_pending, or no_board.
+
+Alarm testing: /api/v1/pipeline lists canary boards checked every run and a
+deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operator
+switches it on with POST /api/internal/test-canary {"broken": true} (ingest token);
+the next refresh must then report lastRun.status "failed" with a canary_failed
+alarm. It switches itself off after 24 hours. No real board or job is touched.
+Anyone can run the alarm code against deliberately bad inputs (broken canary,
+board failing twice, zero boards, stalled scheduler) at /api/v1/pipeline/selftest;
+every case must report runStatus "failed".
+
 The compatibility /api/v1/jobs endpoint is bounded to 100 records per response
 (100 by default). Use its cursor or, preferably, the incremental flow below; do
 not plan for a whole-dataset response.

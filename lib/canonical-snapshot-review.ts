@@ -233,6 +233,14 @@ export async function applyCanonicalSnapshot(options: {
   expectedFingerprint: string;
   reason: string;
   now?: string;
+  /**
+   * Busy boards change between the frozen quarantine and review, so an exact
+   * match may never come. With allowDrift, the fresh complete fetch decides:
+   * only jobs missing from BOTH the frozen snapshot and the fresh board close;
+   * any job that reappeared stays open. Jobs new since the snapshot are left
+   * to the normal refresh once the board is active again.
+   */
+  allowDrift?: boolean;
   fetchSource?: (source: {
     provider: AtsProvider;
     boardId: string;
@@ -364,7 +372,9 @@ export async function applyCanonicalSnapshot(options: {
     sameMembers(freshObserved, inspection.observedExternalIds) &&
     sameMembers(freshMissing, inspection.missingExternalIds) &&
     sameMembers(currentIds, inspection.existingExternalIds);
-  if (!exactMatch) {
+  const driftMissing = new Set(freshMissing);
+  const driftTargets = inspection.missingExternalIds.filter((id) => driftMissing.has(id));
+  if (!exactMatch && !(options.allowDrift && freshObserved.length > 0)) {
     return finishWithoutMutation(
       database,
       application,
@@ -375,7 +385,7 @@ export async function applyCanonicalSnapshot(options: {
     );
   }
 
-  const targetExternalIds = new Set(inspection.missingExternalIds);
+  const targetExternalIds = new Set(exactMatch ? inspection.missingExternalIds : driftTargets);
   const targetObservations = current.results.filter(
     (item) => targetExternalIds.has(item.externalId)
   );
@@ -437,11 +447,13 @@ export async function applyCanonicalSnapshot(options: {
   const applicationStatementIndex = statements.length - 1;
   statements.push(database.prepare(`UPDATE company_sources SET
     discovery_status='active', quarantine_snapshot_id=NULL,
-    quarantine_application_id=NULL, last_attempted_at=?,
-    last_error=NULL, consecutive_failures=0
+    quarantine_application_id=NULL, last_attempted_at=?, last_successful_at=?,
+    last_error=NULL, consecutive_failures=0, next_check_at=?
     WHERE id=? AND discovery_status='applying_quarantine'
       AND quarantine_snapshot_id=? AND quarantine_application_id=?`).bind(
-        now, snapshot.sourceId, snapshotId, idempotencyKey
+        // The apply re-fetched the board, so it counts as a good fetch, and the
+        // board is due at once so the scheduler re-hashes it and picks its tier.
+        now, now, now, snapshot.sourceId, snapshotId, idempotencyKey
       ));
   try {
     const results = await database.batch(statements);

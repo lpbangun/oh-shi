@@ -23,6 +23,10 @@ export type McpHandlers = {
   listChanges(params: URLSearchParams): Promise<unknown>;
   getTrackers(input: { company?: string; view: "expected" | "ghost"; limit: number }): Promise<unknown>;
   listXSignals(input: { company?: string; limit: number }): Promise<unknown>;
+  /** Optional: data freshness and pipeline health (added with step 2). */
+  getCoverage?(): Promise<unknown>;
+  listBoards?(input: { company?: string }): Promise<unknown>;
+  getPipelineHealth?(): Promise<unknown>;
 };
 
 function clampInt(value: unknown, fallback: number, max: number) {
@@ -34,15 +38,15 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search verified startup job openings (US-eligible). Supports natural-language q, e.g. 'remote founding engineer at seed fintech'.",
+      description: "Search verified startup job openings in the US and Canada. Supports natural-language q, e.g. 'remote founding engineer at seed fintech'.",
       inputSchema: { type: "object", properties: {
         q: str("Free-text or natural-language query"), company: str("Company slug"), role_family: str("Role family"),
-        location: str("Location text"), remote_status: str("remote | hybrid | onsite"), new_since: str("ISO date: only jobs first seen after it"),
+        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), new_since: str("ISO date: only jobs first seen after it"),
         limit: int("Results, default 20", 100),
       } },
       run: (args) => {
         const params = new URLSearchParams();
-        for (const key of ["q", "company", "role_family", "location", "remote_status", "new_since"]) {
+        for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "new_since"]) {
           if (typeof args[key] === "string" && args[key]) params.set(key, args[key] as string);
         }
         params.set("limit", String(clampInt(args.limit, 20, 100)));
@@ -91,6 +95,26 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
         limit: clampInt(args.limit, 25, 100),
       }),
     },
+    ...(handlers.getCoverage ? [{
+      name: "get_coverage",
+      description: "How much OH SHI covers and how fresh it is: verified open jobs, active companies, last refresh time, discovery funnel and current source failures.",
+      inputSchema: { type: "object", properties: {} },
+      run: () => handlers.getCoverage!(),
+    }] : []),
+    ...(handlers.listBoards ? [{
+      name: "list_boards",
+      description: "Job boards OH SHI checks, with last and next check time, check tier, failures and each company's board status (board_active, board_failing, board_quarantined, board_pending, no_board). Pass company (id) to narrow.",
+      inputSchema: { type: "object", properties: { company: str("Company id") } },
+      run: (args: Record<string, unknown>) => handlers.listBoards!({
+        company: typeof args.company === "string" && args.company ? args.company : undefined,
+      }),
+    }] : []),
+    ...(handlers.getPipelineHealth ? [{
+      name: "get_pipeline_health",
+      description: "Last refresh run (status and alarms), canary boards and the rules for check cadence and job closure (a job closes after 2 clean misses). Use it to judge whether data is trustworthy right now.",
+      inputSchema: { type: "object", properties: {} },
+      run: () => handlers.getPipelineHealth!(),
+    }] : []),
   ];
 }
 
@@ -108,7 +132,7 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ohshi", title: "OH SHI startup hiring intelligence", version: "1.0.0" },
-        instructions: "Read-only. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and ghost scores are estimates with their basis included.",
+        instructions: "Read-only. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and ghost scores are estimates with their basis included. Jobs carry a market label (us, remote_us, canada, remote_canada, us_and_canada, remote, other). Check get_pipeline_health before relying on freshness.",
       } };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };

@@ -27,7 +27,7 @@ import {
 import { getCoverageMetrics, listChanges, listCompanies, listJobs, searchJobs } from "@/lib/data";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
 import { JobSearchError, parseJobSearch } from "@/lib/job-search";
-import { ROLE_FAMILIES, ROLE_FAMILY_ALIASES } from "@/lib/job-normalization";
+import { COUNTRY_FILTERS, ROLE_FAMILIES, ROLE_FAMILY_ALIASES } from "@/lib/job-normalization";
 import { EMPLOYMENT_TYPES } from "@/lib/natural-language-job-search";
 import { isBoardTracked } from "@/lib/tracked-boards";
 import type { ChangeEvent, Company, Job } from "@/lib/types";
@@ -54,6 +54,7 @@ const capabilities = {
         "sector",
         "role_family",
         "location",
+        "country",
         "remote_status",
         "employment_type",
         "provider",
@@ -67,6 +68,7 @@ const capabilities = {
         investor: "See availability.investorFiltering; unavailable means the filter returns no matches.",
       },
       filter_values: {
+        country: { canonical: COUNTRY_FILTERS },
         role_family: {
           canonical: ROLE_FAMILIES,
           aliases: ROLE_FAMILY_ALIASES,
@@ -265,6 +267,7 @@ export async function GET(request: Request) {
           sector: query.sector,
           role_family: query.roleFamily,
           location: query.location,
+          country: query.country,
           remote_status: query.remoteStatus,
           employment_type: query.employmentType,
           provider: query.provider,
