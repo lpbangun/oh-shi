@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
 import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
+import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
 import type { Job } from "@/lib/types";
 import "../../home/longopen.css";
@@ -76,7 +77,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
           <div className="a-card co-tile"><span className="a-mono co-k">Open roles</span><span className="a-num a-num-m">{nf.format(openJobs.length)}</span><span className="a-small">tracked at {company.name}</span></div>
           <div className="a-card co-tile"><span className="a-mono co-k">Latest raise</span><span className="co-v">{raiseValue}</span><span className="a-small">{raiseSub || "No date published"}</span></div>
           <div className="a-card co-tile"><span className="a-mono co-k">Careers source</span><span className="co-v">{sourceValue}</span><span className="a-small">{source ? boardLabel(source.careersUrl) : "Roles are not read from a board"}</span></div>
-          <div className="a-card co-tile"><span className="a-mono co-k">Profile</span><span className="co-v">{company.sector}</span><span className="a-small">{[company.stage, company.employeeRange, company.headquarters].filter(Boolean).join(" · ")}</span></div>
+          <div className="a-card co-tile"><span className="a-mono co-k">Profile</span><span className="co-v">{company.sector}</span><span className="a-small">{[stageWithYear(company) || "Stage not published", company.employeeRange, company.headquarters].filter(Boolean).join(" · ")}</span></div>
         </div>
 
         <section className="a-card co-age" aria-labelledby="co-age-title">

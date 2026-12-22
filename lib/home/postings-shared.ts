@@ -9,6 +9,8 @@ export type PostingRow = {
   title: string;
   company: string;
   domain: string;
+  /** "Series B, 2021"; empty when the stage is unknown. */
+  stage: string;
   location: string;
   /** "US", "Canada", "US + Canada", or null when the posting names neither. */
   country: string | null;

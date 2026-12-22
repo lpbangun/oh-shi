@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { decideStage, readStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
+import { stageWithYear } from "../lib/stage-label";
 import { persistCompanyFunding } from "../lib/funding-store";
 import { memoryLlmCache } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
@@ -135,4 +136,13 @@ test("funding stage: a small SEC filing does not hide a big labelled round", () 
   const evidence = [item("Acme raises $130M Series C"), item("Acme raised $20M, round not stated", "https://www.sec.gov/x")];
   const { record } = decideStage(company, evidence, reading([{ round: "Series C", amountUsd: 130e6, date: "2026-01-13", source: 0 }, { round: null, amountUsd: 20e6, date: "2026-12-01", source: 1 }]), now);
   assert.equal(record?.label, "$130M Series C");
+});
+
+test("stage label: year of the same round only", () => {
+  const label = (stage: string, latestFundingLabel: string, latestFundingDate: string | null) => stageWithYear({ stage, latestFundingLabel, latestFundingDate });
+  assert.equal(label("Series B", "$58M Series B", "2021-07-20"), "Series B, 2021");
+  assert.equal(label("Series B", "$58M Series B", null), "Series B");
+  assert.equal(label("Series F", "$150M funding round", "2026-10-02"), "Series F");
+  assert.equal(label("Accelerator", "Y Combinator W24", null), "Y Combinator W24");
+  assert.equal(label("Not published", "Not published", null), "");
 });

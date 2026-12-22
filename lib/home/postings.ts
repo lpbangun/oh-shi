@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
+import { stageWithYear } from "@/lib/stage-label";
 import { windowStartIso, type PostingRow, type PostingsPage } from "./postings-shared";
 
 /**
@@ -66,6 +67,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     title: job.title,
     company: job.company?.name || "",
     domain: job.company?.domain || "",
+    stage: job.company ? stageWithYear(job.company) : "",
     location: job.location,
     country: countryMark(job.location),
     family: job.roleFamily,
