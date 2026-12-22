@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostingLogo } from "@/app/home/PostingLogo";
+import { countryMark } from "@/lib/job-normalization";
 import { getJobById } from "@/lib/data";
 import { postingPlainText } from "@/lib/pay-range";
 import "@/app/home/postings.css";
@@ -27,6 +28,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const days = Number.isNaN(first.valueOf()) ? null : Math.max(0, Math.floor((end.valueOf() - first.valueOf()) / 86_400_000));
   const tiles: Array<[string, React.ReactNode]> = [
     ["Location", job.location || "Not stated"],
+    ["Country", countryMark(job.location) || "Not stated"],
     ["Role family", job.roleFamily || "Other"],
     ["First listed", Number.isNaN(first.valueOf()) ? "Unknown" : dateFmt(job.firstSeenAt)],
     [open ? "Days open" : "Days it was open", days === null ? "Unknown" : `${days.toLocaleString("en-US")} ${days === 1 ? "day" : "days"}`],

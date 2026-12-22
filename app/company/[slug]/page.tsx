@@ -4,6 +4,7 @@ import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyO
 import "../../home/raises.css";
 import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
+import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { isBoardTracked } from "@/lib/tracked-boards";
 import type { Job } from "@/lib/types";
@@ -156,7 +157,7 @@ function CompanyJobRow({ job }: { job: Job }) {
     <Link href={`/job/${job.id}`} className="co-row">
       <div className="co-row-main">
         <span className="co-row-title">{job.title}</span>
-        <span className="co-row-sub">{job.location}</span>
+        <span className="co-row-sub">{countryMark(job.location) ? <span className="a-country">{countryMark(job.location)}</span> : null}{job.location}</span>
       </div>
       <span className="a-pill co-row-fam">{job.roleFamily}</span>
       <span className="a-mono co-row-date">first listed {shortDate(listed)}</span>

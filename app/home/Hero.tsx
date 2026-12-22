@@ -69,6 +69,7 @@ export async function HeroSection() {
               {c.family} <span className="a-mono">{n(c.count)}</span>
             </Link>
           ))}
+          <Link className="a-chip" href="/postings?country=ca">Canada</Link>
           <Link className="a-chip" href="/postings?remote=1">Remote</Link>
           <Link className="a-chip" href="/raises">Raised this month</Link>
         </div>

@@ -125,3 +125,16 @@ test("browser URL state and incremental feed contracts are explicit", async () =
   assert.match(store, /'job_updated'/);
   assert.match(store, /stableIdentityHash/);
 });
+
+test("country filter accepts us, ca and not_stated, and a query that names the country", () => {
+  const query = parseJobSearch(new URLSearchParams("country=ca"));
+  assert.equal(query.country, "ca");
+  const plan = buildJobSearchSql(query, "jobs.id", ["Toronto"]);
+  assert.match(plan.countSql, /jobs\.location IN \(SELECT value FROM json_each\(\?\)\)/);
+  assert.deepEqual(plan.bindings, ["verified_open", '["Toronto"]']);
+  const natural = parseJobSearch(new URLSearchParams("q=engineer in Canada"));
+  assert.equal(natural.country, "ca");
+  assert.equal(natural.location, null);
+  assert.equal(parseJobSearch(new URLSearchParams("q=engineer in Toronto")).location, "Toronto");
+  assert.throws(() => parseJobSearch(new URLSearchParams("country=fr")), JobSearchError);
+});

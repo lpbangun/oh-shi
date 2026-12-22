@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { jobMarket } from "./job-normalization";
+import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
@@ -1249,9 +1249,19 @@ export type JobSearchResult = {
 };
 
 /** Execute the public browser/API job contract in D1, including the full count. */
+async function locationsInCountry(country: CountryFilter) {
+  const rows = await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>();
+  return rows.results.map((row) => row.location)
+    .filter((location) => matchesCountryFilter(location, country));
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
-  const plan = buildJobSearchSql(input, jobColumns);
+  const plan = buildJobSearchSql(
+    input,
+    jobColumns,
+    input.country ? await locationsInCountry(input.country) : []
+  );
   const [count, rows, companies] = await Promise.all([
     env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
     env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
