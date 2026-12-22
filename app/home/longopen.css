@@ -93,6 +93,7 @@
 .hw-centre li { display: grid; grid-template-columns: 32px 1fr; gap: 0; align-items: center; min-height: 46px; padding: 6px 0; border-top: 1px solid var(--dark-line); font-size: 14px; line-height: 1.25; }
 .hw-centre li .a-mono { font-size: 11px; color: var(--dark-muted); }
 
+.hw-more { margin-top: 24px; }
 .hw-example { list-style: none; margin: 24px 0 0; padding: 8px 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; }
 .hw-example li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 22px 0; }
 .hw-example li + li { border-top: 1px solid var(--line); }

@@ -43,7 +43,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/#companies" className="a-nav-opt">Companies</Link>
               <Link href="/raises">Raises</Link>
               <Link href="/#long-open">Long-open roles</Link>
-              <Link href="/#how-it-works" className="a-nav-opt">How it works</Link>
+              <Link href="/how-it-works" className="a-nav-opt">How it works</Link>
             </nav>
             <a
               className="a-header-spacer a-small"
@@ -71,11 +71,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/#long-open">Long-open roles</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>
-                <Link href="/about">Methodology</Link>
+                <Link href="/how-it-works">How it works</Link>
               </nav>
             </div>
             <p className="a-note">
-              Every role is read from its company&apos;s own careers page · United States and Canada ·{" "}
+              Every role is read from the company&apos;s own job board or its Y Combinator jobs page · United States and Canada ·{" "}
               <Link href="/api/v1/raises">raises.json</Link> · <Link href="/exports/jobs.jsonl">jobs.jsonl</Link>
             </p>
             <p className="a-legal">
