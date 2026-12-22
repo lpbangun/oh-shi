@@ -1,4 +1,4 @@
-/** People who said they are hiring. drizzle/0020_people_hiring.sql must contain exactly these statements. */
+/** People who said they are hiring. drizzle/0020_people_hiring.sql and 0021_people_removed.sql must contain exactly these statements. */
 export const PEOPLE_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS people_pool (
   handle TEXT PRIMARY KEY,
@@ -28,4 +28,8 @@ export const PEOPLE_SCHEMA_STATEMENTS = [
   updated_at TEXT NOT NULL
 )`,
   `CREATE INDEX IF NOT EXISTS hiring_statements_posted_idx ON hiring_statements(posted_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS people_removed (
+  handle_hash TEXT PRIMARY KEY,
+  removed_at TEXT NOT NULL
+)`,
 ] as const;

@@ -95,12 +95,23 @@ async function inBatches(db: D1Database, statements: D1PreparedStatement[]) {
   return statements.length;
 }
 
+const handleKey = (handle: string) => handle.replace(/^@/, "").toLowerCase();
+
+/** SHA-256 of the handle: enough to refuse a deleted person later without keeping who it was in plain text. */
+async function handleHash(handle: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handleKey(handle)));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Part of each insert, so a delete that lands during an import still wins. */
+const NOT_REMOVED = "WHERE NOT EXISTS (SELECT 1 FROM people_removed WHERE handle_hash = ?)";
+
 export async function persistPool(db: D1Database, people: PoolPerson[], now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
-  return inBatches(db, people.map((person) => db.prepare(`INSERT INTO people_pool (handle, name, bio, added_at)
-    VALUES (?, ?, ?, ?) ON CONFLICT(handle) DO UPDATE SET name=excluded.name, bio=excluded.bio
+  return inBatches(db, await Promise.all(people.map(async (person) => db.prepare(`INSERT INTO people_pool (handle, name, bio, added_at)
+    SELECT ?, ?, ?, ? ${NOT_REMOVED} ON CONFLICT(handle) DO UPDATE SET name=excluded.name, bio=excluded.bio
     WHERE people_pool.name <> excluded.name OR people_pool.bio <> excluded.bio`)
-    .bind(person.handle.toLowerCase(), person.name, person.bio, now)));
+    .bind(handleKey(person.handle), person.name, person.bio, now, await handleHash(person.handle)))));
 }
 
 /**
@@ -111,10 +122,10 @@ export async function persistPool(db: D1Database, people: PoolPerson[], now = ne
 export async function persistStatements(db: D1Database, rows: HiringStatement[], now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
   const takeNew = "(excluded.board_status <> 'unknown' AND hiring_statements.board_status <> 'posted')";
-  return inBatches(db, rows.map((row) => db.prepare(`INSERT INTO hiring_statements (
+  return inBatches(db, await Promise.all(rows.map(async (row) => db.prepare(`INSERT INTO hiring_statements (
       id, url, person_name, person_handle, person_title, company_name, company_domain, roles_json, unposted_roles_json,
       contact, posted_at, board_status, board_url, board_role_count, board_checked_at, first_seen_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ${NOT_REMOVED}
     ON CONFLICT(id) DO UPDATE SET
       company_domain=COALESCE(hiring_statements.company_domain, excluded.company_domain),
       unposted_roles_json=CASE WHEN ${takeNew} THEN excluded.unposted_roles_json ELSE hiring_statements.unposted_roles_json END,
@@ -123,21 +134,37 @@ export async function persistStatements(db: D1Database, rows: HiringStatement[],
       board_role_count=COALESCE(excluded.board_role_count, hiring_statements.board_role_count),
       board_checked_at=COALESCE(excluded.board_checked_at, hiring_statements.board_checked_at),
       updated_at=excluded.updated_at`).bind(
-    row.id, row.url, row.personName, row.personHandle.toLowerCase(), row.personTitle, row.companyName, row.companyDomain,
+    row.id, row.url, row.personName, handleKey(row.personHandle), row.personTitle, row.companyName, row.companyDomain,
     JSON.stringify(row.roles), JSON.stringify(row.unpostedRoles), row.contact, row.postedAt, row.boardStatus,
     row.boardUrl, row.boardRoleCount, row.boardCheckedAt, now, now,
-  )));
+    await handleHash(row.personHandle),
+  ))));
 }
 
-/** A person asked to be left out: hide their statements and stop reading their posts. */
+/** Take a person off the page and stop reading their posts, but keep the records. Use deletePerson to remove them. */
 export async function hidePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
-  const key = handle.replace(/^@/, "").toLowerCase();
+  const key = handleKey(handle);
   await db.batch([
     db.prepare(`INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', '', 1, ?)
       ON CONFLICT(handle) DO UPDATE SET hidden=1, name='', bio=''`).bind(key, now),
     db.prepare("UPDATE hiring_statements SET hidden=1, updated_at=? WHERE person_handle=?").bind(now, key),
   ]);
+}
+
+/**
+ * Delete a person and all their statements. Only a hash of the handle stays, and
+ * every later import or scan refuses it. A new X handle counts as a new person.
+ */
+export async function deletePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  const key = handleKey(handle);
+  const [, statements, pool] = await db.batch([
+    db.prepare("INSERT INTO people_removed (handle_hash, removed_at) VALUES (?, ?) ON CONFLICT(handle_hash) DO NOTHING").bind(await handleHash(key), now),
+    db.prepare("DELETE FROM hiring_statements WHERE person_handle=?").bind(key),
+    db.prepare("DELETE FROM people_pool WHERE handle=?").bind(key),
+  ]);
+  return { statements: statements.meta.changes, pool: pool.meta.changes };
 }
 
 export async function readPool(db: D1Database): Promise<PoolPerson[]> {
