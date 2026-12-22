@@ -1,0 +1,39 @@
+/* /connect. Prefix cn-. Built on design-a.css primitives. */
+.cn-head { padding: 72px 0 36px; }
+.cn-head .a-lede { margin-top: 16px; }
+.cn-page .a-h3 { margin: 0; }
+.cn-main { padding: 28px; }
+.cn-main-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.cn-main .cn-copy { height: 44px; padding: 0 26px; font-size: 15px; }
+.cn-text { margin-top: 20px; padding: 22px 24px; background: var(--bg2); border-radius: 14px; display: grid; gap: 10px; }
+.cn-text p { margin: 0; max-width: 82ch; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.cn-copy { flex: none; white-space: nowrap; }
+.cn-copy.a-btn-ghost:hover { border-color: var(--ink); }
+
+.cn-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 60px; margin-top: 56px; }
+.cn-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; padding: 10px 10px 10px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.cn-line code { min-width: 0; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.cn-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+.cn-panel { margin-top: 20px; min-height: 150px; font-size: 16px; line-height: 1.55; }
+.cn-panel p { margin: 0; }
+.cn-steps { margin: 0; padding-left: 1.4em; list-style: decimal; display: grid; gap: 8px; }
+.cn-panel .cn-note { margin-top: 14px; font-size: 14px; color: var(--ink2); }
+.cn-ask { list-style: none; margin: 16px 0 0; padding: 0; }
+.cn-ask li { padding: 13px 0; border-top: 1px solid var(--line); font-size: 15.5px; line-height: 1.45; }
+.cn-ask li:last-child { border-bottom: 1px solid var(--line); }
+.cn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cn-page button:focus-visible, .cn-panel:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.cn-panel:focus-visible { border-radius: 6px; }
+
+@media (max-width: 960px) { .cn-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; } }
+@media (max-width: 760px) {
+  .cn-head { padding: 40px 0 24px; }
+  .cn-main { padding: 18px; }
+  .cn-main-head { flex-direction: column; align-items: stretch; }
+  .cn-main .cn-copy { justify-content: center; }
+  .cn-text { padding: 16px; }
+  .cn-text p { font-size: 15px; }
+  .cn-grid { margin-top: 40px; }
+  .cn-line { flex-direction: column; align-items: stretch; padding: 14px; }
+  .cn-line .cn-copy { justify-content: center; }
+}
