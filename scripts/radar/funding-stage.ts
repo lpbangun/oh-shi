@@ -79,13 +79,16 @@ async function apply() {
   const pending = await readJson<Pending>("pending.json", { records: [], lookedUp: [] });
   if (!pending.records.length) throw new Error("No pending results; do a dry run first.");
   const skip = skipIds();
-  const records = pending.records.filter((record) => !skip.has(record.companyId));
+  // Rows a person corrected by hand, each with its source.
+  const reviewed = JSON.parse(await readFile("scripts/radar/funding-stage-reviewed.json", "utf8")) as CompanyFundingRecord[];
+  const fixed = new Set(reviewed.map((record) => record.companyId));
+  const records = [...pending.records.filter((record) => !skip.has(record.companyId) && !fixed.has(record.companyId)), ...reviewed];
   const updated = await send("company_funding", records);
   const state = await readJson<Record<string, string>>("looked-up.json", {});
   for (const id of pending.lookedUp) state[id] = today;
   await saveJson("looked-up.json", state);
   await saveJson("pending.json", { records: [], lookedUp: [] });
-  console.log(JSON.stringify({ run_key: runKey, sent: records.length, skipped: pending.records.length - records.length, updated }));
+  console.log(JSON.stringify({ run_key: runKey, sent: records.length, reviewed: reviewed.length, skipped: pending.records.length + reviewed.length - records.length, updated }));
 }
 
 async function lookUp() {
