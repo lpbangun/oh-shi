@@ -9,9 +9,15 @@
  * Optional: DEEP_LIMIT (150), DEEP_CONCURRENCY (4), DEEP_DEADLINE_MIN (50),
  *   DEEP_DRY_RUN=1, and the registry flags (SOURCE_ADAPTERS, SOURCE_ADAPTERS_OFF,
  *   SOURCE_PAID, SOURCE_BUDGET_USD, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE).
+ * Paid page reader (last step): SOURCE_PAID=1 and SOURCE_PAGE_READER=1, TREG_TOKEN,
+ *   SOURCE_PAGE_READER_MONTHLY_USD (0.50). Spend goes to the radar spend ledger.
+ *
+ * Order: free finders for every company, then a slow retry of the ones that
+ * hit a 429, then the paid finders only for companies still not placed.
  */
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, pool, retryRateLimited, summary, ycIdentity } from "./shared";
+import { PAGE_READER_ENDPOINT } from "../../lib/sources/adapters";
+import { loadYcDirectory, makeContext, monthSpentUsd, nodeAdapters, pageReaderRunCap, pool, retryRateLimited, summary, ycIdentity } from "./shared";
 
 type QueueItem = { domain: string; companyName: string; websiteUrl: string; careersUrl: string | null };
 
@@ -40,7 +46,15 @@ async function main() {
   }
 
   const { adapters, close } = nodeAdapters();
+  const free = adapters.filter((adapter) => adapter.tier === "free");
+  const paid = adapters.filter((adapter) => adapter.tier === "paid");
   const context = makeContext();
+  if (paid.some((adapter) => adapter.id === "page-reader")) {
+    const monthly = Number(process.env.SOURCE_PAGE_READER_MONTHLY_USD) || 0.5;
+    const spent = await monthSpentUsd(baseUrl, token, PAGE_READER_ENDPOINT);
+    context.spend.capUsd = pageReaderRunCap(context.spend.capUsd, monthly, spent);
+    console.log(`page reader: spent $${spent.toFixed(4)} of $${monthly} this month; run cap $${context.spend.capUsd.toFixed(4)}`);
+  }
   console.log(`queue=${rows.length} adapters=${adapters.map((adapter) => adapter.id).join(",")}`);
   const results: ResolveResult[] = [];
   try {
@@ -52,12 +66,20 @@ async function main() {
         websiteUrl: row.websiteUrl,
         careersUrl: row.careersUrl,
         ycSlug: ycByDomain.get(row.domain) || null,
-      }, adapters, context, "first");
+      }, free, context, "first");
       results.push(result);
       console.log(`${row.domain}: ${result.board ? `${result.foundBy} -> ${result.board.provider}:${result.board.boardId} (${result.board.jobs})` : result.structuredUrl ? "json-ld" : "nothing"}`);
     });
-    const slow = await retryRateLimited(results, adapters.filter((adapter) => adapter.id !== "render"), context, deadline + 3 * 60_000);
+    const slow = await retryRateLimited(results, free.filter((adapter) => adapter.id !== "render"), context, deadline + 3 * 60_000);
     console.log(`rate-limit retry: tried=${slow.tried} recovered=${slow.recovered}`);
+    // Paid finders last, one company at a time, only where every free step failed.
+    for (const result of paid.length ? results.filter((item) => !item.board && !item.structuredUrl) : []) {
+      if (Date.now() > deadline + 5 * 60_000 || context.spend.usd >= context.spend.capUsd) break;
+      const again = await resolveCompany(result.company, paid, context, "first");
+      result.runs.push(...again.runs);
+      if (again.board) Object.assign(result, { board: again.board, foundBy: again.foundBy, evidenceUrls: again.evidenceUrls });
+      console.log(`${result.company.domain}: paid=${again.board ? `${again.foundBy} -> ${again.board.provider}:${again.board.boardId}` : again.runs.map((run) => run.note || run.error).join("; ")}`);
+    }
   } finally {
     await close();
   }
@@ -82,6 +104,23 @@ async function main() {
       const { outcomes: batch } = await response.json() as { outcomes: Array<{ outcome: string }> };
       for (const { outcome } of batch) outcomes[outcome] = (outcomes[outcome] || 0) + 1;
     }
+  }
+  const paidRuns = results.flatMap((result) => result.runs).filter((run) => run.costUsd > 0);
+  if (paidRuns.length && process.env.DEEP_DRY_RUN !== "1") {
+    const providers: Record<string, string> = { "page-reader": PAGE_READER_ENDPOINT, "treg-job-index": "treg.companies.jobs.search" };
+    const rows: Record<string, { kind: "treg"; provider: string; usd: number; units: number }> = {};
+    for (const run of paidRuns) {
+      const provider = providers[run.adapter] || run.adapter;
+      rows[provider] ||= { kind: "treg", provider, usd: 0, units: 0 };
+      rows[provider].usd += run.costUsd;
+      rows[provider].units += 1;
+    }
+    const response = await fetch(`${baseUrl}/api/internal/radar/import`, {
+      method: "POST", headers,
+      body: JSON.stringify({ kind: "spend", run_key: `deep-discover:${process.env.GITHUB_RUN_ID || new Date().toISOString()}`, records: Object.values(rows) }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) console.warn(`spend record failed: HTTP ${response.status}`);
   }
   const byAdapter: Record<string, number> = {};
   for (const result of results) if (result.foundBy) byAdapter[result.foundBy] = (byAdapter[result.foundBy] || 0) + 1;

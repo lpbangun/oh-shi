@@ -60,6 +60,8 @@ export type SourceAdapter = {
   estCostUsd: number;
   /** "node" adapters need a browser or Node APIs and never run in the Worker. */
   runtime: "any" | "node";
+  /** Extra on/off switch: the adapter runs only when this env variable is "1". */
+  switchEnv?: string;
   appliesTo?: (company: CompanyIdentity) => boolean;
   find: (company: CompanyIdentity, context: SourceContext) => Promise<AdapterFinding>;
   /**
@@ -197,6 +199,7 @@ export function enabledAdapters(all: SourceAdapter[], env: Record<string, string
   return ordered.filter((adapter) =>
     !off.has(adapter.id) &&
     (adapter.tier === "free" || paid) &&
+    (!adapter.switchEnv || env[adapter.switchEnv] === "1") &&
     (runtime === "node" || adapter.runtime === "any"));
 }
 

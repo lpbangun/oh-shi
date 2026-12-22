@@ -11,6 +11,8 @@
  * - scrapecreators.x.v1-linkedin-company  $0.00188 per call (GET, exact employeeCount)
  * - aviato.companies.funding_rounds   $0.01 per success (GET, optional AVIATO_CONFIRM=on)
  * - blitzapi.companies.enrich         $0.001 per hit (POST, optional HEADCOUNT_PROVIDER=blitz)
+ * - branddev.web.scrape               ~$0.0026 per page (POST, Context.dev hosted browser;
+ *                                     optional RADAR_PAGE_READER=1, FinSMEs list when its feed is blocked)
  */
 import type { SpendLedger } from "./spend";
 
@@ -28,6 +30,7 @@ export const TREG_PRICES: Readonly<Record<string, number>> = {
   "scrapecreators.x.v1-linkedin-company": 0.00188,
   "aviato.companies.funding_rounds": 0.01,
   "blitzapi.companies.enrich": 0.001,
+  "branddev.web.scrape": 0.0026,
 };
 
 export function tregConfigFromEnv(env: Record<string, string | undefined>): TregConfig | null {

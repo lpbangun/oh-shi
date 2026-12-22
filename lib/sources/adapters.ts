@@ -200,6 +200,83 @@ export const tregJobIndexAdapter: SourceAdapter = {
   },
 };
 
+/**
+ * 6. (paid, last step) Read the careers page through a hosted browser that
+ * renders JavaScript and gets past bot walls: Context.dev, called through
+ * Treg as branddev.web.scrape. About $0.0025 a page; Treg also bills a page
+ * that answers 404, so a free check picks the URL first (/careers when it
+ * answers, else the homepage). Only links to boards that resemble the company
+ * count: rendered pages can link other companies' boards. Off unless
+ * SOURCE_PAID=1 and SOURCE_PAGE_READER=1; deep-discover caps it per month.
+ * Tested on 20 missed YC companies on 2026-12-22 (via Monid): 5 new US boards.
+ */
+export const PAGE_READER_ENDPOINT = "branddev.web.scrape";
+export const PAGE_READER_PRICE_USD = 0.0026;
+
+async function pageReaderUrl(company: CompanyIdentity, fetcher: typeof fetch) {
+  if (company.careersUrl) return company.careersUrl;
+  const origin = new URL(company.websiteUrl).origin;
+  for (const path of ["/careers", "/jobs"]) {
+    try {
+      const response = await fetcher(`${origin}${path}`, {
+        headers: { "User-Agent": UA, Accept: "text/html" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(15_000),
+      });
+      try { await response.body?.cancel(); } catch { /* released */ }
+      if (response.ok) return response.url || `${origin}${path}`;
+    } catch { /* try the next one */ }
+  }
+  return `${origin}/`;
+}
+
+export const paidPageReaderAdapter: SourceAdapter = {
+  id: "page-reader",
+  version: "1.0",
+  label: "Hosted browser reads the careers page (Context.dev via Treg, paid, last step)",
+  tier: "paid",
+  estCostUsd: PAGE_READER_PRICE_USD,
+  runtime: "any",
+  switchEnv: "SOURCE_PAGE_READER",
+  canaries: CANARIES["page-reader"],
+  appliesTo: (company) => Boolean(company.websiteUrl),
+  async find(company, context) {
+    const token = context.env.TREG_TOKEN || "";
+    if (!token) return { evidenceUrls: [], note: "TREG_TOKEN not set", costUsd: 0, requests: 0 };
+    const url = await pageReaderUrl(company, context.fetcher);
+    const response = await context.fetcher(`https://treg.to/call/${PAGE_READER_ENDPOINT}`, {
+      method: "POST",
+      headers: {
+        "X-Treg-Token": token,
+        "X-Treg-Route-Max-Cost": "0.004",
+        "X-Treg-Meta": "job=page-reader",
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ url, formats: { markdown: true } }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    const micro = Number(response.headers.get("x-treg-cost-micro"));
+    const costUsd = Number.isFinite(micro) && micro >= 0 ? micro / 1_000_000 : response.ok ? PAGE_READER_PRICE_USD : 0;
+    if (!response.ok) {
+      try { await response.body?.cancel(); } catch { /* released */ }
+      return { evidenceUrls: [], note: `page-reader ${url} HTTP ${response.status}`, costUsd, requests: 2 };
+    }
+    const body = await response.text();
+    const links = httpsUrlsIn(body.replace(/\\\//g, "/"));
+    const ycSlug = company.ycSlug?.toLowerCase();
+    const ownYc = ycSlug ? links.filter((link) => link.toLowerCase().includes(`ycombinator.com/companies/${ycSlug}/`)) : [];
+    const boards = [...new Set([...boardLinksForCompany(links, company), ...ownYc])];
+    const others = links.filter((link) => /ashbyhq|lever\.co|greenhouse\.io|workable|ycombinator\.com\/companies/.test(link)).length - boards.length;
+    return {
+      evidenceUrls: boards.slice(0, 30),
+      note: `read ${url}; ${boards.length} own board links${others > 0 ? `, ${others} other-company board links dropped` : ""}`,
+      costUsd,
+      requests: 2,
+    };
+  },
+};
+
 /** Registry order: cheapest and most exact first. The renderer is appended in Node. */
 export const WEB_ADAPTERS: SourceAdapter[] = [
   siteCrawlAdapter,
@@ -207,6 +284,7 @@ export const WEB_ADAPTERS: SourceAdapter[] = [
   atsSlugAdapter,
   hnHiringAdapter,
   tregJobIndexAdapter,
+  paidPageReaderAdapter,
 ];
 
 export type { AdapterFinding, SourceContext };

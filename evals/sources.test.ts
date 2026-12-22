@@ -234,3 +234,99 @@ test("a YC 429 pauses all YC fetches, then the page is retried and verified", as
     resetYcPacer();
   }
 });
+
+// ---------------------------------------------------------------- paid page reader (last step)
+
+test("page reader is off unless both SOURCE_PAID and SOURCE_PAGE_READER are 1", async () => {
+  const { WEB_ADAPTERS } = await import("../lib/sources/adapters");
+  const ids = (env: Record<string, string>) => enabledAdapters(WEB_ADAPTERS, env, "any").map((adapter) => adapter.id);
+  assert.ok(!ids({}).includes("page-reader"));
+  assert.ok(!ids({ SOURCE_PAID: "1" }).includes("page-reader"));
+  assert.ok(!ids({ SOURCE_PAGE_READER: "1" }).includes("page-reader"));
+  assert.ok(ids({ SOURCE_PAID: "1", SOURCE_PAGE_READER: "1" }).includes("page-reader"));
+  assert.equal(ids({ SOURCE_PAID: "1", SOURCE_PAGE_READER: "1" }).at(-1), "page-reader");
+});
+
+test("page reader checks /careers for free, reads it once, and keeps only the company's own boards", async () => {
+  const { paidPageReaderAdapter } = await import("../lib/sources/adapters");
+  const seen: Array<{ url: string; body?: string }> = [];
+  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    seen.push({ url, body: init?.body as string | undefined });
+    if (url === "https://ember.example/careers") return notFound();
+    if (url === "https://ember.example/jobs") {
+      return Object.defineProperty(new Response("<html>jobs</html>", { status: 200 }), "url", { value: "https://www.ember.example/jobs" });
+    }
+    if (url.startsWith("https://treg.to/call/branddev.web.scrape")) {
+      const markdown = "[Engineer](https://jobs.ashbyhq.com/ember/123) and [9fin](https://jobs.ashbyhq.com/9fin/1) [YC](https://www.ycombinator.com/companies/ember-ai/jobs/x-1)";
+      return new Response(JSON.stringify({ markdown: { success: true, data: markdown } }), {
+        status: 200, headers: { "content-type": "application/json", "x-treg-cost-micro": "2534" },
+      });
+    }
+    return notFound();
+  }) as typeof fetch;
+  const finding = await paidPageReaderAdapter.find(
+    { name: "Ember", domain: "ember.example", websiteUrl: "https://ember.example", careersUrl: null, ycSlug: "ember-ai" },
+    context(fetcher, { TREG_TOKEN: "t" }),
+  );
+  assert.deepEqual(finding.evidenceUrls.sort(), [
+    "https://jobs.ashbyhq.com/ember/123",
+    "https://www.ycombinator.com/companies/ember-ai/jobs/x-1",
+  ]);
+  assert.equal(finding.costUsd, 0.002534);
+  const call = seen.find((item) => item.url.includes("treg.to"))!;
+  assert.deepEqual(JSON.parse(call.body!), { url: "https://www.ember.example/jobs", formats: { markdown: true } });
+  assert.match(finding.note || "", /1 other-company board links dropped/);
+});
+
+test("page reader without a Treg token makes no call", async () => {
+  const { paidPageReaderAdapter } = await import("../lib/sources/adapters");
+  let calls = 0;
+  const finding = await paidPageReaderAdapter.find(
+    { name: "A", domain: "a.example", websiteUrl: "https://a.example", careersUrl: null, ycSlug: null },
+    context((async () => { calls += 1; return notFound(); }) as typeof fetch),
+  );
+  assert.equal(calls, 0);
+  assert.equal(finding.costUsd, 0);
+});
+
+test("page reader run budget never passes the monthly cap", async () => {
+  const { pageReaderRunCap } = await import("../scripts/sources/shared");
+  assert.equal(pageReaderRunCap(0.1, 0.5, 0), 0.1);
+  assert.ok(Math.abs(pageReaderRunCap(0.1, 0.5, 0.45) - 0.05) < 1e-9);
+  assert.equal(pageReaderRunCap(0.1, 0.5, 0.6), 0);
+  assert.equal(pageReaderRunCap(0.1, 0.5, Number.POSITIVE_INFINITY), 0);
+});
+
+test("FinSMEs home page Markdown becomes feed items with country and date", async () => {
+  const { finsmesItemsFromMarkdown, passesRaisePrefilter } = await import("../lib/radar/news");
+  const markdown = [
+    "#### Latest News",
+    "",
+    "[Quantivly Raises $7.5M in Series A Funding](https://www.finsmes.com/2026/12/quantivly-raises-7-5m-in-series-a-funding.html 'Quantivly Raises $7.5M in Series A Funding')",
+    "",
+    "### [Quantivly Raises $7.5M in Series A Funding](https://www.finsmes.com/2026/12/quantivly-raises-7-5m-in-series-a-funding.html 'Quantivly Raises $7.5M in Series A Funding')",
+    "",
+    "[USA](https://www.finsmes.com/category/usa) December 21, 2026",
+    "",
+    "Quantivly, a Somerville, MA-based AI-native radiology operations intelligence company, raised $7.5m in Series A...",
+    "",
+    "[Read more](https://www.finsmes.com/2026/12/quantivly-raises-7-5m-in-series-a-funding.html 'Read more')",
+    "",
+    "### [Dalpha Raises $35M in Series A Funding](https://www.finsmes.com/2026/12/dalpha-raises-35m-in-series-a-funding.html 'Dalpha Raises $35M in Series A Funding')",
+    "",
+    "[South Korea](https://www.finsmes.com/category/south-korea) December 21, 2026",
+    "",
+    "Dalpha, a Seoul, South Korea-based enterprise artificial intelligence (AI) startup...",
+    "",
+    "### [Follow Us](https://twitter.com/finsmes)",
+  ].join("\n");
+  const items = finsmesItemsFromMarkdown(markdown);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, "Quantivly Raises $7.5M in Series A Funding");
+  assert.equal(items[0].link, "https://www.finsmes.com/2026/12/quantivly-raises-7-5m-in-series-a-funding.html");
+  assert.match(items[0].description, /^USA\. Quantivly, a Somerville, MA-based/);
+  assert.equal(new Date(items[0].pubDate).toISOString().slice(0, 10), "2026-12-21");
+  assert.match(items[1].description, /^South Korea\./);
+  assert.ok(items.every((item) => passesRaisePrefilter(item)));
+});

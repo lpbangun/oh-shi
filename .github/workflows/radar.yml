@@ -72,6 +72,10 @@ jobs:
           AVIATO_CONFIRM: ${{ vars.AVIATO_CONFIRM }}
           AVIATO_MAX_PER_RUN: ${{ vars.AVIATO_MAX_PER_RUN }}
           HEADCOUNT_PROVIDER: ${{ vars.HEADCOUNT_PROVIDER }}
+          # FinSMEs blocks datacenter IPs: read its home page with the paid page
+          # reader only when RADAR_PAGE_READER is "1" (cap shared with job sources).
+          RADAR_PAGE_READER: ${{ vars.RADAR_PAGE_READER }}
+          SOURCE_PAGE_READER_MONTHLY_USD: ${{ vars.SOURCE_PAGE_READER_MONTHLY_USD || '0.50' }}
           RADAR_NEWS_FEEDS: ${{ vars.RADAR_NEWS_FEEDS }}
           RADAR_NEWS_MAX_LLM: ${{ vars.RADAR_NEWS_MAX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}

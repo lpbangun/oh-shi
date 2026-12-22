@@ -33,7 +33,7 @@ import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "..
 import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import type { LinkedInRepostRow } from "../../lib/radar/reposts";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
-import { dedupeItems, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
+import { dedupeItems, finsmesItemsFromMarkdown, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
 import { aviatoConfigFromEnv, confirmRaises, type StoredRaiseRef } from "../../lib/radar/aviato";
 import { createDriver } from "../../lib/radar/free-check/driver";
 import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
@@ -166,10 +166,15 @@ async function write(kind: string, records: unknown[]) {
 
 // --------------------------------------------------------------- spend + cache
 
+/** Month-to-date spend on the paid page reader, shared with the job-board finder (one $0.50 cap). */
+let pageReaderSpent = Number.POSITIVE_INFINITY;
+const PAGE_READER = "branddev.web.scrape";
+
 async function openingLedger(): Promise<SpendLedger & { entries: ReturnType<typeof memorySpendLedger>["entries"] }> {
   if (probe) return memorySpendLedger();
   try {
-    const spend: { totals: { llm: number; treg: number } } = await api("/api/internal/radar/context?part=spend");
+    const spend: { totals: { llm: number; treg: number }; byProvider?: Array<{ provider: string; usd: number }> } = await api("/api/internal/radar/context?part=spend");
+    pageReaderSpent = (spend.byProvider || []).filter((row) => row.provider === PAGE_READER).reduce((sum, row) => sum + row.usd, 0);
     return memorySpendLedger(spend.totals);
   } catch (error) {
     // Unknown month-to-date spend: assume the cap is reached rather than overspend.
@@ -305,6 +310,37 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
   return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
 }
 
+/**
+ * Paid fallback for the FinSMEs list (blocked from datacenter IPs): one
+ * Context.dev page read through Treg, only with RADAR_PAGE_READER=1, and only
+ * while the page reader's monthly cap (SOURCE_PAGE_READER_MONTHLY_USD, default
+ * $0.50, shared with the job-board finder) has room.
+ */
+async function finsmesByPageReader(feedName: string): Promise<RssItem[]> {
+  if (feedName !== "FinSMEs" || env.RADAR_PAGE_READER !== "1" || !tregFactory || dryRun) return [];
+  const cap = Number(env.SOURCE_PAGE_READER_MONTHLY_USD) || 0.5;
+  const deps = tregFactory();
+  const thisRun = deps.ledger && "entries" in deps.ledger
+    ? (deps.ledger as unknown as { entries: Array<{ provider: string; usd: number }> }).entries.filter((entry) => entry.provider === PAGE_READER).reduce((sum, entry) => sum + entry.usd, 0)
+    : 0;
+  if (pageReaderSpent + thisRun + 0.0026 > cap) {
+    console.warn(`page reader: monthly cap $${cap} reached (spent $${(pageReaderSpent + thisRun).toFixed(4)}), FinSMEs skipped`);
+    return [];
+  }
+  try {
+    const { data, costUsd } = await tregCall<{ markdown?: { data?: string } | string }>(PAGE_READER, {
+      method: "POST", body: { url: "https://www.finsmes.com/", formats: { markdown: true } },
+    }, deps);
+    const markdown = typeof data.markdown === "string" ? data.markdown : data.markdown?.data || "";
+    const items = finsmesItemsFromMarkdown(markdown);
+    console.log(`page reader: FinSMEs home page, ${items.length} items, $${costUsd.toFixed(4)}`);
+    return items;
+  } catch (error) {
+    console.warn(`page reader: FinSMEs failed: ${(error as Error).message}`);
+    return [];
+  }
+}
+
 async function runNews(companies: Company[], llm: LlmDeps) {
   const byName = companiesByName(companies);
   const feeds = newsFeedsFromEnv(env.RADAR_NEWS_FEEDS);
@@ -325,7 +361,13 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     feedReports.push(feedReport);
     let items: RssItem[] = [];
     // One broken feed is a warning (see checkHealth), never a stop.
-    try { items = rssItems(await getText(feed.url)); } catch (error) { feedReport.error = (error as Error).message.slice(0, 200); console.warn(`feed failed ${feed.name}: ${feedReport.error}`); continue; }
+    try { items = rssItems(await getText(feed.url)); } catch (error) {
+      feedReport.error = (error as Error).message.slice(0, 200);
+      console.warn(`feed failed ${feed.name}: ${feedReport.error}`);
+      items = await finsmesByPageReader(feed.name);
+      if (!items.length) continue;
+      feedReport.error = `${feedReport.error} (read by paid page reader: ${items.length} items)`;
+    }
     feedReport.seen = items.length;
     feedItems.push(...items);
     for (const item of dedupeItems(items, seenStories)) {
