@@ -199,3 +199,38 @@ test("Rippling boards that repeat a posting per location are merged, not refused
   assert.equal(jobs.length, 1);
   assert.match(jobs[0].location, /Austin.*Canada/);
 });
+
+// ---------------------------------------------------------------- YC 429 pacing
+
+test("a YC 429 pauses all YC fetches, then the page is retried and verified", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { YC_PACE, resetYcPacer, verifyDetections, failedOnRateLimit } = await import("../lib/sources/registry");
+  const saved = { ...YC_PACE };
+  Object.assign(YC_PACE, { baseMs: 1, maxMs: 4, pauseMs: 30, tries: 5 });
+  resetYcPacer();
+  try {
+    const page = readFileSync("evals/fixtures/yc/jobs-data-page.html", "utf8");
+    const calls: number[] = [];
+    let left = 2;
+    const fetcher = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return notFound();
+      calls.push(Date.now());
+      if (left-- > 0) return new Response("slow down", { status: 429, headers: { "content-type": "text/plain" } });
+      return new Response(page, { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const result = await verifyDetections([{ provider: "yc", boardId: "acme", careersUrl: "https://www.ycombinator.com/companies/acme/jobs" } as never], fetcher);
+    assert.ok(result.board, result.error || "no board");
+    assert.equal(calls.length, 3);
+    assert.ok(calls[calls.length - 1] - calls[0] >= 55, "two 429s must pause at least two pause windows");
+
+    left = 99;
+    const failed = await verifyDetections([{ provider: "yc", boardId: "acme", careersUrl: "x" } as never], fetcher);
+    assert.match(failed.error || "", /HTTP 429/);
+    const run = { adapter: "yc-jobs", ms: 0, costUsd: 0, requests: 0, evidence: [], detections: [], verified: null, structuredUrl: null, note: failed.error!, error: null };
+    assert.equal(failedOnRateLimit({ company: {} as never, foundBy: null, board: null, evidenceUrls: [], structuredUrl: null, runs: [run] }), true);
+    assert.equal(failedOnRateLimit({ company: {} as never, foundBy: null, board: null, evidenceUrls: [], structuredUrl: null, runs: [{ ...run, note: "no slug matched" }] }), false);
+  } finally {
+    Object.assign(YC_PACE, saved);
+    resetYcPacer();
+  }
+});

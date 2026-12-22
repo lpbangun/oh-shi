@@ -103,26 +103,66 @@ export function detectionsFromEvidence(urls: string[]) {
     .filter((detection) => !GENERIC_BOARD_IDS.has(detection.boardId.toLowerCase()));
 }
 
+/**
+ * ycombinator.com rate-limits bursts. All YC page fetches in one process share
+ * one pacer: 0.8 s apart normally. Each 429 doubles the gap (max 8 s) and
+ * pauses every YC fetch for the Retry-After time (min 20 s); each success
+ * shrinks the gap again. Five tries per page before the error is reported.
+ */
+export const YC_PACE = { baseMs: 800, maxMs: 8_000, pauseMs: 20_000, tries: 5 };
+let ycGapMs = YC_PACE.baseMs;
 let ycNextAt = 0;
-/** ycombinator.com rate-limits bursts; space YC page fetches ~0.8 s apart per process. */
+
 async function paceYc() {
   const wait = Math.max(0, ycNextAt - Date.now());
-  ycNextAt = Math.max(Date.now(), ycNextAt) + 800;
+  ycNextAt = Math.max(Date.now(), ycNextAt) + ycGapMs;
   if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
 }
 
+function ycRateLimited(retryAfterMs: number | null | undefined) {
+  ycGapMs = Math.min(YC_PACE.maxMs, ycGapMs * 2);
+  ycNextAt = Math.max(ycNextAt, Date.now() + Math.max(YC_PACE.pauseMs, retryAfterMs ?? 0));
+}
+
+function ycSucceeded() {
+  ycGapMs = Math.max(YC_PACE.baseMs, Math.round(ycGapMs * 0.8));
+}
+
+/** Test hook: reset the shared YC pacer. */
+export function resetYcPacer() {
+  ycGapMs = YC_PACE.baseMs;
+  ycNextAt = 0;
+}
+
 async function fetchWithRetry(detection: AtsDetection, fetcher: typeof fetch) {
+  const yc = detection.provider === "yc";
+  const tries = yc ? YC_PACE.tries : 3;
   for (let attempt = 1; ; attempt += 1) {
-    if (detection.provider === "yc") await paceYc();
+    if (yc) await paceYc();
     try {
-      return await fetchCanonicalBoard(detection.provider, detection.boardId, fetcher);
+      const board = await fetchCanonicalBoard(detection.provider, detection.boardId, fetcher);
+      if (yc) ycSucceeded();
+      return board;
     } catch (error) {
-      const retryable = error instanceof CanonicalHttpError && (error.status === 429 || error.status >= 500);
-      if (!retryable || attempt >= 3) throw error;
-      const waitMs = Math.min(15_000, (error as CanonicalHttpError).retryAfterMs ?? 2_000 * attempt);
+      const status = error instanceof CanonicalHttpError ? error.status : 0;
+      const retryable = status === 429 || status >= 500;
+      if (!retryable || attempt >= tries) throw error;
+      const retryAfterMs = (error as CanonicalHttpError).retryAfterMs;
+      if (yc && status === 429) {
+        ycRateLimited(retryAfterMs);
+        continue; // the shared pacer now holds every YC fetch back
+      }
+      const waitMs = Math.min(15_000, retryAfterMs ?? 2_000 * attempt);
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
   }
+}
+
+/** True when a run failed only because a board feed answered 429 (worth a later, slower retry). */
+export function failedOnRateLimit(result: ResolveResult) {
+  return !result.board && !result.structuredUrl &&
+    result.runs.some((run) => / HTTP 429\b/.test(`${run.error || ""} ${run.note || ""}`) ||
+      (run.adapter === "yc-jobs" && /timed out/.test(run.error || "")));
 }
 
 /** Fetch each detected board's public feed; the first with jobs wins. */

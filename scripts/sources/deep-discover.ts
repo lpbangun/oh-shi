@@ -11,7 +11,7 @@
  *   SOURCE_PAID, SOURCE_BUDGET_USD, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE).
  */
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, pool, summary, ycIdentity } from "./shared";
+import { loadYcDirectory, makeContext, nodeAdapters, pool, retryRateLimited, summary, ycIdentity } from "./shared";
 
 type QueueItem = { domain: string; companyName: string; websiteUrl: string; careersUrl: string | null };
 
@@ -56,6 +56,8 @@ async function main() {
       results.push(result);
       console.log(`${row.domain}: ${result.board ? `${result.foundBy} -> ${result.board.provider}:${result.board.boardId} (${result.board.jobs})` : result.structuredUrl ? "json-ld" : "nothing"}`);
     });
+    const slow = await retryRateLimited(results, adapters.filter((adapter) => adapter.id !== "render"), context, deadline + 3 * 60_000);
+    console.log(`rate-limit retry: tried=${slow.tried} recovered=${slow.recovered}`);
   } finally {
     await close();
   }

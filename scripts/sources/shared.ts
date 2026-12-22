@@ -4,7 +4,7 @@ import { registrableDomain } from "../../lib/domain-registry";
 import { YC_DIRECTORY_URL } from "../../lib/startup-directory";
 import type { CompanyIdentity, SourceAdapter, SourceContext } from "../../lib/sources/registry";
 import { WEB_ADAPTERS } from "../../lib/sources/adapters";
-import { enabledAdapters } from "../../lib/sources/registry";
+import { enabledAdapters, failedOnRateLimit, resolveCompany, type ResolveResult } from "../../lib/sources/registry";
 import { createRenderAdapter } from "./render-adapter";
 
 export type YcCompany = {
@@ -77,3 +77,37 @@ export function summary(markdown: string) {
 }
 
 export const pct = (part: number, whole: number) => whole ? `${((part / whole) * 100).toFixed(1)}%` : "-";
+
+/**
+ * Second, slower pass for companies whose only failure was a 429 (mostly
+ * ycombinator.com). One company at a time; only the adapters that hit the
+ * limit run again, and their new runs replace the old ones. Free.
+ */
+export async function retryRateLimited(
+  results: ResolveResult[],
+  adapters: SourceAdapter[],
+  context: SourceContext,
+  deadline: number
+) {
+  const todo = results.filter(failedOnRateLimit);
+  let recovered = 0;
+  for (const result of todo) {
+    if (Date.now() > deadline) break;
+    const limited = new Set(result.runs
+      .filter((run) => / HTTP 429\b/.test(`${run.error || ""} ${run.note || ""}`) ||
+        (run.adapter === "yc-jobs" && /timed out/.test(run.error || "")))
+      .map((run) => run.adapter));
+    const again = adapters.filter((adapter) => limited.has(adapter.id));
+    if (!again.length) continue;
+    const retried = await resolveCompany(result.company, again, context, "first");
+    result.runs = [...result.runs.filter((run) => !limited.has(run.adapter)), ...retried.runs];
+    if (retried.board) {
+      result.board = retried.board;
+      result.foundBy = retried.foundBy;
+      result.evidenceUrls = retried.evidenceUrls;
+      recovered += 1;
+    }
+    result.structuredUrl ||= retried.structuredUrl;
+  }
+  return { tried: todo.length, recovered };
+}

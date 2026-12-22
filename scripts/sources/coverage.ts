@@ -16,7 +16,7 @@
  */
 import { registrableDomain } from "../../lib/domain-registry";
 import { resolveCompany, type CompanyIdentity, type ResolveResult } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, pct, pool, summary, writeReport, ycIdentity, ycSample } from "./shared";
+import { loadYcDirectory, makeContext, nodeAdapters, pct, pool, retryRateLimited, summary, writeReport, ycIdentity, ycSample } from "./shared";
 
 type Row = Record<string, unknown>;
 const str = (row: Row, keys: string[]) => {
@@ -99,7 +99,7 @@ async function main() {
   const results: ResolveResult[] = [];
   // Finish and report before the job's timeout instead of losing everything.
   const deadline = Date.now() + (Number(process.env.COVERAGE_DEADLINE_MIN) || 55) * 60_000;
-  const renderDeadline = deadline + 10 * 60_000;
+  const renderDeadline = deadline + 15 * 60_000;
   try {
     await pool(companies, Number(process.env.COVERAGE_CONCURRENCY) || 8, async (company) => {
       if (Date.now() > deadline) return;
@@ -108,6 +108,8 @@ async function main() {
       const line = result.runs.map((run) => `${run.adapter}=${run.verified ? `${run.verified.provider}:${run.verified.boardId}` : run.error ? "err" : "-"}`).join(" ");
       console.log(`${company.domain}: ${line}`);
     });
+    const slow = await retryRateLimited(results, cheap, context, deadline + 5 * 60_000);
+    console.log(`rate-limit retry: tried=${slow.tried} recovered=${slow.recovered}`);
     if (render) {
       const missing = results.filter((result) => !result.board);
       console.log(`render pass for ${missing.length} companies`);
