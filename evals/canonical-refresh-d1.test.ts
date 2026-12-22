@@ -784,6 +784,23 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
     0
   );
 
+  // Listing dates: published_at keeps the earliest publish date we are given,
+  // source_updated_at keeps the latest update (what job sites show as "posted").
+  await persistCanonicalSource(database, source,
+    [{ ...first, publishedAt: "2026-03-01T00:00:00.000Z", updatedAt: "2026-09-15T00:00:00.000Z" }],
+    "2026-09-17T02:20:00.000Z", "listing-dates-earlier-publish");
+  await persistCanonicalSource(database, source,
+    [{ ...first, publishedAt: "2026-09-16T00:00:00.000Z" }],
+    "2026-09-17T02:40:00.000Z", "listing-dates-reset-publish");
+  assert.deepEqual(
+    await database.prepare(`SELECT published_at, source_updated_at FROM jobs WHERE external_id='role-1'`).first(),
+    { published_at: "2026-03-01T00:00:00.000Z", source_updated_at: "2026-09-16T00:00:00.000Z" }
+  );
+  assert.deepEqual(
+    await database.prepare(`SELECT published_at FROM job_observations WHERE external_id='role-1'`).first(),
+    { published_at: "2026-03-01T00:00:00.000Z" }
+  );
+
   const secondarySource: CanonicalCompanySource = {
     id: "lever:integration-board",
     companyId: source.companyId,

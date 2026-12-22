@@ -259,7 +259,7 @@ export async function persistCanonicalSource(
           id, source.companyId, posting.externalId, source.provider, source.id, posting.title,
           posting.roleFamily, posting.location, posting.remoteStatus, posting.employmentType,
           posting.compensation, posting.canonicalUrl, source.provider, now, now,
-          posting.publishedAt, posting.publishedAt, now, posting.canonicalUrl,
+          posting.updatedAt ?? posting.publishedAt, posting.publishedAt, now, posting.canonicalUrl,
           discoveryChannelFor(source.provider), posting.canonicalUrl,
           parserVersionFor(source.provider), runId, posting.description, posting.summary
         ));
@@ -311,12 +311,16 @@ export async function persistCanonicalSource(
         canonical_url=?, status='verified_open', last_seen_at=?,
         source_updated_at=CASE WHEN ? IS NULL THEN source_updated_at
           WHEN source_updated_at IS NULL OR ? > source_updated_at THEN ? ELSE source_updated_at END,
-        published_at=COALESCE(published_at, ?), last_verified_at=?, closed_at=NULL,
+        published_at=CASE WHEN ? IS NULL THEN published_at
+          WHEN published_at IS NULL OR published_at = '' OR ? < published_at THEN ? ELSE published_at END,
+        last_verified_at=?, closed_at=NULL,
         raw_url=?, discovery_channel=?, evidence_url=?, parser_version=?,
         snapshot_run_id=?, description=?, summary=? WHERE id=?`).bind(
           posting.title, posting.roleFamily, posting.location, posting.remoteStatus,
           posting.employmentType, posting.compensation, posting.canonicalUrl, now,
-          posting.publishedAt, posting.publishedAt, posting.publishedAt, posting.publishedAt, now,
+          posting.updatedAt ?? posting.publishedAt, posting.updatedAt ?? posting.publishedAt,
+          posting.updatedAt ?? posting.publishedAt,
+          posting.publishedAt, posting.publishedAt, posting.publishedAt, now,
           posting.canonicalUrl,
           discoveryChannelFor(source.provider), posting.canonicalUrl,
           parserVersionFor(source.provider), runId, posting.description, posting.summary, id
@@ -342,7 +346,10 @@ export async function persistCanonicalSource(
       title=excluded.title, location=excluded.location,
       employment_type=excluded.employment_type, description=excluded.description,
       summary=excluded.summary,
-      published_at=COALESCE(job_observations.published_at, excluded.published_at),
+      published_at=CASE WHEN excluded.published_at IS NULL THEN job_observations.published_at
+        WHEN job_observations.published_at IS NULL OR job_observations.published_at = ''
+          OR excluded.published_at < job_observations.published_at THEN excluded.published_at
+        ELSE job_observations.published_at END,
       status='verified_open', last_seen_at=excluded.last_seen_at,
       last_verified_at=excluded.last_verified_at, closed_at=NULL,
       raw_url=excluded.raw_url, evidence_url=excluded.evidence_url,
