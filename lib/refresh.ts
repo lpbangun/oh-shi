@@ -125,8 +125,10 @@ export async function refreshCanonicalBoards(options: {
   const runId = options.runId || `canonical_${crypto.randomUUID()}`;
   const maxSources = Math.max(1, options.maxSources ?? DEFAULT_MAX_SOURCES_PER_RUN);
   // Over-select, then cap rate-limited providers so their excess does not
-  // crowd out other boards; the excess stays due for the next run.
-  const sources = applyProviderCaps(await selectDueSources(database, now, maxSources * 2))
+  // crowd out other boards; the excess stays due for the next run. The window
+  // is wide (10x) because a backlog of one capped provider (e.g. 200 new YC
+  // boards) otherwise fills it and the call checks far fewer than maxSources.
+  const sources = applyProviderCaps(await selectDueSources(database, now, maxSources * 10))
     .slice(0, maxSources);
   const pacer = new HostPacer();
   const groupedResults = await mapBounded(

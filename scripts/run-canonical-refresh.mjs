@@ -138,15 +138,16 @@ if (
 }
 
 // Backlog loop: one canonical call checks at most the Worker's per-call cap of
-// due boards (40). When a call comes back full, more boards are probably due
+// due boards (40). While a call checks any board, more may be due
 // (new boards from discovery, or overdue ones), so call again under a new
 // idempotency key, up to OH_SHI_CANONICAL_CALLS calls in all (default 10: 10 x 40 x 6 runs
 // = 2,400 checks a day, above the ~1,800 that new and recently raised hot boards need).
-const CANONICAL_PER_CALL = 40;
 const canonicalCallLimit = Math.min(20, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
 const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
 let lastCanonicalBoards = canonicalRun.result.canonical.boards;
-while (lastCanonicalBoards >= CANONICAL_PER_CALL && extraCanonical.calls + 1 < canonicalCallLimit) {
+// A call can come back short of 40 when one provider's per-call cap is hit
+// while more boards are still due, so keep going until a call finds none.
+while (lastCanonicalBoards > 0 && extraCanonical.calls + 1 < canonicalCallLimit) {
   extraCanonical.calls += 1;
   try {
     const more = await runVersionedRefresh(
