@@ -185,7 +185,19 @@ function validReading(value: unknown): Reading | null {
   };
 }
 
-export async function readStage(company: StageCompany, evidence: StageEvidence[], deps: LlmDeps, now: Date): Promise<StageOutcome & { answered: boolean }> {
+/**
+ * Reads the evidence, decides, then checks the claim. When the check refuses
+ * it (often: "a later round exists"), the reader gets one more try with that
+ * objection, and the new claim must pass the same check.
+ */
+export async function readStage(company: StageCompany, evidence: StageEvidence[], deps: LlmDeps, now: Date) {
+  const first = await readOnce(company, evidence, deps, now, null);
+  if (first.record || !first.objection) return first;
+  const second = await readOnce(company, evidence, deps, now, first.objection);
+  return { ...second, notes: [...first.notes, ...second.notes.map((line) => `2nd: ${line}`)] };
+}
+
+async function readOnce(company: StageCompany, evidence: StageEvidence[], deps: LlmDeps, now: Date, objection: string | null): Promise<StageOutcome & { answered: boolean; objection?: string }> {
   if (!evidence.length) return { record: null, notes: ["no search results"], answered: true };
   const today = now.toISOString().slice(0, 10);
   const items = evidence.map((item, id) => ({ id, title: item.title.slice(0, 200), url: item.url, date: item.date?.slice(0, 10) || null, text: item.text.slice(0, 450) }));
@@ -200,7 +212,7 @@ export async function readStage(company: StageCompany, evidence: StageEvidence[]
       "A standard accelerator cheque (Y Combinator: $125K or $500K) is not a round, whatever label a database gives it.",
       "accelerator: set it only when a matching result says the company was in an accelerator such as Y Combinator, with the batch (for example W25). status: private, acquired or public.",
     ].join("\n"),
-    user: JSON.stringify({ today, company: profile, results: items, schema: '{"matching":[0],"rounds":[{"round":"Series A","amount_usd":12000000,"date":"2025-03-04","source":0}],"accelerator":{"name":"Y Combinator","batch":"W25","source":1},"status":"private"}' }),
+    user: JSON.stringify({ today, company: profile, results: items, ...(objection ? { objection_to_an_earlier_reading: objection } : {}), schema: '{"matching":[0],"rounds":[{"round":"Series A","amount_usd":12000000,"date":"2025-03-04","source":0}],"accelerator":{"name":"Y Combinator","batch":"W25","source":1},"status":"private"}' }),
     maxTokens: 1_500,
     validate: validReading,
   }, deps);
@@ -211,7 +223,7 @@ export async function readStage(company: StageCompany, evidence: StageEvidence[]
   const cited = evidence.filter((item) => item.url === record.sourceUrl);
   const check = await completeJson<{ ok: boolean; problem: string | null }>({
     task: "funding_stage_verify_v1",
-    system: "You are the last check before a company's funding stage is shown to job seekers. Answer ok=true only if the evidence is about exactly this company (same domain or same business, not only the same name) and it states the claim. A missing date or amount in the claim is fine. A later round in the other results makes it wrong. Otherwise ok=false and problem = a few words.",
+    system: "You are the last check before a company's funding stage is shown to job seekers. Answer ok=true only if the evidence is about exactly this company (same domain or same business, not only the same name) and it states the claim. A missing date or amount in the claim is fine. When stage and latest_round differ, stage is the last labelled round and latest_round is a newer raise with no stated label: that is fine, also when the newer raise is smaller (for example an SEC Form D). A later round in the other results makes it wrong. Otherwise ok=false and problem = a few words.",
     user: JSON.stringify({
       company: profile, claim: { latest_round: record.label, stage: record.stage, date: record.announcedOn },
       evidence: cited.map((item) => ({ title: item.title, url: item.url, date: item.date, text: item.text.slice(0, 900) })),
@@ -225,7 +237,7 @@ export async function readStage(company: StageCompany, evidence: StageEvidence[]
     },
   }, deps);
   if (!check.value) return { record: null, notes: [...notes, `second check gave no answer (${check.reason})`], answered: false };
-  if (!check.value.ok) return { record: null, notes: [...notes, `second check refused ${record.label} (${record.sourceUrl}): ${check.value.problem || "no reason"}`], answered: true };
+  if (!check.value.ok) return { record: null, notes: [...notes, `second check refused ${record.label} (${record.sourceUrl}): ${check.value.problem || "no reason"}`], answered: true, objection: `${record.label}: ${check.value.problem || "wrong"}` };
   return { record, notes, answered: true };
 }
 
