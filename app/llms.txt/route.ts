@@ -31,6 +31,7 @@ last 30 days; no events in that window is reported as flat.
 - Market movements: ${origin}/api/v1/intelligence?view=movements
 - Sector totals: ${origin}/api/v1/intelligence?view=sectors
 - Coverage and freshness: ${origin}/api/v1/coverage
+- How it works: sources, counting rules, data age and known gaps (human page): ${origin}/how-it-works
 - Job boards and their check schedule (last/next check, tier, failures; ?company=<id>): ${origin}/api/v1/boards
 - Pipeline health (last refresh run, alarms, canaries, test canary, closure rules): ${origin}/api/v1/pipeline
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
@@ -60,7 +61,10 @@ Data and research, Engineering, Product, and Other. The aliases people and
 people_operations map to People operations; call the capabilities endpoint for
 the complete alias map. Unknown role families return HTTP 400.
 Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
-remote (no country given), or other. Companies carry a discoveryStatus:
+remote (no country given), or other. Filter with country=us, country=ca, or
+country=not_stated; a job open in both countries matches us and ca.
+Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
+never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
 
 Alarm testing: /api/v1/pipeline lists canary boards checked every run and a

@@ -1,0 +1,83 @@
+name: Funding stage
+
+# Latest raise and stage for each tracked company: free TinyFish search, read by
+# the LLM (about $0.005 a company). After the first run only new companies, new
+# raises and rounds older than 9 months are looked up, so a day costs near zero.
+on:
+  schedule:
+    - cron: "40 14 * * *"
+  push:
+    # One-off runs before the merge: change the mode in the trigger file.
+    branches: [claude/project-thread-9sfqlj]
+    paths: [.github/funding-stage.trigger]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run (print, write nothing) | apply (write the last dry run) | write"
+        type: choice
+        options: [dry-run, apply, write]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funding-stage
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore cursors and pending results
+        uses: actions/cache/restore@v4
+        with:
+          path: .funding-stage
+          key: funding-stage-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: funding-stage-
+      - name: Look up funding stages
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          # One cap for all paid data and AI calls (default $10, 0 = none), and a list of steps to stop. See AGENTS.md.
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST || 'deepseek/deepseek-v4.1-flash-1214' }}
+          LLM_MODEL_FALLBACK: deepseek/deepseek-v4.1-flash-1017
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
+          # Max reasoning over 20 search results ran out of tokens at the default 12,000.
+          LLM_REASONING_MAX_TOKENS: "28000"
+          RADAR_CACHE_DIR: .funding-stage
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          case "$EVENT" in
+            schedule) mode=write ;;
+            push)
+              mode=$(sed -n 's/^mode: //p' .github/funding-stage.trigger)
+              FUNDING_STAGE_SKIP=$(sed -n 's/^skip: //p' .github/funding-stage.trigger)
+              export FUNDING_STAGE_SKIP ;;
+            *) mode="$INPUT_MODE" ;;
+          esac
+          case "$mode" in dry-run|apply|write) ;; *) echo "bad mode"; exit 1 ;; esac
+          pnpm exec tsx scripts/radar/funding-stage.ts "--mode=$mode"
+      - name: Save cursors and pending results
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .funding-stage
+          key: funding-stage-${{ github.run_id }}-${{ github.run_attempt }}

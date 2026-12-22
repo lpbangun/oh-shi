@@ -1,6 +1,9 @@
 import { ensureDatabase, searchJobs } from "@/lib/data";
 import { env } from "cloudflare:workers";
+import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch } from "@/lib/job-search";
+import { PAY_UNKNOWN } from "@/lib/pay-range";
+import { stageWithYear } from "@/lib/stage-label";
 import { windowStartIso, type PostingRow, type PostingsPage } from "./postings-shared";
 
 /**
@@ -43,7 +46,10 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (q) search.set("q", q);
   const family = params.get("role_family")?.trim();
   if (family) search.set("role_family", family);
+  const country = params.get("country")?.trim();
+  if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
+  if (params.get("pay") === "1") search.set("has_pay", "true");
   const sort = params.get("sort") === "listed_oldest" ? "listed_oldest" : "listed";
   search.set("sort", sort);
   const days = params.get("days") ? Math.min(3650, Math.max(1, Number(params.get("days")) || 0)) : defaults.days;
@@ -62,8 +68,11 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     title: job.title,
     company: job.company?.name || "",
     domain: job.company?.domain || "",
+    stage: job.company ? stageWithYear(job.company) : "",
     location: job.location,
+    country: countryMark(job.location),
     family: job.roleFamily,
+    pay: job.compensation === PAY_UNKNOWN ? "" : job.compensation,
     firstSeenAt: job.firstSeenAt,
   }));
   return { rows, total: result.total, page, limit, nextPage: result.nextOffset === null ? null : page + 1 };

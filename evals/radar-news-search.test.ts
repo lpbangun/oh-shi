@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { memorySpendLedger } from "../lib/radar/spend";
-import { allowedEndpoint, tregCall, TREG_PRICES, type TregDeps } from "../lib/radar/treg";
+import { allowedEndpoint, tregCall, TREG_STEPS, type TregDeps } from "../lib/radar/treg";
 import { dayWindows, domainFromSnippet, inWindow, normalizeHitDate, parseRoutedNews, parseTinyfishSearch, searchNews } from "../lib/radar/news-search";
 import { parseRoutedXSearch, parseXSearch } from "../lib/radar/x-signals";
 import { auditRecall, parseFundableDeals, wilson } from "../lib/radar/recall-audit";
@@ -11,20 +11,25 @@ const now = new Date("2026-12-21T12:00:00Z");
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
 function tregDeps(fetcher: typeof fetch): TregDeps {
-  return { config: { token: "t", baseUrl: "https://treg.test", monthlyCapUsd: 5, perCallMaxUsd: 0.05, customer: "ohshi" }, ledger: memorySpendLedger(), fetcher } as TregDeps;
+  return { config: { token: "t", baseUrl: "https://treg.test", monthlyCapUsd: 5, perCallMaxUsd: 0.05, customer: "ohshi", stepsOff: new Set<string>() }, ledger: memorySpendLedger(), fetcher };
 }
 
 test("treg: only free routed ids are allowed, and free calls carry no paid ceiling", async () => {
   assert.equal(allowedEndpoint("treg.x.search.posts"), false);
   assert.equal(allowedEndpoint("treg.x.search.posts:free"), true);
   assert.equal(allowedEndpoint("getxapi.x.search.posts"), true);
-  assert.equal(TREG_PRICES["treg.x.search.posts:free"], 0);
-  assert.equal(TREG_PRICES["tinyfish.web.search.news"], 0.00099);
+  assert.equal(TREG_STEPS["treg.x.search.posts:free"].usdPerCall, 0);
+  assert.equal(TREG_STEPS["tinyfish.web.search.news"].usdPerCall, 0.00099);
   const seen: Headers[] = [];
   const deps = tregDeps((async (_url: URL, init: RequestInit) => { seen.push(new Headers(init.headers)); return json({ output: { posts: [] } }); }) as typeof fetch);
   await tregCall("treg.x.search.posts:free", { method: "GET", query: { q: "x" } }, deps);
   assert.equal(seen[0].get("x-treg-route-max-cost"), null);
   await assert.rejects(tregCall("treg.x.search.posts", { method: "GET" }, deps), /routed_treg_endpoints_are_not_allowed/);
+  // Paid caps never block a free allowance; the unapproved recall audit is refused before any call.
+  const capped = { ...deps, config: { ...deps.config, monthlyCapUsd: 0 } };
+  await tregCall("treg.web.search.news:free", { method: "GET", query: { q: "x" } }, capped);
+  await assert.rejects(tregCall("fundable.deals.search", { method: "POST", body: {} }, deps), /step_monthly_cap_reached:recall-audit/);
+  assert.equal(seen.length, 2);
 });
 
 test("x: routed {output: {posts}} parses, reposts and t.co links dropped; getxapi shape still works", () => {

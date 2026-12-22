@@ -6,6 +6,7 @@ import {
   type SourceRefreshResult,
 } from "./canonical-refresh-store";
 import {
+  boardContentChanged,
   boardContentHash,
   chooseCheckTier,
   isRateLimitedError,
@@ -88,7 +89,7 @@ async function recordScheduledCheck(
   // The first check under the scheduler has no stored hash; there only opened
   // or closed jobs count, and last_changed_at keeps its backfilled value.
   const changed = result.opened > 0 || result.closed > 0 ||
-    (source.contentHash !== null && source.contentHash !== hash);
+    boardContentChanged(source.contentHash, hash);
   const lastChangedAt = changed ? now : source.lastChangedAt;
   const tier = chooseCheckTier({
     now,

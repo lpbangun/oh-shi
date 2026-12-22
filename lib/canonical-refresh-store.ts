@@ -1,3 +1,4 @@
+import { PAY_UNKNOWN } from "./pay-range";
 import {
   ATS_ADAPTER_VERSION,
   type NormalizedJob,
@@ -290,7 +291,10 @@ export async function persistCanonicalSource(
       const materialAfter = [posting.title, posting.roleFamily, posting.location,
         posting.remoteStatus, posting.employmentType, posting.compensation,
         posting.canonicalUrl, posting.description, posting.summary];
-      if (materialBefore.some((value, index) => value !== materialAfter[index])) {
+      // Reading pay the posting already stated is our gain, not the employer's edit.
+      const payFilledOnly = primary.compensation === PAY_UNKNOWN &&
+        materialBefore.every((value, index) => index === 5 || value === materialAfter[index]);
+      if (!payFilledOnly && materialBefore.some((value, index) => value !== materialAfter[index])) {
         const changed = ["title", "roleFamily", "location", "remoteStatus",
           "employmentType", "compensation", "canonicalUrl", "description", "summary"]
           .filter((_, index) => materialBefore[index] !== materialAfter[index]);

@@ -38,6 +38,8 @@ import "./radar-raises-feeds.test";
 import "./free-check.test";
 import "./refresh-schedule.test";
 import "./refresh-alarms.test";
+import "./pay-range.test";
+import "./radar-funding-stage.test";
 import "./board-fallback.test";
 import "./radar-domain-resolve.test";
 import "./radar-news-search.test";

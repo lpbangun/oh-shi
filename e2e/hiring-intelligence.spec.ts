@@ -131,6 +131,37 @@ test.describe("postings", () => {
     await search.fill("");
   });
 
+  test("the country filter matches the API total and marks each row", async ({ page, request }) => {
+    await page.goto("/postings");
+    const countries = page.getByRole("group", { name: "Country" });
+    for (const [label, value, mark] of [["Canada", "ca", /Canada/], ["US", "us", /US/]] as const) {
+      const chip = countries.getByRole("button", { name: label, exact: true });
+      await expect(async () => {
+        await chip.click();
+        await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      }).toPass();
+      await expect(page).toHaveURL(new RegExp(`country=${value}`));
+      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&country=${value}`)).json();
+      await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+      if (body.page.total > 0) {
+        await expect(page.locator("a[href^='/job/'] .a-country").first()).toHaveText(mark);
+      }
+    }
+  });
+
+  test("the pay filter matches the API total and every row states pay", async ({ page, request }) => {
+    await page.goto("/postings");
+    const chip = page.getByRole("button", { name: "Shows pay", exact: true });
+    await expect(async () => {
+      if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      await expect(page).toHaveURL(/pay=1/, { timeout: 1000 });
+    }).toPass();
+    const body = await (await request.get("/api/v1/dashboard/postings?limit=40&pay=1")).json();
+    expect(body.data.every((row: { pay: string }) => row.pay !== "")).toBe(true);
+    await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+  });
+
   test("a posting row opens its job page", async ({ page }) => {
     await page.goto("/postings");
     const row = page.locator("a[href^='/job/']").first();

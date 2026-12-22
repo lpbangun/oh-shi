@@ -227,7 +227,7 @@ test("Workable collapses repeated location rows by stable shortcode", () => {
   assert.equal(jobs[0].externalId, "F10CB13E5C");
   assert.match(jobs[0].location, /Atlanta, Georgia, United States/);
   assert.match(jobs[0].location, /New York, New York, United States/);
-  assert.doesNotMatch(jobs[0].location, /Canada|Toronto/);
+  assert.match(jobs[0].location, /Toronto, Ontario, Canada/);
   assert.equal(
     jobs[0].canonicalUrl,
     "https://apply.workable.com/j/F10CB13E5C"

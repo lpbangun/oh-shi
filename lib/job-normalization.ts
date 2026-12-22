@@ -64,11 +64,106 @@ export function normalizeRoleFamily(value: string): RoleFamily | null {
   return ROLE_FAMILY_ALIASES[slug] || null;
 }
 
+export type Country = "us" | "ca";
+
+const US_NAME =
+  /\b(?:[Uu]nited [Ss]tates|UNITED STATES|USA?|usa|[Uu]s only)\b|\bU\.S\.|\b[Rr]emote[\s(/-]+us\b/;
+const US_PLACE =
+  /\b(?:new york|nyc|dc|san francisco|bay area|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn|menlo park|redwood city|san mateo|san diego|sunnyvale|santa clara|cupertino|berkeley|oakland|dallas|houston|phoenix|nashville|raleigh|salt lake city|pittsburgh|detroit|minneapolis|indianapolis|boulder|las vegas|tampa|orlando)\b/i;
+// Georgia is left out because it is also a country.
+const US_STATE =
+  /\b(?:alabama|alaska|arizona|arkansas|(?<!baja )california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i;
+// "City, ST". DE, IN, ID, AR and MT are left out: boards also use them as the
+// country codes of Germany, India, Indonesia, Argentina and Malta.
+const US_STATE_CODE =
+  /,\s*(?:A[LKZ]|C[AOT]|DC|FL|GA|HI|I[AL]|K[SY]|LA|M[ADEINOS]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/;
+
+const CANADA_PLACE =
+  /\b(?:canada|canadian|toronto|vancouver|montr[eé]al|ottawa|calgary|edmonton|waterloo|kitchener|winnipeg|halifax|mississauga|burnaby|guelph|markham|saskatoon|gatineau|kelowna|fredericton|victoria,?\s*bc|ontario|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick)\b|\bqu[eé]bec/i;
+// NL, PE and SK are left out: they are also the Netherlands, Peru and Slovakia.
+const CANADA_PROVINCE_CODE = /,\s*(?:ON|BC|QC|AB|MB|NS|NB)\b/;
+// "Toronto, ON, CA": here CA is the country, not California.
+const CANADA_COUNTRY_CODE =
+  /(\b(?:toronto|vancouver|montr[eé]al|ottawa|calgary|edmonton|waterloo|kitchener|winnipeg|halifax|mississauga|burnaby|guelph|qu[eé]bec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick)|,\s*(?:ontario|ON|BC|QC|AB|MB|NS|NB)),\s*CA\b/gi;
+// Canadian names that are also US cities: "Vancouver, WA", "Ontario, CA".
+const US_NAMESAKE =
+  /\b(?:vancouver,\s*(?:WA|washington)|ontario,\s*(?:CA|california)|waterloo,\s*(?:IA|iowa|IL|illinois)|(?:vancouver|waterloo|ontario|halifax),\s*(?:united states|USA?))\b/gi;
+
+const NORTH_AMERICA = /\b(?:north america|americas|amer)\b/i;
+const NON_NORTH_AMERICA_SIGNAL =
+  /\b(?:uae|dubai|abu dhabi|emea|apac|latam|europe|european|uk|united kingdom|london|ireland|germany|berlin|france|paris|spain|netherlands|amsterdam|poland|india|bangalore|bengaluru|singapore|japan|tokyo|australia|sydney|brazil|(?<!new )mexico|argentina|colombia|philippines|israel|tel aviv|korea|china|hong kong|taiwan|nigeria|kenya|south africa|saudi|qatar)\b/i;
+const NON_NORTH_AMERICA_CITY =
+  /\b(?:bogot[aá]|medell[ií]n|cali|haifa|herzliya|jerusalem|casablanca|rabat|tunis|chi[sș]in[aă]u|panama city|vientiane|macau)(?![a-z])/i;
+
+/** The countries we cover (US, Canada) that a location text names. */
+export function locationCountries(value: string | null | undefined): Set<Country> {
+  const found = new Set<Country>();
+  for (const part of (value || "").split(/[;|/•]|\s+or\s+/i)) {
+    const before = found.size;
+    let place = part.replace(CANADA_COUNTRY_CODE, "$1, Canada");
+    const withoutNamesakes = place.replace(US_NAMESAKE, " ");
+    if (withoutNamesakes !== place) found.add("us");
+    place = withoutNamesakes;
+    if (CANADA_PLACE.test(place) || CANADA_PROVINCE_CODE.test(place)) found.add("ca");
+    if (US_NAME.test(place) || US_PLACE.test(place) || US_STATE.test(place)) found.add("us");
+    else if (
+      US_STATE_CODE.test(place) &&
+      !NON_NORTH_AMERICA_SIGNAL.test(place) &&
+      !NON_NORTH_AMERICA_CITY.test(place)
+    ) found.add("us");
+    // A region word counts only when the place names no country itself:
+    // "Remote, New York, United States, AMER" is a US role.
+    const named = found.size > before || CANADA_PLACE.test(place) || US_NAME.test(place) ||
+      US_PLACE.test(place) || US_STATE.test(place) || US_STATE_CODE.test(place);
+    if (!named && NORTH_AMERICA.test(place) && /\bremote\b/i.test(place)) {
+      found.add("us").add("ca");
+    }
+  }
+  // "North America | San Francisco" is a San Francisco role on a regional team.
+  if (!found.size && NORTH_AMERICA.test(value || "")) found.add("us").add("ca");
+  return found;
+}
+
+/** US or Canada from a country name or ISO code, else null. */
+export function countryFromName(value: string | null | undefined): Country | null {
+  const name = (value || "").trim();
+  if (/^(?:united states(?: of america)?|usa?|u\.s\.a?\.?)$/i.test(name)) return "us";
+  if (/^(?:canada|can?)$/i.test(name)) return "ca";
+  return null;
+}
+
+const BARE_REMOTE = /^(?:remote(?:[\s,/-]+(?:global|worldwide))?|global|worldwide|anywhere)$/i;
+
+export type JobPlace = { label: string; country?: string };
+
+/**
+ * One location text for a job with several offices. The first office stays as
+ * the board wrote it. Another office is added only when it brings in a covered
+ * country that is not there yet, so a "New York" role that is also open in
+ * Toronto reads "New York; Toronto". A country that only the board's structured
+ * field gives is written out ("Guelph" becomes "Guelph, Canada").
+ */
+export function northAmericaLocation(places: JobPlace[]) {
+  const named = places.filter((place) => place.label || place.country).map((place) => {
+    const country = countryFromName(place.country);
+    if (!country || locationCountries(place.label).has(country)) return place.label;
+    return [place.label, country === "ca" ? "Canada" : "United States"].filter(Boolean).join(", ");
+  });
+  const kept: string[] = [];
+  const covered = new Set<Country>();
+  named.forEach((label, index) => {
+    const added = [...locationCountries(label)].filter((country) => !covered.has(country));
+    if (!added.length && !(index === 0 && BARE_REMOTE.test(label))) return;
+    added.forEach((country) => covered.add(country));
+    kept.push(label);
+  });
+  return kept.length ? kept.join("; ") : named[0] || "";
+}
+
 export function isUsEligible(job: CanonicalJobInput) {
   const country = (job.address?.postalAddress?.addressCountry || "").trim();
   const location = (job.location || "").trim();
-  const usSignal = US_SIGNAL;
-  if (/^(?:united states|us|usa)$/i.test(country) || usSignal.test(location)) return true;
+  if (countryFromName(country) === "us" || locationCountries(location).has("us")) return true;
   if (country && !/^(?:worldwide|global|anywhere)$/i.test(country)) return false;
   if (job.isRemote !== true) return false;
   // A bare "Remote" role whose title names another country or region
@@ -76,22 +171,12 @@ export function isUsEligible(job: CanonicalJobInput) {
   if (NON_NORTH_AMERICA_SIGNAL.test(job.title || "")) return false;
   // A bare/global remote designation is US-eligible. A location naming another
   // country is not treated as US evidence merely because the role is remote.
-  return !location ||
-    /^(?:remote|remote[- /](?:global|worldwide)|global|worldwide|anywhere)$/i.test(location);
+  return !location || BARE_REMOTE.test(location);
 }
 
-const CANADA_SIGNAL =
-  /\b(?:canada|canadian|toronto|vancouver|montr[eé]al|ottawa|calgary|edmonton|waterloo|kitchener|winnipeg|qu[eé]bec|halifax|mississauga|burnaby|victoria,?\s*bc|ontario|british columbia|alberta)\b/i;
-const US_SIGNAL =
-  /\b(?:united states|usa|u\.s\.|us only|remote(?:\s*[-/(]\s*|\s+)us|new york|san francisco|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn)\b/i;
-
-const NON_NORTH_AMERICA_SIGNAL =
-  /\b(?:uae|dubai|abu dhabi|emea|apac|latam|europe|european|uk|united kingdom|london|ireland|germany|berlin|france|paris|spain|netherlands|amsterdam|poland|india|bangalore|bengaluru|singapore|japan|tokyo|australia|sydney|brazil|mexico|argentina|colombia|philippines|israel|tel aviv|korea|china|hong kong|taiwan|nigeria|kenya|south africa|saudi|qatar)\b/i;
-
 export function isCanadaEligible(job: CanonicalJobInput) {
-  const country = (job.address?.postalAddress?.addressCountry || "").trim();
-  if (/^(?:ca|can|canada)$/i.test(country)) return true;
-  return CANADA_SIGNAL.test(job.location || "");
+  return countryFromName(job.address?.postalAddress?.addressCountry) === "ca" ||
+    locationCountries(job.location).has("ca");
 }
 
 /**
@@ -109,14 +194,28 @@ export type JobMarket =
 export function jobMarket(job: { location?: string | null; remoteStatus?: string | null }): JobMarket {
   const location = (job.location || "").trim();
   const remote = /remote/i.test(`${location} ${job.remoteStatus || ""}`);
-  const us = US_SIGNAL.test(location) || /\b(?:us|usa)\b/.test(location) ||
-    /,\s*(?:A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/.test(location);
-  const ca = CANADA_SIGNAL.test(location);
-  if (us && ca) return "us_and_canada";
-  if (us) return remote ? "remote_us" : "us";
-  if (ca) return remote ? "remote_canada" : "canada";
-  if (remote && (!location || /^(?:remote|remote[- /](?:global|worldwide)|global|worldwide|anywhere)$/i.test(location))) return "remote";
+  const countries = locationCountries(location);
+  if (countries.size === 2) return "us_and_canada";
+  if (countries.has("us")) return remote ? "remote_us" : "us";
+  if (countries.has("ca")) return remote ? "remote_canada" : "canada";
+  if (remote && (!location || BARE_REMOTE.test(location))) return "remote";
   return "other";
+}
+
+/** Values of the country filter. A role open in both countries matches both. */
+export const COUNTRY_FILTERS = ["us", "ca", "not_stated"] as const;
+export type CountryFilter = (typeof COUNTRY_FILTERS)[number];
+
+export function matchesCountryFilter(location: string | null | undefined, filter: CountryFilter) {
+  const countries = locationCountries(location);
+  return filter === "not_stated" ? countries.size === 0 : countries.has(filter);
+}
+
+/** The country mark on a job: "US", "Canada", "US + Canada", or null. */
+export function countryMark(location: string | null | undefined) {
+  const countries = locationCountries(location);
+  if (countries.size === 2) return "US + Canada";
+  return countries.has("ca") ? "Canada" : countries.has("us") ? "US" : null;
 }
 
 export function classifyRole(title: string, department = "") {

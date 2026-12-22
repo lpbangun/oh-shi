@@ -13,7 +13,7 @@ import { findLinkedInReposts, repostReport, type LinkedInRepostRow } from "../li
 import { memorySpendLedger } from "../lib/radar/spend";
 import { listRecentRaises, persistLinkedInPostings, persistRaises } from "../lib/radar/store";
 import { ghostTracker, type GhostJob } from "../lib/radar/trackers";
-import { TREG_PRICES, tregConfigFromEnv, type TregDeps } from "../lib/radar/treg";
+import { TREG_STEPS, tregConfigFromEnv, type TregDeps } from "../lib/radar/treg";
 import { validateRaise } from "../lib/radar/import";
 
 const now = new Date("2026-12-13T00:00:00Z");
@@ -127,8 +127,8 @@ test("Aviato is off by default, caps calls per run, skips raises already checked
   assert.equal(aviatoConfigFromEnv({}).enabled, false);
   assert.deepEqual(aviatoConfigFromEnv({ AVIATO_CONFIRM: "on", AVIATO_MAX_PER_RUN: "3" }), { enabled: true, maxPerRun: 3 });
   assert.equal(aviatoConfigFromEnv({ AVIATO_CONFIRM: "on" }).maxPerRun, 10);
-  assert.equal(TREG_PRICES[AVIATO_ENDPOINT], 0.01);
-  assert.equal(TREG_PRICES["blitzapi.companies.enrich"], 0.001);
+  assert.equal(TREG_STEPS[AVIATO_ENDPOINT].usdPerCall, 0.01);
+  assert.equal(TREG_STEPS["blitzapi.companies.enrich"].usdPerCall, 0.001);
 
   const urls: string[] = [];
   const fetcher = (async (input: URL | string) => {
