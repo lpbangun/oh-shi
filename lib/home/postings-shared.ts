@@ -11,6 +11,8 @@ export type PostingRow = {
   domain: string;
   location: string;
   family: string;
+  /** Pay as the posting states it; empty when it states none. */
+  pay: string;
   firstSeenAt: string;
 };
 

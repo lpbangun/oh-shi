@@ -11,7 +11,9 @@ export function PostingRows({ rows }: { rows: PostingRow[] }) {
           <span className="po-text">
             <span className="a-list-title" style={{ display: "block" }}>{r.title}</span>
             <span className="a-list-sub" style={{ display: "block" }}>{r.company}{r.location ? ` · ${r.location}` : ""}</span>
+            {r.pay ? <span className="po-pay-inline">{r.pay}</span> : null}
           </span>
+          <span className="a-mono po-pay">{r.pay}</span>
           <span className="a-mono po-fam">{r.family}</span>
           <span className="a-mono po-date">{formatListed(r.firstSeenAt)}</span>
         </Link>

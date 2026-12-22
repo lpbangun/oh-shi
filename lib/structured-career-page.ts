@@ -1,3 +1,4 @@
+import { resolveCompensation } from "./pay-range";
 import {
   classifyRole,
   isNorthAmericaEligible,
@@ -204,7 +205,7 @@ function normalizePosting(
     remoteStatus: location.remote ? "Remote" : "See posting",
     employmentType: array(posting.employmentType).map(text).filter(Boolean).join(", ") ||
       "See posting",
-    compensation: salaryFromPosting(posting) || "See posting",
+    compensation: resolveCompensation(salaryFromPosting(posting), text(posting.description)),
     canonicalUrl: canonicalUrl.href,
     publishedAt: iso(posting.datePosted),
     description: normalizeCanonicalJobDescription(jobInput),
@@ -235,8 +236,7 @@ function semanticPosting(html: string, pageUrl: URL): NormalizedJob | null {
     remoteStatus: remote ? "Remote" : "See posting",
     employmentType: body.match(/\b(?:Full[- ]time|Part[- ]time|Contract|Temporary)\b/i)?.[0] ||
       "See posting",
-    compensation: body.match(/\$\d[\d,]*(?:\.\d+)?(?:\s*[–-]\s*\$\d[\d,]*(?:\.\d+)?)?/i)?.[0] ||
-      "See posting",
+    compensation: resolveCompensation("", body),
     canonicalUrl: pageUrl.href,
     publishedAt: null,
     description: normalizeCanonicalJobDescription(jobInput),

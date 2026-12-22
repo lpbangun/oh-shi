@@ -94,6 +94,16 @@ export function nextCheckAfterFailure(
   return new Date(Date.parse(now) + base + (unit * 2 - 1) * 0.15 * base).toISOString();
 }
 
+// Bump when the reader fills a field differently. Every board is then written
+// once more, but that alone does not count as a change by the employer.
+export const CONTENT_HASH_VERSION = "v2";
+
+/** True when the employer changed the board since the stored hash. */
+export function boardContentChanged(stored: string | null, current: string) {
+  return stored !== null && stored !== current &&
+    stored.split(":")[0] === current.split(":")[0];
+}
+
 // Hash of everything persistCanonicalSource writes for a board. Equal hash
 // means nothing on the board changed, so the run can skip every job write.
 export function boardContentHash(jobs: NormalizedJob[]) {
@@ -121,5 +131,5 @@ export function boardContentHash(jobs: NormalizedJob[]) {
     hash = Math.imul(hash, 16777619);
     hash2 = (Math.imul(hash2, 33) + code) | 0;
   }
-  return `v1:${(hash >>> 0).toString(16).padStart(8, "0")}${(hash2 >>> 0).toString(16).padStart(8, "0")}:${rows.length}`;
+  return `${CONTENT_HASH_VERSION}:${(hash >>> 0).toString(16).padStart(8, "0")}${(hash2 >>> 0).toString(16).padStart(8, "0")}:${rows.length}`;
 }

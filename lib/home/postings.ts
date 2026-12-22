@@ -1,6 +1,7 @@
 import { ensureDatabase, searchJobs } from "@/lib/data";
 import { env } from "cloudflare:workers";
 import { parseJobSearch } from "@/lib/job-search";
+import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { windowStartIso, type PostingRow, type PostingsPage } from "./postings-shared";
 
 /**
@@ -64,6 +65,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     domain: job.company?.domain || "",
     location: job.location,
     family: job.roleFamily,
+    pay: job.compensation === PAY_UNKNOWN ? "" : job.compensation,
     firstSeenAt: job.firstSeenAt,
   }));
   return { rows, total: result.total, page, limit, nextPage: result.nextOffset === null ? null : page + 1 };

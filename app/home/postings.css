@@ -25,11 +25,13 @@
 .po-list { margin-top: 12px; transition: opacity .15s; }
 .po-list[aria-busy="true"] { opacity: .55; }
 
-.po-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 190px 64px; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
+.po-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 176px 150px 64px; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
 .po-row:hover .a-list-title { text-decoration: underline; text-underline-offset: 3px; }
 .po-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
 .po-text { min-width: 0; }
 .po-text .a-list-title, .po-text .a-list-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-pay { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.po-pay-inline { display: none; margin-top: 3px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
 .po-fam { color: var(--muted); font-size: 11.5px; }
 .po-date { text-align: right; font-size: 13px; color: var(--ink); }
 .po-empty-list { padding: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
@@ -73,7 +75,8 @@
 @media (max-width: 900px) {
   .po-48 { grid-template-columns: minmax(0, 1fr); }
   .po-row { grid-template-columns: 30px minmax(0, 1fr) 64px; }
-  .po-row .po-fam { display: none; }
+  .po-row .po-fam, .po-row .po-pay { display: none; }
+  .po-pay-inline { display: block; }
 }
 @media (max-width: 760px) {
   .po-card { padding: 18px; }

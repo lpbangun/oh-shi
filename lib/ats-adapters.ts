@@ -1,3 +1,4 @@
+import { payFromFields, resolveCompensation } from "./pay-range";
 import {
   classifyRole,
   isNorthAmericaEligible,
@@ -225,6 +226,8 @@ function normalized(input: {
   externalId: unknown; title: unknown; department?: unknown; location?: unknown;
   remote?: boolean | null; workplace?: unknown; employmentType?: unknown;
   compensation?: unknown; url: unknown; publishedAt?: unknown; description?: unknown;
+  /** Posting text that states pay but is not part of the stored description. */
+  payText?: unknown;
   country?: string;
 }): NormalizedJob | null {
   const title = text(input.title);
@@ -248,7 +251,9 @@ function normalized(input: {
     location,
     remoteStatus: workplaceLabel(input.workplace, input.remote, location, jobInput.descriptionPlain),
     employmentType: text(input.employmentType) || "See posting",
-    compensation: text(input.compensation) || "See posting",
+    compensation: resolveCompensation(
+      text(input.compensation), `${text(input.payText)} ${text(input.description)}`
+    ),
     canonicalUrl,
     publishedAt: iso(input.publishedAt),
     description: normalizeCanonicalJobDescription(jobInput),
@@ -272,6 +277,20 @@ export function dedupeNormalizedJobs(rows: NormalizedJob[]) {
   return unique;
 }
 
+/** Ashby returns pay as separate fields only when the request asks for them. */
+function ashbyPay(compensation: JsonRecord) {
+  const components = array(compensation.summaryComponents).map(object);
+  const salary = components.find((item) => /^salary$/i.test(text(item.compensationType)));
+  const pay = salary
+    ? payFromFields({
+      min: salary.minValue, max: salary.maxValue,
+      currency: salary.currencyCode, interval: salary.interval,
+    })
+    : "";
+  return pay || text(compensation.scrapeableCompensationSalarySummary) ||
+    text(compensation.compensationTierSummary);
+}
+
 export function normalizeAshby(payload: unknown): NormalizedJob[] {
   return dedupeNormalizedJobs(array(object(payload).jobs).flatMap((raw) => {
     const job = object(raw);
@@ -280,7 +299,7 @@ export function normalizeAshby(payload: unknown): NormalizedJob[] {
       externalId: job.id, title: job.title, department: job.department,
       location: job.location, remote: job.isRemote === true,
       workplace: job.workplaceType, employmentType: job.employmentType,
-      compensation: object(job.compensation).compensationTierSummary,
+      compensation: ashbyPay(object(job.compensation)),
       url: job.jobUrl, publishedAt: job.publishedAt, description: job.descriptionPlain,
     });
     return result ? [result] : [];
@@ -312,9 +331,8 @@ export function normalizeLever(payload: unknown): NormalizedJob[] {
       externalId: job.id, title: job.text, department: categories.department || categories.team,
       location: categories.location, remote: String(job.workplaceType).toLowerCase() === "remote",
       workplace: job.workplaceType, employmentType: categories.commitment,
-      compensation: text(object(job.salaryRange).min)
-        ? `${object(job.salaryRange).currency || ""} ${object(job.salaryRange).min}–${object(job.salaryRange).max}`
-        : "",
+      compensation: payFromFields(object(job.salaryRange)),
+      payText: `${text(job.salaryDescriptionPlain)} ${text(job.additionalPlain)}`,
       url: job.hostedUrl || job.applyUrl, publishedAt: job.createdAt,
       description: job.descriptionPlain || job.description,
     });
@@ -625,7 +643,7 @@ export function normalizeYc(payload: unknown): NormalizedJob[] {
 
 export function canonicalEndpoint(provider: AtsProvider, boardId: string) {
   const id = encodeURIComponent(boardId);
-  if (provider === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${id}`;
+  if (provider === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${id}?includeCompensation=true`;
   if (provider === "greenhouse") return `https://boards-api.greenhouse.io/v1/boards/${id}/jobs?content=true`;
   if (provider === "lever") return `https://api.lever.co/v0/postings/${id}?mode=json`;
   if (provider === "workable") return `https://www.workable.com/api/accounts/${id}?details=true`;
