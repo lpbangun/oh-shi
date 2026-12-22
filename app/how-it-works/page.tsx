@@ -207,7 +207,7 @@ export default async function HowItWorksPage() {
                 <Facts rows={[
                   ["Most startups", `We know the websites of ${nf.format(data.domains)} startups, but we read job boards for only ${nf.format(data.boards)} companies (${pct(data.boards, data.domains, 1)}). If a company is not here, it can still be hiring.`],
                   ["An even spread", `The five largest companies have ${pct(data.topFiveRoles, data.openRoles)} of all open jobs here. Many of our companies come from Y Combinator. Our totals describe our list, not the whole market.`],
-                  ["Pay", `We show pay for ${nf.format(data.withPay)} of ${nf.format(data.openRoles)} open jobs. Often the posting states pay in its text and we have not captured it yet, so open the posting.`],
+                  ["Pay", `We show pay for ${nf.format(data.withPay)} of ${nf.format(data.openRoles)} open jobs. Most of the other postings do not state pay. We can also miss a pay range, so open the posting to be sure.`],
                   ["Funding stage", `We have a stage for ${nf.format(data.companiesWithStage)} of ${nf.format(data.companies)} companies.`],
                   ["Work arrangement", `${nf.format(data.noArrangement)} open jobs do not say if they are remote, hybrid or on-site.`],
                   ["Many raises", "In an early check in December 2026, we missed most of the large US rounds. We have added more news sources since then, and we have not measured the result yet."],
