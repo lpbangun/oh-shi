@@ -69,7 +69,7 @@ export type Country = "us" | "ca";
 const US_NAME =
   /\b(?:[Uu]nited [Ss]tates|UNITED STATES|USA?|usa|[Uu]s only)\b|\bU\.S\.|\b[Rr]emote[\s(/-]+us\b/;
 const US_PLACE =
-  /\b(?:new york|nyc|san francisco|bay area|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn|menlo park|redwood city|san mateo|san diego|sunnyvale|santa clara|cupertino|berkeley|oakland|dallas|houston|phoenix|nashville|raleigh|salt lake city|pittsburgh|detroit|minneapolis|indianapolis|boulder|las vegas|tampa|orlando)\b/i;
+  /\b(?:new york|nyc|dc|san francisco|bay area|washington(?:,? dc)?|boston|seattle|austin|los angeles|chicago|denver|atlanta|miami|portland|philadelphia|palo alto|mountain view|brooklyn|menlo park|redwood city|san mateo|san diego|sunnyvale|santa clara|cupertino|berkeley|oakland|dallas|houston|phoenix|nashville|raleigh|salt lake city|pittsburgh|detroit|minneapolis|indianapolis|boulder|las vegas|tampa|orlando)\b/i;
 // Georgia is left out because it is also a country.
 const US_STATE =
   /\b(?:alabama|alaska|arizona|arkansas|(?<!baja )california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i;
@@ -89,7 +89,7 @@ const CANADA_COUNTRY_CODE =
 const US_NAMESAKE =
   /\b(?:vancouver,\s*(?:WA|washington)|ontario,\s*(?:CA|california)|waterloo,\s*(?:IA|iowa|IL|illinois)|(?:vancouver|waterloo|ontario|halifax),\s*(?:united states|USA?))\b/gi;
 
-const NORTH_AMERICA = /\b(?:north america|americas)\b/i;
+const NORTH_AMERICA = /\b(?:north america|americas|amer)\b/i;
 const NON_NORTH_AMERICA_SIGNAL =
   /\b(?:uae|dubai|abu dhabi|emea|apac|latam|europe|european|uk|united kingdom|london|ireland|germany|berlin|france|paris|spain|netherlands|amsterdam|poland|india|bangalore|bengaluru|singapore|japan|tokyo|australia|sydney|brazil|(?<!new )mexico|argentina|colombia|philippines|israel|tel aviv|korea|china|hong kong|taiwan|nigeria|kenya|south africa|saudi|qatar)\b/i;
 const NON_NORTH_AMERICA_CITY =
@@ -125,7 +125,7 @@ export function countryFromName(value: string | null | undefined): Country | nul
   return null;
 }
 
-const BARE_REMOTE = /^(?:remote|remote[- /](?:global|worldwide)|global|worldwide|anywhere)$/i;
+const BARE_REMOTE = /^(?:remote(?:[\s,/-]+(?:global|worldwide))?|global|worldwide|anywhere)$/i;
 
 export type JobPlace = { label: string; country?: string };
 
