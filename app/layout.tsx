@@ -40,13 +40,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <div className="a-wrap">
             <Link href="/" className="a-wordmark" aria-label="OH SHI home">OH SHI</Link>
             <nav className="a-nav" aria-label="Primary navigation">
-              <Link href="/postings" className="a-nav-opt">Postings</Link>
-              <Link href="/#signals" className="a-nav-opt">Signals</Link>
-              <Link href="/#companies" className="a-nav-opt">Companies</Link>
+              <Link href="/postings">Postings</Link>
+              <Link href="/companies">Companies</Link>
               <Link href="/raises">Raises</Link>
               <Link href="/#long-open" className="a-nav-opt">Long-open roles</Link>
               <Link href="/how-it-works" className="a-nav-opt">How it works</Link>
-              <Link href="/connect" className="a-nav-phone">Connect your agent</Link>
+              <Link href="/connect" className="a-nav-phone" aria-label="Connect your agent">Connect</Link>
             </nav>
             <div className="a-header-end">
             <a
@@ -71,8 +70,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <span className="a-wordmark">OH SHI</span>
               <nav aria-label="Footer">
                 <Link href="/postings">Postings</Link>
-                <Link href="/#signals">Signals</Link>
-                <Link href="/#companies">Companies</Link>
+                <Link href="/companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
                 <Link href="/#long-open">Long-open roles</Link>
                 <Link href="/connect">Connect your agent</Link>

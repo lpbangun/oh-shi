@@ -81,7 +81,7 @@
 
 @media (max-width: 1180px) {
   .a-nav { gap: 20px; }
-  .a-nav a[href="/#long-open"], .a-nav a[href="/#companies"] { display: none; }
+  .a-nav a[href="/#long-open"] { display: none; }
 }
 @media (max-width: 1100px) {
   .a-grid-wide, .a-grid-narrow { grid-template-columns: 1fr; }
@@ -93,7 +93,8 @@
   .a-h2 { font-size: 32px; }
   .a-num-xl { font-size: 76px; }
   .a-num-l { font-size: 48px; }
-  .a-nav { gap: 16px; font-size: 13.5px; }
+  .a-nav { gap: 12px; font-size: 13.5px; }
+  .a-wordmark { white-space: nowrap; }
   .a-nav .a-nav-opt { display: none; }
   .a-footer .a-wrap > div:first-child { flex-direction: column; align-items: flex-start; gap: 16px; }
   .a-header-end { display: none; }
@@ -108,3 +109,7 @@
 
 /* country mark on a job row */
 .a-country { display: inline-block; margin-right: 7px; padding: 0 6px; border: 1px solid var(--line2); border-radius: 5px; font-size: 11px; line-height: 16px; color: var(--ink2); vertical-align: 1px; }
+@media (max-width: 374px) {
+  /* Four links do not fit; the footer also has Raises. */
+  .a-nav a[href="/raises"] { display: none; }
+}

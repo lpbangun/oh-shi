@@ -1,5 +1,7 @@
 /** Client-safe types and helpers for the postings list (no server imports). */
 
+import { SECTOR_TAXONOMY } from "../types";
+
 export const FAMILY_LABELS = [
   "Engineering", "GTM", "Operations", "Product", "Data and research", "People operations", "Other",
 ] as const;
@@ -18,9 +20,20 @@ export type PostingRow = {
   /** Pay as the posting states it; empty when it states none. */
   pay: string;
   firstSeenAt: string;
+  companySlug: string;
+  /** Date the employer posted the job; null when the board gives none. */
+  postedAt: string | null;
+  /** Set when the job is closed. */
+  closedAt: string | null;
+  /** The posting on the employer's own board. */
+  sourceUrl: string;
+  /** "Ashby", "Greenhouse"... */
+  sourceName: string;
 };
 
 export type PostingsPage = {
+  /** How the search words were read, when more than plain words. */
+  understood?: string | null;
   rows: PostingRow[];
   total: number;
   page: number;
@@ -56,7 +69,79 @@ export function windowStartIso(days: number, now = new Date()) {
   return new Date(Math.floor((now.valueOf() - days * 86_400_000) / hour) * hour).toISOString();
 }
 
-export type PostingsQuery = { q: string; family: string; country: string; remote: boolean; pay: boolean; sort: "listed" | "listed_oldest"; page: number };
+export const POSTED_OPTIONS = [
+  ["", "Any date"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"],
+] as const;
+export const STATUS_OPTIONS = [["", "Open jobs"], ["closed", "Closed jobs"], ["all", "Open and closed"]] as const;
+export const SORT_OPTIONS = [
+  ["posted", "Newest first"], ["posted_oldest", "Oldest first"], ["comp_high", "Highest pay"], ["comp_low", "Lowest pay"],
+  ["company", "Company, A to Z"], ["title", "Job title, A to Z"], ["loc", "Place, A to Z"], ["listed", "New on OH SHI"], ["recent", "Last checked"],
+] as const;
+/** "listed_oldest" stays valid for old links. */
+export type PostingsSort = (typeof SORT_OPTIONS)[number][0] | "listed_oldest";
+export const isPostingsSort = (value: string): value is PostingsSort =>
+  value === "listed_oldest" || SORT_OPTIONS.some(([id]) => id === value);
+
+/** Most companies publish no industry, so "Other" mostly means "we do not know". */
+export const sectorLabel = (sector: string) => (sector === "Other" ? "Not classified" : sector);
+
+export type PostingsQuery = {
+  q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
+  /** A place from lib/places.ts, or any text that the location must contain. */
+  location?: string;
+  /** Company slug. */
+  company?: string;
+  sector?: string;
+  /** Posted by the employer in the last N days. */
+  posted?: string;
+  status?: string;
+};
+export type PostingsFilters = Required<Omit<PostingsQuery, "page">>;
+
+export type CompanyOption = { slug: string; name: string; domain: string; open: number };
+export type PostingsFacets = {
+  places: Array<{ label: string; open: number }>;
+  companies: CompanyOption[];
+  sectors: Array<{ sector: string; open: number }>;
+};
+
+/** Reads the page address. Unknown values are dropped, not errors. Old ohshi.work names also work. */
+export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
+  const get = (name: string) => params.get(name)?.trim() || "";
+  const option = (options: ReadonlyArray<readonly [string, string]>, value: string) =>
+    options.some(([id]) => id === value) ? value : "";
+  const family = (get("family") || get("role_family")).toLowerCase();
+  const sector = get("sector").toLowerCase();
+  const sort = get("sort");
+  const status = get("status").replace("verified_", "");
+  return {
+    q: get("q"),
+    family: FAMILY_LABELS.find((label) => label.toLowerCase() === family) || "",
+    location: get("location"),
+    company: get("company"),
+    sector: SECTOR_TAXONOMY.find((name) => name.toLowerCase() === sector) || "",
+    country: option(COUNTRY_OPTIONS, get("country")),
+    posted: option(POSTED_OPTIONS, get("posted")) || (get("new") === "1" ? "1" : ""),
+    status: option(STATUS_OPTIONS, status),
+    remote: get("remote") === "1",
+    pay: get("pay") === "1",
+    sort: isPostingsSort(sort) ? sort : "posted",
+  };
+}
+
+/** The page address for a set of filters; default values are left out. */
+export function postingsHref(filters: Partial<PostingsFilters>) {
+  const p = new URLSearchParams();
+  for (const name of ["q", "family", "location", "company", "sector", "country", "posted", "status"] as const) {
+    const value = filters[name]?.trim();
+    if (value) p.set(name, value);
+  }
+  if (filters.remote) p.set("remote", "1");
+  if (filters.pay) p.set("pay", "1");
+  if (filters.sort && filters.sort !== "posted") p.set("sort", filters.sort);
+  const qs = p.toString();
+  return qs ? `/postings?${qs}` : "/postings";
+}
 
 export function postingsSearchParams(query: PostingsQuery, extra: Record<string, string> = {}) {
   const p = new URLSearchParams();
@@ -65,6 +150,9 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.country) p.set("country", query.country);
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
+  for (const name of ["location", "company", "sector", "posted", "status"] as const) {
+    if (query[name]) p.set(name, query[name]);
+  }
   p.set("sort", query.sort);
   p.set("page", String(query.page));
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
@@ -73,5 +161,6 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
 
 export type PostingsApiBody = {
   data: PostingRow[];
+  understood?: string | null;
   page: { number: number; limit: number; total: number; next_page: number | null };
 };

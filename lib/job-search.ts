@@ -16,7 +16,7 @@ import { PAY_UNKNOWN } from "./pay-range";
 
 export const JOB_SORTS = [
   "signal", "newest_match", "posted", "title", "title_desc", "company", "company_desc", "sector",
-  "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest",
+  "dept", "loc", "comp_low", "comp_high", "recent", "oldest", "listed", "listed_oldest", "posted_oldest",
 ] as const;
 
 export const VISA_FILTERS = ["offered", "limited", "not_offered", "not_stated"] as const;
@@ -270,7 +270,11 @@ function annualPaySql(end: "low" | "high") {
   const pay = "replace(replace(jobs.compensation, 'CA$', '$'), ' - $', '–$')";
   const figure = end === "low" ? `substr(${pay}, 2)`
     : `CASE WHEN instr(${pay}, '–$') > 0 THEN substr(${pay}, instr(${pay}, '–$') + 2) ELSE substr(${pay}, 2) END`;
-  return `(CASE WHEN jobs.compensation LIKE '$%' OR jobs.compensation LIKE 'CA$%' THEN
+  // Without a unit, a small figure ("$900 once", "$105 - $120") is not a yearly pay.
+  const known = `(jobs.compensation GLOB '*[0-9]K*' OR jobs.compensation GLOB '*[0-9][0-9],[0-9][0-9][0-9]*'
+    OR jobs.compensation LIKE '%/hr%' OR jobs.compensation LIKE '%hourly%' OR jobs.compensation LIKE '%/day%'
+    OR jobs.compensation LIKE '%/wk%' OR jobs.compensation LIKE '%/mo%')`;
+  return `(CASE WHEN (jobs.compensation LIKE '$%' OR jobs.compensation LIKE 'CA$%') AND ${known} THEN
     CAST(${figure} AS REAL)
     * CASE WHEN jobs.compensation LIKE '%/hr%' OR jobs.compensation LIKE '%hourly%' THEN 2.08
       WHEN jobs.compensation LIKE '%/day%' THEN 0.26 WHEN jobs.compensation LIKE '%/wk%' THEN 52
@@ -285,6 +289,7 @@ const ORDER_BY: Record<JobSort, string> = {
   ) ASC, companies.hiring_score DESC, companies.name COLLATE NOCASE ASC, jobs.id ASC`,
   newest_match: "jobs.published_at IS NULL, jobs.published_at DESC, jobs.id ASC",
   posted: "jobs.published_at IS NULL, jobs.published_at DESC, jobs.id ASC",
+  posted_oldest: "jobs.published_at IS NULL, jobs.published_at ASC, jobs.id ASC",
   title: "jobs.title COLLATE NOCASE ASC, jobs.id ASC",
   title_desc: "jobs.title COLLATE NOCASE DESC, jobs.id ASC",
   company: "companies.name COLLATE NOCASE ASC, jobs.title COLLATE NOCASE ASC, jobs.id ASC",
@@ -327,12 +332,15 @@ export function resolveExcludedCompanies(
 /**
  * `countryLocations` holds the stored location texts that match input.country.
  * SQL cannot read a country out of free text, so searchJobs works them out first.
+ * `placeLocations` does the same for a listed place (lib/places.ts); null means
+ * that input.location is other text, which is matched as written.
  */
 export function buildJobSearchSql(
   input: JobSearchInput,
   columns: string,
   countryLocations: string[] = [],
-  excludedCompanyIds: string[] = []
+  excludedCompanyIds: string[] = [],
+  placeLocations: string[] | null = null
 ) {
   const where: string[] = [];
   const bindings: unknown[] = [];
@@ -344,6 +352,9 @@ export function buildJobSearchSql(
   if (input.status !== "all") {
     where.push("jobs.status = ?");
     bindings.push(input.status);
+  } else {
+    // Leaves out jobs that were withdrawn because they belong to another company.
+    where.push("jobs.status IN ('verified_open', 'verified_closed')");
   }
   if (input.q) {
     const alternatives = parseQueryMatch(input.q);
@@ -355,7 +366,10 @@ export function buildJobSearchSql(
   }
   equalInsensitive("companies.sector", input.sector);
   equalInsensitive("jobs.role_family", input.roleFamily);
-  if (input.location) {
+  if (input.location && placeLocations) {
+    where.push("jobs.location IN (SELECT value FROM json_each(?))");
+    bindings.push(JSON.stringify(placeLocations));
+  } else if (input.location) {
     // instr, because D1 refuses LIKE patterns longer than 50 bytes.
     where.push("instr(LOWER(jobs.location), LOWER(?)) > 0");
     bindings.push(input.location);

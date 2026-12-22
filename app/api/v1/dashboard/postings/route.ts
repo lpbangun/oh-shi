@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const page = await queryPostings(params, { days: null, limit: 12 });
-    return Response.json({ ...apiEnvelope(page.rows), page: { number: page.page, limit: page.limit, total: page.total, next_page: page.nextPage } },
+    return Response.json({ ...apiEnvelope(page.rows), understood: page.understood ?? null, page: { number: page.page, limit: page.limit, total: page.total, next_page: page.nextPage } },
       { headers: { "Cache-Control": "public, max-age=60, s-maxage=300" } });
   } catch (error) {
     if (error instanceof JobSearchError) {

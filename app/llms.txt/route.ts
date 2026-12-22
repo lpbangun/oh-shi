@@ -64,7 +64,7 @@ round-robin order across the browser, preferred API, and compatibility API.
 Job queries default to status=verified_open, execute in D1, and return page.total
 for the complete matching dataset. Supported job sorts are signal, title,
 title_desc, company, company_desc, sector, dept, loc, comp_low, comp_high,
-recent, oldest, listed, listed_oldest, newest_match (best match, then newest), and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
+recent, oldest, listed, listed_oldest, posted_oldest, newest_match (best match, then newest), and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
 The q parameter also accepts deterministic natural-language job requests. It can
 match job titles ("or" separates them), resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
 phrases, company stage, locations, and relative date phrases such as "posted in the last 7 days".
