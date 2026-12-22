@@ -53,6 +53,8 @@ test("money that is not this job's pay is never shown", () => {
   assert.equal(resolveCompensation("", "No pay here."), "See posting");
   assert.equal(resolveCompensation("$130K - $175K + 0.05% equity", ""), "$130K - $175K + 0.05% equity");
   assert.equal(resolveCompensation("USD 160000–200000 per year", ""), "$160K–$200K");
+  assert.equal(resolveCompensation("$200K", "The expected salary range is $200K OTE. - Base and commission split 50/50"), "$200K OTE");
+  assert.equal(resolveCompensation("$200K–$250K", "Compensation: $120,000 - $150,000 OTE"), "$200K–$250K");
 });
 
 test("Ashby and Lever pay fields are used", () => {
