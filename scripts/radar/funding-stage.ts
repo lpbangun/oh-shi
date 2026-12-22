@@ -101,7 +101,10 @@ async function lookUp() {
 
   const [companies, raises] = await Promise.all([context<StageCompany>("companies"), context<StageRaise>("raises")]);
   const lookedUp = await readJson<Record<string, string>>("looked-up.json", {});
-  const targets = stageTargets(companies, raises, lookedUp, now).slice(0, Number(flag("max")) || 120);
+  // A dry run adds to the pending results of the one before; only the gaps are looked up again.
+  const pending = mode === "dry-run" ? await readJson<Pending>("pending.json", { records: [], lookedUp: [] }) : { records: [], lookedUp: [] };
+  const held = new Set(pending.records.map((record) => record.companyId));
+  const targets = stageTargets(companies, raises, lookedUp, now).filter((company) => !held.has(company.id)).slice(0, Number(flag("max")) || 120);
   console.log(`${companies.length} companies, ${raises.length} raises, ${targets.length} to look up; ${config.models.fast} reasoning=${config.reasoningEffort}`);
 
   let nextSlot = Date.now();
@@ -154,7 +157,7 @@ async function lookUp() {
     }
   }));
 
-  await saveJson("pending.json", mode === "write" ? { records: [], lookedUp: [] } : { records, lookedUp: answered } satisfies Pending);
+  await saveJson("pending.json", mode === "write" ? { records: [], lookedUp: [] } : { records: [...pending.records, ...records], lookedUp: [...new Set([...pending.lookedUp, ...answered])] } satisfies Pending);
   let updated: number | null = null;
   if (mode === "write") {
     updated = await send("company_funding", records);

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { decideStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
+import { decideStage, readStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
 import { persistCompanyFunding } from "../lib/funding-store";
+import { memoryLlmCache } from "../lib/radar/llm";
+import { memorySpendLedger } from "../lib/radar/spend";
 
 const now = new Date("2026-12-22T00:00:00Z");
 const company: StageCompany = { id: "company_acme", name: "Acme", domain: "acme.ai", description: "Robots", industry: "Robotics", stage: "Not published", latestFundingDate: null };
@@ -106,4 +108,21 @@ test("funding stage: search rows parse, repeats go, results about the company co
   assert.equal(rows.length, 2);
   assert.equal(rows[1].date?.slice(0, 10), "2026-12-20");
   assert.equal(rankEvidence([...rows, ...rows], company).map((row) => row.url).join(), "https://b.test,https://a.test");
+});
+
+test("funding stage: a refused claim gets one more reading with the objection", async () => {
+  const evidence = [item("Acme raises $5M seed"), item("Acme closes Series B", "https://techcrunch.com/b")];
+  const replies = [
+    { matching: [0, 1], rounds: [{ round: "Seed", amount_usd: 5e6, date: "2024-02", source: 0 }], accelerator: null, status: "private" },
+    { ok: false, problem: "later Series B exists" },
+    { matching: [0, 1], rounds: [{ round: "Series B", amount_usd: null, date: "2026-02", source: 1 }], accelerator: null, status: "private" },
+    { ok: true, problem: null },
+  ];
+  const sent: string[] = [];
+  const fetcher = (async (_url: string, init: RequestInit) => { sent.push(String(init.body)); return Response.json({ choices: [{ message: { content: JSON.stringify(replies[sent.length - 1]) } }] }); }) as unknown as typeof fetch;
+  const config = { baseUrl: "https://llm.test", apiKey: "k", models: { fast: "m", smart: "m" }, monthlyBudgetUsd: 3, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none" as const, reasoningTokenBudget: 0 };
+  const outcome = await readStage(company, evidence, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(), fetcher }, now);
+  assert.equal(outcome.record?.stage, "Series B");
+  assert.equal(sent.length, 4);
+  assert.match(sent[2], /later Series B exists/);
 });
