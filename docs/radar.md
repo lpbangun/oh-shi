@@ -86,7 +86,7 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
 
 The home page leads with named people who said in a public post that they are hiring. It shows the last 14 days and puts roles that are not on the company's own job board first.
 
-- `scripts/radar/people.ts scan` searches the free X endpoint only, for the people in `people_pool`. Paid search is never used. A pool of 744 people needs about 75 to 120 of the 200 free calls a day. `--max-calls` limits a run and `--dry-run` writes nothing.
+- `scripts/radar/people.ts scan` searches the free X endpoint only, for the people in `people_pool`. Paid search is never used. The raise job shares the 200 free calls a day and can use 120, while a pool of 744 people needs 75, so the scan starts at a new place in the pool each day. `--max-calls` limits a run and `--dry-run` writes nothing.
 - The model labels each candidate post inside the shared monthly budget cap.
 - A role is "unposted" only when a complete board was read and the role is absent. The board must be linked by the person or by the company's own site, because board names collide between companies. A board that could not be read gives "unknown", and the page makes no claim.
 - `import-pool <csv>` and `import-statements <json>` load reviewed files. `hide <handle>` removes a person from the page. Keep the files with names out of this public repository.

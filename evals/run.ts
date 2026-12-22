@@ -43,3 +43,5 @@ import "./radar-funding-stage.test";
 import "./board-fallback.test";
 import "./radar-domain-resolve.test";
 import "./people-hiring.test";
+import "./sources.test";
+import "./radar-news-search.test";

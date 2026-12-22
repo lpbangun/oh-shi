@@ -95,7 +95,10 @@ async function scan() {
 
   // Two days of overlap give each post a second chance, because one search misses about 1 post in 8.
   const since = new Date(now.getTime() - (flag("days") || 2) * 86_400_000).toISOString().slice(0, 10);
-  const queries = poolQueries([...people.keys()], since).slice(0, flag("max-calls") || 120);
+  // The raise job shares the 200 free searches a day. Start at a new place each day, so a short run does not always skip the same people.
+  const all = poolQueries([...people.keys()], since);
+  const start = all.length ? (Math.floor(now.getTime() / 86_400_000) * 37) % all.length : 0;
+  const queries = [...all.slice(start), ...all.slice(0, start)].slice(0, flag("max-calls") || 120);
   const posts = new Map<string, XPost>();
   let calls = 0, full = 0, failures = 0, stopped = "";
   for (const query of queries) {

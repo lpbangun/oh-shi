@@ -13,10 +13,17 @@
  * - scrapecreators.x.v1-linkedin-company  $0.00188 per call (GET, exact employeeCount)
  * - aviato.companies.funding_rounds   $0.01 per success (GET, optional AVIATO_CONFIRM=on)
  * - blitzapi.companies.enrich         $0.001 per hit (POST, optional HEADCOUNT_PROVIDER=blitz)
- * - treg.x.search.posts:free          $0 (Treg's daily free X searches; refused once used up)
+ * - branddev.web.scrape               ~$0.0026 per page (POST, Context.dev hosted browser;
+ *                                     optional RADAR_PAGE_READER=1, FinSMEs list when its feed is blocked)
+ * - crawl4ai.google.serp.news         $0.00014 per call (Google News, no date range)
+ * - tinyfish.web.search.news          $0.00099 per success (news search when TINYFISH_API_KEY fails)
+ * - fundable.deals.search             $0.06 per row (recall audit; cap 0 until the owner approves)
  *
- * The one routed id allowed is a `:free` daily allowance: it never bills, so
- * the "bills each failing provider" risk of routed ids does not apply.
+ * Free steps run before paid steps (AGENTS.md). The only routed ids allowed
+ * are `:free` daily allowances, which never bill: once used up, Treg refuses
+ * the call instead of routing it to a paid provider.
+ * - treg.x.search.posts:free          $0, 200 X searches a day
+ * - treg.web.search.news:free         $0, 30 news searches a day
  */
 import { paidStepsOff, type SpendLedger } from "./spend";
 
@@ -30,7 +37,7 @@ export type TregConfig = {
 };
 
 /**
- * Every Treg endpoint in use, with its price, its own monthly cap and the step
+ * Every paid Treg endpoint, with its price, its own monthly cap and the step
  * name that PAID_STEPS_OFF accepts. AGENTS.md says what a new row must show.
  */
 export const TREG_STEPS: Readonly<Record<string, { step: string; usdPerCall: number; monthlyCapUsd: number }>> = {
@@ -39,12 +46,25 @@ export const TREG_STEPS: Readonly<Record<string, { step: string; usdPerCall: num
   "scrapecreators.x.v1-linkedin-company": { step: "linkedin-company", usdPerCall: 0.00188, monthlyCapUsd: 0.5 },
   "aviato.companies.funding_rounds": { step: "aviato", usdPerCall: 0.01, monthlyCapUsd: 1 },
   "blitzapi.companies.enrich": { step: "blitz-headcount", usdPerCall: 0.001, monthlyCapUsd: 0.25 },
+  // Context.dev page reader. Last finder step for careers pages, and the FinSMEs fallback. Bills 404 pages too.
+  "branddev.web.scrape": { step: "page-reader", usdPerCall: 0.0026, monthlyCapUsd: 0.5 },
+  // Free daily allowances: no cost, no cap, always tried first.
   "treg.x.search.posts:free": { step: "x-search-free", usdPerCall: 0, monthlyCapUsd: 0 },
+  "treg.web.search.news:free": { step: "news-search-free", usdPerCall: 0, monthlyCapUsd: 0 },
+  // Paid news search, only after the own TinyFish key and the free allowance fail.
+  // About $0.03 a day if the key stops working; 0 when it works.
+  "crawl4ai.google.serp.news": { step: "news-search", usdPerCall: 0.00014, monthlyCapUsd: 0.25 },
+  "tinyfish.web.search.news": { step: "news-search", usdPerCall: 0.00099, monthlyCapUsd: 1 },
+  // Weekly recall audit ($0.60 a week). Not approved: cap 0 refuses every call.
+  "fundable.deals.search": { step: "recall-audit", usdPerCall: 0.06, monthlyCapUsd: 0 },
 };
+
+/** A daily free allowance (`:free`): it never bills. */
+export const isFreeEndpoint = (endpointId: string) => endpointId.endsWith(":free");
 
 /** Routed `treg.*` ids are refused, except a daily free allowance (`:free`). */
 export function allowedEndpoint(endpointId: string) {
-  return !endpointId.startsWith("treg.") || endpointId.endsWith(":free");
+  return !endpointId.startsWith("treg.") || isFreeEndpoint(endpointId);
 }
 
 export function tregConfigFromEnv(env: Record<string, string | undefined>): TregConfig | null {
@@ -98,8 +118,8 @@ export async function tregCall<T = unknown>(
   if (!paid) throw new Error(`paid_endpoint_not_registered:${endpointId}`);
   if (deps.config.stepsOff.has(paid.step)) throw new TregBudgetExceeded(0, 0, `paid_step_off:${paid.step}`);
   const expected = paid.usdPerCall;
-  // A `:free` id cannot spend, so a reached cap does not stop it.
-  const free = endpointId.endsWith(":free");
+  const free = isFreeEndpoint(endpointId);
+  // A free allowance needs no budget, so a reached cap never blocks it.
   if (!free) for (const [spent, cap, reason] of [
     [await deps.ledger.spentTotal(), deps.ledger.totalCapUsd, "paid_monthly_cap_reached"],
     [await deps.ledger.spentThisMonth("treg"), deps.config.monthlyCapUsd, "treg_monthly_cap_reached"],
@@ -116,8 +136,6 @@ export async function tregCall<T = unknown>(
     "X-Treg-Meta": `customer=${deps.config.customer}`,
     Accept: "application/json",
   };
-  // A `:free` id never bills: once the daily allowance is used up Treg refuses
-  // the call instead of routing it to a paid provider. Paid ids get a ceiling.
   if (!free) headers["X-Treg-Route-Max-Cost"] = String(Math.min(deps.config.perCallMaxUsd, Math.max(expected * 3, 0.001)));
   if (request.idempotencyKey) headers["Idempotency-Key"] = request.idempotencyKey;
   if (request.body) headers["Content-Type"] = "application/json";

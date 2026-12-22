@@ -12,6 +12,14 @@ import { boundedText, discardResponseBody, linksFromHtml, PublicWebSession } fro
 import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
 import {
+  EXTRA_ATS_HOST_URL_SOURCE,
+  extraCareersUrl,
+  extraDetectionFromUrl,
+  extraEndpoint,
+  isExtraAtsProvider,
+  parseExtraBoard,
+} from "./ats-extra";
+import {
   isValidYcSlug,
   parseYcJobsPage,
   YC_USER_AGENT,
@@ -20,7 +28,7 @@ import {
 } from "./yc-jobs";
 
 export const ATS_ADAPTER_VERSION = "1.0";
-export const ATS_DETECTION_VERSION = "1.3";
+export const ATS_DETECTION_VERSION = "1.4";
 
 export type NormalizedJob = {
   externalId: string;
@@ -167,6 +175,10 @@ function detectionFromLink(link: string): AtsDetection | null {
       careersUrl: ycJobsUrl(boardId),
     } : null;
   }
+  const extra = extraDetectionFromUrl(url);
+  if (extra) {
+    return { ...extra, careersUrl: extraCareersUrl(extra.provider, extra.boardId) };
+  }
   return null;
 }
 
@@ -189,8 +201,12 @@ export function detectAtsFromLinks(links: string[]): AtsDetection | null {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-const ATS_HOST_URL =
-  /https:\/\/(?:(?:job-boards|boards)\.greenhouse\.io|jobs\.ashbyhq\.com|jobs\.lever\.co|apply\.workable\.com|(?:jobs|careers)\.smartrecruiters\.com|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:www\.)?ycombinator\.com\/companies\/[a-z0-9._-]+\/jobs|(?:www\.)?workatastartup\.com\/companies)\/[^\s"'<>\\]*/gi;
+const ATS_HOST_URL = new RegExp(
+  "https:\\/\\/(?:(?:job-boards|boards)\\.greenhouse\\.io|jobs\\.ashbyhq\\.com|jobs\\.lever\\.co|apply\\.workable\\.com|(?:jobs|careers)\\.smartrecruiters\\.com|[a-z0-9-]+\\.recruitee\\.com|[a-z0-9-]+\\.jobs\\.personio\\.(?:de|com)|(?:www\\.)?ycombinator\\.com\\/companies\\/[a-z0-9._-]+\\/jobs|(?:www\\.)?workatastartup\\.com\\/companies|" +
+    EXTRA_ATS_HOST_URL_SOURCE +
+    ")\\/[^\\s\"'<>\\\\]*",
+  "gi"
+);
 
 function addHttpsUrl(urls: Set<string>, raw: string, baseUrl: string) {
   try {
@@ -712,6 +728,7 @@ export function canonicalEndpoint(provider: AtsProvider, boardId: string) {
     if (!isValidYcSlug(boardId)) throw new Error("Invalid YC company slug.");
     return ycJobsUrl(boardId);
   }
+  if (isExtraAtsProvider(provider)) return extraEndpoint(provider, boardId);
   if (provider === "structured") return boardId;
   throw new Error("Manual sources do not have a canonical endpoint.");
 }
@@ -725,7 +742,22 @@ export function normalizeProvider(provider: AtsProvider, payload: unknown, board
   if (provider === "personio") return normalizePersonio(payload, boardId);
   if (provider === "smartrecruiters") return normalizeSmartRecruiters(payload);
   if (provider === "yc") return normalizeYc(payload);
+  if (isExtraAtsProvider(provider)) return normalizeExtra(provider, payload, boardId);
   return [];
+}
+
+export function normalizeExtra(provider: AtsProvider, payload: unknown, boardId: string): NormalizedJob[] {
+  if (!isExtraAtsProvider(provider)) return [];
+  const jobs = parseExtraBoard(provider, boardId, payload) || [];
+  return dedupeNormalizedJobs(jobs.flatMap((job) => {
+    const result = normalized({
+      externalId: job.externalId, title: job.title, department: job.department,
+      location: job.location, remote: job.remote, employmentType: job.employmentType,
+      compensation: job.compensation, url: job.url, publishedAt: job.publishedAt,
+      description: job.description, country: job.country,
+    });
+    return result ? [result] : [];
+  }));
 }
 
 function observedProviderJobs(provider: AtsProvider, payload: unknown, boardId: string) {
@@ -748,6 +780,10 @@ export function isCompleteProviderPayload(provider: AtsProvider, payload: unknow
     } catch {
       return false;
     }
+  }
+  if (isExtraAtsProvider(provider)) {
+    // The board id only shapes fallback URLs, so any valid id checks the shape.
+    return parseExtraBoard(provider, "board", payload) !== null;
   }
   const root = object(payload);
   if (provider === "yc") {
@@ -1253,7 +1289,13 @@ export async function fetchCanonicalBoard(
   if (provider === "yc") return fetchYcBoard(boardId, fetcher);
   await paceCanonicalProviderRequest(provider, fetcher);
   const response = await fetcher(canonicalEndpoint(provider, boardId), {
-    headers: { "User-Agent": "OH-SHI/1.0 canonical-job-verifier" },
+    headers: {
+      "User-Agent": "OH-SHI/1.0 canonical-job-verifier",
+      // BambooHR serves its careers list as JSON only to XHR-style requests.
+      ...(isExtraAtsProvider(provider)
+        ? { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
+        : {}),
+    },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {

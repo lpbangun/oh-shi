@@ -38,6 +38,34 @@ export const NEWS_FEEDS: NewsFeed[] = [
   { name: "AlleyWatch", url: "https://www.alleywatch.com/feed/", region: "US", stage: "all" },
 ];
 
+/**
+ * FinSMEs blocks datacenter IPs, so its RSS feed fails from GitHub Actions.
+ * The paid page reader (Context.dev) can read its home page as Markdown. This
+ * turns that list into feed items: "### [Title](https://www.finsmes.com/YYYY/MM/slug.html)",
+ * then "[Country](category link) Month D, YYYY", then a one-line summary.
+ */
+export function finsmesItemsFromMarkdown(markdown: string): RssItem[] {
+  const items: RssItem[] = [];
+  const seen = new Set<string>();
+  const pattern = /^###\s+\[([^\]]+)\]\((https:\/\/www\.finsmes\.com\/\d{4}\/\d{2}\/[^\s)]+\.html)[^)]*\)\s*\n+([\s\S]*?)(?=\n###\s|(?![\s\S]))/gm;
+  for (const match of markdown.matchAll(pattern)) {
+    const [, title, link, rest] = match;
+    if (seen.has(link)) continue;
+    seen.add(link);
+    const country = rest.match(/\[([^\]]+)\]\(https:\/\/www\.finsmes\.com\/category\/[^)]+\)/)?.[1] || "";
+    const date = rest.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/)?.[0] || "";
+    const summary = rest.split("\n").map((line) => line.trim())
+      .find((line) => line && !line.startsWith("[") && !line.startsWith("#") && !/^\w+ \d{1,2}, \d{4}$/.test(line)) || "";
+    items.push({
+      title: title.replace(/\s+/g, " ").trim(),
+      link,
+      pubDate: date ? new Date(`${date} UTC`).toUTCString() : "",
+      description: `${country ? `${country}. ` : ""}${summary}`.slice(0, 600),
+    });
+  }
+  return items;
+}
+
 export function newsFeedsFromEnv(value: string | undefined): NewsFeed[] {
   const urls = (value || "").split(",").map((item) => item.trim()).filter((item) => /^https:\/\//.test(item));
   if (!urls.length) return NEWS_FEEDS;
