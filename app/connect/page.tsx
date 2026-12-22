@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import { AGENT_INSTRUCTION, CONNECT_APPS, EXAMPLE_QUESTIONS, MCP_URL } from "@/lib/connect-agent";
 import { AppTabs } from "./AppTabs";
 import { CopyButton } from "./CopyButton";
 import "./connect.css";
 
-export const metadata: Metadata = {
-  title: "Connect your agent | OH SHI",
+export const metadata = pageMeta({
+  title: "Connect your agent",
   description: "Give Claude, ChatGPT, Gemini or another agent the OH SHI list of startup jobs. Free, no account, read-only.",
-};
+  path: "/connect",
+});
 
 export default function ConnectPage() {
   return (

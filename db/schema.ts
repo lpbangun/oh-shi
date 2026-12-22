@@ -590,3 +590,33 @@ export const aiFreeUsage = sqliteTable("ai_free_usage", {
   day: text("day").primaryKey(),
   neurons: real("neurons").notNull(),
 });
+
+/** Job ids of the first ohshi.work site (lib/old-links.ts). */
+export const oldJobLinks = sqliteTable("old_job_links", {
+  oldId: text("old_id").primaryKey(),
+  provider: text("provider").notNull(),
+  sourceId: text("source_id").notNull(),
+  externalId: text("external_id").notNull(),
+  title: text("title").notNull(),
+  companyName: text("company_name").notNull(),
+  companyDomain: text("company_domain").notNull(),
+  url: text("url").notNull(),
+});
+
+/** Listing dates that the first ohshi.work site saw earlier (lib/old-history.ts). */
+export const historyDates = sqliteTable("history_dates", {
+  jobId: text("job_id").primaryKey(),
+  firstSeenAt: text("first_seen_at").notNull(),
+  previousFirstSeenAt: text("previous_first_seen_at").notNull(),
+});
+
+/** Past H-1B sponsorship by company domain, from US government records (lib/h1b.ts). */
+export const h1bSponsors = sqliteTable("h1b_sponsors", {
+  domain: text("domain").primaryKey(),
+  employer: text("employer").notNull(),
+  requests: integer("requests").notNull(),
+  lastRequest: text("last_request").notNull(),
+  approved: integer("approved").notNull(),
+  lastApprovedYear: integer("last_approved_year"),
+  run: text("run").notNull(),
+});

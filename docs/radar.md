@@ -45,6 +45,7 @@ commit them or paste them into chat.
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
 | `PAID_MONTHLY_CAP_USD` | variable | Optional, default 5. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
 | `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount and HQ lookup), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
+| `LINKEDIN_DATES` | variable | `off` stops the weekly LinkedIn search for Ashby companies (listing dates: "first listed" and "shown as new"). Default on, up to `LINKEDIN_DATES_PER_RUN` (15) companies a week, about $0.03 a month, inside the `linkedin-jobs` cap of $0.45 |
 | `TREG_MONTHLY_CAP_USD` | variable | Optional, default 2; `0` stops Treg |
 | `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |

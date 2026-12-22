@@ -26,14 +26,13 @@ test("starter artifacts and mojibake are absent", async () => {
 });
 
 test("social and legal assets are production-ready", async () => {
-  const image = await readFile(path.join(root, "public", "og.png"));
-  assert.equal(image.toString("hex", 0, 8), "89504e470d0a1a0a", "og.png must be a PNG");
-  const width = image.readUInt32BE(16);
-  const height = image.readUInt32BE(20);
-  assert.ok(width >= 1200 && height >= 600, `social card is too small: ${width}x${height}`);
-  assert.ok(width / height > 1.8 && width / height < 2, "social card must be landscape");
-  const layout = await read("app/layout.tsx");
-  assert.ok(layout.includes("/og.png"));
+  const image = await readFile(path.join(root, "public", "og.jpg"));
+  assert.equal(image.toString("hex", 0, 3), "ffd8ff", "og.jpg must be a JPEG");
+  // The frame header (SOF0 or SOF2) holds the size.
+  const frame = Math.max(image.indexOf(Buffer.from([0xff, 0xc0, 0x00, 0x11])), image.indexOf(Buffer.from([0xff, 0xc2, 0x00, 0x11])));
+  assert.deepEqual([image.readUInt16BE(frame + 7), image.readUInt16BE(frame + 5)], [1200, 630]);
+  assert.ok(image.length < 300_000, "chat apps skip a large preview image");
+  assert.ok((await read("lib/page-meta.ts")).includes("/og.jpg"));
   await Promise.all([
     access(path.join(root, "LICENSE")),
     access(path.join(root, "DATA-LICENSE.md")),

@@ -1,0 +1,13 @@
+[
+  { "domain": "happyrobot.ai", "tax_id": "88-4035412", "employer": "Happyrobot Inc.", "why": "Same name and city; no email in the record" },
+  { "domain": "hightouch.com", "tax_id": "83-3924447", "employer": "Carry Technologies, Inc.", "why": "Uses hightouch.io" },
+  { "domain": "ironcladapp.com", "tax_id": "47-1693307", "employer": "Ironclad, Inc.", "why": "Uses ironcladhq.com" },
+  { "domain": "ltse.com", "tax_id": "82-4064838", "employer": "Long-Term Stock Exchange, Inc.", "why": "Uses longtermstockexchange.com" },
+  { "domain": "padlet.com", "tax_id": "46-1561634", "employer": "Wallwisher Inc.", "why": "Padlet's legal name; uses wallwisher.com" },
+  { "domain": "relling.co", "tax_id": "39-2698114", "employer": "Relling Corp.", "why": "Uses rellingsystems.com; same city" },
+  { "domain": "speak.com", "tax_id": "81-4065409", "employer": "Speakeasy Labs, Inc.", "why": "Uses usespeak.com; same city" },
+  { "domain": "substack.com", "tax_id": "82-3647158", "employer": "Substack, Inc.", "why": "Uses substackinc.com" },
+  { "domain": "valkai.com", "tax_id": "33-2069352", "employer": "Valkai, Inc.", "why": "Uses getvalkai.com; same city" },
+  { "domain": "warp.co", "tax_id": "88-3684270", "employer": "Poaster Technologies Inc.", "why": "Uses joinwarp.com; same city" },
+  { "domain": "airbyte.com", "tax_id": "84-4099854", "employer": "Airbyte, Inc.", "why": "Uses airbyte.io" }
+]

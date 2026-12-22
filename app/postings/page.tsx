@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import { PostingsExplorer } from "@/app/home/PostingsExplorer";
 import { queryPostings } from "@/lib/home/postings";
 import { COUNTRY_OPTIONS, FAMILY_LABELS } from "@/lib/home/postings-shared";
 import "@/app/home/postings.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Postings",
+export const metadata = pageMeta({
+  title: "Startup job postings",
   description: "Open startup roles in the US and Canada, read from company careers pages, newest first.",
-  alternates: { canonical: "/postings" },
-};
+  path: "/postings",
+});
 
 function first(v: string | string[] | undefined) {
   return (Array.isArray(v) ? v[0] : v)?.trim() || "";

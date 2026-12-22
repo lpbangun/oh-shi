@@ -114,6 +114,8 @@ jobs:
           FREE_MIN_RELIABILITY: ${{ vars.FREE_MIN_RELIABILITY }}
           FREE_CHECK_LINKEDIN: ${{ vars.FREE_CHECK_LINKEDIN }}
           LINKEDIN_FALLBACK: ${{ vars.LINKEDIN_FALLBACK }}
+          LINKEDIN_DATES: ${{ vars.LINKEDIN_DATES }}
+          LINKEDIN_DATES_PER_RUN: ${{ vars.LINKEDIN_DATES_PER_RUN }}
           RADAR_HOMEPAGE_EVIDENCE: ${{ vars.RADAR_HOMEPAGE_EVIDENCE }}
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ steps.pick.outputs.job }}

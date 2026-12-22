@@ -1,3 +1,5 @@
+import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
+import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
@@ -541,6 +543,7 @@ async function initializeDatabase() {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS job_vectors (job_id TEXT PRIMARY KEY NOT NULL, source_key TEXT NOT NULL, vector TEXT NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_free_usage (day TEXT PRIMARY KEY NOT NULL, neurons REAL NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS old_job_links (old_id TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL, source_id TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, company_name TEXT NOT NULL, company_domain TEXT NOT NULL, url TEXT NOT NULL)"),
   ]);
   const observationInfo = await env.DB.prepare("PRAGMA table_info(job_observations)")
     .all<{ name: string }>();
@@ -1386,6 +1389,39 @@ function withDescriptionContract(job: Job): Job {
   };
 }
 
+/**
+ * Bulk export, page by page: one D1 read of `pageSize` jobs at a time (keyset
+ * on id), each written out before the next is read. Building the whole file
+ * in memory (all jobs with descriptions, open and closed) exceeded the Worker
+ * resource limit (Cloudflare 1102) once the site passed ~10k stored jobs.
+ */
+export async function* exportJobPages(includeClosed = true, pageSize = 400) {
+  await ensureDatabase();
+  const companies = await listCompanies();
+  const companiesById = new Map(companies.map((company) => [company.id, company]));
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const result = await env.DB.prepare(
+      `SELECT ${jobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, pageSize).all<Job>();
+    const rows = result.results;
+    if (!rows.length) return;
+    yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
+    if (rows.length < pageSize) return;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+/** Cheap validator for the export: changes when any job row changes. */
+export async function jobExportVersion() {
+  await ensureDatabase();
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
+  ).first<{ n: number; seen: string | null; closed: string | null }>();
+  return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
+}
+
 export async function listJobs(includeClosed = false): Promise<Job[]> {
   const [storedJobs, companies] = await Promise.all([
     listStoredJobs(includeClosed),
@@ -1561,6 +1597,36 @@ export async function getJobById(id: string): Promise<Job | null> {
   const contracted = withDescriptionContract(job);
   contracted.company = (await getCompanyById(job.companyId)) || undefined;
   return contracted;
+}
+
+/**
+ * Listing dates for one job, from data we already store: careers-page dates
+ * plus the matched LinkedIn card (weekly crawl). No paid call here.
+ */
+export async function getJobListingDates(job: Job) {
+  let linkedin: { postedOn: string | null; listedBy: string | null; url: string } | null = null;
+  const domain = job.company?.domain;
+  if (domain) {
+    try {
+      const cards = (await env.DB.prepare(`SELECT job_id AS jobId, title, location,
+        posted_on AS postedOn, url FROM linkedin_postings WHERE company_domain = ?
+        ORDER BY last_seen_at DESC LIMIT 200`).bind(domain).all<LinkedInCard>()).results || [];
+      const card = matchLinkedInCard(job, cards);
+      if (card) {
+        const anchors = (await env.DB.prepare(`SELECT job_id AS jobId, MIN(posted_on) AS postedOn
+          FROM linkedin_postings WHERE posted_on IS NOT NULL AND CAST(job_id AS INTEGER) >= CAST(? AS INTEGER)
+          GROUP BY job_id ORDER BY postedOn LIMIT 1`).bind(card.jobId).all<LinkedInAnchor>()).results || [];
+        linkedin = {
+          postedOn: card.postedOn,
+          listedBy: linkedInListedBy(card.jobId, [...LINKEDIN_ID_ANCHORS, ...anchors]),
+          url: card.url,
+        };
+      }
+    } catch {
+      // linkedin_postings exists only after the first radar run; dates then come from the careers page.
+    }
+  }
+  return listingDates({ ...job, linkedin });
 }
 
 export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {

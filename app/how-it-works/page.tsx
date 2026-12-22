@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
@@ -11,11 +11,11 @@ import "./methods.css";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "How it works | OH SHI",
-  description:
-    "Where OH SHI gets its startup jobs and funding rounds, how it counts them, how old the data is, and what is missing.",
-};
+export const metadata = pageMeta({
+  title: "How it works",
+  description: "Where OH SHI gets its startup jobs and funding rounds, how it counts them, how old the data is, and what is missing.",
+  path: "/how-it-works",
+});
 
 const nf = new Intl.NumberFormat("en-US");
 const HOUR = 3_600_000;
