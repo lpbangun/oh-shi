@@ -4,7 +4,8 @@
  * not exist yet in older databases.
  */
 import { ensureDatabase } from "./data";
-import { ensureRadarSchema } from "./radar/store";
+import type { NextRolesForecast } from "./radar/next-roles";
+import { ensureRadarSchema, readNextRoles } from "./radar/store";
 
 export const EARLY_ROUNDS = ["pre_seed", "seed", "series_a"] as const;
 export const LATE_ROUNDS = ["series_b", "series_c", "series_d_plus", "growth", "ipo"] as const;
@@ -118,7 +119,7 @@ export type CompanyOutlook = {
     status: string; raiseDate: string | null; window: { start: string; likely: string; end: string } | null;
     basis: string; sampleSize: number; confidence: string;
   } | null;
-  roles: { basis: string; sampleSize: number; roles: Array<{ role: string; share: number }> } | null;
+  nextRoles: NextRolesForecast | null;
   posting: { score: number | null; label: string; openJobs: number; receipts: GhostReceiptView[] } | null;
   computedAt: string | null;
 };
@@ -130,11 +131,10 @@ export async function getCompanyOutlook(db: D1Database, domain: string): Promise
     .bind(domain).first<Row>();
   const tracker = await db.prepare("SELECT computed_at, expected_json, roles_json, ghost_json FROM tracker_snapshots WHERE company_domain = ?")
     .bind(domain).first<{ computed_at: string; expected_json: string; roles_json: string; ghost_json: string }>();
-  const roles = parseJson<CompanyOutlook["roles"]>(tracker?.roles_json, null);
   return {
     raise: raiseRow ? toView(raiseRow) : null,
     expected: parseJson<CompanyOutlook["expected"]>(tracker?.expected_json, null),
-    roles: roles && Array.isArray(roles.roles) && roles.roles.length ? roles : null,
+    nextRoles: readNextRoles(tracker?.roles_json),
     posting: parseJson<CompanyOutlook["posting"]>(tracker?.ghost_json, null),
     computedAt: tracker?.computed_at ?? null,
   };

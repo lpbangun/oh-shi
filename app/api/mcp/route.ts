@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobsForCompany, searchJobs } from "@/lib/data";
+import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobsForCompany, searchJobs } from "@/lib/data";
 import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
 import { CANARY_BOARDS } from "@/lib/refresh-alarms";
 import { CHECK_TIERS } from "@/lib/refresh-schedule";
 import { parseJobSearch } from "@/lib/job-search";
 import { readChangeFeed } from "@/lib/change-feed";
-import { handleMcpHttp, radarTools } from "@/lib/radar/mcp";
+import { compactJob, handleMcpHttp, radarTools } from "@/lib/radar/mcp";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +14,21 @@ function tools() {
   const db = env.DB;
   return radarTools({
     async searchJobs(params) {
-      const result = await searchJobs(parseJobSearch(params, { defaultLimit: 20, allowOffset: true }));
-      return { total: result.total, jobs: result.jobs };
+      const query = parseJobSearch(params, { defaultLimit: 10, allowOffset: true });
+      const result = await searchJobs(query);
+      return {
+        total: result.total,
+        ...(query.interpretation ? { understood_as: query.interpretation } : {}),
+        ...(query.warnings.length ? { warnings: query.warnings } : {}),
+        ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
+        ...(result.total ? {} : { hint: "No open job matches all of this. Use fewer words, one job title at a time, or a longer period." }),
+        jobs: result.jobs.map((job) => compactJob(job)),
+      };
+    },
+    async getJob(id) {
+      const job = await getJobById(id);
+      if (!job) return { found: false, id };
+      return { found: true, ...compactJob(job), status: job.status, last_verified_at: job.lastVerifiedAt, description: job.description };
     },
     async getCompany(key) {
       const normalized = key.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -31,7 +44,7 @@ function tools() {
         readTracker(db, company.domain),
         db.prepare("SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises WHERE company_domain=? ORDER BY announced_on DESC LIMIT 3").bind(company.domain).all(),
       ]);
-      return { found: true, company, open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50), recent_changes: changes.slice(0, 20), raises: raises.results, tracker };
+      return { found: true, company, open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 20), raises: raises.results, tracker };
     },
     listRaises: (days, limit) => listRecentRaises(db, { days, limit, offset: 0 }),
     listChanges: (params) => readChangeFeed(params),

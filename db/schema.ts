@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  real,
   primaryKey,
   sqliteTable,
   text,
@@ -65,6 +66,12 @@ export const jobs = sqliteTable("jobs", {
   linkedInCheckedAt: text("linkedin_checked_at"),
   description: text("description"),
   summary: text("summary").notNull(),
+  /** Read from the description by lib/job-requirements.ts; NULL = not stated. */
+  visaSponsorship: text("visa_sponsorship"),
+  workEligibility: text("work_eligibility"),
+  minYears: real("min_years"),
+  /** 0 = the text was not read yet. */
+  requirementsVersion: integer("requirements_version").notNull().default(0),
 }, (table) => [
   index("jobs_company_idx").on(table.companyId, table.status),
   index("jobs_source_status_idx").on(table.provider, table.sourceId, table.status),

@@ -162,3 +162,25 @@ test("attaching a domain updates the raise once and queues it idempotently", asy
   // The id matches lib/discovery.ts hashId("candidate", domain): FNV-1a over the domain.
   assert.match(discoveryCandidateId("acmerobotics.ai"), /^candidate_[0-9a-z]+$/);
 });
+
+test("homepage evidence: only with the switch on and only when the source has no reuse terms", async () => {
+  const { homepageEvidenceAllowed } = await import("../lib/radar/domain-resolve");
+  assert.equal(homepageEvidenceAllowed("news", "https://finsmes.com/x", undefined), false);
+  assert.equal(homepageEvidenceAllowed("news", "https://finsmes.com/x", "on"), true);
+  assert.equal(homepageEvidenceAllowed("news", "https://techcrunch.com/x", "on"), false);
+  assert.equal(homepageEvidenceAllowed("form_d", "https://www.sec.gov/x", "on"), false);
+});
+
+test("raisesWithDomainToQueue keeps recent US/Canada raises with a domain, one per domain", async () => {
+  const { raisesWithDomainToQueue } = await import("../lib/radar/domain-resolve");
+  const now = Date.parse("2026-12-22T00:00:00Z");
+  const base = { country: "US" as const, confidence: 90 };
+  const picked = raisesWithDomainToQueue([
+    { ...base, companyName: "Acme", companyDomain: "acme.com", announcedOn: "2026-12-20" },
+    { ...base, companyName: "Acme Inc", companyDomain: "acme.com", announcedOn: "2026-12-01" },
+    { ...base, companyName: "Old", companyDomain: "old.com", announcedOn: "2026-06-01" },
+    { ...base, companyName: "None", companyDomain: null, announcedOn: "2026-12-21" },
+    { ...base, companyName: "Low", companyDomain: "low.com", announcedOn: "2026-12-21", confidence: 40 },
+  ], { now });
+  assert.deepEqual(picked.map((raise) => raise.companyDomain), ["acme.com"]);
+});

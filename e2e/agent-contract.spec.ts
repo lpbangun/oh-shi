@@ -15,6 +15,38 @@ type IntelligencePayload<T> = {
 };
 
 test.describe("unified agent contract", () => {
+  test("visa, citizenship, experience and exclusion filters answer over REST and MCP", async ({ request }) => {
+    const denied = await request.post("/api/internal/requirements-backfill", { data: {} });
+    expect(denied.status()).toBe(401);
+    const filled = await request.post("/api/internal/requirements-backfill", {
+      data: { limit: 500 },
+      headers: { authorization: `Bearer ${process.env.INGEST_TOKEN || "e2e-local-token"}` },
+    });
+    expect(filled.status()).toBe(200);
+
+    const all = await (await request.get("/api/v1/intelligence?view=jobs&limit=5")).json();
+    expect(all.data[0].visaSponsorship).toMatch(/^(offered|limited|not_offered|not_stated)$/);
+    const company = all.data[0].company;
+    const rules = `hide_no_sponsorship=true&hide_us_persons_only=true&max_years=50&sort=posted&exclude_companies=${encodeURIComponent(`${company.name},No Such Company`)}`;
+    const response = await request.get(`/api/v1/intelligence?view=jobs&limit=100&${rules}`);
+    expect(response.status()).toBe(200);
+    const kept = await response.json();
+    expect(kept.page.total).toBeGreaterThan(0);
+    expect(kept.page.total).toBeLessThan(all.page.total);
+    expect(kept.data.some((job: { companyId: string }) => job.companyId === company.id)).toBe(false);
+    expect(kept.unknown_excluded_companies).toEqual(["No Such Company"]);
+    expect((await request.get("/api/v1/intelligence?view=jobs&visa=maybe")).status()).toBe(400);
+
+    const reply = await (await request.post("/api/mcp", { data: {
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "search_jobs", arguments: { hide_no_sponsorship: true, max_years: 50, exclude_companies: [company.name] } },
+    } })).json();
+    const answer = JSON.parse(reply.result.content[0].text);
+    expect(answer.total).toBeGreaterThan(0);
+    expect(answer.jobs[0]).toHaveProperty("visa_sponsorship");
+    expect(answer.jobs[0]).toHaveProperty("posted_days_ago");
+  });
+
   test("change feed is bounded, replayable, tuple-ordered, and expires stale checkpoints", async ({ request }) => {
     const firstResponse = await request.get("/api/v1/changes?limit=2");
     expect(firstResponse.status()).toBe(200);

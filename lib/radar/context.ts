@@ -20,10 +20,19 @@ export async function contextCompanies(db: D1Database, offset: number, limit: nu
 
 export async function contextJobs(db: D1Database, offset: number, limit: number) {
   const rows = await db.prepare(`SELECT j.id, c.domain AS companyDomain, j.title, j.role_family AS roleFamily,
-      j.status, j.first_seen_at AS firstSeenAt, j.published_at AS publishedAt, j.closed_at AS closedAt, j.canonical_url AS url, j.location
+      j.status, j.first_seen_at AS firstSeenAt, j.published_at AS publishedAt, j.closed_at AS closedAt, j.canonical_url AS url, j.location, substr(j.summary, 1, 220) AS summary
     FROM jobs j JOIN companies c ON c.id = j.company_id
     ORDER BY j.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
+}
+
+/** Frozen next-role forecasts whose 30 days are over, for the score. */
+export async function contextNextRoleForecasts(db: D1Database, offset: number, limit: number) {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT company_domain AS companyDomain, frozen_at AS frozenAt, model_version AS modelVersion, roles_json AS rolesJson
+    FROM next_role_forecasts WHERE frozen_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')
+    ORDER BY frozen_week, company_domain LIMIT ? OFFSET ?`).bind(limit, offset).all<{ companyDomain: string; frozenAt: string; modelVersion: string; rolesJson: string }>();
+  return rows.results.map(({ rolesJson, ...row }) => ({ ...row, roles: JSON.parse(rolesJson) }));
 }
 
 /** Open/close history per posting, for repost detection (same posting reopened). */

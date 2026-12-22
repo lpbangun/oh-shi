@@ -35,7 +35,7 @@ import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
-import { classifyTitles } from "../../lib/radar/roles";
+import { freezeForecast, scoreForecasts, type FrozenForecast } from "../../lib/radar/next-roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
 import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
@@ -49,7 +49,7 @@ import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoute
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { openRunLedger } from "./ledger";
-import { pacedFetcher, raisesNeedingDomain, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
+import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
@@ -783,15 +783,28 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
   return { provider, companies: targets.length, snapshots: rows.length, stored: await write("headcount", rows) };
 }
 
-async function runTrackers(companies: Company[], llm: LlmDeps) {
+/** Saves this week's forecasts before the outcome is known, and scores those whose 30 days are over. */
+async function freezeAndScoreNextRoles(companies: Company[], jobs: ContextJob[]) {
+  try {
+    const byCompany = new Map<string, ContextJob[]>();
+    for (const job of jobs) byCompany.set(job.companyDomain, [...(byCompany.get(job.companyDomain) || []), job]);
+    const frozen = companies.flatMap((company) => freezeForecast(company.domain, byCompany.get(company.domain) || [], company.sector, now) || []);
+    const due = await context<FrozenForecast>("next-role-forecasts");
+    return { frozen: await write("next_role_forecasts", frozen), score: due.length ? scoreForecasts(due, byCompany, now) : "no forecast is 30 days old yet" };
+  } catch (error) {
+    // The site may still run a version without this table. The trackers must not fail for that.
+    return { skipped: (error as Error).message.slice(0, 160) };
+  }
+}
+
+async function runTrackers(companies: Company[]) {
   const [jobs, raises, headcount, linkedin] = await Promise.all([
     context<ContextJob>("jobs"),
     context<ContextRaise>("raises"),
     context<{ companyDomain: string; observedOn: string; employeeCount: number }>("headcount"),
     context<LinkedInRepostRow>("linkedin-postings"),
   ]);
-  const roles = await classifyTitles([...new Set(jobs.map((item) => item.title))], llm);
-  const snapshots = computeTrackers({ companies, jobs, raises, headcount, roles, linkedin, now });
+  const snapshots = computeTrackers({ companies, jobs, raises, headcount, linkedin, now });
   counters.raisedNoBoard = raisedWithoutBoard(companies, raises, now);
   // Ghost check: are a sample of long-open postings really still open?
   const old = oldPostingSample(jobs, now, 10, runKey.slice(0, 22));
@@ -811,6 +824,7 @@ async function runTrackers(companies: Company[], llm: LlmDeps) {
     expected: snapshots.filter((item) => item.expected.status === "expected").length,
     scored_ghost: snapshots.filter((item) => item.ghost.score !== null).length,
     stored: await write("trackers", snapshots),
+    next_roles: await freezeAndScoreNextRoles(companies, jobs),
   };
 }
 
@@ -890,7 +904,8 @@ async function runResolveDomains() {
     : await context<DomainlessRaise>("raises");
   const targets = raisesNeedingDomain(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })), maxCalls || maxRaises);
   const fetcher = pacedFetcher(fetch);
-  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string }> = [];
+  const homepageSwitch = env.RADAR_HOMEPAGE_EVIDENCE;
+  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string; homepageEvidence?: boolean; via?: string }> = [];
   const misses: string[] = [];
   let attempted = 0;
   for (const raise of targets) {
@@ -908,11 +923,38 @@ async function runResolveDomains() {
       sourceKind: raise.sourceKind, evidenceUrl: raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl) || raise.sourceUrl,
       announcedOn: raise.announcedOn,
     });
+    const last = found[found.length - 1];
+    last.homepageEvidence = homepageEvidenceAllowed(last.sourceKind, last.evidenceUrl, homepageSwitch);
   }
-  if (attempted) counters.sources.domains = { seen: attempted, kept: found.length };
+  // Raises stored with a domain never went through the resolver, so nothing
+  // queued them. Re-check each homepage (one request) and send it on; the queue
+  // insert is idempotent. News raises without reuse terms need the switch.
+  const resolvedIds = new Set(found.map((item) => item.raiseId));
+  const withDomain = raisesWithDomainToQueue(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })),
+    { limit: Number(env.RADAR_DOMAIN_REQUEUE_MAX) || 60 }).filter((raise) => !resolvedIds.has(raise.id));
+  let requeueChecked = 0;
+  for (const raise of withDomain) {
+    if (Date.now() > deadline) break;
+    let evidence: string[] = [];
+    try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
+    const evidenceUrl = raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl && /^https:/.test(url) && !url.includes(String(raise.companyDomain))) || raise.sourceUrl;
+    const allowedByTerms = Boolean(evidenceTerms(raise.sourceKind, evidenceUrl));
+    const homepageEvidence = homepageEvidenceAllowed(raise.sourceKind, evidenceUrl, homepageSwitch);
+    if (!allowedByTerms && !homepageEvidence) continue;
+    requeueChecked += 1;
+    const domain = String(raise.companyDomain).toLowerCase();
+    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence: [`https://${domain}/`] }, fetcher, { maxCandidates: 1 });
+    const ok = outcome.domain === domain && Boolean(outcome.websiteUrl);
+    note("domains", ok, `REQUEUE ${ok ? "OK" : "skip"} ${raise.companyName} -> ${domain} :: ${outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ")}`);
+    if (!ok) continue;
+    found.push({ raiseId: raise.id, companyName: raise.companyName, domain, websiteUrl: outcome.websiteUrl as string,
+      sourceKind: raise.sourceKind, evidenceUrl, announcedOn: raise.announcedOn, homepageEvidence, via: "requeue" });
+  }
+  if (attempted || requeueChecked) counters.sources.domains = { seen: attempted + requeueChecked, kept: found.length };
   let written: unknown = null;
   if (dryRun) {
-    console.log(`[dry-run] would attach ${found.length} raise domains; samples:\n${JSON.stringify(found.slice(0, 5), null, 1)}`);
+    console.log(`[dry-run] would attach ${found.length} raise domains (${found.filter((item) => item.homepageEvidence).length} on homepage evidence); matches:`);
+    for (const item of found.slice(0, 40)) console.log(`  ${item.via || "resolve"} ${item.homepageEvidence ? "homepage" : "terms"} ${item.companyName} -> ${item.websiteUrl} (raise ${item.announcedOn}, ${item.sourceKind})`);
   } else if (found.length) {
     const totals = { received: 0, registered: 0, raisesUpdated: 0, queued: 0 };
     for (let index = 0; index < found.length; index += 100) {
@@ -921,7 +963,8 @@ async function runResolveDomains() {
     }
     written = totals;
   }
-  return { eligible: targets.length, attempted, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
+  return { eligible: targets.length, attempted, requeue_checked: requeueChecked, requeued: found.filter((item) => item.via === "requeue").length,
+    homepage_evidence: found.filter((item) => item.homepageEvidence).length, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
 }
 
 /** Public list of who serves the model, at what price (probe runs only). */
@@ -1025,7 +1068,7 @@ async function main() {
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "free-check") await run("free-check", () => runFreeCheckJob(companies));
-  if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
+  if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
   await ledger.save();

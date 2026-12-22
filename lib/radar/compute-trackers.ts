@@ -3,14 +3,14 @@
  * snapshot per company. Pure, so the runner and the evals share it.
  */
 import { roundTypeFromText, type RoundType } from "./raises";
-import type { Role } from "./roles";
+import { forecastNextRoles } from "./next-roles";
 import { findLinkedInReposts, type LinkedInRepost, type LinkedInRepostRow } from "./reposts";
 import {
-  buildTimingModel, expectedTracker, ghostTracker, predictRoles,
-  type GhostJob, type HeadcountPoint, type RoleObservation, type TimingObservation,
+  buildTimingModel, expectedTracker, ghostTracker,
+  type GhostJob, type HeadcountPoint, type TimingObservation,
 } from "./trackers";
 
-export const TRACKER_MODEL_VERSION = "trackers-2026-12-10";
+export const TRACKER_MODEL_VERSION = "trackers-2026-12-22";
 const DAY = 86_400_000;
 
 export type ContextCompany = {
@@ -21,6 +21,8 @@ export type ContextCompany = {
 export type ContextJob = {
   id: string; companyDomain: string; title: string; status: string;
   firstSeenAt: string; publishedAt: string | null; closedAt: string | null; url: string;
+  /** First 220 characters of the posting; helps to choose the sector. */
+  summary?: string | null;
 };
 export type ContextRaise = { companyDomain: string | null; roundType: RoundType; announcedOn: string; industry: string | null };
 
@@ -51,7 +53,6 @@ export function computeTrackers(input: {
   jobs: ContextJob[];
   raises: ContextRaise[];
   headcount: Array<{ companyDomain: string; observedOn: string; employeeCount: number }>;
-  roles: Map<string, Role>; // title -> role
   /** Optional LinkedIn posting history; feeds the ghost tracker's repost component. */
   linkedin?: LinkedInRepostRow[];
   now: Date;
@@ -64,9 +65,8 @@ export function computeTrackers(input: {
   for (const point of input.headcount) headcountByCompany.set(point.companyDomain, [...(headcountByCompany.get(point.companyDomain) || []), point]);
   const raiseByCompany = latestRaises(input.companies, input.raises);
 
-  // Learn timing and role mix from companies whose board we tracked before the raise.
+  // Learn timing from companies whose board we tracked before the raise.
   const timing: TimingObservation[] = [];
-  const roleRows: RoleObservation[] = [];
   for (const company of input.companies) {
     const raise = raiseByCompany.get(company.domain);
     const jobs = jobsByCompany.get(company.domain) || [];
@@ -77,9 +77,6 @@ export function computeTrackers(input: {
     const trackedBefore = jobs.some((job) => Date.parse(job.firstSeenAt) < raisedAt) || jobs.some((job) => job.publishedAt);
     if (after.length && trackedBefore) {
       timing.push({ industry: company.industry, roundType: raise.roundType, days: (postedAt(after[0]) - raisedAt) / DAY });
-    }
-    for (const job of after.filter((item) => postedAt(item) - raisedAt <= 120 * DAY)) {
-      roleRows.push({ industry: company.industry, roundType: raise.roundType, role: input.roles.get(job.title) || "Other" });
     }
   }
   const model = buildTimingModel(timing);
@@ -96,7 +93,7 @@ export function computeTrackers(input: {
       now: input.now,
       model,
     });
-    const roles = raise ? predictRoles(roleRows, company.industry, raise.roundType) : { basis: "none", sampleSize: 0, roles: [] };
+    const roles = forecastNextRoles(jobs, company.sector, input.now);
     const ghostJobs: GhostJob[] = jobs.map((job) => ({
       id: job.id, title: job.title, url: job.url,
       status: job.status === "verified_open" || job.status === "open" ? "open" : "closed",

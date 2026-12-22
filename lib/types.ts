@@ -580,6 +580,11 @@ export type Job = {
   descriptionUrl: string;
   summaryTruncated: boolean;
   summary: string;
+  /** Read from the posting text. "not_stated" is not a "no". */
+  visaSponsorship?: "offered" | "limited" | "not_offered" | "not_stated" | "not_checked";
+  workEligibility?: "us_citizens_only" | "us_persons_only" | "us_persons_or_licence" | "not_stated" | "not_checked";
+  /** Lowest number of years the posting asks for; null when it states none. */
+  minYearsExperience?: number | null;
   company?: Company;
 };
 

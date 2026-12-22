@@ -33,7 +33,7 @@ test("MCP server initializes, lists tools and clamps tool arguments", async () =
   assert.equal(call.result.isError, false);
   assert.deepEqual(calls.at(-1), ["listRaises", [365, 50]]);
   await handleMcpHttp(post({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_jobs", arguments: { q: "founding engineer", evil: "x" } } }), tools);
-  assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=20"]);
+  assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=10"]);
   const unknown = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "drop_tables" } }), tools));
   assert.equal(unknown.error.code, -32602);
   const bad = await handleMcpHttp(new Request("https://ohshi.work/api/mcp", { method: "POST", body: "{" }), tools);
@@ -66,7 +66,7 @@ test("tracker computation learns timing only from boards tracked before the rais
   ];
   const raises = [{ companyDomain: "fresh.com", roundType: "series_a" as const, announcedOn: "2026-12-01", industry: "Fintech" }];
   assert.equal(latestRaises(companies, raises).get("tracked.com")?.roundType, "seed");
-  const snapshots = computeTrackers({ companies, jobs, raises, headcount: [], roles: new Map([["Founding Engineer", "Founding engineer"]]), now });
+  const snapshots = computeTrackers({ companies, jobs, raises, headcount: [], now });
   const fresh = snapshots.find((item) => item.companyDomain === "fresh.com")!;
   assert.equal(fresh.expected.status, "expected");
   assert.equal(snapshots.find((item) => item.companyDomain === "tracked.com")!.expected.status, "hiring");

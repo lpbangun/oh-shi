@@ -8,12 +8,10 @@
  * are shrunk toward their parent group, and the stated priors fill in until
  * there is data. Priors are assumptions, labelled as such in the output.
  *
- * Predicted roles: the role mix similar companies opened in the 120 days after
- * a comparable raise.
+ * Next roles are in next-roles.ts.
  *
  * Ghost: neutral posting-health metrics with receipts, folded into one score.
  */
-import type { Role } from "./roles";
 import type { RoundType } from "./raises";
 import { repostKey, type LinkedInRepost } from "./reposts";
 
@@ -119,34 +117,6 @@ export function expectedTracker(input: {
   const status = input.firstPostingAfterRaise ? "hiring"
     : input.now.toISOString().slice(0, 10) > window.end ? "quiet" : "expected";
   return { status, raiseDate: raise.announcedOn, roundType: raise.roundType, window, basis: estimate.basis, sampleSize: estimate.n, confidence };
-}
-
-// ----------------------------------------------------------- Predicted roles
-
-export type RoleObservation = { industry: string; roundType: RoundType; role: Role };
-
-export function predictRoles(observations: RoleObservation[], industry: string, roundType: RoundType, top = 3) {
-  const levels: Array<[string, RoleObservation[]]> = [
-    ["industry+round", observations.filter((item) => item.industry.toLowerCase() === industry.toLowerCase() && item.roundType === roundType)],
-    ["round", observations.filter((item) => item.roundType === roundType)],
-    ["all", observations],
-  ];
-  for (const [basis, rows] of levels) {
-    if (rows.length < 10 && basis !== "all") continue;
-    const counts = new Map<Role, number>();
-    for (const row of rows) if (row.role !== "Other") counts.set(row.role, (counts.get(row.role) || 0) + 1);
-    const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
-    if (!total) continue;
-    return {
-      basis,
-      sampleSize: rows.length,
-      roles: [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, top)
-        .map(([role, count]) => ({ role, share: Math.round((count / total) * 100) / 100 })),
-    };
-  }
-  return { basis: "none", sampleSize: 0, roles: [] as Array<{ role: Role; share: number }> };
 }
 
 // ------------------------------------------------------------------- Ghost
