@@ -602,3 +602,10 @@ export const oldJobLinks = sqliteTable("old_job_links", {
   companyDomain: text("company_domain").notNull(),
   url: text("url").notNull(),
 });
+
+/** Listing dates that the first ohshi.work site saw earlier (lib/old-history.ts). */
+export const historyDates = sqliteTable("history_dates", {
+  jobId: text("job_id").primaryKey(),
+  firstSeenAt: text("first_seen_at").notNull(),
+  previousFirstSeenAt: text("previous_first_seen_at").notNull(),
+});

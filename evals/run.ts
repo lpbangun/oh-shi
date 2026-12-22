@@ -49,4 +49,5 @@ import "./radar-news-search.test";
 import "./listing-dates.test";
 import "./next-roles.test";
 import "./meaning-search.test";
+import "./old-history.test";
 import "./old-links.test";
