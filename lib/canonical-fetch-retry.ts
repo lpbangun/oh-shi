@@ -36,7 +36,11 @@ export async function retryCanonicalFetch(
       const retryAfter = error instanceof CanonicalHttpError
         ? error.retryAfterMs
         : null;
-      await sleep(Math.min(10_000, retryAfter ?? 250 * 2 ** (attempt - 1)));
+      // A 429 without Retry-After backs off in seconds, not milliseconds,
+      // so a throttled host is not hit again almost at once.
+      const throttled = error instanceof CanonicalHttpError && error.status === 429;
+      const backoff = (throttled ? 2_000 : 250) * 2 ** (attempt - 1);
+      await sleep(Math.min(10_000, retryAfter ?? backoff));
     }
   }
   throw lastError;

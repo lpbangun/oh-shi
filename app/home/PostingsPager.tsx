@@ -25,7 +25,7 @@ export function PostingsPager({ initial }: { initial: PostingsPage }) {
       setBusy(true);
       setError(false);
       try {
-        const params = postingsSearchParams({ q: q.trim(), family, remote: false, sort: "listed", page }, { limit: String(PAGE_SIZE), days: "7" });
+        const params = postingsSearchParams({ q: q.trim(), family, country: "", remote: false, pay: false, sort: "listed", page }, { limit: String(PAGE_SIZE), days: "7" });
         const res = await fetch(`/api/v1/dashboard/postings?${params}`, { signal: ctrl.signal });
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as PostingsApiBody;

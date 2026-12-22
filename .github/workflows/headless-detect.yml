@@ -1,7 +1,11 @@
 name: Headless board detection
 
-# Renders JS-only careers pages in Chrome and reports the ATS boards they load.
-# The Worker re-derives and verifies every detection before anything publishes.
+# Daily second pass for companies the Worker could not place. Runs the source
+# registry (lib/sources): free JSON routes first (YC jobs page, slug guesses on
+# 10 ATS feeds, HN hiring posts), then Chrome renders the careers page. Paid
+# finders run only when the repo variable SOURCE_PAID is "1" (capped by
+# SOURCE_BUDGET_USD). The Worker re-derives and verifies every detection before
+# anything publishes.
 on:
   schedule:
     - cron: "45 5 * * *"
@@ -34,10 +38,20 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Render careers pages with the runner's Chrome
+      - name: Find boards through the source registry
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-          HEADLESS_LIMIT: ${{ inputs.limit || '150' }}
+          DEEP_LIMIT: ${{ inputs.limit || '150' }}
           HEADLESS_CHANNEL: chrome
-        run: pnpm exec tsx scripts/discovery/headless-detect.ts
+          SOURCE_PAID: ${{ vars.SOURCE_PAID || '0' }}
+          SOURCE_BUDGET_USD: ${{ vars.SOURCE_BUDGET_USD || '0.10' }}
+          # Paid page reader (Context.dev via Treg), last step only. OFF unless
+          # both SOURCE_PAID and SOURCE_PAGE_READER are "1". $0.50 a month cap (step
+          # "page-reader" in TREG_STEPS), shared with the radar FinSMEs read.
+          SOURCE_PAGE_READER: ${{ vars.SOURCE_PAGE_READER || '0' }}
+          TREG_TOKEN: ${{ secrets.TREG_TOKEN }}
+          TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+        run: pnpm exec tsx scripts/sources/deep-discover.ts

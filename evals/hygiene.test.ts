@@ -123,7 +123,7 @@ test("CI enforces security, quality, and browser gates on main pushes and pull r
   }
 });
 
-test("two-hour discovery and refresh schedule proves reconciled source receipts and API freshness", async () => {
+test("scheduled discovery and refresh proves reconciled source receipts and API freshness", async () => {
   const workflow = await read(".github/workflows/daily-refresh.yml");
   const refreshRunner = await read("scripts/run-canonical-refresh.mjs");
   const refreshClient = await read("lib/refresh-client.mjs");
@@ -131,7 +131,7 @@ test("two-hour discovery and refresh schedule proves reconciled source receipts 
   const ticker = await read("app/components/Ticker.tsx");
   const readme = await read("README.md");
 
-  assert.match(workflow, /cron: "30 \*\/2 \* \* \*"/);
+  assert.match(workflow, /cron: "30 \*\/4 \* \* \*"/);
   assert.match(workflow, /OH_SHI_BASE_URL/);
   assert.match(workflow, /OH_SHI_INGEST_TOKEN/);
   assert.match(workflow, /id: directory_sync/);
@@ -152,11 +152,11 @@ test("two-hour discovery and refresh schedule proves reconciled source receipts 
   assert.match(refreshRunner, /jobsAddedLast24Hours/);
   assert.match(refreshRunner, /Canonical source failure/);
   assert.match(refreshRunner, /Company growth warning/);
-  assert.match(homepage, /verified every two hours/);
-  assert.match(ticker, /setUTCHours\(next\.getUTCHours\(\) \+ 2\)/);
+  assert.match(homepage, /verified at least twice a day/);
+  assert.match(ticker, /setUTCHours\(next\.getUTCHours\(\) \+ 4\)/);
   assert.match(ticker, /Math\.max\(180, ranked\.length \* 12\)/);
   assert.match(ticker, /Pause live ticker/);
-  assert.match(readme, /minute 30 every two hours/);
+  assert.match(readme, /minute 30 every four hours/);
   assert.doesNotMatch(homepage, /once a day|verified every day/);
 });
 
@@ -231,7 +231,7 @@ test("runtime, migration, and Drizzle discovery schemas stay aligned", async () 
     read("drizzle/0008_job_observations.sql"),
     read("drizzle/0009_hiring_signal_promotions.sql"),
     read("app/api/internal/refresh/route.ts"),
-    read("lib/refresh.ts"),
+    Promise.all([read("lib/refresh.ts"), read("lib/refresh-schedule-store.ts")]).then((parts) => parts.join("\n")),
     read("lib/canonical-refresh-store.ts"),
     read("drizzle/0010_canonical_snapshot_reviews.sql"),
     read("lib/canonical-snapshot-review.ts"),

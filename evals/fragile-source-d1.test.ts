@@ -28,7 +28,7 @@ const job: NormalizedJob = {
   summary: "Structured first-party fixture.",
 };
 
-test("fragile first-party roles close only after two clean misses 24–48 hours apart", async (t) => {
+test("roles close only after two clean misses (24h apart for career pages, 12h for ATS feeds)", async (t) => {
   const miniflare = new Miniflare({
     modules: true,
     script: "export default { fetch() { return new Response('ok') } }",
@@ -185,11 +185,28 @@ test("fragile first-party roles close only after two clean misses 24–48 hours 
     "2026-08-01T01:00:00.000Z",
     "recruitee-open"
   );
-  const authoritativeClosure = await persistCanonicalSource(
+  // ATS feeds also need two clean misses, at least 12 hours apart.
+  const atsFirstMiss = await persistCanonicalSource(
     database,
     recruiteeSource,
     [],
     "2026-08-01T02:00:00.000Z",
+    "recruitee-miss-1"
+  );
+  assert.equal(atsFirstMiss.closed, 0);
+  const atsEarlyMiss = await persistCanonicalSource(
+    database,
+    recruiteeSource,
+    [],
+    "2026-08-01T08:00:00.000Z",
+    "recruitee-miss-early"
+  );
+  assert.equal(atsEarlyMiss.closed, 0);
+  const authoritativeClosure = await persistCanonicalSource(
+    database,
+    recruiteeSource,
+    [],
+    "2026-08-01T14:00:00.000Z",
     "recruitee-close"
   );
   assert.equal(authoritativeClosure.closed, 1);
@@ -233,11 +250,18 @@ test("fragile first-party roles close only after two clean misses 24–48 hours 
     "2026-08-01T03:00:00.000Z",
     "workable-open"
   );
-  const workableClosure = await persistCanonicalSource(
+  await persistCanonicalSource(
     database,
     workableSource,
     [],
     "2026-08-01T04:00:00.000Z",
+    "workable-miss-1"
+  );
+  const workableClosure = await persistCanonicalSource(
+    database,
+    workableSource,
+    [],
+    "2026-08-01T16:00:00.000Z",
     "workable-close"
   );
   assert.equal(workableClosure.closed, 1);
@@ -281,11 +305,18 @@ test("fragile first-party roles close only after two clean misses 24–48 hours 
     "2026-08-01T05:00:00.000Z",
     "personio-open"
   );
-  const personioClosure = await persistCanonicalSource(
+  await persistCanonicalSource(
     database,
     personioSource,
     [],
     "2026-08-01T06:00:00.000Z",
+    "personio-miss-1"
+  );
+  const personioClosure = await persistCanonicalSource(
+    database,
+    personioSource,
+    [],
+    "2026-08-01T18:00:00.000Z",
     "personio-close"
   );
   assert.equal(personioClosure.closed, 1);
@@ -330,11 +361,18 @@ test("fragile first-party roles close only after two clean misses 24–48 hours 
     "2026-08-01T07:00:00.000Z",
     "smartrecruiters-open"
   );
-  const smartRecruitersClosure = await persistCanonicalSource(
+  await persistCanonicalSource(
     database,
     smartRecruitersSource,
     [],
     "2026-08-01T08:00:00.000Z",
+    "smartrecruiters-miss-1"
+  );
+  const smartRecruitersClosure = await persistCanonicalSource(
+    database,
+    smartRecruitersSource,
+    [],
+    "2026-08-01T20:00:00.000Z",
     "smartrecruiters-close"
   );
   assert.equal(smartRecruitersClosure.closed, 1);

@@ -5,11 +5,9 @@ name: Deploy to Cloudflare (workers.dev)
 # CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, D1: Edit, Account Settings: Read).
 # The D1 schema is created lazily by the app on first request.
 
+# Manual only: live deploys come from branch live/main through one owner-approved
+# step (see AGENTS.md), so a push to main must not deploy by itself.
 on:
-  push:
-    branches:
-      - main
-      - claude/project-thread-fwtuhk
   workflow_dispatch:
 
 permissions:

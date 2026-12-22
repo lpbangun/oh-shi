@@ -171,7 +171,7 @@ export class PublicWebSession {
     return explicit.length ? explicit : [new URL("/sitemap.xml", origin).href];
   }
 
-  async fetch(url: string, maxRedirects = 5): Promise<Response> {
+  async fetch(url: string, maxRedirects = 5, extraHeaders: Record<string, string> = {}): Promise<Response> {
     let current = new URL(url);
     if (current.protocol !== "https:") throw new Error("public_web_requires_https");
     for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
@@ -182,7 +182,7 @@ export class PublicWebSession {
       }
       const response = await this.fetcher(current, {
         redirect: "manual",
-        headers: { "User-Agent": this.userAgent },
+        headers: { ...extraHeaders, "User-Agent": this.userAgent },
         signal: AbortSignal.timeout(15_000),
       });
       if (response.status >= 300 && response.status < 400) {

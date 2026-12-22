@@ -4,15 +4,24 @@
  * and writes batches to the app's protected /api/internal/radar routes.
  *
  * Usage: tsx scripts/radar/run.ts <job> [--max-calls=N] [--dry-run]
- * Jobs: profiles | form-d | news | x | linkedin | headcount | trackers | free-check | all-free
+ * Jobs: profiles | form-d | news | news-search | resolve-domains | x | linkedin | headcount | trackers | free-check | fundable-audit | backfill | all-free
+ *
+ * backfill: Form D (EDGAR search, one day at a time) + news search over the last
+ *   --backfill-days (default 90). Finished days are kept in RADAR_CACHE_DIR, so a
+ *   second run only does what the first did not finish. Paid search spend in one
+ *   run stops at --treg-run-usd (default 1). Raises up to backfill-days + 10 old pass.
+ * news-search: news search for yesterday and today (TINYFISH_API_KEY free, else Treg).
+ * fundable-audit: 10 recent small rounds from Fundable ($0.60), recall of our list.
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
+ *      PAID_MONTHLY_CAP_USD (default 5, shared by all paid calls, 0 = none), PAID_STEPS_OFF (see AGENTS.md)
  *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
- *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): confirm new raises with aviato.companies.funding_rounds, $0.01 each
+ *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): free-check only: raises the free sources could not answer, aviato.companies.funding_rounds, $0.01 each
  *      HEADCOUNT_PROVIDER=blitz (optional, default scrapecreators): blitzapi.companies.enrich, $0.001 per hit
  *      RADAR_NEWS_FEEDS (comma-separated RSS URLs, replaces the default list), RADAR_NEWS_MAX_LLM (LLM headline calls per run, default 120)
  *      LLM_API_KEY, LLM_BASE_URL, LLM_MODEL_FAST, LLM_MODEL_SMART, LLM_MONTHLY_BUDGET_USD
  *      SEC_USER_AGENT (form-d; SEC asks for a contact in the User-Agent)
+ *      TINYFISH_API_KEY (news-search, backfill; optional, free tier 30/min)
  *      RADAR_CACHE_DIR (LLM cache file, persisted by actions/cache)
  *      free-check: FREE_CHECK_DRIVER=fetch|playwright|camofox, FREE_CHECK_MAX_RAISES (60), FREE_CHECK_MAX_HEADCOUNT (40),
  *        FREE_MIN_RELIABILITY (0.5), CAMOFOX_URL, CAMOFOX_API_KEY. Paid fallback only when AVIATO_CONFIRM=on / HEADCOUNT_PROVIDER=blitz.
@@ -20,11 +29,11 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
-import { memorySpendLedger, summarizeSpend, type SpendLedger } from "../../lib/radar/spend";
+import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
-import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseGetXApiSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
+import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { classifyTitles } from "../../lib/radar/roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
@@ -33,12 +42,16 @@ import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "..
 import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import type { LinkedInRepostRow } from "../../lib/radar/reposts";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
-import { dedupeItems, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
-import { aviatoConfigFromEnv, confirmRaises, type StoredRaiseRef } from "../../lib/radar/aviato";
+import { dedupeItems, finsmesItemsFromMarkdown, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
+import { aviatoConfigFromEnv, confirmRaises } from "../../lib/radar/aviato";
 import { createDriver } from "../../lib/radar/free-check/driver";
 import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
+import { openRunLedger } from "./ledger";
+import { pacedFetcher, raisesNeedingDomain, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
+import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
+import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
 type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
 
@@ -52,6 +65,13 @@ const flag = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?
 const probe = args.includes("--probe") || job === "probe";
 const dryRun = args.includes("--dry-run") || probe;
 const maxCalls = Number(flag("max-calls")) || 0;
+const backfillDays = job === "backfill" ? Number(flag("backfill-days")) || 90 : 0;
+// Regular runs keep raises up to 60 days old; the backfill reaches further back.
+const maxRaiseAgeDays = backfillDays ? backfillDays + 10 : 60;
+const startedAt = Date.now();
+// Stop starting new work after this many minutes so state is saved before the job timeout.
+const minutesBudget = Number(flag("minutes")) || (backfillDays ? 320 : 35);
+const outOfTime = () => Date.now() - startedAt > minutesBudget * 60_000;
 const runKey = `radar:${job}:${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const now = new Date();
 // Every run keeps its decisions and counters; the health check and run-page
@@ -68,7 +88,7 @@ async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
   const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${raise.evidenceUrl}`;
   // Old rounds dressed as new are rejected on dates alone, before the LLM.
   const candidates = all.filter((candidate) => {
-    const problem = staleRaiseProblem(candidate.raise, now, candidate.firstSale);
+    const problem = staleRaiseProblem(candidate.raise, now, candidate.firstSale, maxRaiseAgeDays);
     if (problem) counters.raisesRejected!.push(`${describe(candidate.raise)} :: ${problem}`);
     return !problem;
   });
@@ -89,16 +109,11 @@ async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
 
 let tregFactory: (() => TregDeps) | null = null;
 
-/** Optional paid confirmation of the new raises a free source just found. Off unless AVIATO_CONFIRM=on. */
-async function aviatoStep(raises: RaiseRecord[]) {
-  const config = aviatoConfigFromEnv(env);
-  if (!config.enabled || !raises.length) return;
-  if (!tregFactory) { console.warn("AVIATO_CONFIRM=on but TREG_TOKEN is not set: skipping confirmation"); return; }
-  const total = counters.aviato ||= { enabled: true, eligible: 0, checked: 0, confirmed: 0, conflicting: 0, notFound: 0, corrected: [], skippedByCap: 0, errors: 0 };
-  const stored = await context<StoredRaiseRef>("raises");
-  const report = await confirmRaises(raises, stored, { ...config, maxPerRun: Math.max(0, config.maxPerRun - total.checked) }, tregFactory, now);
-  for (const key of ["eligible", "checked", "confirmed", "conflicting", "notFound", "skippedByCap", "errors"] as const) total[key] += report[key];
-  total.corrected.push(...report.corrected);
+/** A cap or an off switch stopped a paid call before it was made. */
+function refused(error: unknown) {
+  if (!(error instanceof TregBudgetExceeded)) return false;
+  console.warn(`paid call not made: ${error.message}`);
+  return true;
 }
 
 function required(name: string) {
@@ -163,19 +178,7 @@ async function write(kind: string, records: unknown[]) {
   return stored;
 }
 
-// --------------------------------------------------------------- spend + cache
-
-async function openingLedger(): Promise<SpendLedger & { entries: ReturnType<typeof memorySpendLedger>["entries"] }> {
-  if (probe) return memorySpendLedger();
-  try {
-    const spend: { totals: { llm: number; treg: number } } = await api("/api/internal/radar/context?part=spend");
-    return memorySpendLedger(spend.totals);
-  } catch (error) {
-    // Unknown month-to-date spend: assume the cap is reached rather than overspend.
-    console.warn(`spend lookup failed, paid calls disabled this run: ${(error as Error).message}`);
-    return memorySpendLedger({ llm: Number.POSITIVE_INFINITY, treg: Number.POSITIVE_INFINITY });
-  }
-}
+// ----------------------------------------------------------------------- cache
 
 async function fileCache(): Promise<LlmCache & { save(): Promise<void> }> {
   const dir = env.RADAR_CACHE_DIR || ".radar-cache";
@@ -257,8 +260,12 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
       console.warn(`form-d index ${stamp}: ${(error as Error).message.slice(0, 160)}`); // holiday, not yet published, or refused
     }
   }
+  if (!entries.length && !probe) {
+    // The daily index files are refused from GitHub runners (S3 AccessDenied).
+    // EDGAR search, one day at a time with a cursor, reads each day once and in full.
+    return runFormDDays(companies, llm, await loadState(STATE), days + 1, STATE);
+  }
   if (!entries.length) {
-    // The daily index files can be refused (S3 AccessDenied); EDGAR search lists the same filings.
     listedVia = "efts";
     const start = new Date(now.getTime() - (days + 2) * 86_400_000).toISOString().slice(0, 10);
     const end = now.toISOString().slice(0, 10);
@@ -275,10 +282,21 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
       await sleep(150);
     }
   }
+  const read = await formDCandidates(entries.slice(0, limit), userAgent, byName);
+  filings = read.filings;
+  raises.push(...read.candidates.map((candidate) => candidate.raise));
+  const verified = await checkedRaises(read.candidates, llm);
+  counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
+  counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
+  return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
+}
+
+/** Reads each filing's primary document; returns raise candidates with their evidence. */
+async function formDCandidates(entries: FormDIndexEntry[], userAgent: string, byName: Map<string, Company>) {
   let firstError = "";
-  const formDEvidence = new Map<RaiseRecord, string>();
-  const formDFirstSale = new Map<RaiseRecord, string | null>();
-  for (const entry of entries.slice(0, limit)) {
+  let filings = 0;
+  const candidates: RaiseCandidate[] = [];
+  for (const entry of entries) {
     const url = primaryDocUrl(entry);
     if (!url) continue;
     await sleep(150); // well under SEC's 10 requests/second
@@ -289,19 +307,242 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
       note("form_d", Boolean(raise), `FORMD ${raise ? "KEEP" : "drop"} ${filing.companyName} | ${filing.industryGroup} | ${filing.state}${raise ? ` => ${raise.roundType} $${raise.amountUsd}` : ""}`);
       if (!raise) continue;
       raise.companyDomain = byName.get(normalizeCompanyName(raise.companyName))?.domain || null;
-      raises.push(raise);
-      formDFirstSale.set(raise, filing.dateOfFirstSale);
-      formDEvidence.set(raise, `SEC Form D: ${filing.companyName}, ${filing.entityType || "entity ?"}, industry ${filing.industryGroup}, state ${filing.state}, incorporated ${filing.yearOfInc ?? "?"}, equity sold $${filing.totalAmountSold}`);
+      candidates.push({
+        raise, firstSale: filing.dateOfFirstSale,
+        evidence: `SEC Form D: ${filing.companyName}, ${filing.entityType || "entity ?"}, industry ${filing.industryGroup}, state ${filing.state}, incorporated ${filing.yearOfInc ?? "?"}, equity sold $${filing.totalAmountSold}`,
+      });
     } catch (error) {
       firstError ||= (error as Error).message.slice(0, 200); // one bad filing never stops the run
     }
   }
   if (firstError) console.warn(`form-d first filing error: ${firstError}`);
-  const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: formDEvidence.get(raise) || raise.companyName, firstSale: formDFirstSale.get(raise) })), llm);
-  counters.sources["form-d"] = { seen: entries.length, kept: verified.length, ...(!entries.length && !filings ? { error: "no Form D filings listed (daily index and EDGAR search both failed or empty)" } : {}) };
-  counters.formDMatched = verified.filter((raise) => raise.companyDomain).length;
-  await aviatoStep(verified);
-  return { listed_via: listedVia, listed: entries.length, filings, raises: verified.length, rejected: raises.length - verified.length, matched: counters.formDMatched, stored: await write("raises", verified) };
+  return { filings, candidates };
+}
+
+// ------------------------------------------------------------ run state (cursors)
+
+/** One state file for Form D days, finished backfill searches and seen news links. */
+const STATE = "radar-state";
+type RunState = { formDDays: string[]; searches: string[]; seen: string[] };
+
+/** Cursors live next to the LLM cache (RADAR_CACHE_DIR), restored and saved by the workflow. */
+async function loadState(name: string): Promise<RunState> {
+  const file = path.join(env.RADAR_CACHE_DIR || ".radar-cache", `${name}.json`);
+  try {
+    const value = JSON.parse(await readFile(file, "utf8")) as Partial<RunState>;
+    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [] };
+  } catch {
+    return { formDDays: [], searches: [], seen: [] };
+  }
+}
+
+async function saveState(name: string, state: RunState) {
+  const dir = env.RADAR_CACHE_DIR || ".radar-cache";
+  await mkdir(dir, { recursive: true });
+  // Seen links: the newest 20,000 are enough to skip repeats across runs.
+  await writeFile(path.join(dir, `${name}.json`), JSON.stringify({ ...state, seen: state.seen.slice(-20_000) }));
+}
+
+/**
+ * Form D one weekday at a time through EDGAR full-text search, for the last
+ * `days` days. A finished day is kept in the state file and never read again,
+ * so daily runs and the backfill do not repeat each other's work.
+ */
+async function runFormDDays(companies: Company[], llm: LlmDeps, state: RunState, days: number, stateName: string) {
+  const userAgent = required("SEC_USER_AGENT").replace(/^["']|["']$/g, "");
+  const byName = companiesByName(companies);
+  const done = new Set(state.formDDays);
+  const report = { days: 0, skipped_done: 0, listed: 0, startup_names: 0, filings: 0, raises: 0, stored: 0, errors: [] as string[] };
+  for (let back = days; back >= 1; back -= 1) {
+    if (outOfTime()) { report.errors.push("stopped: time budget"); break; }
+    const day = new Date(now.getTime() - back * 86_400_000);
+    if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    const stamp = day.toISOString().slice(0, 10);
+    if (done.has(stamp)) { report.skipped_done += 1; continue; }
+    const entries: FormDIndexEntry[] = [];
+    let failed = false;
+    // EDGAR search pages hold 100 hits; a busy day has ~300 Form D filings (D and D/A).
+    for (let from = 0; from < 2_000; from += 100) {
+      try {
+        const page = parseEftsFormD(JSON.parse(await getText(eftsFormDUrl(stamp, stamp, from), userAgent)));
+        report.listed += page.entries.length;
+        entries.push(...page.entries.filter((item) => item.formType === "D" && likelyStartupName(item.companyName)));
+        if (!page.entries.length || from + 100 >= page.total) break;
+      } catch (error) {
+        report.errors.push(`${stamp}: ${(error as Error).message.slice(0, 160)}`);
+        failed = true;
+        break;
+      }
+      await sleep(150);
+    }
+    if (failed) continue; // retried by the next run
+    report.startup_names += entries.length;
+    const read = await formDCandidates(entries, userAgent, byName);
+    report.filings += read.filings;
+    const verified = await checkedRaises(read.candidates, llm);
+    report.raises += verified.length;
+    report.stored += await write("raises", verified);
+    report.days += 1;
+    done.add(stamp);
+    state.formDDays = [...done].sort().slice(-400);
+    await saveState(stateName, state);
+  }
+  // Every day already read (a re-run): nothing new to judge, so no health line.
+  if (report.days || report.errors.length) {
+    counters.sources["form-d"] = { seen: report.filings, kept: report.raises, ...(report.days === 0 && report.errors.length ? { error: report.errors[0] } : {}) };
+  }
+  return report;
+}
+
+/**
+ * News search. Regular runs look at yesterday and today; the backfill walks the
+ * last backfillDays: FinSMEs one day at a time (2 pages, it lists ~20 rounds a
+ * day) and the round-word queries one week at a time. Links seen before are
+ * skipped before any LLM call; finished backfill searches are never repeated.
+ */
+async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STATE) {
+  const state = await loadState(stateName);
+  const byName = companiesByName(companies);
+  const seen = new Set(state.seen);
+  const done = new Set(state.searches);
+  const blocked = new Set<SearchProvider>();
+  let treg = tregFactory ? tregFactory() : null;
+  if (treg && backfillDays) {
+    // The backfill has its own spend ceiling on top of the monthly cap.
+    const runCap = Number(flag("treg-run-usd")) || 1;
+    const spent = await treg.ledger.spentThisMonth("treg");
+    treg = { ...treg, config: { ...treg.config, monthlyCapUsd: Math.min(treg.config.monthlyCapUsd, spent + runCap) } };
+  }
+  const tinyfishKey = env.TINYFISH_API_KEY?.trim() || null;
+  const deps = { tinyfishKey, treg, now };
+  const day = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+  type Search = { key: string; query: string; window: NewsWindow; page?: number; includeDomains?: string[] };
+  const searches: Search[] = [];
+  const otherDomains = NEWS_DOMAINS.filter((domain) => domain !== "finsmes.com");
+  if (backfillDays) {
+    for (const window of dayWindows(backfillDays, now, 1)) {
+      for (const page of [0, 1]) searches.push({ key: `finsmes:${window.after}:${page}`, query: "raises funding round", window, page, includeDomains: ["finsmes.com"] });
+    }
+    for (const window of dayWindows(backfillDays, now, 7)) {
+      for (const page of [0, 1]) searches.push({ key: `domains:${window.after}:${page}`, query: "startup raises funding round", window, page, includeDomains: otherDomains });
+      for (const query of NEWS_QUERIES) searches.push({ key: `q:${query}:${window.after}`, query, window });
+    }
+  } else {
+    const window = { after: day(1), before: day(0) };
+    for (const page of [0, 1]) searches.push({ key: `finsmes:${page}`, query: "raises funding round", window, page, includeDomains: ["finsmes.com"] });
+    searches.push({ key: "domains", query: "startup raises funding round", window, includeDomains: otherDomains });
+    // Undated: the free Treg allowance and Google News can answer these.
+    for (const query of NEWS_QUERIES) searches.push({ key: `q:${query}`, query, window: {} });
+  }
+  const llmCap = env.RADAR_NEWS_MAX_LLM && Number(env.RADAR_NEWS_MAX_LLM) >= 0 ? Number(env.RADAR_NEWS_MAX_LLM) : backfillDays ? 4_000 : 150;
+  const rulesOnly: LlmDeps = { ...llm, config: null };
+  const report = { searches: 0, skipped_done: 0, hits: 0, new_links: 0, passed_prefilter: 0, llm_calls: 0, raises: 0, domains_from_snippet: 0, stored: 0, by_provider: {} as Record<string, number>, errors: {} as Record<string, number> };
+  let pending: RaiseCandidate[] = [];
+  const flush = async () => {
+    if (!pending.length) return;
+    const verified = await checkedRaises(pending, llm);
+    report.raises += verified.length;
+    report.stored += await write("raises", verified);
+    pending = [];
+  };
+  for (const search of searches) {
+    if (done.has(search.key)) { report.skipped_done += 1; continue; }
+    if (outOfTime()) { report.errors["stopped: time budget"] = 1; break; }
+    const result = await searchNews(search.query, search.window, deps, { page: search.page, includeDomains: search.includeDomains, blocked });
+    report.searches += 1;
+    for (const error of result.errors) report.errors[error.replace(/\d{3,}/g, "N").slice(0, 80)] = (report.errors[error.replace(/\d{3,}/g, "N").slice(0, 80)] || 0) + 1;
+    if (!result.provider) {
+      // Every provider failed or is out of allowance: later searches would fail the same way.
+      if (blocked.has("treg-tinyfish") || !treg) break;
+      continue;
+    }
+    report.by_provider[result.provider] = (report.by_provider[result.provider] || 0) + 1;
+    // TinyFish's free tier allows 30 searches a minute; Treg calls get a short gap.
+    await sleep(result.provider === "tinyfish" ? 2_100 : 300);
+    report.hits += result.hits.length;
+    for (const hit of result.hits) {
+      const link = hit.url.replace(/[?#].*$/, "").replace(/\/+$/, "");
+      if (seen.has(link)) continue;
+      seen.add(link);
+      state.seen.push(link);
+      report.new_links += 1;
+      // A hit with no date belongs to the window it was found in.
+      const item = hitToRssItem({ ...hit, date: hit.date || (search.window.before ? `${search.window.before}T12:00:00Z` : null) });
+      const capped = report.llm_calls >= llmCap;
+      // sourceUrl must be https (import rule): the story itself is the source.
+      const verdict = await headlineToRaise(item, hit.url, capped ? rulesOnly : llm, now);
+      if (verdict.prefiltered) continue;
+      report.passed_prefilter += 1;
+      if (llm.config && !capped) report.llm_calls += 1;
+      note("news", Boolean(verdict.raise), `SEARCH ${verdict.raise ? "RAISE" : verdict.outside ? `non-US/CA(${verdict.outside})` : "skip "} [${result.provider}] ${hit.title}${verdict.raise ? ` => ${verdict.raise.companyName} | ${verdict.raise.roundType} | $${verdict.raise.amountUsd}` : ""}`);
+      if (!verdict.raise) continue;
+      const known = byName.get(normalizeCompanyName(verdict.raise.companyName))?.domain || null;
+      const fromSnippet = known ? null : domainFromSnippet(hit.snippet, verdict.raise.companyName);
+      if (fromSnippet) report.domains_from_snippet += 1;
+      verdict.raise.companyDomain = known || fromSnippet;
+      pending.push({ raise: verdict.raise, evidence: `${hit.title}. ${hit.snippet}` });
+    }
+    done.add(search.key);
+    if (backfillDays) state.searches = [...done];
+    if (pending.length >= 25) { await flush(); await saveState(stateName, state); }
+  }
+  await flush();
+  await saveState(stateName, state);
+  const totalErrors = Object.values(report.errors).reduce((sum, count) => sum + count, 0);
+  counters.sources["news-search"] = { seen: report.hits, kept: report.raises, ...(report.searches > 0 && !Object.keys(report.by_provider).length ? { error: `every news search failed (${totalErrors} errors)` } : {}) };
+  return report;
+}
+
+/** Weekly: 10 recent seed/Series A rounds from Fundable ($0.06 each), checked against our list. */
+async function runFundableAudit() {
+  if (!tregFactory) throw new Error("TREG_TOKEN is required for fundable-audit");
+  const rows = Math.min(maxCalls || 10, 20);
+  const end = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+  // A week that ended a day ago: sources get a day to catch up before we are graded.
+  const start = new Date(now.getTime() - 8 * 86_400_000).toISOString().slice(0, 10);
+  const { data } = await tregCall("fundable.deals.search", {
+    method: "POST",
+    body: {
+      deal: { financing_types: [{ type: "SEED" }, { type: "SERIES_A" }], size_max: 30_000_000, date_start: start, date_end: end },
+      company: { locations: ["united-states", "canada"] },
+      page: 0, page_size: rows, sort_by: "most_recent_deal",
+    },
+  }, tregFactory());
+  const { deals, total } = parseFundableDeals(data);
+  const known = [...(await context<{ companyName: string }>("raises")).map((row) => row.companyName), ...keptRaises.map((raise) => raise.companyName)];
+  const result = auditRecall(deals, known);
+  const percent = (value: number | null | undefined) => (value === null || value === undefined ? "?" : `${Math.round(value * 100)}%`);
+  const lines = [
+    `### Raise recall audit (Fundable, seed + Series A up to $30M, ${start}..${end})`,
+    `Rows checked: ${result.n} of ${total ?? "?"} matching rounds. Caught: ${result.caught.length}. Recall: ${percent(result.recall)} (95% range ${percent(result.interval?.[0])}..${percent(result.interval?.[1])}).`,
+    "", "Missed:", ...result.missed.map((deal) => `- ${deal.name || deal.description.slice(0, 90)} | ${deal.round || "?"} | ${deal.amountUsd ? `$${(deal.amountUsd / 1e6).toFixed(1)}M` : "?"} | ${deal.date || "?"} | ${deal.link || ""}`),
+  ];
+  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+  console.log(lines.join("\n"));
+  return { window: `${start}..${end}`, total_matching: total, checked: result.n, caught: result.caught.length, recall: result.recall, interval: result.interval, missed: result.missed.map((deal) => deal.name || deal.description.slice(0, 90)) };
+}
+
+/**
+ * Paid fallback for the FinSMEs list (blocked from datacenter IPs): one
+ * Context.dev page read through Treg, only with RADAR_PAGE_READER=1. tregCall
+ * applies the caps: the page-reader step in TREG_STEPS ($0.50 a month, shared
+ * with the job-board finder), the Treg cap and PAID_MONTHLY_CAP_USD.
+ */
+async function finsmesByPageReader(feedName: string): Promise<RssItem[]> {
+  if (feedName !== "FinSMEs" || env.RADAR_PAGE_READER !== "1" || !tregFactory || dryRun) return [];
+  const deps = tregFactory();
+  try {
+    const { data, costUsd } = await tregCall<{ markdown?: { data?: string } | string }>("branddev.web.scrape", {
+      method: "POST", body: { url: "https://www.finsmes.com/", formats: { markdown: true } },
+    }, deps);
+    const markdown = typeof data.markdown === "string" ? data.markdown : data.markdown?.data || "";
+    const items = finsmesItemsFromMarkdown(markdown);
+    console.log(`page reader: FinSMEs home page, ${items.length} items, $${costUsd.toFixed(4)}`);
+    return items;
+  } catch (error) {
+    console.warn(`page reader: FinSMEs failed: ${(error as Error).message}`);
+    return [];
+  }
 }
 
 async function runNews(companies: Company[], llm: LlmDeps) {
@@ -324,7 +565,13 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     feedReports.push(feedReport);
     let items: RssItem[] = [];
     // One broken feed is a warning (see checkHealth), never a stop.
-    try { items = rssItems(await getText(feed.url)); } catch (error) { feedReport.error = (error as Error).message.slice(0, 200); console.warn(`feed failed ${feed.name}: ${feedReport.error}`); continue; }
+    try { items = rssItems(await getText(feed.url)); } catch (error) {
+      feedReport.error = (error as Error).message.slice(0, 200);
+      console.warn(`feed failed ${feed.name}: ${feedReport.error}`);
+      items = await finsmesByPageReader(feed.name);
+      if (!items.length) continue;
+      feedReport.error = `${feedReport.error} (read by paid page reader: ${items.length} items)`;
+    }
     feedReport.seen = items.length;
     feedItems.push(...items);
     for (const item of dedupeItems(items, seenStories)) {
@@ -374,7 +621,6 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   }
   const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
   counters.sources.news = { seen: headlines, kept: verified.length, ...(allFailed ? { error: `all ${feeds.length} news feeds failed` } : {}) };
-  await aviatoStep(verified);
   return { feeds: feedReports, headlines, llm_headline_calls: llmUsed, llm_capped: llmCapped, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
 }
 
@@ -386,19 +632,41 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   const posts = new Map<string, XPost>();
   let calls = 0;
   let failures = 0;
+  // Treg's free daily X searches first (200 a day, shared with the account). When
+  // they are used up or refused, getxapi ($0.00033) with spacing and backoff:
+  // every Dec 14-19 run died on HTTP 429 from firing queries back to back.
+  let useFree = true;
+  const xCalls: Record<string, number> = { free: 0, getxapi: 0 };
   for (const query of queries) {
     if (calls >= budget || failures >= 5) break;
     calls += 1;
-    try {
-      const { data } = await tregCall("getxapi.x.search.posts", { method: "GET", query: { q: query, product: "Latest" } }, treg);
-      failures = 0;
-      for (const post of parseGetXApiSearch(data).posts) posts.set(post.id, post);
-    } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
-      failures += 1;
-      console.warn(`x query failed: ${(error as Error).message}`);
+    let done = false;
+    for (let attempt = 0; attempt < 3 && !done; attempt += 1) {
+      const endpoint = useFree ? "treg.x.search.posts:free" : "getxapi.x.search.posts";
+      try {
+        const request = useFree ? { method: "GET" as const, query: { q: query } } : { method: "GET" as const, query: { q: query, product: "Latest" } };
+        const { data } = await tregCall(endpoint, request, treg);
+        xCalls[useFree ? "free" : "getxapi"] += 1;
+        failures = 0;
+        done = true;
+        for (const post of parseXSearch(data).posts) posts.set(post.id, post);
+      } catch (error) {
+        if (refused(error)) { calls -= 1; failures = 5; break; } // a cap or switch, not an empty source
+        const message = (error as Error).message;
+        if (useFree) {
+          console.warn(`x free search refused (${message}); switching to getxapi`);
+          useFree = false;
+          continue;
+        }
+        if (/429/.test(message) && attempt < 2) { await sleep(5_000 * 2 ** attempt); continue; }
+        failures += 1;
+        console.warn(`x query failed: ${message}`);
+        break;
+      }
     }
+    await sleep(useFree ? 500 : 3_000);
   }
+  console.log(`x searches: ${xCalls.free} free, ${xCalls.getxapi} getxapi`);
   const labels = await classifyPosts([...posts.values()], llm, { recallSample: 20 });
   const rows = [...posts.values()].map((post) => {
     const label = labels.get(post.id)!;
@@ -452,12 +720,11 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
       item.raise.country = country === "US" || country === "CA" ? country : "other";
       counters.located!.push(`${item.raise.companyName} (${item.raise.companyDomain}): ${country}${item.raise.country === "other" ? ", dropped (outside US/Canada)" : ""}`);
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
   const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
-  await aviatoStep(raises);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
@@ -465,10 +732,15 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   };
 }
 
+// Weekly Treg LinkedIn job search (~$0.00045/call). Runs as before; set
+// LINKEDIN_FALLBACK=off to stop it. Zero-job companies go first, since those
+// are the ones the free boards can't explain.
 async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
+  if ((env.LINKEDIN_FALLBACK || "on").toLowerCase() === "off") return { skipped: "LINKEDIN_FALLBACK is off" };
   const checked = new Map((await context<{ companyDomain: string; lastSeenAt: string }>("linkedin")).map((row) => [row.companyDomain, row.lastSeenAt]));
   const targets = companies.filter((company) => !company.careersUrl || company.openJobCount === 0)
     .filter((company) => !checked.has(company.domain) || now.getTime() - Date.parse(checked.get(company.domain)!) > 14 * 86_400_000)
+    .sort((a, b) => Number(a.openJobCount !== 0) - Number(b.openJobCount !== 0))
     .slice(0, maxCalls || 60);
   const rows = [];
   let calls = 0;
@@ -482,7 +754,7 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
       rejected += candidates.length - confirmed.accepted.length;
       for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
@@ -504,7 +776,7 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
       const observation = provider === "blitz" ? parseBlitzCompany(data, company.linkedinUrl!) : parseScrapeCreatorsCompany(data);
       if (observation) rows.push({ companyDomain: company.domain, observedOn: now.toISOString().slice(0, 10), employeeCount: observation.employeeCount, source: "linkedin", sourceUrl: company.linkedinUrl! });
     } catch (error) {
-      if (error instanceof TregBudgetExceeded) break;
+      if (refused(error)) break;
     }
   }
   if (targets.length) counters.sources.headcount = { seen: targets.length, kept: rows.length };
@@ -556,6 +828,9 @@ async function runFreeCheckJob(companies: Company[]) {
     paid.raise = async (raise) => {
       const record: RaiseRecord = { id: raise.id, companyName: raise.companyName, companyDomain: raise.companyDomain, roundType: raise.roundType, roundInferred: raise.roundInferred, amountUsd: raise.amountUsd, announcedOn: raise.announcedOn, sourceKind: raise.sourceKind as RaiseRecord["sourceKind"], sourceUrl: raise.sourceUrl, evidenceUrl: raise.sourceUrl, investors: [], industry: null, region: raise.region, country: null, confidence: 50 };
       const report = await confirmRaises([record], [], { ...aviato, maxPerRun: 1 }, tregFactory, now);
+      const total = counters.aviato ||= { enabled: true, eligible: 0, checked: 0, confirmed: 0, conflicting: 0, notFound: 0, corrected: [], skippedByCap: 0, errors: 0 };
+      for (const key of ["eligible", "checked", "confirmed", "conflicting", "notFound", "skippedByCap", "errors"] as const) total[key] += report[key];
+      total.corrected.push(...report.corrected);
       const status = record.confirmStatus;
       if (!status || report.checked === 0) return null;
       return { status, note: report.corrected[0] || `Aviato ${status}` };
@@ -596,6 +871,59 @@ async function runFreeCheckJob(companies: Company[]) {
   return { driver: driver.name, counts: result.counts, reliability: result.reliability, paid_enabled: { raise: Boolean(paid.raise), headcount: Boolean(paid.headcount) }, stored: written };
 }
 
+type DomainlessRaise = {
+  id: string; companyName: string; companyDomain: string | null; country: RaiseRecord["country"]; confidence: number;
+  announcedOn: string; sourceKind: string; sourceUrl: string; evidenceJson?: string;
+};
+
+/**
+ * Free domain resolution for raises stored without one (nearly all Form D).
+ * Verified domains are saved on the raise and queued for board discovery
+ * through /api/internal/radar/raise-domains. Env: RADAR_DOMAIN_MAX_RAISES (40),
+ * RADAR_DOMAIN_MAX_MINUTES (12).
+ */
+async function runResolveDomains() {
+  const maxRaises = Number(env.RADAR_DOMAIN_MAX_RAISES) >= 0 && env.RADAR_DOMAIN_MAX_RAISES ? Number(env.RADAR_DOMAIN_MAX_RAISES) : 40;
+  const deadline = Date.now() + (Number(env.RADAR_DOMAIN_MAX_MINUTES) || 12) * 60_000;
+  const stored: DomainlessRaise[] = probe
+    ? keptRaises.map((raise, index) => ({ ...raise, id: raise.id || `probe-${index}`, evidenceJson: JSON.stringify([raise.evidenceUrl]) }))
+    : await context<DomainlessRaise>("raises");
+  const targets = raisesNeedingDomain(stored.map((raise) => ({ ...raise, confidence: Number(raise.confidence) || 0 })), maxCalls || maxRaises);
+  const fetcher = pacedFetcher(fetch);
+  const found: Array<{ raiseId: string; companyName: string; domain: string; websiteUrl: string; sourceKind: string; evidenceUrl: string; announcedOn: string }> = [];
+  const misses: string[] = [];
+  let attempted = 0;
+  for (const raise of targets) {
+    if (Date.now() > deadline) break;
+    attempted += 1;
+    let evidence: string[] = [];
+    try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
+    evidence = [...new Set([raise.sourceUrl, ...evidence].filter(Boolean))];
+    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
+    const tried = outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ");
+    note("domains", Boolean(outcome.domain), `DOMAIN ${outcome.domain ? `FOUND ${outcome.domain} [${outcome.method}]` : "miss"} ${raise.companyName} :: ${tried}`);
+    if (!outcome.domain || !outcome.websiteUrl) { misses.push(raise.companyName); continue; }
+    found.push({
+      raiseId: raise.id, companyName: raise.companyName, domain: outcome.domain, websiteUrl: outcome.websiteUrl,
+      sourceKind: raise.sourceKind, evidenceUrl: raise.sourceKind === "form_d" ? raise.sourceUrl : evidence.find((url) => url !== raise.sourceUrl) || raise.sourceUrl,
+      announcedOn: raise.announcedOn,
+    });
+  }
+  if (attempted) counters.sources.domains = { seen: attempted, kept: found.length };
+  let written: unknown = null;
+  if (dryRun) {
+    console.log(`[dry-run] would attach ${found.length} raise domains; samples:\n${JSON.stringify(found.slice(0, 5), null, 1)}`);
+  } else if (found.length) {
+    const totals = { received: 0, registered: 0, raisesUpdated: 0, queued: 0 };
+    for (let index = 0; index < found.length; index += 100) {
+      const result: typeof totals = await api("/api/internal/radar/raise-domains", { method: "POST", body: JSON.stringify({ run_key: runKey, records: found.slice(index, index + 100) }) });
+      for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += Number(result[key]) || 0;
+    }
+    written = totals;
+  }
+  return { eligible: targets.length, attempted, resolved: found.length, hit_rate: attempted ? Math.round((found.length / attempted) * 100) / 100 : null, samples: found.slice(0, 10).map((item) => `${item.companyName} -> ${item.domain}`), misses: misses.slice(0, 10), written };
+}
+
 /** Public list of who serves the model, at what price (probe runs only). */
 async function printOpenRouterEndpoints(model: string) {
   try {
@@ -634,9 +962,10 @@ async function probeSec() {
 }
 
 async function main() {
-  const jobs = ["profiles", "form-d", "news", "x", "linkedin", "headcount", "trackers", "free-check", "all-free", "probe"];
+  const jobs = ["profiles", "form-d", "news", "news-search", "resolve-domains", "x", "linkedin", "headcount", "trackers", "free-check", "fundable-audit", "backfill", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
-  const ledger = await openingLedger();
+  // Probes and dry runs write no data, but their paid calls count too.
+  const ledger = await openRunLedger({ runKey, env });
   const cache = await fileCache();
   const llmErrors = new Map<string, number>();
   const usage = { calls: 0, prompt: 0, completion: 0, reasoning: 0, usd: 0, reported: 0, providers: {} as Record<string, number>, byTask: {} as Record<string, number> };
@@ -678,11 +1007,20 @@ async function main() {
   if (job === "profiles" || job === "all-free") await run("profiles", () => runProfiles(companies));
   if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies, llm));
   if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
+  if (job === "news-search" || job === "all-free") await run("news-search", () => runNewsSearch(companies, llm));
+  if (job === "backfill") {
+    const state = await loadState(STATE);
+    await run("form-d", () => runFormDDays(companies, llm, state, backfillDays, STATE));
+    await run("news-search", () => runNewsSearch(companies, llm));
+  }
+  if (job === "fundable-audit") await run("fundable-audit", () => runFundableAudit());
   if (job === "probe") {
     await probeSec();
     await run("form-d", () => runFormD(companies, llm));
     await run("news", () => runNews(companies, llm));
   }
+  // After raises are written, so stored ids exist; before trackers, so new domains count.
+  if (["form-d", "news", "news-search", "backfill", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
@@ -690,7 +1028,8 @@ async function main() {
   if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies, llm));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);
-  if (spend.length && !dryRun) await write("spend", spend);
+  await ledger.save();
+  console.log(`paid calls this month: $${(await ledger.spentTotal()).toFixed(3)} of $${ledger.totalCapUsd} shared cap`);
   if (probe && audit.length) console.log(`----- audit (${audit.length}) -----\n${audit.map((line) => line.text).join("\n")}\n----- end audit -----`);
   // Mistake #3: raises with no known company would add new companies.
   counters.newCompanies = newCompanyFlags(keptRaises, companies);

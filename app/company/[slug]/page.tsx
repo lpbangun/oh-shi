@@ -4,7 +4,9 @@ import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyO
 import "../../home/raises.css";
 import { notFound } from "next/navigation";
 import { getChangesForCompany, getCompanyBySlug, getJobsForCompany } from "@/lib/data";
+import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
+import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
 import type { Job } from "@/lib/types";
 import "../../home/longopen.css";
@@ -37,8 +39,11 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const openJobs = jobs.filter((job) => job.status === "verified_open");
   const closedJobs = jobs.filter((job) => job.status !== "verified_open");
   const split = ageSplit(openJobs);
-  const raise = outlook?.raise ?? null;
-  const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
+  // The round on a Form D raise is only estimated from its amount, so it never
+  // replaces a round that a source states.
+  const outlookRaise = outlook?.raise ?? null;
+  const raise = outlookRaise?.roundInferred && company.latestFundingDate ? null : outlookRaise;
+  const raiseValue = raise ? `${formatAmount(raise.amountUsd)} ${raise.roundInferred || raise.roundType === "unknown" ? "raise" : roundLabel(raise.roundType)}` : company.latestFundingLabel || "Not published";
   const raiseDate = raise ? raise.announcedOn : company.latestFundingDate || "";
   const raiseSub = /^\d{4}-\d{2}-\d{2}/.test(raiseDate)
     ? new Date(`${raiseDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
@@ -72,7 +77,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
           <div className="a-card co-tile"><span className="a-mono co-k">Open roles</span><span className="a-num a-num-m">{nf.format(openJobs.length)}</span><span className="a-small">tracked at {company.name}</span></div>
           <div className="a-card co-tile"><span className="a-mono co-k">Latest raise</span><span className="co-v">{raiseValue}</span><span className="a-small">{raiseSub || "No date published"}</span></div>
           <div className="a-card co-tile"><span className="a-mono co-k">Careers source</span><span className="co-v">{sourceValue}</span><span className="a-small">{source ? boardLabel(source.careersUrl) : "Roles are not read from a board"}</span></div>
-          <div className="a-card co-tile"><span className="a-mono co-k">Profile</span><span className="co-v">{company.sector}</span><span className="a-small">{[company.stage, company.employeeRange, company.headquarters].filter(Boolean).join(" · ")}</span></div>
+          <div className="a-card co-tile"><span className="a-mono co-k">Profile</span><span className="co-v">{company.sector}</span><span className="a-small">{[stageWithYear(company) || "Stage not published", company.employeeRange, company.headquarters].filter(Boolean).join(" · ")}</span></div>
         </div>
 
         <section className="a-card co-age" aria-labelledby="co-age-title">
@@ -156,7 +161,7 @@ function CompanyJobRow({ job }: { job: Job }) {
     <Link href={`/job/${job.id}`} className="co-row">
       <div className="co-row-main">
         <span className="co-row-title">{job.title}</span>
-        <span className="co-row-sub">{job.location}</span>
+        <span className="co-row-sub">{countryMark(job.location) ? <span className="a-country">{countryMark(job.location)}</span> : null}{job.location}</span>
       </div>
       <span className="a-pill co-row-fam">{job.roleFamily}</span>
       <span className="a-mono co-row-date">first listed {shortDate(listed)}</span>
@@ -195,10 +200,10 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
       <div className="rb-outlook-grid">
         {raise ? (
           <div className="a-card rb-ocard">
-            <span className="a-mono rb-k">Latest raise</span>
+            <span className="a-mono rb-k">{raise.roundInferred ? "Latest SEC filing" : "Latest raise"}</span>
             <div className="a-num rb-ocard-big">{formatAmount(raise.amountUsd)}</div>
             <p style={{ marginTop: 12 }}>
-              {roundLabel(raise.roundType)}{raise.roundInferred ? " (est.)" : ""} · {raise.announcedOn}
+              {raise.roundInferred || raise.roundType === "unknown" ? "Round not stated" : roundLabel(raise.roundType)} · {raise.announcedOn}
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
             </p>

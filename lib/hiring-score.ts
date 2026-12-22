@@ -40,6 +40,7 @@ export type ScoreReceipt = {
 };
 
 const STAGE_WEIGHTS: Record<string, number> = {
+  accelerator: 0.5,
   "pre-seed": 0.5,
   seed: 0.6,
   "early stage": 0.65,
