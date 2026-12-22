@@ -543,6 +543,7 @@ async function initializeDatabase() {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS job_vectors (job_id TEXT PRIMARY KEY NOT NULL, source_key TEXT NOT NULL, vector TEXT NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_free_usage (day TEXT PRIMARY KEY NOT NULL, neurons REAL NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS old_job_links (old_id TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL, source_id TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, company_name TEXT NOT NULL, company_domain TEXT NOT NULL, url TEXT NOT NULL)"),
   ]);
   const observationInfo = await env.DB.prepare("PRAGMA table_info(job_observations)")
     .all<{ name: string }>();

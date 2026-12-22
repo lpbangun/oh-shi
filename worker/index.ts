@@ -1,6 +1,7 @@
 /** Cloudflare Worker entry point for OH SHI. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { oldSearchTarget } from "../lib/old-search";
 
 interface Env {
   ASSETS: Fetcher;
@@ -28,6 +29,8 @@ interface ExecutionContext {
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const oldSearch = request.method === "GET" ? oldSearchTarget(url) : null;
+    if (oldSearch) return Response.redirect(new URL(oldSearch, url).href, 301);
     const isPublicAgentRoute =
       url.pathname === "/llms.txt" ||
       url.pathname === "/agent-policy.json" ||
