@@ -33,7 +33,8 @@ export type HeroTile =
 export type OverviewStats = {
   open: number;
   companies: number;
-  addedDay: number;
+  /** Published by the company in the last 24 hours; a board we add today does not count. */
+  postedDay: number;
   sources: number;
   over90: number;
   over90Pct: number;
@@ -94,7 +95,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   const [totals, fam, weekRows, topRows, roleRows, raises] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS open, COUNT(DISTINCT jobs.company_id) AS companies,
         COUNT(DISTINCT jobs.provider || ':' || jobs.source_id) AS sources,
-        SUM(CASE WHEN jobs.first_seen_at >= ?1 THEN 1 ELSE 0 END) AS added_day,
+        SUM(CASE WHEN jobs.published_at >= ?1 AND jobs.published_at <= ?2 THEN 1 ELSE 0 END) AS posted_day,
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) < 90 THEN 1 ELSE 0 END) AS u90,
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) >= 90 AND julianday(?2) - julianday(${AGE_TS}) < 180 THEN 1 ELSE 0 END) AS d180,
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) >= 180 AND julianday(?2) - julianday(${AGE_TS}) < 365 THEN 1 ELSE 0 END) AS d365,
@@ -109,10 +110,10 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     db.prepare(`SELECT c.name, c.slug, c.domain, COUNT(*) AS n FROM jobs
       JOIN companies c ON c.id = jobs.company_id WHERE ${OPEN}
       GROUP BY jobs.company_id ORDER BY n DESC, c.name LIMIT 10`).all<{ name: string; slug: string; domain: string; n: number }>(),
-    db.prepare(`SELECT jobs.title, jobs.location, jobs.first_seen_at AS seen, c.name, c.slug, c.domain
-      FROM jobs JOIN companies c ON c.id = jobs.company_id WHERE ${OPEN}
-      ORDER BY jobs.first_seen_at DESC LIMIT 40`).all<{ title: string; location: string; seen: string; name: string; slug: string; domain: string }>(),
-    recentRaisesStrip(db, 12),
+    db.prepare(`SELECT jobs.title, jobs.location, jobs.published_at AS posted, c.name, c.slug, c.domain
+      FROM jobs JOIN companies c ON c.id = jobs.company_id WHERE ${OPEN} AND jobs.published_at <= ?1
+      ORDER BY jobs.published_at DESC LIMIT 40`).bind(nowIso).all<{ title: string; location: string; posted: string; name: string; slug: string; domain: string }>(),
+    recentRaisesStrip(db, 100),
   ]);
 
   const num = (v: unknown) => Number(v) || 0;
@@ -142,16 +143,20 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     w.total += row.n;
   }
 
-  // Hero tiles: alternate recent raises (with an amount) and newest roles, one per company.
+  // Hero tiles: alternate recent raises (with an amount) and newly published roles, one per company.
   const seen = new Set<string>();
   const tiles: HeroTile[] = [];
   const raiseTiles: HeroTile[] = [];
-  for (const r of raises) {
+  // Of the last two weeks, a company with open roles helps more than a larger round, and a larger round more than a small one.
+  const twoWeeksAgo = iso(addDays(now, -14));
+  const roles = (r: (typeof raises)[number]) => (r.hiring.kind === "hiring" ? 1 : 0);
+  const useful = [...raises].sort((a, b) => Number(b.announcedOn >= twoWeeksAgo) - Number(a.announcedOn >= twoWeeksAgo) || roles(b) - roles(a) || (b.amountUsd || 0) - (a.amountUsd || 0));
+  for (const r of useful) {
     if (!r.amountUsd || seen.has(r.companyName)) continue;
     seen.add(r.companyName);
     raiseTiles.push({
       kind: "raise", company: r.companyName, domain: r.companyDomain || "", slug: r.companySlug,
-      amount: formatAmount(r.amountUsd), round: roundLabel(r.roundType),
+      amount: formatAmount(r.amountUsd), round: r.roundType === "unknown" ? "raised" : roundLabel(r.roundType),
       roles: r.hiring.kind === "hiring" ? r.hiring.openRoles : null,
     });
   }
@@ -159,7 +164,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   for (const r of roleRows.results) {
     if (seen.has(r.name)) continue;
     seen.add(r.name);
-    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, title: r.title, location: r.location, date: dayMonth(r.seen) });
+    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, title: r.title, location: r.location, date: dayMonth(r.posted) });
   }
   for (let i = 0; i < 8; i++) {
     const a = i % 2 === 0 ? raiseTiles : roleTiles;
@@ -169,7 +174,7 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
   }
 
   return {
-    open, companies: num(totals?.companies), addedDay: num(totals?.added_day), sources: num(totals?.sources),
+    open, companies: num(totals?.companies), postedDay: num(totals?.posted_day), sources: num(totals?.sources),
     over90, over90Pct: open ? Math.round((over90 / open) * 100) : 0, age,
     checkedAt: (totals?.checked_at as string | null) || null,
     families, weeks, weeksTotal: weeks.reduce((s, w) => s + w.total, 0), weeksSince: dayMonth(weeks[0].start),

@@ -39,8 +39,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <div className="a-wrap">
             <Link href="/" className="a-wordmark" aria-label="OH SHI home">OH SHI</Link>
             <nav className="a-nav" aria-label="Primary navigation">
-              <Link href="/#people" className="a-nav-opt">People hiring</Link>
               <Link href="/postings" className="a-nav-opt">Postings</Link>
+              <Link href="/#signals" className="a-nav-opt">Signals</Link>
               <Link href="/#companies" className="a-nav-opt">Companies</Link>
               <Link href="/raises">Raises</Link>
               <Link href="/#long-open">Long-open roles</Link>
@@ -66,8 +66,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <div>
               <span className="a-wordmark">OH SHI</span>
               <nav aria-label="Footer">
-                <Link href="/#people">People hiring</Link>
                 <Link href="/postings">Postings</Link>
+                <Link href="/#signals">Signals</Link>
                 <Link href="/#companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
                 <Link href="/#long-open">Long-open roles</Link>

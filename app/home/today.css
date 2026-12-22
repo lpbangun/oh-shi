@@ -1,0 +1,51 @@
+/* Below the search: today's jobs (td-) and the narrow signals column (sg-). Design A tokens. */
+.td { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 44px; padding-top: 40px; padding-bottom: 32px; align-items: start; }
+.td-solo { grid-template-columns: minmax(0, 1fr); }
+.td-jobs, .sg { min-width: 0; scroll-margin-top: 96px; }
+.td-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.td-head .a-h3, .sg .a-h3 { margin: 0; }
+.td-note { margin: 0; font-size: 13.5px; color: var(--ink2); }
+.td-list, .sg-list { list-style: none; margin: 0; padding: 0; }
+.td-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.td-text { min-width: 0; }
+.td-title { font-size: 16px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.td-sub, .td-also { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink2); overflow-wrap: anywhere; }
+.td-also { color: var(--muted); }
+.td-row a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.td-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-top: 2px; text-align: right; white-space: nowrap; }
+.td-meta .a-mono { color: var(--muted); }
+.td-pay { font-size: 13.5px; }
+.td-empty { padding: 36px 0; color: var(--muted); font-size: 14px; }
+.td-all { margin-top: 20px; }
+.td-all:hover { border-color: var(--ink); }
+
+.sg { background: var(--bg2); border-radius: var(--r-card); padding: 20px 20px 18px; }
+.sg-note { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink2); }
+.sg-group { margin: 20px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--line2); font-size: 13.5px; font-weight: 500; }
+.sg-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 11px; padding: 12px 0; }
+.sg-item + .sg-item { border-top: 1px solid var(--line); }
+.sg-body { min-width: 0; }
+.sg-body p { margin: 0; overflow-wrap: anywhere; }
+.sg-role { font-size: 14.5px; line-height: 1.3; }
+.sg-co { margin-top: 2px !important; font-size: 13px; color: var(--ink2); }
+.sg-who { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 3px; font-size: 13px; color: var(--ink2); }
+.sg-who span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); overflow-wrap: anywhere; min-width: 0; }
+.sg-who:hover span { text-decoration-color: currentColor; }
+.sg-who .a-mono { font-size: 11.5px; white-space: nowrap; }
+.sg-rest { border-top: 1px solid var(--line); }
+.pp-more { padding: 12px 0 0; }
+.pp-more .a-btn { width: 100%; justify-content: center; height: 36px; }
+.sg-foot { margin: 14px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink2); }
+.sg-foot a { text-decoration: underline; text-underline-offset: 3px; }
+.td a:focus-visible, .td button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+
+@media (max-width: 960px) {
+  .td { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 760px) {
+  .td { padding-top: 28px; padding-bottom: 16px; }
+  /* A phone shows five companies, so the signals are not a long way down. */
+  .td-row:nth-child(n + 6) { display: none; }
+  .td-row { grid-template-columns: 30px minmax(0, 1fr); gap: 4px 12px; }
+  .td-meta { grid-column: 2; flex-direction: row; justify-content: flex-start; align-items: baseline; gap: 12px; white-space: normal; text-align: left; }
+}

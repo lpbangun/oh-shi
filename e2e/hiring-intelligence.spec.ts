@@ -5,7 +5,7 @@ const isMobile = (projectName: string) => projectName.startsWith("mobile");
 
 async function openHome(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/open roles at|said they are hiring/i);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/open roles at/i);
 }
 
 async function expectNoSeriousAxeViolations(page: Page) {
@@ -49,7 +49,7 @@ test.describe("design A home", () => {
 
   test("sections follow the agreed order", async ({ page }) => {
     const tops: number[] = [];
-    for (const id of ["companies", "raises", "postings", "long-open", "how-it-works"]) {
+    for (const id of ["postings", "companies", "raises", "long-open", "how-it-works"]) {
       const section = page.locator(`#${id}`);
       await expect(section).toHaveCount(1);
       tops.push(await section.evaluate((node) => node.getBoundingClientRect().top + window.scrollY));

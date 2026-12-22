@@ -1,5 +1,5 @@
 /**
- * Read model for the top of the home page: people who said they are hiring in
+ * Read model for the signals column of the home page: people who said they are hiring in
  * the last 14 days, unposted roles first. When there are too few, companies
  * with a recent raise and live jobs fill the space. Old statements never do.
  */

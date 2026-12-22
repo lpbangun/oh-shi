@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { pickStatements } from "../lib/home/people-hiring-pick";
+import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
+import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { checkBoard } from "../lib/people/board";
 import { cleanName, compareWithBoard, labelStatements, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
@@ -115,6 +116,22 @@ test("one row per person and company: unposted, then a named role, then the newe
   assert.equal(picked[0], "10003");
   assert.ok(picked.includes("10002") && !picked.includes("10001"));
   assert.equal(picked.length, 3, "at most two people per company");
+  assert.deepEqual(byCompany(pickStatements(rows)).map((group) => group.length), [1, 2], "people from one company share an item");
+});
+
+test("new jobs: one group per company, offices merged, and the shortest window with enough companies", () => {
+  const job = (id: string, slug: string, title: string, hours: number, location = "Austin"): NewPostingRow => ({
+    id, slug, company: slug, title, location, pay: "", domain: "", stage: "", publishedAt: new Date(now.getTime() - hours * 3_600_000).toISOString(),
+  });
+  const rows = [job("1", "big", "Marketer", 5), job("2", "big", "Marketer", 6, "Denver"), job("3", "two", "Engineer", 9), job("4", "two", "Lawyer", 8), job("5", "new", "Designer", 1)];
+  const groups = groupByCompany(rows);
+  assert.deepEqual(groups.map((group) => group.slug), ["two", "new", "big"], "different roles count, the same role in more offices does not");
+  assert.deepEqual([groups[2].count, groups[2].roles.length, groups[2].roles[0].locations], [2, 1, ["Austin", "Denver"]]);
+
+  const older = Array.from({ length: 8 }, (_, index) => job(`o${index}`, `co${index}`, "Engineer", 30));
+  assert.equal(pickWindow([...rows, ...older], now).days, 2);
+  assert.equal(pickWindow([...rows, ...older.map((row) => ({ ...row, publishedAt: rows[0].publishedAt }))], now).days, 1);
+  assert.equal(pickWindow(rows, now).days, 7, "too few companies: the longest window, and the heading says so");
 });
 
 test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {

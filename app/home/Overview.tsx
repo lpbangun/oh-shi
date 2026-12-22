@@ -29,7 +29,7 @@ export async function OverviewSection() {
   const kpis = [
     { value: n(s.open), label: "Open roles" },
     { value: n(s.companies), label: "Companies hiring" },
-    { value: n(s.addedDay), label: "Added in the last 24 hours" },
+    { value: n(s.postedDay), label: "Posted in the last 24 hours" },
     { value: `${s.over90Pct}%`, label: "Listed over 90 days" },
   ];
 
@@ -62,7 +62,7 @@ export async function OverviewSection() {
             <div className="ov-qa">
               <div><strong>How fresh is this?</strong>
                 <p>{checked ? <>Checked {etDayWord(s.checkedAt)} at <span className="a-mono">{checked} ET</span>.</> : "Checked continuously."}</p></div>
-              <div><strong>How many are new?</strong><p>{n(s.addedDay)} in the last 24 hours.</p></div>
+              <div><strong>How many are new?</strong><p>{n(s.postedDay)} published by the companies in the last 24 hours.</p></div>
               <div><strong>Where do they come from?</strong><p>{n(s.sources)} company careers pages, read directly.</p></div>
             </div>
           </div>

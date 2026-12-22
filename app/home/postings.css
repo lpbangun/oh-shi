@@ -3,20 +3,6 @@
 .po-section { padding-top: 28px; }
 .po-stack { display: grid; gap: 24px; }
 
-/* 48h panel */
-.po-48 { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 0; padding: 9px; }
-.po-48-left { padding: 17px 17px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; min-width: 0; }
-.po-48-title { font-family: var(--font-display); font-weight: 500; font-size: 28px; letter-spacing: -0.03em; line-height: 1.1; margin: 0; }
-.po-48-inset { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 26px 22px; min-width: 0; }
-.po-48-note { margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink2); }
-.po-48 .a-bar-row { height: 35px; }
-.po-48 .a-bar-track { min-width: 0; }
-.po-empty { padding: 24px 0; color: var(--muted); font-size: 14px; }
-
-/* newest postings card */
-.po-card { padding: 26px; }
-.po-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
-.po-head .a-h3 { font-size: 28px; margin: 0; }
 .po-note { flex: 1; min-width: 200px; color: var(--ink2); font-size: 11.5px; line-height: 1.5; }
 .po-controls { display: flex; align-items: center; gap: 8px; column-gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .po-search { width: 250px; flex: none; }
@@ -73,7 +59,6 @@
 .po-cta { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 @media (max-width: 900px) {
-  .po-48 { grid-template-columns: minmax(0, 1fr); }
   .po-row { grid-template-columns: 30px minmax(0, 1fr) 64px; }
   .po-row .po-fam, .po-row .po-pay { display: none; }
   .po-pay-inline { display: block; }
@@ -84,9 +69,6 @@
   .po-search { width: 100%; }
   .po-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .po-cta .a-btn { height: auto; min-height: 38px; padding: 9px 16px; }
-  .po-48-inset { padding: 16px; }
-  .po-48-left { padding: 12px 10px 8px; }
-  .po-48 .a-bar-row { grid-template-columns: 96px minmax(0, 1fr) 36px; gap: 10px; font-size: 13px; }
   .po-note { min-width: 0; flex-basis: 100%; }
   .po-page-head { padding: 36px 0 20px; }
   .po-job-title { font-size: 34px; }

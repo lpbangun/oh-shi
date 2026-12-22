@@ -1,5 +1,12 @@
 import type { HiringStatement } from "../people/store";
 
+/** Statements from one company share one item. The order of the companies stays. */
+export function byCompany(rows: HiringStatement[]) {
+  const groups = new Map<string, HiringStatement[]>();
+  for (const row of rows) groups.set(row.companyName.toLowerCase(), [...(groups.get(row.companyName.toLowerCase()) || []), row]);
+  return [...groups.values()];
+}
+
 /**
  * One row per person and company, and at most two people per company. Unposted
  * roles come first, then named roles, then general statements, each newest

@@ -84,7 +84,7 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
 
 ## People who say they are hiring
 
-The home page leads with named people who said in a public post that they are hiring. It shows the last 14 days and puts roles that are not on the company's own job board first.
+The signals column of the home page, beside today's jobs, names people who said in a public post that they are hiring. It shows the last 14 days and puts roles that are not on the company's own job board first.
 
 - `scripts/radar/people.ts scan` searches the free X endpoint only, for the people in `people_pool`. Paid search is never used. The raise job shares the 200 free calls a day and can use 120, while a pool of 744 people needs 75, so the scan starts at a new place in the pool each day. `--max-calls` limits a run and `--dry-run` writes nothing.
 - The model labels each candidate post inside the shared monthly budget cap.
@@ -92,7 +92,7 @@ The home page leads with named people who said in a public post that they are hi
 - `import-pool <csv>` and `import-statements <json>` load reviewed files. `hide <handle>` takes a person off the page and keeps the records. `delete <handle>` deletes the person and all their statements; only a SHA-256 hash of the handle stays, so later imports and scans refuse it. Delete the person from the import files too. Cloudflare can keep deleted rows in its database recovery history for up to 30 days. Keep the files with names out of this public repository.
 - `.github/workflows/people-hiring.yml` runs daily only when the repository variable `PEOPLE_SCAN` is `on` and the file is on the default branch. A manual run is a dry run by default.
 - Tables: `people_pool` and `hiring_statements` (`drizzle/0020_people_hiring.sql`), and `people_removed` (`drizzle/0021_people_removed.sql`).
-- With no fresh statements, the page shows the usual search opening. With too few, companies with a recent raise and open jobs fill the space. Older posts never do.
+- With too few fresh statements, companies with a recent raise and open jobs fill the space. Older posts never do.
 
 ## Trackers
 
