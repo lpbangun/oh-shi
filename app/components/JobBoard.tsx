@@ -405,7 +405,7 @@ export function JobBoard({
         <div className="wrap">
           <div className="strip-top">
             <h1>Startup jobs, <em>verified at least twice a day.</em></h1>
-            <Link href="/about" className="strip-more">How this works →</Link>
+            <Link href="/how-it-works" className="strip-more">How this works →</Link>
           </div>
           <p>Busy and recently funded boards are rechecked every 8 hours, quiet ones less often, and we write down exactly what moved.</p>
         </div>

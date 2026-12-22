@@ -1,0 +1,250 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
+import { providerLabel } from "@/lib/home/company-page";
+import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS, getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
+import { getMethodsData, getRaiseMethodsData } from "@/lib/home/methods";
+import { MASS_DELETION_GUARD } from "@/lib/ingestion-core";
+import { CHANGE_HOT_WINDOW_DAYS, CHECK_TIERS, NEW_BOARD_HOT_WINDOW_DAYS, RAISE_HOT_WINDOW_DAYS } from "@/lib/refresh-schedule";
+import "./methods.css";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "How it works | OH SHI",
+  description:
+    "Where OH SHI gets its startup jobs and funding rounds, how it counts them, how old the data is, and what is missing.",
+};
+
+const nf = new Intl.NumberFormat("en-US");
+const HOUR = 3_600_000;
+const sourceName = (provider: string) =>
+  provider === "yc" ? "Y Combinator jobs pages" : provider === "structured" ? "Company websites" : providerLabel(provider);
+
+/**
+ * Hand-checked sample. Update all fields together when a new check is done;
+ * the page always shows the date, so an old result is never shown as current.
+ */
+const SAMPLE_CHECK = {
+  date: "2026-12-22",
+  live: [30, 30],
+  country: [49, 49],
+  arrangement: [43, 49],
+} as const;
+
+const SECTIONS = [
+  ["jobs", "Where jobs come from"],
+  ["freshness", "How often we check"],
+  ["open", "When a job is open or closed"],
+  ["counts", "How we count"],
+  ["raises", "Where raises come from"],
+  ["scores", "Scores and estimates"],
+  ["gaps", "What is missing"],
+  ["check", "Check our work"],
+] as const;
+
+function time(iso: string | null) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "No check yet";
+  const clock = new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  const day = new Date(iso).toLocaleDateString("en-GB", { timeZone: "America/New_York", day: "numeric", month: "short" });
+  return `${day}, ${clock} ET`;
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="hm-section" aria-labelledby={`${id}-title`}>
+      <h2 className="a-h3" id={`${id}-title`}>{title}</h2>
+      <div className="hm-body">{children}</div>
+    </section>
+  );
+}
+
+function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
+  return (
+    <dl className="hm-facts">
+      {rows.map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}
+    </dl>
+  );
+}
+
+export default async function HowItWorksPage() {
+  const [data, raises, longOpen] = await Promise.all([
+    getMethodsData().catch(() => null),
+    getRaiseMethodsData().catch(() => null),
+    getLongOpenData().catch(() => null),
+  ]);
+  const missHours = MISS_CONFIRM_GAP_MS / HOUR;
+  const pageMissHours = STRUCTURED_MISS_CONFIRM_GAP_MS / HOUR;
+
+  return (
+    <main className="hm-page">
+      <div className="a-wrap">
+        <header className="hm-head">
+          <h1 className="a-h1">How OH SHI works</h1>
+          <p className="a-lede">
+            We read startup jobs from the pages where companies post them, and we record when each job appears and
+            disappears. We do not have every startup or every job. This page shows what we do, how we count, and what
+            is missing.
+          </p>
+        </header>
+
+        {data ? (
+          <dl className="hm-strip" data-testid="methods-strip">
+            <div><dt>Open jobs</dt><dd className="a-num a-num-m">{nf.format(data.openRoles)}</dd></div>
+            <div><dt>Companies with open jobs</dt><dd className="a-num a-num-m">{nf.format(data.companiesHiring)}</dd></div>
+            <div><dt>Boards read in the last 24 hours</dt><dd className="a-num a-num-m">{nf.format(data.boardsRead24h)} <small>of {nf.format(data.boards)}</small></dd></div>
+            <div><dt>Latest board read</dt><dd className="hm-when">{time(data.lastRead)}</dd></div>
+          </dl>
+        ) : (
+          <p className="hm-strip-empty a-small">Live numbers are not available at the moment. The rules below still apply.</p>
+        )}
+
+        <div className="hm-layout">
+          <nav className="hm-toc" aria-label="On this page">
+            <ul>{SECTIONS.map(([id, label]) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}</ul>
+          </nav>
+
+          <div className="hm-content">
+            <Section id="jobs" title="Where jobs come from">
+              <p>
+                Most startups publish jobs through hiring software such as Ashby, Greenhouse or Lever. We read that
+                public job board directly. For some companies we read the careers page on their own website, or their
+                jobs page on Y Combinator. Each job links to the original posting, and you apply there.
+              </p>
+              {data?.providers.length ? (
+                <table className="hm-table">
+                  <caption className="sr-only">Open jobs by where we read them</caption>
+                  <thead><tr><th scope="col">Read from</th><th scope="col">Boards</th><th scope="col">Open jobs</th></tr></thead>
+                  <tbody>
+                    {data.providers.map((row) => (
+                      <tr key={row.provider}>
+                        <th scope="row">{sourceName(row.provider)}</th>
+                        <td>{nf.format(row.boards)}</td>
+                        <td>{nf.format(row.roles)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+              <p>
+                We find companies in Y Combinator&apos;s public company directory, in Wikidata, and in funding news. We
+                then look for each company&apos;s job board. Social posts and job listings on other sites can give us a
+                hint that a company is hiring, but we never count a hint as an open job.
+              </p>
+            </Section>
+
+            <Section id="freshness" title="How often we check">
+              <p>Each board has its own schedule. Active companies get more checks. Times vary by up to 15%.</p>
+              <Facts rows={[
+                [`About every ${CHECK_TIERS.hot} hours`, `The company raised money in the last ${RAISE_HOT_WINDOW_DAYS} days, its board changed in the last ${CHANGE_HOT_WINDOW_DAYS} days, or we found the board in the last ${NEW_BOARD_HOT_WINDOW_DAYS} days`],
+                [`About every ${CHECK_TIERS.normal} hours`, "The board changed in the last 30 days"],
+                [`About every ${CHECK_TIERS.quiet} hours`, "The board has been quiet for more than 30 days"],
+                ["About once a week", "The board has not changed for 90 days, or it has been empty for 30 days"],
+              ]} />
+              <p>
+                If a check fails, we keep the last good result and try again later.
+                {data ? ` The latest check failed on ${nf.format(data.boardsFailing)} of ${nf.format(data.boards)} boards.` : ""}
+                {" "}So a job can close a few hours, or sometimes days, before we show it as closed.
+              </p>
+            </Section>
+
+            <Section id="open" title="When a job is open or closed">
+              <Facts rows={[
+                ["Open", "The job was on the company’s board the last time we read it successfully."],
+                ["Closed", `The job was missing from two successful checks in a row, at least ${missHours} hours apart. For careers pages on a company’s own website, the gap is ${pageMissHours} hours. One bad read never closes a job.`],
+                ["Held for review", `If a board with ${MASS_DELETION_GUARD.minimumExistingOpen} or more jobs loses more than half of them at once, we review it before we close anything. Until then, those jobs stay listed as open.`],
+              ]} />
+              <p>
+                Open means the posting is still up. It does not prove that the company is interviewing now.
+              </p>
+            </Section>
+
+            <Section id="counts" title="How we count">
+              <Facts rows={[
+                ["One job", "One posting on a company’s board. If a company posts the same job for three cities as three postings, we count three."],
+                ["Location", "We keep jobs in the United States or Canada, and remote jobs that do not name another country."],
+                ["Listing age", <>Days since the publish date on the board. If the board gives no date, we use the day we first saw the job{data ? ` (${nf.format(data.noPublishDate)} open jobs)` : ""}. If a company deletes a job and posts it again, the age can start again from zero.</>],
+                ["Long-open jobs", <>Jobs listed for more than 90 days{longOpen?.total ? `: now ${pct(longOpen.over90, longOpen.total)} of the ${nf.format(longOpen.total)} jobs with a date we can use` : ""}. We leave out dates in the future or more than {Math.floor(MAX_AGE_DAYS / 365)} years old, and boards with {BOARD_MIN_ROLES} or more jobs where at least {BOARD_SAME_DATE_SHARE * 100}% share one date.</>],
+                ["Job type", <>We sort jobs into Engineering, GTM (sales and marketing), Product, Operations, Data and research, and People operations, using words in the title and department. {data ? `${pct(data.otherFamily, data.openRoles)} do not fit and go to Other.` : "The rest go to Other."}</>],
+                ["Remote, hybrid or on-site", <>We use the board&apos;s own label first, then the text of the posting. If a posting names a place but says nothing about remote work, we show &ldquo;On-site (inferred)&rdquo;. That is our guess{data ? `, and it applies to ${nf.format(data.inferredOnSite)} open jobs` : ""}.</>],
+              ]} />
+            </Section>
+
+            <Section id="raises" title="Where raises come from">
+              <p>
+                We read two kinds of public source: funding news, and Form D filings, which are notices that US
+                companies send to the SEC when they sell shares privately. Each raise links to its source.
+              </p>
+              {raises?.last90 ? (
+                <Facts rows={[
+                  ["Last 90 days", `${nf.format(raises.last90)} raises: ${nf.format(raises.news90)} from news and ${nf.format(raises.filings90)} from filings. ${nf.format(raises.last30)} are from the last 30 days.`],
+                  ["Second source", `${nf.format(raises.confirmed90)} are confirmed by a second source. The others have one source so far.`],
+                  ["Estimated round", `A filing gives an amount but not a round name. For ${nf.format(raises.estimatedRound90)} raises we estimate the round from the amount, so “Seed” or “Series A” can be wrong.`],
+                  ["Country not stated", `${nf.format(raises.unknownCountry90)} raises have no country in the source. Some of these companies can be outside the US and Canada.`],
+                  ["Jobs we can show", `${nf.format(raises.withJobs90)} of these raises are matched to a company with open jobs on OH SHI.`],
+                ]} />
+              ) : null}
+              <p>
+                An AI model reads news headlines to pick out the company, amount and round. A second AI check removes
+                items that do not look like a startup raise, such as investment funds or debt. Both checks can make mistakes, so open
+                the source before you rely on a number.
+              </p>
+            </Section>
+
+            <Section id="scores" title="Scores and estimates">
+              <p>These are our own calculations. They are not facts from the company.</p>
+              <Facts rows={[
+                ["Hiring signal, 0 to 100", "Shows how active a company’s hiring looks. It adds the number of open jobs (up to 30), jobs opened minus jobs closed in 90 days (30), funding stage and date (25), and how recently we read the board (15). It is not your chance of getting a job."],
+                ["Evidence confidence, 0 to 100", "Shows how good our data is for that company. It adds how recent the checks are (40), whether we read the company’s own board (30), how complete the record is (20), and whether a second source agrees (10)."],
+                ["Posting health, 0 to 100", "Higher means more signs that postings are old. It adds jobs open more than 90 days (35) and 60 days (10), jobs closed and posted again (20), many openings while the team is not growing (25), and no new jobs for a long time (10). We need at least 3 open jobs. We often have no team-size data, and then that part counts as zero. A high number does not prove that a job is fake."],
+                ["Expected hiring dates", "For companies that raised money but have no jobs yet, we estimate when jobs can appear. With few past examples, the estimate uses our own starting assumptions. The company page shows what each estimate is based on."],
+              ]} />
+            </Section>
+
+            <Section id="gaps" title="What is missing">
+              {data ? (
+                <Facts rows={[
+                  ["Most startups", `We know the websites of ${nf.format(data.domains)} startups, but we read job boards for only ${nf.format(data.boards)} companies (${pct(data.boards, data.domains, 1)}). If a company is not here, it can still be hiring.`],
+                  ["An even spread", `The five largest companies have ${pct(data.topFiveRoles, data.openRoles)} of all open jobs here. Many of our companies come from Y Combinator. Our totals describe our list, not the whole market.`],
+                  ["Pay", `We show pay for ${nf.format(data.withPay)} of ${nf.format(data.openRoles)} open jobs. Most of the other postings do not state pay. We can also miss a pay range, so open the posting to be sure.`],
+                  ["Funding stage", `We have a stage for ${nf.format(data.companiesWithStage)} of ${nf.format(data.companies)} companies.`],
+                  ["Work arrangement", `${nf.format(data.noArrangement)} open jobs do not say if they are remote, hybrid or on-site.`],
+                  ["Many raises", "In an early check in December 2026, we missed most of the large US rounds. We have added more news sources since then, and we have not measured the result yet."],
+                ]} />
+              ) : (
+                <p>We cover a small part of all startups. If a company is not here, it can still be hiring.</p>
+              )}
+            </Section>
+
+            <Section id="check" title="Check our work">
+              <p>
+                On {shortDate(SAMPLE_CHECK.date)} we compared random open jobs with the original postings. This was our own
+                check, not an outside audit, and the sample is small.
+              </p>
+              <Facts rows={[
+                ["Still live", `${SAMPLE_CHECK.live[0]} of ${SAMPLE_CHECK.live[1]} jobs`],
+                ["In the US or Canada", `${SAMPLE_CHECK.country[0]} of ${SAMPLE_CHECK.country[1]} jobs`],
+                ["Remote, hybrid or on-site label confirmed", `${SAMPLE_CHECK.arrangement[0]} of ${SAMPLE_CHECK.arrangement[1]} jobs. Most of the others do not state it.`],
+              ]} />
+              <p>You can check the same data yourself. No account is necessary.</p>
+              <ul className="hm-links">
+                <li><Link href="/api/v1/boards">Every board, with its last and next check</Link></li>
+                <li><Link href="/api/v1/pipeline">The result of the latest run</Link></li>
+                <li><Link href="/exports/jobs.jsonl">All jobs as a file</Link></li>
+                <li><Link href="/api/v1/raises">Raises with their sources</Link></li>
+                <li><Link href="/llms.txt">Guide for developers and AI agents</Link></li>
+                <li><a href="https://github.com/lpbangun/oh-shi" target="_blank" rel="noreferrer">Source code on GitHub</a></li>
+              </ul>
+              <p>
+                Did you find a wrong job, date or raise?{" "}
+                <a className="a-link hm-inline" href="https://github.com/lpbangun/oh-shi/issues/new" target="_blank" rel="noreferrer">Report it on GitHub</a>{" "}
+                and include the link to the posting.
+              </p>
+            </Section>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
