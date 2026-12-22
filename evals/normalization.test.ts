@@ -178,6 +178,7 @@ test("locationCountries reads US and Canadian places, including look-alike names
     ["USA/Canada", ["ca", "us"]],
     ["Canada and US Remote", ["ca", "us"]],
     ["Remote - North America", ["ca", "us"]],
+    ["Remote, AMER", ["ca", "us"]],
     ["Guelph, ON", ["ca"]],
     ["Moncton, NB", ["ca"]],
     ["Toronto, ON, CA", ["ca"]],
@@ -198,6 +199,13 @@ test("locationCountries reads US and Canadian places, including look-alike names
   for (const [location, expected] of cases) {
     assert.deepEqual([...locationCountries(location)].sort(), expected, location);
   }
+});
+
+test("a remote role open worldwide is kept however the board writes it", () => {
+  for (const location of ["Remote", "Remote - Global", "Remote, Global", "Worldwide"]) {
+    assert.equal(isUsEligible({ title: "Engineer", location, isRemote: true }), true, location);
+  }
+  assert.equal(isUsEligible({ title: "Engineer", location: "Remote, EMEA", isRemote: true }), false);
 });
 
 test("a role with a US and a Canadian office keeps both, and keeps the board's own text", async () => {
