@@ -201,3 +201,18 @@ test("Ashby board website is a second path for a raise domain, only when the boa
   const platform = async () => ({ name: "Notion", website: "https://www.linkedin.com/company/notion" });
   assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, platform), null);
 });
+
+test("a one-word raise name gets no guessed domain, only an evidence domain", async () => {
+  const { resolveRaiseDomain } = await import("../lib/radar/domain-resolve");
+  const page = '<html><head><title>Sterling</title></head><body>Sterling</body></html>';
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return new Response(page, { status: 200, headers: { "content-type": "text/html" } });
+  }) as typeof fetch;
+  const guessed = await resolveRaiseDomain({ companyName: "Sterling Inc." }, fetcher);
+  assert.equal(guessed.domain, null);
+  assert.ok(guessed.tried.every((item) => item.reason === "one_word_name_needs_evidence"));
+  const evidenced = await resolveRaiseDomain({ companyName: "Sterling Inc.", evidence: ["https://www.sterlingbio.com/news"] }, fetcher);
+  assert.equal(evidenced.domain, "sterlingbio.com");
+});

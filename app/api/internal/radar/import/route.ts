@@ -2,10 +2,10 @@ import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import { IMPORT_BATCH_LIMIT, IMPORT_KINDS, validateRaise, type ImportKind } from "@/lib/radar/import";
 import {
-  persistConfirmations, persistFreeCheckLedger, persistHeadcount, persistLinkedInPostings, persistNextRoleForecasts, persistProfiles, persistRaises,
+  persistConfirmations, persistFreeCheckLedger, persistHeadcount, persistLinkedInPostings, persistNextRoleForecasts, persistNextRoleScores, persistProfiles, persistRaises,
   persistTrackers, persistXPosts, recordSpend,
 } from "@/lib/radar/store";
-import type { FrozenForecast } from "@/lib/radar/next-roles";
+import type { FrozenForecast, ModelScore } from "@/lib/radar/next-roles";
 import type { RaiseRecord } from "@/lib/radar/raises";
 import { validateCompanyFunding, type CompanyFundingRecord } from "@/lib/radar/funding-stage";
 import { persistCompanyFunding } from "@/lib/funding-store";
@@ -62,6 +62,9 @@ export async function POST(request: Request) {
   } else if (kind === "next_role_forecasts") {
     stored = await persistNextRoleForecasts(db, (records as FrozenForecast[]).filter((row) =>
       typeof row?.companyDomain === "string" && Number.isFinite(Date.parse(row.frozenAt)) && typeof row.modelVersion === "string" && Array.isArray(row.roles)));
+  } else if (kind === "next_role_scores") {
+    stored = await persistNextRoleScores(db, (records as ModelScore[]).filter((row) =>
+      typeof row?.modelVersion === "string" && Number.isInteger(row.score?.days) && Number.isInteger(row.score?.companies)));
   } else if (kind === "confirmations") {
     stored = await persistConfirmations(db, (records as Parameters<typeof persistConfirmations>[1]).filter((row) =>
       typeof row?.id === "string" && ["confirmed", "conflicting", "not_found"].includes(row.confirmStatus) && /^(free:(sec|news|site|none)|aviato)$/.test(row.confirmedBy) &&

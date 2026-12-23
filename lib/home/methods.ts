@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
-import { ensureRadarSchema } from "@/lib/radar/store";
+import { NEXT_ROLE_PARAMS } from "@/lib/radar/next-roles-params";
+import { ensureRadarSchema, latestNextRoleScores } from "@/lib/radar/store";
 
 /**
  * Live numbers for /how-it-works. Aggregates only: nothing here reads error
@@ -123,3 +124,10 @@ async function loadRaises(): Promise<RaiseMethodsData> {
 
 export const getMethodsData = cache(load);
 export const getRaiseMethodsData = cache(loadRaises);
+
+/** Newest score of the forecast that the site shows now, from the longest check that has a result. */
+export const getNextRoleScore = cache(async () => {
+  await ensureDatabase();
+  const rows = await latestNextRoleScores(env.DB);
+  return rows.find((row) => row.modelVersion === NEXT_ROLE_PARAMS.version && row.score.posted > 0) || null;
+});

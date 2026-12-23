@@ -1,3 +1,4 @@
+import { POSTING_KIND_VERSION, postingKind } from "./posting-kind";
 import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
 import { retryWhenOverloaded } from "./d1-retry";
 import { listingDates } from "./listing-dates";
@@ -22,7 +23,7 @@ import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
 import { findPlace } from "./places";
-import { buildJobSearchSql, JOBS_SEARCH_INDEX, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
+import { buildJobSearchSql, JOBS_SEARCH_INDEX, JOBS_SEARCH_INDEX_NAME, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -74,7 +75,8 @@ const jobColumns = `
     ELSE COALESCE(jobs.visa_sponsorship, 'not_stated') END as visaSponsorship,
   CASE WHEN jobs.requirements_version = 0 THEN 'not_checked'
     ELSE COALESCE(jobs.work_eligibility, 'not_stated') END as workEligibility,
-  jobs.min_years as minYearsExperience
+  jobs.min_years as minYearsExperience,
+  jobs.posting_kind as postingKind
 `;
 
 /** Just what hiring scores read: no descriptions, so full-table reads stay small. */
@@ -531,6 +533,11 @@ async function initializeDatabase() {
       "requirements_version",
       "ALTER TABLE jobs ADD COLUMN requirements_version INTEGER NOT NULL DEFAULT 0",
     ],
+    ["posting_kind", "ALTER TABLE jobs ADD COLUMN posting_kind TEXT NOT NULL DEFAULT 'role'"],
+    [
+      "posting_kind_version",
+      "ALTER TABLE jobs ADD COLUMN posting_kind_version INTEGER NOT NULL DEFAULT 0",
+    ],
     [
       "linkedin_presence_state",
       `ALTER TABLE jobs ADD COLUMN linkedin_presence_state TEXT NOT NULL DEFAULT 'unknown'
@@ -856,7 +863,7 @@ async function prepareDatabase() {
       EXISTS(SELECT 1 FROM companies LIMIT 1) as hasCompanies,
       EXISTS(SELECT sector FROM companies LIMIT 0) as companiesReady,
       EXISTS(SELECT linkedin_presence_state, description, visa_sponsorship, work_eligibility,
-        min_years, requirements_version FROM jobs LIMIT 0) as jobsReady,
+        min_years, requirements_version, posting_kind, posting_kind_version FROM jobs LIMIT 0) as jobsReady,
       EXISTS(SELECT job_id, source_key, vector FROM job_vectors LIMIT 0) as jobVectorsReady,
       EXISTS(SELECT day, neurons FROM ai_free_usage LIMIT 0) as aiUsageReady,
       EXISTS(SELECT old_id FROM old_job_links LIMIT 0) as oldLinksReady,
@@ -893,6 +900,7 @@ async function prepareDatabase() {
       await ensureRefreshScheduleSchema();
       await ensureJobsSearchIndex();
       await backfillCompanySectorsOnce();
+      await backfillPostingKindsOnce();
       return;
     }
   } catch (error) {
@@ -904,11 +912,48 @@ async function prepareDatabase() {
   await initializeDatabase();
   await ensureRefreshScheduleSchema();
   await ensureJobsSearchIndex();
+  await backfillPostingKindsOnce();
 }
 
 async function ensureJobsSearchIndex() {
-  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name='jobs_search_idx'").first();
-  if (!found) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name=?")
+    .bind(JOBS_SEARCH_INDEX_NAME).first();
+  if (found) return;
+  await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  // The older index without posting_kind is replaced, not kept beside it.
+  await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
+}
+
+/**
+ * Classify stored jobs once per POSTING_KIND_VERSION (lib/posting-kind.ts).
+ * Reads id and title only; writes only the rows that are not one real role,
+ * then one statement marks the rest. New and changed jobs are classified when
+ * the refresh stores them.
+ */
+async function backfillPostingKindsOnce() {
+  const key = "posting_kind_backfill";
+  let stored: string | null = null;
+  try {
+    stored = (await env.DB.prepare("SELECT value FROM app_meta WHERE key=?").bind(key)
+      .first<{ value: string }>())?.value ?? null;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  }
+  if (stored === String(POSTING_KIND_VERSION)) return;
+  const rows = (await env.DB.prepare("SELECT id, title, posting_kind AS kind FROM jobs WHERE posting_kind_version < ?")
+    .bind(POSTING_KIND_VERSION).all<{ id: string; title: string; kind: string }>()).results;
+  const updates = rows.flatMap((row) => {
+    const kind = postingKind(row.title);
+    return kind === row.kind ? [] : [env.DB.prepare("UPDATE jobs SET posting_kind=? WHERE id=?").bind(kind, row.id)];
+  });
+  for (let index = 0; index < updates.length; index += 50) await env.DB.batch(updates.slice(index, index + 50));
+  await env.DB.batch([
+    env.DB.prepare("UPDATE jobs SET posting_kind_version=? WHERE posting_kind_version < ?")
+      .bind(POSTING_KIND_VERSION, POSTING_KIND_VERSION),
+    env.DB.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key, String(POSTING_KIND_VERSION)),
+  ]);
 }
 
 // Bump when normalizeSector changes so existing rows are reclassified once.
@@ -1396,7 +1441,7 @@ async function getHomepageCoverageMetrics(now: Date): Promise<HomepageCoverageMe
     (SELECT COUNT(DISTINCT company_id) FROM jobs WHERE status='verified_open') as activeCompanies,
     (SELECT COUNT(DISTINCT company_id) FROM company_sources
       WHERE discovery_status='active' AND first_discovered_at >= ?) as companiesAddedLast7Days,
-    (SELECT COUNT(*) FROM jobs WHERE status='verified_open'
+    (SELECT COUNT(*) FROM jobs WHERE status='verified_open' AND posting_kind='role'
       AND first_seen_at >= ? AND first_seen_at <= ?) as jobsAddedLast24Hours,
     (SELECT COUNT(*) FROM investor_sources WHERE enabled=1) as investorSourceCount,
     (SELECT COUNT(DISTINCT provider) FROM company_sources
@@ -1801,7 +1846,7 @@ async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
       env.DB.prepare(`SELECT COUNT(DISTINCT company_id) as count FROM company_sources
         WHERE discovery_status='active' AND first_discovered_at >= ?`).bind(dayAgo).first<{ count: number }>(),
       env.DB.prepare(`SELECT COUNT(*) as count FROM jobs
-        WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?`)
+        WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?`)
         .bind(dayAgo, nowIso).first<{ count: number }>(),
       env.DB.prepare(`SELECT i.name, COUNT(DISTINCT ci.company_id) as count
         FROM investor_sources i LEFT JOIN company_investors ci ON ci.investor_source_id=i.id

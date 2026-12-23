@@ -97,6 +97,8 @@ export type PostingsQuery = {
   /** Posted by the employer in the last N days. */
   posted?: string;
   status?: string;
+  /** Open applications and role pools ("Create your own role"), which the normal list leaves out. */
+  pitch?: boolean;
 };
 export type PostingsFilters = Required<Omit<PostingsQuery, "page">>;
 
@@ -127,6 +129,7 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
     status: option(STATUS_OPTIONS, status),
     remote: get("remote") === "1",
     pay: get("pay") === "1",
+    pitch: get("kind") === "pitch",
     sort: isPostingsSort(sort) ? sort : "posted",
   };
 }
@@ -140,6 +143,7 @@ export function postingsHref(filters: Partial<PostingsFilters>) {
   }
   if (filters.remote) p.set("remote", "1");
   if (filters.pay) p.set("pay", "1");
+  if (filters.pitch) p.set("kind", "pitch");
   if (filters.sort && filters.sort !== "posted") p.set("sort", filters.sort);
   const qs = p.toString();
   return qs ? `/postings?${qs}` : "/postings";
@@ -152,6 +156,7 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.country) p.set("country", query.country);
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
+  if (query.pitch) p.set("kind", "pitch");
   for (const name of ["location", "company", "sector", "posted", "status"] as const) {
     if (query[name]) p.set(name, query[name]);
   }

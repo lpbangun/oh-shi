@@ -1,3 +1,4 @@
+import { POSTING_KIND_VERSION, postingKind } from "./posting-kind";
 import { requirementBindings } from "./job-requirements";
 import { PAY_UNKNOWN } from "./pay-range";
 import {
@@ -255,16 +256,18 @@ export async function persistCanonicalSource(
         closed_at, raw_url, discovery_channel, evidence_url, parser_version,
         snapshot_run_id, linkedin_presence_state, linkedin_evidence_url,
         linkedin_checked_at, description, summary,
-        visa_sponsorship, work_eligibility, min_years, requirements_version
+        visa_sponsorship, work_eligibility, min_years, requirements_version,
+        posting_kind, posting_kind_version
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified_open', ?, ?, ?, ?, ?,
-        NULL, ?, ?, ?, ?, ?, 'unknown', NULL, NULL, ?, ?, ?, ?, ?, ?)`).bind(
+        NULL, ?, ?, ?, ?, ?, 'unknown', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
           id, source.companyId, posting.externalId, source.provider, source.id, posting.title,
           posting.roleFamily, posting.location, posting.remoteStatus, posting.employmentType,
           posting.compensation, posting.canonicalUrl, source.provider, now, now,
           posting.updatedAt ?? posting.publishedAt, posting.publishedAt, now, posting.canonicalUrl,
           discoveryChannelFor(source.provider), posting.canonicalUrl,
           parserVersionFor(source.provider), runId, posting.description, posting.summary,
-          ...requirementBindings(posting.description)
+          ...requirementBindings(posting.description),
+          postingKind(posting.title), POSTING_KIND_VERSION
         ));
       const added: CanonicalMaterial = {
         id,
@@ -319,7 +322,7 @@ export async function persistCanonicalSource(
         last_verified_at=?, closed_at=NULL,
         raw_url=?, discovery_channel=?, evidence_url=?, parser_version=?,
         snapshot_run_id=?, description=?, summary=?, visa_sponsorship=?, work_eligibility=?,
-        min_years=?, requirements_version=? WHERE id=?`).bind(
+        min_years=?, requirements_version=?, posting_kind=?, posting_kind_version=? WHERE id=?`).bind(
           posting.title, posting.roleFamily, posting.location, posting.remoteStatus,
           posting.employmentType, posting.compensation, posting.canonicalUrl, now,
           posting.updatedAt ?? posting.publishedAt, posting.updatedAt ?? posting.publishedAt,
@@ -328,7 +331,8 @@ export async function persistCanonicalSource(
           posting.canonicalUrl,
           discoveryChannelFor(source.provider), posting.canonicalUrl,
           parserVersionFor(source.provider), runId, posting.description, posting.summary,
-          ...requirementBindings(posting.description), id
+          ...requirementBindings(posting.description),
+          postingKind(posting.title), POSTING_KIND_VERSION, id
         ));
     } else {
       statements.push(database.prepare(`UPDATE jobs SET status='verified_open',

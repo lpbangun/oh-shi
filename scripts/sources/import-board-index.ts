@@ -14,7 +14,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
+import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
@@ -30,7 +30,52 @@ const limitIndex = args.indexOf("--limit");
 const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 const random = args.includes("--random");
 
-const keys = (JSON.parse(await readFile(file, "utf8")) as { boards: string[] }).boards;
+/**
+ * With a .csv board list (data/board-index/boards.csv), --recent keeps only the
+ * boards with a US or Canada job posted in the last 7 days, newest first.
+ * Those are the most useful to a job seeker.
+ */
+export function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quoted && char === '"' && line[index + 1] === '"') { cell += '"'; index += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) { cells.push(cell); cell = ""; }
+    else cell += char;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+/** Website per board from boards.csv ("website", "website_from"), by provider:board. */
+const listedWebsites = new Map<string, { website: string; from: string }>();
+
+async function boardKeys(path: string): Promise<string[]> {
+  const text = await readFile(path, "utf8");
+  if (!path.endsWith(".csv")) return (JSON.parse(text) as { boards: string[] }).boards;
+  const [header, ...lines] = text.trim().split("\n");
+  const columns = header.split(",");
+  const at = (name: string) => columns.indexOf(name);
+  const rows = lines.map(splitCsvLine).filter((cells) => Number(cells[at("us_ca_jobs")]) > 0);
+  for (const cells of rows) {
+    const website = at("website") >= 0 ? cells[at("website")] : "";
+    if (website && website !== "none") listedWebsites.set(`${cells[at("provider")]}:${cells[at("board")]}`.toLowerCase(), { website, from: cells[at("website_from")] || "" });
+  }
+  const kept = args.includes("--recent") ? rows.filter((cells) => Number(cells[at("us_ca_new_7d")]) > 0) : rows;
+  kept.sort((a, b) => (b[at("newest_posted")] || "").localeCompare(a[at("newest_posted")] || ""));
+  return kept.map((cells) => `${cells[at("provider")]}:${cells[at("board")]}`);
+}
+
+const keysFileIndex = args.indexOf("--keys");
+// --keys <file>: one provider:board per line (to measure the same boards again).
+// boardKeys also loads the board list's websites, which --keys needs too.
+const listKeys = await boardKeys(file);
+const keys = keysFileIndex >= 0
+  ? (await readFile(args[keysFileIndex + 1], "utf8")).split("\n").map((line) => line.trim()).filter(Boolean)
+  : listKeys;
 const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
@@ -62,7 +107,9 @@ const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
 for (const board of boards) {
   const key = `${board.provider}:${board.boardId}`;
-  const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}` : `https://job-boards.greenhouse.io/${board.boardId}`;
+  const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}`
+    : board.provider === "lever" ? `https://jobs.lever.co/${board.boardId}`
+      : `https://job-boards.greenhouse.io/${board.boardId}`;
   let jobs = 0;
   let northAmerica = 0;
   let name = board.boardId;
@@ -78,19 +125,40 @@ for (const board of boards) {
         if (organization?.website) {
           try { domain = registrableDomain(new URL(/^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`).hostname) || null; } catch { domain = null; }
         }
-      } else {
+      } else if (board.provider === "greenhouse") {
         name = (await greenhouseBoardName(board.boardId, fetcher)) || board.boardId;
+      }
+      // Lever gives no company name or website: the homepage check below must
+      // name the company from the board name alone.
+      const listedSite = listedWebsites.get(key.toLowerCase());
+      if (!domain && listedSite && listedSite.from !== "job_text") {
+        // The board's own job links (or an open list) point at this site.
+        try { domain = registrableDomain(new URL(/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`).hostname) || null; } catch { domain = null; }
       }
       if (!domain) {
         // The company's own homepage must name it (same check as raise domains).
-        const outcome = await resolveRaiseDomain({ companyName: name, evidence: [] }, fetcher, { maxCandidates: 4 });
+        // A site seen in the job text is only a lead: the homepage check decides.
+        const evidence = listedSite ? [/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`] : [];
+        const outcome = await resolveRaiseDomain({ companyName: name, evidence }, fetcher, { maxCandidates: 4 });
         domain = outcome.domain;
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
+}
+
+// Second pass: what Wikidata says about each kept company (listed, founded,
+// parent company, employees). One query per 30 companies.
+const kept = results.filter((item) => item.class === "startup" && item.domain && !ycDomains.has(item.domain));
+const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
+for (const item of kept) {
+  const fact = facts.get(item.domain as string);
+  if (!fact) continue;
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees });
+  if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
+  item.class = next;
 }
 
 const counts = results.reduce<Record<string, { boards: number; jobs: number }>>((sum, item) => {

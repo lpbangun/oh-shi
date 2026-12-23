@@ -109,7 +109,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     }] : []),
     {
       name: "get_company",
-      description: "One company with its open jobs, latest raise, past H-1B sponsorship (company_past_h1b: history from US government records, not a promise), Expected-hiring window, next roles and ghost-posting metrics. tracker.next_roles gives the 3 roles that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable role with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
+      description: "One company with its open jobs, latest raise, past H-1B sponsorship (company_past_h1b: history from US government records, not a promise), Expected-hiring window, next roles and ghost-posting metrics. tracker.next_roles gives the 3 types of role (such as sales or operations, not exact titles) that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable type with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
       inputSchema: { type: "object", required: ["company"], properties: { company: str("Company slug, id or domain") } },
       run: (args) => handlers.getCompany(String(args.company || "")),
     },

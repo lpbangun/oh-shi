@@ -26,6 +26,9 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     const value = params.get(name)?.trim();
     if (value) search.set(name, value);
   }
+  // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
+  // the open applications and role pools that the normal list leaves out.
+  search.set("posting_kind", params.get("kind") === "pitch" ? "pitch" : "role");
   const status = params.get("status");
   if (status === "closed") search.set("status", "verified_closed");
   else if (status === "all") search.set("status", "all");

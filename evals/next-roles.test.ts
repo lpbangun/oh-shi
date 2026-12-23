@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
+import { afterRaise } from "@/lib/radar/after-raise";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 import {
-  forecastNextRoles, freezeForecast, NEXT_ROLES, nextRoleOf, percentLabel, roleSector, scoreForecasts, typicalLabel,
+  forecastNextRoles, freezeForecast, MIN_CASES_TO_CHANGE, newVersionWins, scoreByModel, NEXT_ROLES, nextRoleOf, percentLabel, ROLE_EXAMPLES, roleSector, scoreForecasts, typicalLabel,
   type NextRoleJob,
 } from "../lib/radar/next-roles";
 import { NEXT_ROLE_PARAMS } from "../lib/radar/next-roles-params";
-import { NEXT_ROLE_SCHEMA_STATEMENT } from "../lib/radar/schema-sql";
+import { NEXT_ROLE_SCORES_STATEMENT } from "../lib/radar/schema-sql";
 import { contextNextRoleForecasts } from "../lib/radar/context";
-import { persistNextRoleForecasts, readNextRoles } from "../lib/radar/store";
+import { latestNextRoleScores, persistNextRoleForecasts, persistNextRoleScores, readNextRoles } from "../lib/radar/store";
 import { fitLogistic } from "../scripts/radar/next-role-fit";
 
 const now = new Date("2026-12-22T00:00:00Z");
@@ -18,11 +19,14 @@ const job = (title: string, publishedAt: string, closedAt: string | null = null,
   ({ id: `job_${provider}_${next += 1}`, title, publishedAt, closedAt });
 
 test("job titles map to roles, and resume-collection pages are not jobs", () => {
-  assert.equal(nextRoleOf("Chief of Staff to the CEO"), "Chief of staff");
-  assert.equal(nextRoleOf("Regional Account Executive, Washington"), "Account executive / sales");
-  assert.equal(nextRoleOf("Implementation Manager, Sales CRM"), "Customer success / support");
+  assert.equal(nextRoleOf("Chief of Staff to the CEO"), "Operations");
+  assert.equal(nextRoleOf("Regional Account Executive, Washington"), "Sales");
+  assert.equal(nextRoleOf("Implementation Manager, Sales CRM"), "Customer and solutions");
+  for (const title of ["Founding SDR", "Head of Sales"]) assert.equal(nextRoleOf(title), "Sales", title);
+  for (const title of ["Ops Associate", "Head of Operations"]) assert.equal(nextRoleOf(title), "Operations", title);
+  assert.deepEqual(Object.keys(ROLE_EXAMPLES).sort(), [...NEXT_ROLES].sort());
   assert.equal(nextRoleOf("Founding Product Marketer"), "Marketing");
-  assert.equal(nextRoleOf("Technical Recruiter, Core Engineering"), "Recruiting / people");
+  assert.equal(nextRoleOf("Technical Recruiter, Core Engineering"), "People and recruiting");
   for (const title of ["Kivo Health Talent Community", "General Application", "Open Application"]) assert.equal(nextRoleOf(title), null, title);
   assert.deepEqual(Object.keys(NEXT_ROLE_PARAMS.base).sort(), [...NEXT_ROLES].sort());
 });
@@ -45,13 +49,21 @@ test("a forecast has 3 ordered roles, reasons, and an early signal that is not l
   assert.equal(forecast.status, "forecast");
   assert.deepEqual(forecast.period, { from: "2026-12-22", to: "2027-01-21" });
   assert.equal(forecast.roles.length, 3);
-  assert.equal(forecast.roles[0].role, "Account executive / sales");
-  assert.match(forecast.roles[0].reason, /^It posted 3 job titles for this role in the last 90 days/);
+  assert.equal(forecast.roles[0].role, "Sales");
+  assert.match(forecast.roles[0].reason, /^It posted 3 job titles of this type in the last 90 days/);
   assert.ok(forecast.roles[0].times_typical > 1);
   assert.ok(forecast.roles[0].probability >= forecast.roles[1].probability);
   assert.equal(forecast.early_signal!.listed_now, false);
   assert.equal(forecast.early_signal!.evidence, "weak");
-  assert.ok(!["Account executive / sales", "Software engineer"].includes(forecast.early_signal!.role));
+  assert.ok(!["Sales", "Software engineering"].includes(forecast.early_signal!.role));
+});
+
+test("a small company with no job of a type gets a first-hire hint", () => {
+  const small = [job("Software Engineer", "2026-12-01T00:00:00Z")];
+  assert.match(forecastNextRoles(small, "", now).early_signal!.reason, /it can be the first hire of this type/);
+  assert.doesNotMatch(forecastNextRoles(small, "", now).roles.find((item) => item.role === "Software engineering")!.reason, /first hire/);
+  const large = Array.from({ length: 11 }, (_, index) => job(`Software Engineer ${index}`, "2026-12-01T00:00:00Z"));
+  assert.doesNotMatch(forecastNextRoles(large, "", now).early_signal!.reason, /first hire/);
 });
 
 test("one job in many cities counts one time, and future or closed jobs do not count", () => {
@@ -90,6 +102,34 @@ test("scores wait for the end of the period and compare with the common guess", 
   assert.equal(score.bands.reduce((sum, band) => sum + band.forecasts, 0), NEXT_ROLES.length);
 });
 
+test("early checks, unread boards, rules and misses", () => {
+  const before = [job("Account Executive", "2026-11-01T00:00:00Z"), job("Senior Account Executive", "2026-11-02T00:00:00Z")];
+  const start = new Date("2026-11-22T00:00:00Z");
+  const frozen = freezeForecast("a.com", before, "", start)!;
+  assert.equal(frozen.roles.find(([role]) => role === "Sales")![4], "recent_2");
+  const jobs = new Map([["a.com", [...before, job("Enterprise Account Executive", "2026-11-25T00:00:00Z"), job("Counsel", "2026-12-15T00:00:00Z")]]]);
+  const now = new Date("2026-12-24T00:00:00Z");
+  const week = scoreForecasts([frozen], jobs, now, { days: 7 });
+  assert.deepEqual([week.namedCorrect, week.brierSkill, week.bands.length], [1, null, 0]);
+  const month = scoreForecasts([frozen], jobs, now);
+  assert.equal(month.roles.find((role) => role.role === "Finance and legal")!.missed, 1);
+  assert.equal(month.rules.find((rule) => rule.rule === "recent_2")!.happened, 1);
+  assert.deepEqual([month.postedRoles, month.namedCorrect, month.postedEarlyRoles], [2, 1, 1]);
+  const stale = scoreForecasts([frozen], jobs, now, { boardReadAt: new Map([["a.com", "2026-12-01T00:00:00Z"]]) });
+  assert.deepEqual([stale.companies, stale.notRead], [0, 1], "a board that we did not read is not a miss");
+  const both = scoreByModel([frozen, { ...frozen, modelVersion: "other-method" }], jobs, now);
+  assert.equal(both.length, 6);
+});
+
+test("a new version needs enough cases and a gain that is not luck", () => {
+  const steady = Array.from({ length: MIN_CASES_TO_CHANGE }, (_, index) => index % 3 ? 0.02 : -0.01);
+  assert.equal(newVersionWins(steady).wins, true);
+  assert.equal(newVersionWins(steady.slice(1)).wins, false);
+  assert.equal(newVersionWins(steady.map((_, index) => index % 2 ? 0.02 : -0.02)).wins, false);
+  assert.equal(newVersionWins([]).wins, false);
+  assert.equal(newVersionWins(steady, -1).wins, false, "it must not miss more posted types");
+});
+
 test("the fit finds a known slope", () => {
   const rows = Array.from({ length: 400 }, (_, index) => [index % 2]);
   const outcomes = rows.map(([value], index) => (value ? index % 8 < 6 : index % 8 < 2) ? 1 : 0);
@@ -99,8 +139,8 @@ test("the fit finds a known slope", () => {
 });
 
 test("a frozen forecast cannot be changed later in the week, and old rows read as null", async (t) => {
-  const migration = await readFile("drizzle/0023_next_role_forecasts.sql", "utf8");
-  assert.ok(migration.includes(NEXT_ROLE_SCHEMA_STATEMENT));
+  const migration = await readFile("drizzle/0029_next_role_scores.sql", "utf8");
+  assert.ok(migration.includes(NEXT_ROLE_SCORES_STATEMENT));
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "next-roles" } });
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database("DB") as unknown as D1Database;
@@ -109,8 +149,28 @@ test("a frozen forecast cannot be changed later in the week, and old rows read a
   assert.equal(await persistNextRoleForecasts(db, [at("2026-10-05")]), 1);
   assert.equal(await persistNextRoleForecasts(db, [at("2026-10-11")]), 0, "same week");
   assert.equal(await persistNextRoleForecasts(db, [at("2026-10-12")]), 1, "next week");
-  const [first] = await contextNextRoleForecasts(db, 0, 10);
-  assert.deepEqual(first, at("2026-10-05"));
+  assert.equal(await persistNextRoleForecasts(db, [{ ...at("2026-10-12"), modelVersion: "other-method" }]), 1, "a second method in the same week");
+  const today = freezeForecast("b.com", jobs, "", new Date())!;
+  const old = freezeForecast("b.com", jobs, "", new Date(Date.now() - 8 * 86_400_000))!;
+  await persistNextRoleForecasts(db, [today, old]);
+  assert.deepEqual((await contextNextRoleForecasts(db, 0, 10)).filter((row) => row.companyDomain === "b.com"), [old]);
+  const score = scoreForecasts([old], new Map([["b.com", jobs]]), new Date(), { days: 7 });
+  await persistNextRoleScores(db, [{ modelVersion: old.modelVersion, score }]);
+  assert.equal(await persistNextRoleScores(db, [{ modelVersion: old.modelVersion, score }]), 1);
+  assert.deepEqual((await latestNextRoleScores(db)).map((row) => row.score), [score]);
   assert.equal(readNextRoles('{"basis":"round","sampleSize":9,"roles":[{"role":"Marketing","share":0.4}]}'), null);
   assert.equal(readNextRoles(JSON.stringify(forecastNextRoles(jobs, "", new Date("2026-10-05T00:00:00Z"))))?.status, "forecast");
+});
+
+test("the usual roles after a raise need a stated round and a recent date, and use the forecast types", () => {
+  const now = new Date("2026-12-23T12:00:00Z");
+  const raise = { roundType: "series_a", roundInferred: false, announcedOn: "2026-12-01" };
+  assert.equal(afterRaise(raise, now)?.companies, 35);
+  assert.equal(afterRaise({ ...raise, roundInferred: true }, now), null);
+  assert.equal(afterRaise({ ...raise, roundType: "unknown" }, now), null);
+  assert.equal(afterRaise({ ...raise, announcedOn: "2026-08-01" }, now), null);
+  for (const roundType of ["seed", "series_a", "series_b", "series_c"]) {
+    const { companies, posted } = afterRaise({ ...raise, roundType }, now)!;
+    assert.ok(posted.every(([role, count]) => NEXT_ROLES.includes(role) && count <= companies));
+  }
 });

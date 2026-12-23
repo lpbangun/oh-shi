@@ -585,6 +585,8 @@ export type Job = {
   workEligibility?: "us_citizens_only" | "us_persons_only" | "us_persons_or_licence" | "not_stated" | "not_checked";
   /** Lowest number of years the posting asks for; null when it states none. */
   minYearsExperience?: number | null;
+  /** lib/posting-kind.ts: one real role, an open application, or a pool for one role. */
+  postingKind?: "role" | "open_application" | "role_pool";
   company?: Company;
 };
 

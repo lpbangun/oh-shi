@@ -88,6 +88,7 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
       linkedin_checked_at TEXT,
       visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
       requirements_version INTEGER NOT NULL DEFAULT 0,
+      posting_kind TEXT NOT NULL DEFAULT 'role', posting_kind_version INTEGER NOT NULL DEFAULT 0,
       description TEXT,
       summary TEXT NOT NULL,
       CHECK(linkedin_presence_state='unknown' OR (
@@ -699,6 +700,7 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       linkedin_evidence_url TEXT, linkedin_checked_at TEXT,
       visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
       requirements_version INTEGER NOT NULL DEFAULT 0,
+      posting_kind TEXT NOT NULL DEFAULT 'role', posting_kind_version INTEGER NOT NULL DEFAULT 0,
       description TEXT, summary TEXT NOT NULL
     )`),
     database.prepare(`CREATE TABLE changes (
@@ -811,6 +813,10 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
   assert.deepEqual(
     await database.prepare(`SELECT published_at FROM job_observations WHERE external_id='role-1'`).first(),
     { published_at: "2026-03-01T00:00:00.000Z" }
+  );
+  assert.deepEqual(
+    await database.prepare(`SELECT posting_kind AS kind, posting_kind_version AS version FROM jobs WHERE external_id='role-1'`).first(),
+    { kind: "role", version: 1 }
   );
 
   const secondarySource: CanonicalCompanySource = {

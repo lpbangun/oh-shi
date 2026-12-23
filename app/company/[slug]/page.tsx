@@ -10,8 +10,10 @@ import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
+import { afterRaise } from "@/lib/radar/after-raise";
 import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
+import { postingKind } from "@/lib/posting-kind";
 import "../../home/longopen.css";
 import { LongOpenLogo } from "../../home/LongOpenLogo";
 import { ageSplit, getCompanySource, providerLabel } from "@/lib/home/company-page";
@@ -37,15 +39,19 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
     getCompanySource(company.id).catch(() => null),
   ]);
   const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
+  // "General application" and talent pools are not one opening: they get their own section.
+  const kindOf = (job: (typeof jobs)[number]) => job.postingKind ?? postingKind(job.title);
+  const pitches = jobs.filter((job) => job.status === "verified_open" && kindOf(job) !== "role");
+  const roleJobs = jobs.filter((job) => kindOf(job) === "role");
   const receipts = companyScoreReceipts(
     company,
-    jobs,
+    roleJobs,
     changes,
     new Date().toISOString(),
     isBoardTracked(company.id)
   );
-  const openJobs = jobs.filter((job) => job.status === "verified_open");
-  const closedJobs = jobs.filter((job) => job.status !== "verified_open");
+  const openJobs = roleJobs.filter((job) => job.status === "verified_open");
+  const closedJobs = roleJobs.filter((job) => job.status !== "verified_open");
   const split = ageSplit(openJobs);
   // The round on a Form D raise is only estimated from its amount, so it never
   // replaces a round that a source states.
@@ -119,6 +125,16 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             ) : null}
             {openJobs.length === 0 && <p className="a-small">No U.S.-eligible jobs are currently verified open. This company remains on signal watch.</p>}
           </div>
+          {pitches.length ? (
+            <>
+              <h3 className="co-closed-h a-mono a-muted">Open to pitches ({pitches.length})</h3>
+              <p className="a-small">
+                {company.name} invites people to apply without a listed role. Tell them what you want to do.
+                These posts are not counted as open roles, and their age is not counted as a long-open role.
+              </p>
+              <div className="co-list">{pitches.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
+            </>
+          ) : null}
           {closedJobs.length ? (
             <>
               <h3 className="co-closed-h a-mono a-muted">Closed ({closedJobs.length})</h3>
@@ -203,7 +219,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
   return (
     <div className="a-card rb-ocard is-wide nr">
       <div className="nr-head">
-        <h3 className="a-h3">Most probable next roles</h3>
+        <h3 className="a-h3">Most probable next types of role</h3>
         <span className="a-mono a-muted">new posts by {longDate(forecast.period!.to)}</span>
       </div>
       <ol className="nr-list">
@@ -212,6 +228,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
             <span className="a-num nr-pct">{item.percent}</span>
             <div>
               <b className="nr-role">{item.role}</b>
+              {item.examples ? <p className="a-small">For example: {item.examples}</p> : null}
               <p>{item.reason}</p>
             </div>
             <span className="nr-typical">{compared(item.compared_with_typical)}</span>
@@ -223,7 +240,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
           <span className="a-pill">Early signal, weak evidence</span>
           {forecast.roles.some((item) => item.role === early.role)
             ? <p><b>{early.role}</b>, in the list above, has no open job at this company yet.</p>
-            : <p><b>{early.role}</b>: {early.percent}. This company has no open job for this role yet. {compared(early.compared_with_typical)}.</p>}
+            : <p><b>{early.role}</b>: {early.percent}. {early.reason} {compared(early.compared_with_typical)}.</p>}
         </div>
       ) : null}
       <p className="a-small">{forecast.note} <Link href="/how-it-works#next-roles">How we test this</Link></p>
@@ -237,6 +254,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
   const hasExpected = Boolean(expected && expected.status !== "no_recent_raise" && (window || expected.status === "hiring"));
   const hasPosting = Boolean(posting && posting.receipts?.length);
   const hasForecast = nextRoles?.status === "forecast";
+  const similar = afterRaise(raise, new Date());
   if (!raise && !hasExpected && !hasForecast && !hasPosting) return null;
   return (
     <section className="rb-outlook" aria-labelledby="hiring-outlook-heading">
@@ -255,6 +273,15 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
             </p>
+          </div>
+        ) : null}
+        {raise && similar ? (
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Usual after a {roundLabel(raise.roundType)} raise</span>
+            <ul>
+              {similar.posted.map(([role, companies]) => <li key={role}><b>{role}</b>: {companies} of {similar.companies} companies</li>)}
+            </ul>
+            <p className="a-small">Types of role that other startups posted in the 30 days after this round. Small sample. This is not a forecast for this company.</p>
           </div>
         ) : null}
         {hasExpected && expected ? (

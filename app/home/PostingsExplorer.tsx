@@ -101,7 +101,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     value: c.slug, label: c.name, count: c.open, icon: <PostingLogo domain={c.domain} name={c.name} />,
   })), [facets]);
   const sectors = useMemo(() => facets.sectors.map((s) => ({ value: s.sector, label: sectorLabel(s.sector), count: s.open })), [facets]);
-  const active = (["family", "location", "company", "sector", "country", "posted", "status", "remote", "pay"] as const).filter((name) => filters[name]).length;
+  const active = (["family", "location", "company", "sector", "country", "posted", "status", "remote", "pay", "pitch"] as const).filter((name) => filters[name]).length;
   const closed = filters.status === "closed";
 
   return (
@@ -139,12 +139,16 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
           <span className="po-sep" aria-hidden="true" />
           <button type="button" className="a-chip" aria-pressed={filters.remote} onClick={() => change({ remote: !filters.remote })}>Remote only</button>
           <button type="button" className="a-chip" aria-pressed={filters.pay} onClick={() => change({ pay: !filters.pay })}>Shows pay</button>
+          <button type="button" className="a-chip" aria-pressed={filters.pitch} onClick={() => change({ pitch: !filters.pitch })}
+            title="Posts such as “General application” or “Create your own role”: no one role, you tell them what you want to do">Open to pitches</button>
         </div>
       </div>
       <div className="po-bar">
         <span className="po-count" aria-live="polite" data-testid="postings-total">
           {error ? "The number of postings did not load"
-            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{total === 1 ? "posting" : "postings"}</>}
+            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{filters.pitch
+              ? (total === 1 ? "open application" : "open applications")
+              : (total === 1 ? "posting" : "postings")}</>}
         </span>
         {active || filters.q ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort })}>Clear all</button> : null}
         <label className="po-sort">Sort
