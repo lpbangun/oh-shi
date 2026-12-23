@@ -37,19 +37,28 @@ async function boardNames(cdxApi: string, host: string, maxPages: number) {
   const names = new Set<string>();
   const base = `${cdxApi}?url=${encodeURIComponent(`${host}/*`)}&output=json&fl=url&filter=status:200`;
   let pages = 1;
-  try {
-    const info = await fetch(`${base}&showNumPages=true`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
-    if (info.ok) pages = Number((await info.json() as { pages?: number }).pages) || 1;
-  } catch { /* one page */ }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const info = await fetch(`${base}&showNumPages=true`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
+      if (info.ok) { pages = Number((await info.json() as { pages?: number }).pages) || 1; break; }
+      console.log(`  ${host} page count: HTTP ${info.status}, attempt ${attempt + 1}`);
+    } catch { /* retry */ }
+    await new Promise((resolve) => setTimeout(resolve, 4_000 * 2 ** attempt));
+  }
   for (let page = 0; page < Math.min(pages, maxPages); page += 1) {
     let text = "";
-    for (let attempt = 0; attempt < 3 && !text; attempt += 1) {
+    // The index answers 503 when busy; back off up to about 4 minutes a page.
+    for (let attempt = 0; attempt < 7 && !text; attempt += 1) {
       try {
         const response = await fetch(`${base}&page=${page}`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(120_000) });
         if (response.ok) text = await response.text();
-        else await new Promise((resolve) => setTimeout(resolve, 5_000 * (attempt + 1)));
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 5_000 * (attempt + 1)));
+        else {
+          console.log(`  ${host} page ${page}: HTTP ${response.status}, attempt ${attempt + 1}`);
+          await new Promise((resolve) => setTimeout(resolve, 4_000 * 2 ** attempt));
+        }
+      } catch (error) {
+        console.log(`  ${host} page ${page}: ${(error as Error).message}, attempt ${attempt + 1}`);
+        await new Promise((resolve) => setTimeout(resolve, 4_000 * 2 ** attempt));
       }
     }
     for (const line of text.split("\n")) {
@@ -78,6 +87,9 @@ for (const index of indexes) {
 }
 const byProvider = [...boards.values()].reduce<Record<string, number>>((counts, board) => ({ ...counts, [board.provider]: (counts[board.provider] || 0) + 1 }), {});
 console.log(`Distinct boards: ${boards.size} ${JSON.stringify(byProvider)}`);
+if (!boards.size) throw new Error("The Common Crawl index gave no board names (busy or changed); try again later.");
+// The list in the log, so it can be saved in the repo when the index is busy later.
+console.log(`BOARDS_JSON ${JSON.stringify([...boards.keys()].sort())}`);
 for (const name of CHECK) {
   const hits = [...boards.keys()].filter((key) => key.split(":")[1] === name.trim());
   console.log(`check ${name}: ${hits.join(", ") || "not seen"}`);
