@@ -85,6 +85,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
         hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
         max_years: { type: "integer", minimum: 0, maximum: 50, description: "Drop jobs that ask for more years of experience than this; keeps 'not stated'" },
         exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
+        posting_kind: str("role (one real opening) | open_application ('General application', 'Create your own role': the person pitches what they want to do) | role_pool (standing pool for one role or team) | pitch (both of the last two). Default: all kinds"),
         sort: str("newest_match (default: best match first, then newest) | signal (one job per company first) | posted (newest posting first) | listed | comp_high"),
         limit: int("Results, default 10", 100),
         offset: { type: "integer", minimum: 0, description: "next_offset from the previous answer, for more results" },
@@ -92,7 +93,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
       run: (args) => {
         const params = new URLSearchParams();
         for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "posted_within_days", "offset", "stage", "sort",
-          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies"]) {
+          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies", "posting_kind"]) {
           // Agents also send true, 3 or ["a", "b"]; dropping them would hide a filter that was asked for.
           const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
           if (["string", "number", "boolean"].includes(typeof value) && value !== "") params.set(key, String(value));

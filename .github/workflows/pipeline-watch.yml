@@ -1,0 +1,31 @@
+name: Pipeline watch
+
+# Fails (red) when a scheduled job has not run, has not succeeded, or has
+# added nothing for too long. Free. Read the run summary for the table.
+on:
+  schedule:
+    - cron: "40 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/health/**
+      - .github/workflows/pipeline-watch.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+      - name: Check the live site and the scheduled jobs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WATCH_REPORT_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+        run: node scripts/health/pipeline-watch.mjs
