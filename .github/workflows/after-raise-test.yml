@@ -1,0 +1,42 @@
+name: After-raise test
+
+# One approved paid test (limit $0.25). It starts only when the trigger file changes on this branch.
+on:
+  push:
+    branches: [claude/project-thread-f6udih]
+    paths: [.github/after-raise-test.trigger]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: after-raise-test
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run the test
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST || 'deepseek/deepseek-v4.1-flash-1214' }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          LLM_REASONING_EFFORT: low
+          LLM_REASONING_MAX_TOKENS: "1200"
+        run: pnpm exec tsx scripts/radar/after-raise-test.ts
