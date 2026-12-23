@@ -12,7 +12,8 @@ export async function contextCompanies(db: D1Database, offset: number, limit: nu
   const rows = await db.prepare(`SELECT c.id, c.name, c.domain, c.description, c.industry, c.sector, c.stage,
       c.latest_funding_label AS latestFundingLabel, c.latest_funding_date AS latestFundingDate,
       c.careers_url AS careersUrl, c.open_job_count AS openJobCount,
-      p.x_handle AS xHandle, p.linkedin_url AS linkedinUrl, p.checked_at AS profileCheckedAt
+      p.x_handle AS xHandle, p.linkedin_url AS linkedinUrl, p.checked_at AS profileCheckedAt,
+      (SELECT MAX(s.last_successful_at) FROM company_sources s WHERE s.company_id = c.id) AS boardReadAt
     FROM companies c LEFT JOIN company_profiles p ON p.company_domain = c.domain
     ORDER BY c.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
@@ -26,12 +27,12 @@ export async function contextJobs(db: D1Database, offset: number, limit: number)
   return rows.results;
 }
 
-/** Frozen next-role forecasts whose 30 days are over, for the score. */
+/** Frozen next-role forecasts of the last 100 days that are old enough for the first check (7 days). */
 export async function contextNextRoleForecasts(db: D1Database, offset: number, limit: number) {
   await ensureRadarSchema(db);
   const rows = await db.prepare(`SELECT company_domain AS companyDomain, frozen_at AS frozenAt, model_version AS modelVersion, roles_json AS rolesJson
-    FROM next_role_forecasts WHERE frozen_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')
-    ORDER BY frozen_week, company_domain LIMIT ? OFFSET ?`).bind(limit, offset).all<{ companyDomain: string; frozenAt: string; modelVersion: string; rolesJson: string }>();
+    FROM next_role_forecasts WHERE frozen_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days') AND frozen_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-100 days')
+    ORDER BY frozen_week, company_domain, model_version LIMIT ? OFFSET ?`).bind(limit, offset).all<{ companyDomain: string; frozenAt: string; modelVersion: string; rolesJson: string }>();
   return rows.results.map(({ rolesJson, ...row }) => ({ ...row, roles: JSON.parse(rolesJson) }));
 }
 

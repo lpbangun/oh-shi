@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import { MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
 import { providerLabel } from "@/lib/home/company-page";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS, getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
-import { getMethodsData, getRaiseMethodsData } from "@/lib/home/methods";
+import { getMethodsData, getNextRoleScore, getRaiseMethodsData } from "@/lib/home/methods";
 import { MASS_DELETION_GUARD } from "@/lib/ingestion-core";
+import { MIN_CASES_TO_CHANGE } from "@/lib/radar/next-roles";
 import { CHANGE_HOT_WINDOW_DAYS, CHECK_TIERS, NEW_BOARD_HOT_WINDOW_DAYS, RAISE_HOT_WINDOW_DAYS } from "@/lib/refresh-schedule";
 import "./methods.css";
 
@@ -68,11 +69,18 @@ function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
   );
 }
 
+function liveScoreText(row: Awaited<ReturnType<typeof getNextRoleScore>>) {
+  if (!row) return "No saved forecast is old enough yet. The first check comes 7 days after the forecast.";
+  const { days, posted, namedCorrect, commonNamedCorrect } = row.score;
+  return `${days} days after the forecast, ${nf.format(posted)} forecasts were for a company that posted a job. The companies posted ${pct(namedCorrect, posted * 3)} of the roles that we named. The 3 most common startup roles got ${pct(commonNamedCorrect, posted * 3)}. Scored on ${shortDate(row.scoredOn)}.`;
+}
+
 export default async function HowItWorksPage() {
-  const [data, raises, longOpen] = await Promise.all([
+  const [data, raises, longOpen, liveScore] = await Promise.all([
     getMethodsData().catch(() => null),
     getRaiseMethodsData().catch(() => null),
     getLongOpenData().catch(() => null),
+    getNextRoleScore().catch(() => null),
   ]);
   const missHours = MISS_CONFIRM_GAP_MS / HOUR;
   const pageMissHours = STRUCTURED_MISS_CONFIRM_GAP_MS / HOUR;
@@ -202,13 +210,15 @@ export default async function HowItWorksPage() {
               ]} />
             </Section>
 
-            <Section id="next-roles" title="Most probable next roles">
-              <p>For companies with an Ashby job board, we estimate which roles they will post in the next 30 days. The estimate uses the company’s own open and recent jobs, how fast it posts, its sector, and how often startups post each role. It does not use a recent raise, because we do not have enough cases to measure that.</p>
+            <Section id="next-roles" title="Most probable next types of role">
+              <p>For companies with an Ashby job board, we estimate which types of role they will post in the next 30 days. We use 10 types, such as sales or operations, because nobody can know the exact title. The estimate uses the company’s own open and recent jobs, how fast it posts, its sector, and how often startups post each type. It does not use a recent raise, because we do not have enough cases to measure that.</p>
               <Facts rows={[
-                ["Our test", "In December 2026 we made forecasts for two past 30-day periods, with data from before each period only. In 253 cases the company then posted a job. One of our 3 roles was correct in 66% of them. The 3 most common startup roles were correct in 63%, so our gain is small and can be luck."],
-                ["The percentages", "When we said about 24%, it happened 25% of the time. When we said about 38%, it happened 39%. Above 50% we were too high, so we show only “50% or more”."],
-                ["Early signal", "This is the most probable role with no open job at the company. In 198 cases the company posted a role that it did not have open. The early signal was correct in 28% of them, and the most common role in 24%. Treat it as a hint."],
-                ["What it does not show", "It is about job posts, not hires. Companies fill some jobs without a post. We save the forecasts each week before we know the result, and we score them after 30 days."],
+                ["Our test", "In December 2026 we made forecasts for two past 30-day periods, with data from before each period only. In 415 cases the company then posted a job. One of our 3 types was correct in 79% of them. The 3 most common types were correct in 76%, so our gain is small. Our 3 types covered 50% of all the types that the companies posted, and the common ones covered 46%."],
+                ["The percentages", "When we said about 24%, it happened 26% of the time. When we said about 38%, it happened 45%. We tested few forecasts above 50%, so we show only “50% or more”."],
+                ["Early signal", "This is the most probable type with no open job at the company. In 275 cases the company posted a type that it did not have open. The early signal was correct in 39% of them, and the most common type in 37%. Treat it as a hint."],
+                ["What it does not show", "It is about job posts, not hires. Companies fill some jobs without a post. We save the forecasts each week before we know the result, and we score them after 7, 14 and 30 days."],
+                ["Our live score", liveScoreText(liveScore)],
+                ["How we improve it", "We look at which roles we named and which we missed. A new version replaces the old one only when it did better on at least " + MIN_CASES_TO_CHANGE + " companies that it did not learn from, and luck does not explain the gain."],
               ]} />
             </Section>
 

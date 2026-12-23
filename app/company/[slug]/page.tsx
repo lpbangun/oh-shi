@@ -201,7 +201,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
   return (
     <div className="a-card rb-ocard is-wide nr">
       <div className="nr-head">
-        <h3 className="a-h3">Most probable next roles</h3>
+        <h3 className="a-h3">Most probable next types of role</h3>
         <span className="a-mono a-muted">new posts by {longDate(forecast.period!.to)}</span>
       </div>
       <ol className="nr-list">
@@ -210,6 +210,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
             <span className="a-num nr-pct">{item.percent}</span>
             <div>
               <b className="nr-role">{item.role}</b>
+              {item.examples ? <p className="a-small">For example: {item.examples}</p> : null}
               <p>{item.reason}</p>
             </div>
             <span className="nr-typical">{compared(item.compared_with_typical)}</span>
@@ -221,7 +222,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
           <span className="a-pill">Early signal, weak evidence</span>
           {forecast.roles.some((item) => item.role === early.role)
             ? <p><b>{early.role}</b>, in the list above, has no open job at this company yet.</p>
-            : <p><b>{early.role}</b>: {early.percent}. This company has no open job for this role yet. {compared(early.compared_with_typical)}.</p>}
+            : <p><b>{early.role}</b>: {early.percent}. This company has no open job of this type yet. {compared(early.compared_with_typical)}.</p>}
         </div>
       ) : null}
       <p className="a-small">{forecast.note} <Link href="/how-it-works#next-roles">How we test this</Link></p>

@@ -65,9 +65,9 @@ test.describe("raise radar pages", () => {
     await expect(outlook).toBeVisible();
     await expect(outlook).toContainText("Posting health");
     await expect(outlook).toContainText("Open more than 90 days");
-    await expect(outlook.getByRole("heading", { name: "Most probable next roles" })).toBeVisible();
+    await expect(outlook.getByRole("heading", { name: "Most probable next types of role" })).toBeVisible();
     await expect(outlook.locator(".nr-row")).toHaveCount(3);
-    await expect(outlook.locator(".nr-row").first()).toContainText("Account executive / sales");
+    await expect(outlook.locator(".nr-row").first()).toContainText("Sales");
     await expect(outlook.locator(".nr-early")).toContainText("weak evidence");
     const mcp = await page.request.post("/api/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_trackers", arguments: { company: "cognition.ai" } } } });
     const tracker = JSON.parse((await mcp.json()).result.content[0].text);

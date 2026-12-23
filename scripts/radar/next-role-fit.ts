@@ -5,13 +5,16 @@
  *
  * Free: it reads only the public OH SHI API. The test never uses the future: to
  * test the 30 days after a date, it fits on earlier periods and other companies.
- * --write saves the parameters for the live forecast in next-roles-params.ts.
+ * --write saves the parameters for the live forecast in next-roles-params.ts, but
+ * only when the new version had less error than the live one in a 30-day period
+ * that neither of them learned from (newVersionWins). If not, it learns noise.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import {
-  boardFacts, countTitles, datedJobs, featureRows, FEATURES, freezeForecast, HORIZON_DAYS, NEXT_ROLES, roleSector, scoreForecasts,
+  boardFacts, countTitles, datedJobs, featureRows, FEATURES, freezeForecast, HORIZON_DAYS, MIN_CASES_TO_CHANGE, newVersionWins, NEXT_ROLES, roleProbabilities, roleSector, scoreForecasts,
   type BoardFacts, type FrozenForecast, type NextRoleJob, type NextRoleParams, type RoleSector,
 } from "../../lib/radar/next-roles";
+import { NEXT_ROLE_PARAMS } from "../../lib/radar/next-roles-params";
 
 const DAY = 86_400_000;
 const flag = (name: string) => process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -99,6 +102,13 @@ function fit(examples: Example[], version: string): NextRoleParams {
   return { version, base, sectorLift, ...fitLogistic(rows, outcomes) };
 }
 
+/** For each company that posted a job: error of the live version minus error of the new one. */
+function gainsOver(live: NextRoleParams, next: NextRoleParams, examples: Example[]) {
+  const error = (item: Example, params: NextRoleParams) => roleProbabilities(item.facts, item.sector, params)
+    .reduce((sum, { role, probability }) => sum + (probability - (item.happened.has(role) ? 1 : 0)) ** 2, 0);
+  return examples.filter((item) => item.happened.size).map((item) => error(item, live) - error(item, next));
+}
+
 const foldOf = (company: string) => [...company].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % 10;
 
 async function main() {
@@ -127,7 +137,9 @@ async function main() {
   console.log(JSON.stringify({
     postings: rows.length, forecasts: score.companies, posted_something: score.posted,
     first_correct: share(score.firstCorrect), top3_correct: share(score.top3Correct),
-    common_top3_correct: share(score.commonTop3Correct), early_signal: { cases: score.earlySignalCases, correct: score.earlySignalCorrect, common_guess_correct: score.commonEarlyCorrect },
+    common_top3_correct: share(score.commonTop3Correct),
+    roles_found: [score.namedCorrect, score.commonNamedCorrect, score.postedRoles].join(" / common ").replace(/ common (?=\d+$)/, " posted "),
+    early_roles_found: { ours: score.namedEarlyCorrect, common: score.commonEarlyNamedCorrect, posted: score.postedEarlyRoles }, early_signal: { cases: score.earlySignalCases, correct: score.earlySignalCorrect, common_guess_correct: score.commonEarlyCorrect },
     brier_skill: Number(score.brierSkill?.toFixed(3)),
     bands: score.bands.map((band) => `${band.from}-${Math.min(1, band.to)}: n=${band.forecasts} said ${band.said.toFixed(3)} happened ${band.happened.toFixed(3)}`),
   }, null, 2));
@@ -135,7 +147,17 @@ async function main() {
   const day = new Date(at).toISOString().slice(0, 10);
   const params = fit(samples.flat(), `next-roles-${day}`);
   console.log(Object.fromEntries(FEATURES.map((name, index) => [name, Number(params.weights[index].toFixed(2))])));
+
+  // The test period starts after the live version was made, and the tested version learned only from earlier periods.
+  const liveSince = Date.parse(`${NEXT_ROLE_PARAMS.version.slice(-10)}T00:00:00Z`);
+  const sameRoles = NEXT_ROLES.length === Object.keys(NEXT_ROLE_PARAMS.base).length && NEXT_ROLES.every((role) => role in NEXT_ROLE_PARAMS.base);
+  if (!sameRoles) console.log("The list of roles changed, so there is no live version to compare with.");
+  const verdict = newVersionWins(!sameRoles ? [] : gainsOver(NEXT_ROLE_PARAMS, fit(samples.slice(0, 2).flat(), "candidate"), samples[2]));
+  const fresh = cutoffs[2] >= liveSince;
+  console.log(`new version against ${NEXT_ROLE_PARAMS.version}: gain ${verdict.gain.toFixed(4)} (95% range ${verdict.low.toFixed(4)} to ${verdict.high.toFixed(4)}), ` +
+    `${samples[2].filter((item) => item.happened.size).length} companies, at least ${MIN_CASES_TO_CHANGE} needed; test period ${fresh ? "is new for both" : `is not over: run it ${HORIZON_DAYS} days after the live version was made`}`);
   if (!process.argv.includes("--write")) return;
+  if (sameRoles && (!fresh || !verdict.wins)) { console.log("Not saved: the new version did not prove that it is better."); return; }
   const round = (value: number) => Number(value.toFixed(4));
   writeFileSync(new URL("../../lib/radar/next-roles-params.ts", import.meta.url), `// Written by scripts/radar/next-role-fit.ts. Do not edit by hand.
 import type { NextRoleParams } from "./next-roles";

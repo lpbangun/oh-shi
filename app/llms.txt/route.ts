@@ -52,8 +52,8 @@ last 30 days; no events in that window is reported as flat.
 - Recent US/Canada raises (human page): ${origin}/raises
 - Recent raises (JSON, days/limit/offset): ${origin}/api/v1/raises
 - Hiring outlook trackers: ${origin}/api/v1/trackers?view=expected and ?company=<domain>
-  next_roles holds the 3 most probable roles for new posts in 30 days, with tested percentages.
-  early_signal is a role with no open job, and it is weak evidence.
+  next_roles holds the 3 most probable types of role for new posts in 30 days, with tested percentages.
+  early_signal is a type with no open job, and it is weak evidence.
 
 Call the capabilities URL first. It lists every supported filter. Unknown filters,
 invalid values, and malformed cursors return HTTP 400 rather than silently returning
