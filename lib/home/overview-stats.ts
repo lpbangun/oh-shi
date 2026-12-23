@@ -47,7 +47,8 @@ export type OverviewStats = {
   tiles: HeroTile[];
 };
 
-const OPEN = "jobs.status = 'verified_open'";
+// Open applications and role pools are not one opening, so no count here includes them.
+const OPEN = "jobs.status = 'verified_open' AND COALESCE(jobs.posting_kind, 'role') = 'role'";
 const AGE_TS = "COALESCE(NULLIF(jobs.published_at, ''), jobs.first_seen_at)";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

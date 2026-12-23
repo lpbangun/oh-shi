@@ -9,6 +9,7 @@
  * dates for every posting that we stored. Pure, so the runner, the fit script
  * and the evals share it.
  */
+import { isSingleRole } from "../posting-kind";
 import { NEXT_ROLE_PARAMS } from "./next-roles-params";
 
 const DAY = 86_400_000;
@@ -61,7 +62,7 @@ export const ROLE_EXAMPLES: Record<string, string> = {
 const NOT_A_JOB = /talent (community|pool|network|pipeline)|(general|open|speculative|spontaneous) application|future (opportunit|opening|role)|don'?t see (a|your|the)|looking for another|join our (team|talent)|expression of interest/i;
 
 export function nextRoleOf(title: string): string | null {
-  if (NOT_A_JOB.test(title)) return null;
+  if (NOT_A_JOB.test(title) || !isSingleRole(title)) return null;
   return ROLE_RULES.find(([, , pattern]) => pattern.test(title))?.[0] ?? null;
 }
 

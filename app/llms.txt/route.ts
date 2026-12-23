@@ -81,7 +81,12 @@ Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
 remote (no country given), or other. Filter with country=us, country=ca, or
 country=not_stated; a job open in both countries matches us and ca.
 Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
-never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
+never estimated; "See posting" means the posting states none). Each job has postingKind: role (one
+real opening), open_application ("General application", "Create your own role": no role named, the
+person pitches what they want to do) or role_pool (a standing pool for one role or team, such as
+"Software Engineer - Future Openings"). Filter with posting_kind=role, open_application, role_pool or
+pitch (both of the last two). Long-open, repost and new-job counts use real roles only.
+Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
 
 ## Visa, citizenship and experience

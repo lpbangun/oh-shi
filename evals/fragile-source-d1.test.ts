@@ -51,7 +51,8 @@ test("roles close only after two clean misses (24h apart for career pages, 12h f
       linkedin_presence_state TEXT NOT NULL, linkedin_evidence_url TEXT,
       linkedin_checked_at TEXT,
       visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
-      requirements_version INTEGER NOT NULL DEFAULT 0, description TEXT, summary TEXT NOT NULL,
+      requirements_version INTEGER NOT NULL DEFAULT 0, posting_kind TEXT NOT NULL DEFAULT 'role',
+      posting_kind_version INTEGER NOT NULL DEFAULT 0, description TEXT, summary TEXT NOT NULL,
       UNIQUE(provider, source_id, external_id)
     )`),
     database.prepare(`CREATE TABLE changes (
