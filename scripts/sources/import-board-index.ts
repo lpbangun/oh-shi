@@ -71,9 +71,11 @@ async function boardKeys(path: string): Promise<string[]> {
 
 const keysFileIndex = args.indexOf("--keys");
 // --keys <file>: one provider:board per line (to measure the same boards again).
+// boardKeys also loads the board list's websites, which --keys needs too.
+const listKeys = await boardKeys(file);
 const keys = keysFileIndex >= 0
   ? (await readFile(args[keysFileIndex + 1], "utf8")).split("\n").map((line) => line.trim()).filter(Boolean)
-  : await boardKeys(file);
+  : listKeys;
 const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
