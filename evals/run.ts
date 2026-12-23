@@ -58,3 +58,4 @@ import "./old-links.test";
 import "./schema-readiness.test";
 import "./d1-retry.test";
 import "./board-owner.test";
+import "./wikidata-startups.test";
