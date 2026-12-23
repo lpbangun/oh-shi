@@ -24,8 +24,6 @@ concurrency:
 jobs:
   list:
     # The index is often busy (HTTP 503), so listing gets its own long job.
-    # Skipped when the saved board index is in the repo.
-    if: ${{ hashFiles('data/board-index/boards.json') == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -41,7 +39,11 @@ jobs:
       - name: List board names
         env:
           CC_LIST_ONLY: "1"
-        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts | tee list.txt
+        run: |
+          set -o pipefail
+          # The saved board index (several public lists) replaces the busy live listing.
+          if [ -f data/board-index/boards.json ]; then cp data/board-index/boards.json commoncrawl-boards.json; echo "Using data/board-index/boards.json"; exit 0; fi
+          pnpm exec tsx scripts/sources/commoncrawl-boards.ts | tee list.txt
       - uses: actions/upload-artifact@v7
         with:
           name: commoncrawl-list
@@ -49,7 +51,6 @@ jobs:
 
   dry-run:
     needs: list
-    if: ${{ always() && (needs.list.result == 'success' || needs.list.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -63,17 +64,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v7
-        if: ${{ needs.list.result == 'success' }}
         with:
           name: commoncrawl-list
       - name: Import dry run on a random 120 boards (sort startups from the rest)
         run: |
           set -o pipefail
           # Prefer the saved board index (several public lists) when it is in the repo.
-          list=commoncrawl-boards.json
-          if [ -f data/board-index/boards.json ]; then list=data/board-index/boards.json; fi
-          echo "Board list: $list"
-          pnpm exec tsx scripts/sources/import-board-index.ts "$list" --dry-run --limit 120 --random | tee dry-run.txt
+          pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
