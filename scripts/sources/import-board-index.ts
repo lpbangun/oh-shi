@@ -30,7 +30,39 @@ const limitIndex = args.indexOf("--limit");
 const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 const random = args.includes("--random");
 
-const keys = (JSON.parse(await readFile(file, "utf8")) as { boards: string[] }).boards;
+/**
+ * With a .csv board list (data/board-index/boards.csv), --recent keeps only the
+ * boards with a US or Canada job posted in the last 7 days, newest first.
+ * Those are the most useful to a job seeker.
+ */
+export function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quoted && char === '"' && line[index + 1] === '"') { cell += '"'; index += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) { cells.push(cell); cell = ""; }
+    else cell += char;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+async function boardKeys(path: string): Promise<string[]> {
+  const text = await readFile(path, "utf8");
+  if (!path.endsWith(".csv")) return (JSON.parse(text) as { boards: string[] }).boards;
+  const [header, ...lines] = text.trim().split("\n");
+  const columns = header.split(",");
+  const at = (name: string) => columns.indexOf(name);
+  const rows = lines.map(splitCsvLine).filter((cells) => Number(cells[at("us_ca_jobs")]) > 0);
+  const kept = args.includes("--recent") ? rows.filter((cells) => Number(cells[at("us_ca_new_7d")]) > 0) : rows;
+  kept.sort((a, b) => (b[at("newest_posted")] || "").localeCompare(a[at("newest_posted")] || ""));
+  return kept.map((cells) => `${cells[at("provider")]}:${cells[at("board")]}`);
+}
+
+const keys = await boardKeys(file);
 const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
