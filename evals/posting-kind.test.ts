@@ -55,3 +55,32 @@ test("posting_kind filter: the postings list asks for real roles, 'pitch' for th
   assert.doesNotMatch(buildJobSearchSql(parseJobSearch(new URLSearchParams()), "jobs.id").countSql, /posting_kind/);
   assert.throws(() => parseJobSearch(new URLSearchParams({ posting_kind: "ghost" })), /posting_kind must be one of/);
 });
+
+// The deploy runs 0030 by hand (wrangler d1 execute --file) on the live
+// database, before the Worker starts. It must work alone on the old schema.
+test("migration 0030 runs alone on the old jobs table and swaps the search index", async (t) => {
+  const { readFile } = await import("node:fs/promises");
+  const { Miniflare } = await import("miniflare");
+  const { JOBS_SEARCH_INDEX } = await import("../lib/job-search");
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "m0030" } });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  const columns = /ON jobs\(([^)]+)\)/.exec(JOBS_SEARCH_INDEX)![1].split(",").map((name) => name.trim())
+    .filter((name) => name !== "id" && name !== "posting_kind");
+  await db.batch([
+    db.prepare(`CREATE TABLE jobs (id TEXT PRIMARY KEY, ${columns.join(", ")}, description TEXT)`),
+    db.prepare(`CREATE INDEX jobs_search_idx ON jobs(${["status", "published_at", "id", ...columns.slice(2)].join(", ")})`),
+    db.prepare("INSERT INTO jobs (id, status, title) VALUES ('j1', 'verified_open', 'General Application')"),
+  ]);
+  const statements = (await readFile("drizzle/0030_posting_kind.sql", "utf8")).split("--> statement-breakpoint")
+    .map((sql) => sql.trim()).filter(Boolean);
+  for (const sql of statements) await db.prepare(sql).run();
+  const indexes = (await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='jobs'").all<{ name: string }>())
+    .results.map((row) => row.name);
+  assert.ok(indexes.includes("jobs_search_v2_idx"));
+  assert.ok(!indexes.includes("jobs_search_idx"));
+  assert.deepEqual(await db.prepare("SELECT posting_kind AS kind, posting_kind_version AS version FROM jobs").first(), { kind: "role", version: 0 });
+  // The index in the file is the one the code checks for and plans on.
+  const fileIndex = statements.find((sql) => sql.startsWith("CREATE INDEX"))!.replace(/[`\s;]/g, "");
+  assert.equal(fileIndex, JOBS_SEARCH_INDEX.replace(/[`\s;]/g, ""));
+});

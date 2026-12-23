@@ -34,7 +34,7 @@ test("a search reads the search index, never the job rows with the posting text"
       assert.ok(jobs.length === 1 && /COVERING INDEX jobs_search_v2_idx/.test(jobs[0]), `${JSON.stringify(request)}: ${steps.join(" | ")}`);
     }
   }
-  assert.ok((await readFile("drizzle/0029_posting_kind.sql", "utf8")).replace(/[`\s]/g, "").includes(`jobs_search_v2_idx`));
+  assert.ok((await readFile("drizzle/0030_posting_kind.sql", "utf8")).replace(/[`\s]/g, "").includes(`jobs_search_v2_idx`));
 });
 
 // Each term once repeated the whole clean-up of the job text; 12 terms took 1.8 s on 51,000 jobs.

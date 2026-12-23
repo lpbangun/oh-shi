@@ -20,6 +20,10 @@ test("readiness probe names every jobs column and late table the bootstrap adds"
   const lateColumns = columns.slice(columns.indexOf("description"));
   assert.ok(lateColumns.length >= 5, "column list not parsed");
   for (const column of lateColumns) assert.ok(probed.has(column), `probe misses jobs.${column}`);
+  for (const column of ["posting_kind", "posting_kind_version"]) {
+    assert.ok(lateColumns.includes(column), `bootstrap misses jobs.${column}`);
+    assert.ok(probed.has(column), `probe misses jobs.${column}`);
+  }
 
   for (const table of ["job_vectors", "ai_free_usage", "old_job_links"]) {
     assert.match(source, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
