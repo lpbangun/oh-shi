@@ -119,3 +119,36 @@ test("the off switch, the text that is read, and the mix of two rankings", () =>
   assert.ok(text.length < 1_100);
   assert.deepEqual(mixRankings(["a", "b"], ["b", "c"]).map((job) => job.id), ["b", "a", "c"]);
 });
+
+// Above 20,000 open jobs the first version read the numbers of only some jobs, and fell back to words.
+test("a site with more jobs than one page of numbers is searched in full", async (t) => {
+  const db = await openDatabase(t);
+  const { model } = fakeModel();
+  await indexJobVectors(db, model, 10);
+  // 6,000 jobs that are closer to the wish than carbon-sf, all in Boston.
+  const perfect = btoa(String.fromCharCode(127) + String.fromCharCode(0).repeat(383));
+  const many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<6000)";
+  await db.batch([
+    db.prepare(`${many} INSERT INTO jobs SELECT 'bulk-'||i, 'c', 'Engineer', '', 'Other', 'Boston', 'Full-time', 'verified_open',
+      '2026-12-22T00:00:00.000Z', '2026-12-21T00:00:00.000Z' FROM n`),
+    db.prepare(`${many} INSERT INTO job_vectors (job_id, source_key, vector) SELECT 'bulk-'||i, '1:0:Engineer', ? FROM n`).bind(perfect),
+  ]);
+  let reads = 0;
+  const counted = new Proxy(db, { get(target, key) {
+    if (key === "prepare") return (sql: string) => { if (/FROM job_vectors/.test(sql)) reads += 1; return target.prepare(sql); };
+    const value = target[key as keyof D1Database];
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const cache = {};
+  const search = async (filters: Record<string, string>) => (await searchByMeaning({
+    database: counted, model, wish: "climate", cache,
+    words: parseJobSearch(new URLSearchParams({ q: "climate", ...filters })), limits: parseJobSearch(new URLSearchParams(filters)),
+    plan: async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns),
+  }))?.jobs ?? [];
+  // Two searches at the same moment share one load: 6,004 jobs, so two pages.
+  const [boston, sanFrancisco] = await Promise.all([search({ location: "Boston" }), search({ location: "San Francisco" })]);
+  assert.equal(reads, 2);
+  assert.equal(boston.filter((job) => job.id.startsWith("bulk-")).length, 100);
+  // Its rank is below the 2,000 closest jobs, so only the filtered list can find it.
+  assert.deepEqual(sanFrancisco, [{ id: "carbon-sf", matchedBy: "meaning" }]);
+});

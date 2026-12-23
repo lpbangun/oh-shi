@@ -40,9 +40,14 @@ export function normalizeWords(value: string) {
 
 /** SQL twin of normalizeWords, padded so a term can match on word starts. */
 export function normalizedSql(expression: string) {
+  return spacedSql(`LOWER(${expression})`);
+}
+
+/** The second half of normalizedSql, for text that is in lower case already. */
+function spacedSql(lowered: string) {
   const replaced = PUNCTUATION.reduce(
     (sql, mark) => `REPLACE(${sql}, '${mark === "'" ? "''" : mark}', ' ')`,
-    `LOWER(${expression})`
+    lowered
   );
   return `(' ' || REPLACE(REPLACE(${replaced}, '  ', ' '), '  ', ' ') || ' ')`;
 }
@@ -101,13 +106,26 @@ function groupsSql(haystack: string, alternatives: QueryAlternative[]) {
   ).join(" AND ")})`).join(" OR ");
 }
 
-export function matchSql(haystack: string, alternatives: QueryAlternative[]) {
-  return `(${groupsSql(haystack, alternatives)})`;
+const longestWord = (term: string) =>
+  term.trim().split(" ").reduce((longest, word) => (word.length > longest.length ? word : longest), "");
+
+/**
+ * Whether a job's text holds the words. Written so that each job costs little:
+ * one test for the longest word of each term drops nearly every job, and only
+ * the rest get the slow clean-up of their punctuation. LIMIT 1 keeps SQLite from
+ * copying the text expression into every term, which made a search with 12
+ * terms 10 times slower.
+ */
+export function matchSql(text: string, alternatives: QueryAlternative[]) {
+  const roughly = alternatives.map((alternative) => ({ ...alternative, groups: alternative.groups.map((terms) => terms.map(longestWord)) }));
+  return `EXISTS (SELECT 1 FROM (SELECT LOWER(${text}) AS lowered LIMIT 1) WHERE (${groupsSql("lowered", roughly)})
+    AND EXISTS (SELECT 1 FROM (SELECT ${spacedSql("lowered")} AS words LIMIT 1) WHERE ${groupsSql("words", alternatives)}))`;
 }
 
 /** 0: the words are the company's name. 1: the title holds them exactly. 2: it holds all ideas. 3: other fields matched. */
 export function rankSql(title: string, companyName: string, alternatives: QueryAlternative[]) {
-  const company = alternatives.map(({ phrase }) => `${companyName} = ${literal(` ${phrase} `)}`).join(" OR ");
-  const exact = alternatives.map(({ phrase }) => `instr(${title}, ${literal(` ${phrase}`)}) > 0`).join(" OR ");
-  return `CASE WHEN ${company} THEN 0 WHEN ${exact} THEN 1 WHEN ${groupsSql(title, alternatives)} THEN 2 ELSE 3 END`;
+  const company = alternatives.map(({ phrase }) => `company_words = ${literal(` ${phrase} `)}`).join(" OR ");
+  const exact = alternatives.map(({ phrase }) => `instr(title_words, ${literal(` ${phrase}`)}) > 0`).join(" OR ");
+  return `(SELECT CASE WHEN ${company} THEN 0 WHEN ${exact} THEN 1 WHEN ${groupsSql("title_words", alternatives)} THEN 2 ELSE 3 END
+    FROM (SELECT ${normalizedSql(title)} AS title_words, ${normalizedSql(companyName)} AS company_words LIMIT 1))`;
 }

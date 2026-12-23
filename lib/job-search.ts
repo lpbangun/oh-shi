@@ -310,8 +310,8 @@ const ORDER_BY: Record<JobSort, string> = {
   listed_oldest: "jobs.first_seen_at ASC, jobs.id ASC",
 };
 
-const SEARCH_TEXT = normalizedSql(`jobs.title || ' ' || companies.name || ' ' || jobs.role_family || ' ' ||
-  jobs.location || ' ' || jobs.employment_type || ' ' || companies.sector || ' ' || companies.industry`);
+const SEARCH_TEXT = `jobs.title || ' ' || companies.name || ' ' || jobs.role_family || ' ' ||
+  jobs.location || ' ' || jobs.employment_type || ' ' || companies.sector || ' ' || companies.industry`;
 
 const companyKey = (value: string) => value.toLowerCase()
   .replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "")
@@ -452,9 +452,11 @@ export function buildJobSearchSql(
   const from = " FROM jobs CROSS JOIN companies ON companies.id=jobs.company_id";
   // Only these orders rank by relevance; any other sort is kept as asked.
   const ranked = ["signal", "newest_match"].includes(input.sort) && input.rankText ? parseQueryMatch(input.rankText) : [];
-  const rank = ranked.length ? rankSql(normalizedSql("jobs.title"), normalizedSql("companies.name"), ranked) : null;
+  const rank = ranked.length ? rankSql("jobs.title", "companies.name", ranked) : null;
   return {
     countSql: `SELECT COUNT(*) AS total${from}${predicate}`,
+    /** The ids alone, in no order. It always has a WHERE, so a caller can add to it. */
+    idsSql: `SELECT jobs.id${from}${predicate}`,
     dataSql: `SELECT ${columns}${from}${predicate} ORDER BY ${rank ? `${rank}, ` : ""}${ORDER_BY[input.sort]} LIMIT ? OFFSET ?`,
     bindings,
   };

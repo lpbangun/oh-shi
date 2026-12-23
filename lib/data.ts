@@ -1230,27 +1230,43 @@ export async function completeRefreshRun<T>(
   }
 }
 
-export async function listCompanies(): Promise<Company[]> {
+/** All companies, or only those with these ids. */
+export async function listCompanies(ids?: string[]): Promise<Company[]> {
   await ensureDatabase();
+  const read = <T>(sql: (only: (column: string) => string) => string) => {
+    const statement = env.DB.prepare(sql((column) => ids ? `${column} IN (SELECT value FROM json_each(?))` : "1"));
+    return (ids ? statement.bind(JSON.stringify(ids)) : statement).all<T>();
+  };
   const [result, investors, providers, discovered, boardStatus] = await Promise.all([
-    env.DB.prepare(
-    `SELECT ${companyColumns} FROM companies ORDER BY hiring_score DESC, name ASC`
-    ).all<Company>(),
-    env.DB.prepare(`SELECT ci.company_id as companyId, i.name
+    read<Company>((only) => `SELECT ${companyColumns} FROM companies WHERE ${only("id")} ORDER BY hiring_score DESC, name ASC`),
+    read<{ companyId: string; name: string }>((only) => `SELECT ci.company_id as companyId, i.name
       FROM company_investors ci JOIN investor_sources i ON i.id=ci.investor_source_id
-      ORDER BY i.name`).all<{ companyId: string; name: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, provider FROM company_sources
-      WHERE enabled=1 ORDER BY provider`).all<{ companyId: string; provider: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, MIN(first_discovered_at) as firstDiscoveredAt
-      FROM company_sources GROUP BY company_id`).all<{ companyId: string; firstDiscoveredAt: string }>(),
-    companyDiscoveryStatuses(env.DB),
+      WHERE ${only("ci.company_id")} ORDER BY i.name`),
+    read<{ companyId: string; provider: string }>((only) => `SELECT company_id as companyId, provider FROM company_sources
+      WHERE enabled=1 AND ${only("company_id")} ORDER BY provider`),
+    read<{ companyId: string; firstDiscoveredAt: string }>((only) => `SELECT company_id as companyId,
+      MIN(first_discovered_at) as firstDiscoveredAt FROM company_sources WHERE ${only("company_id")} GROUP BY company_id`),
+    companyDiscoveryStatuses(env.DB, ids),
   ]);
+  // One pass over each list: a search per company took too long with thousands of companies.
+  const namesOf = (rows: Array<{ companyId: string; name: string }>) => {
+    const byCompany = new Map<string, string[]>();
+    for (const row of rows) {
+      const names = byCompany.get(row.companyId);
+      if (names) names.push(row.name);
+      else byCompany.set(row.companyId, [row.name]);
+    }
+    return byCompany;
+  };
+  const investorsOf = namesOf(investors.results);
+  const providersOf = namesOf(providers.results.map((row) => ({ companyId: row.companyId, name: row.provider })));
+  const discoveredAt = new Map(discovered.results.map((row) => [row.companyId, row.firstDiscoveredAt]));
   return result.results.map((company) => ({
     ...company,
     discoveryStatus: deriveDiscoveryStatus(boardStatus.byCompany.get(company.id) || []),
-    investors: investors.results.filter((item) => item.companyId === company.id).map((item) => item.name),
-    providers: providers.results.filter((item) => item.companyId === company.id).map((item) => item.provider),
-    firstDiscoveredAt: discovered.results.find((item) => item.companyId === company.id)?.firstDiscoveredAt || null,
+    investors: investorsOf.get(company.id) || [],
+    providers: providersOf.get(company.id) || [],
+    firstDiscoveredAt: discoveredAt.get(company.id) || null,
   }));
 }
 
@@ -1296,7 +1312,9 @@ async function readJobSearchPlan(input: JobSearchInput, columns: string) {
   const place = findPlace(input.location);
   const [locations, companies] = await Promise.all([
     country || place ? distinctLocations() : [],
-    input.excludeCompanies.length ? listCompanies() : [],
+    input.excludeCompanies.length
+      ? env.DB.prepare("SELECT id, name, slug, domain FROM companies").all<Pick<Company, "id" | "name" | "slug" | "domain">>().then((rows) => rows.results)
+      : [],
   ]);
   const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
   const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
@@ -1328,12 +1346,10 @@ export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult
   }
   let attached: Job[] = [];
   if (page.length) {
-    // Only the jobs of this page are read in full.
-    const [rows, companies] = await Promise.all([
-      env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?))`)
-        .bind(JSON.stringify(page.map((job) => job.id))).all<Job>(),
-      listCompanies(),
-    ]);
+    // Only the jobs of this page and their companies are read in full.
+    const rows = await env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(page.map((job) => job.id))).all<Job>();
+    const companies = await listCompanies([...new Set(rows.results.map((job) => job.companyId))]);
     const byId = new Map(rows.results.map((job) => [job.id, job]));
     attached = attachCompaniesToJobs(page.flatMap(({ id }) => byId.get(id) || []), companies);
   }
@@ -1660,7 +1676,7 @@ export async function getCompanyById(id: string): Promise<Company | null> {
     .bind(id)
     .first<Company>();
   if (!company) return null;
-  const { byCompany } = await companyDiscoveryStatuses(env.DB);
+  const { byCompany } = await companyDiscoveryStatuses(env.DB, [company.id]);
   const boards = byCompany.get(company.id) || [];
   return { ...company, discoveryStatus: deriveDiscoveryStatus(boards), boards };
 }

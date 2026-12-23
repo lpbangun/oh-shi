@@ -36,3 +36,9 @@ test("a search reads the search index, never the job rows with the posting text"
   }
   assert.ok((await readFile("drizzle/0028_jobs_search_index.sql", "utf8")).replace(/[`\s]/g, "").includes(`jobs_search_idx`));
 });
+
+// Each term once repeated the whole clean-up of the job text; 12 terms took 1.8 s on 51,000 jobs.
+test("a search cleans up the text of a job once, however many words it has", () => {
+  const cleanUps = (q: string) => buildJobSearchSql(parseJobSearch(new URLSearchParams({ q, sort: "newest_match" })), "jobs.id").dataSql.split("REPLACE(").length;
+  assert.equal(cleanUps("recruiter or talent partner or sales development representative or designer"), cleanUps("chief of staff"));
+});
