@@ -27,4 +27,5 @@ jobs:
       - name: Check the live site and the scheduled jobs
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          WATCH_REPORT_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: node scripts/health/pipeline-watch.mjs

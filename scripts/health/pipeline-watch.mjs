@@ -73,7 +73,8 @@ async function main() {
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  if (problems.length) process.exit(1);
+  // On a pull request this is a test of the script: report, do not fail.
+  if (problems.length && process.env.WATCH_REPORT_ONLY !== "1") process.exit(1);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();
