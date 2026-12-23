@@ -14,7 +14,7 @@
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
  *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (100),
- *   LOOKUP_DAYS (100), RADAR_CACHE_DIR (.radar-cache)
+ *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (18000: search gets slow above about 20,000), RADAR_CACHE_DIR (.radar-cache)
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -28,7 +28,7 @@ import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
 import { htmlToText } from "../../lib/radar/free-check/text";
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
-import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupFinding, type LookupRaise, type LookupState } from "../../lib/radar/raise-lookup-plan";
+import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupFinding, type LookupRaise, type LookupState } from "../../lib/radar/raise-lookup-plan";
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
 import { loadYcDirectory, makeContext, nodeAdapters, pool, summary, writeReport, ycIdentity } from "../sources/shared";
 
@@ -135,6 +135,9 @@ async function api<T>(pathname: string, body?: unknown): Promise<T> {
 
 const stateFile = () => path.join(env.RADAR_CACHE_DIR || ".radar-cache", "raise-lookup.json");
 
+/** Open jobs that the site can still take before the cap. */
+let jobRoom = Number.POSITIVE_INFINITY;
+
 async function loadDaily(state: LookupState) {
   if (!baseUrl || !env.OH_SHI_INGEST_TOKEN) throw new Error("Set OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN.");
   // A run with no search would mark every raise as "no website" for two weeks.
@@ -147,11 +150,15 @@ async function loadDaily(state: LookupState) {
     if (offset !== null) await sleep(500);
   }
   const live = new Set<string>();
+  let openJobs = 0;
   for (let offset = 0; ; offset += 1_000) {
-    const { rows } = await api<{ rows: Array<{ domain: string }> }>(`/api/internal/radar/context?part=companies&limit=1000&offset=${offset}`);
-    for (const row of rows) live.add(registrableDomain(row.domain));
+    const { rows } = await api<{ rows: Array<{ domain: string; openJobCount: number | null }> }>(`/api/internal/radar/context?part=companies&limit=1000&offset=${offset}`);
+    for (const row of rows) { live.add(registrableDomain(row.domain)); openJobs += Number(row.openJobCount) || 0; }
     if (rows.length < 1_000) break;
   }
+  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 18_000) - openJobs;
+  console.log(`open jobs=${openJobs}, room before the cap=${jobRoom}`);
+  if (jobRoom <= 0) return [];
   const due = raisesToLookUp(raises, live, state, Number(env.LOOKUP_LIMIT) || 100);
   console.log(`raises=${raises.length} companies on the site=${live.size} to look up today=${due.length}`);
   return due;
@@ -229,7 +236,7 @@ async function main() {
     if (result?.board || result?.structuredUrl || careers?.url) tally.careers += 1;
     if (careers?.roles.length) tally.pageRoles += 1;
     if (careers?.url && !careers.roles.length) tally.unreadCareers += 1;
-    findings.push({ raise, domain: site.domain, websiteUrl: site.websiteUrl, boardUrl: result?.board?.careersUrl || null, pageUrl: result?.structuredUrl || (pageRoles ? careers?.url || null : null) });
+    findings.push({ raise, domain: site.domain, websiteUrl: site.websiteUrl, boardUrl: result?.board?.careersUrl || null, pageUrl: result?.structuredUrl || (pageRoles ? careers?.url || null : null), jobs: result?.board?.jobs || publishable?.length || 0 });
     const row = {
       set: raise.set,
       company: raise.company_name, stored: raise.company_domain, filing: Boolean(contact), site: site.domain, reason: site.reason, proofs: site.proofs,
@@ -249,12 +256,15 @@ async function main() {
       if (storedSiteDiffers(finding)) console.log(`CHECK ${finding.raise.company_name}: the raise has ${finding.raise.company_domain}, the proof points to ${finding.domain}`);
     }
     if (write) {
-      const outcomes = await send(findings);
+      // Stop at the job cap. A company left out keeps no mark, so a later run takes it.
+      const sent = withinJobRoom(findings, jobRoom);
+      if (sent.length < findings.length) console.log(`::warning title=Raise lookup::${findings.length - sent.length} companies not sent: the open job cap is reached`);
+      const outcomes = await send(sent);
       const counts: Record<string, number> = {};
       for (const outcome of outcomes.values()) counts[outcome.split(":")[0]] = (counts[outcome.split(":")[0]] || 0) + 1;
       // Saved only after the site has the results, so a failed run is done again.
       const searchBroken = searchErrors.size > 0 && tally.site === 0;
-      if (!searchBroken) for (const { raise, domain } of findings) {
+      if (!searchBroken) for (const { raise, domain } of sent) {
         state[raise.id] = { at: new Date().toISOString(), tries: (state[raise.id]?.tries || 0) + 1, outcome: domain ? outcomes.get(domain) || "no_roles_found" : "no_website" };
       }
       await mkdir(path.dirname(stateFile()), { recursive: true });

@@ -38,7 +38,7 @@ export function raisesToLookUp(raises: LookupRaise[], liveDomains: Set<string>, 
     .slice(0, limit);
 }
 
-export type LookupFinding = { raise: LookupRaise; domain: string | null; websiteUrl: string | null; boardUrl: string | null; pageUrl: string | null };
+export type LookupFinding = { raise: LookupRaise; domain: string | null; websiteUrl: string | null; boardUrl: string | null; pageUrl: string | null; jobs?: number };
 
 /** The site a raise already has is never replaced: a different proven site is reported for a person to check. */
 export const storedSiteDiffers = ({ raise, domain }: LookupFinding) =>
@@ -55,4 +55,15 @@ export function domainRecord(finding: LookupFinding) {
 export function boardResult(finding: LookupFinding) {
   if (!domainRecord(finding) || (!finding.boardUrl && !finding.pageUrl)) return null;
   return { domain: finding.domain as string, evidenceUrls: finding.boardUrl ? [finding.boardUrl] : [], structuredUrl: finding.boardUrl ? null : finding.pageUrl, pages: [], error: null };
+}
+
+/** Leaves out the companies whose jobs would take the site over its open job cap. */
+export function withinJobRoom(findings: LookupFinding[], room: number) {
+  let used = 0;
+  return findings.filter((finding) => {
+    const jobs = boardResult(finding) ? finding.jobs || 0 : 0;
+    if (used + jobs > room) return false;
+    used += jobs;
+    return true;
+  });
 }

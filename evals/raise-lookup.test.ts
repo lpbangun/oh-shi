@@ -3,7 +3,7 @@ import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage } from "../lib/careers-page-roles";
 import { guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
-import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupRaise } from "../lib/radar/raise-lookup-plan";
+import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
 <relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
@@ -166,4 +166,10 @@ test("a guessed site for a Form D raise needs a fact from the filing", async () 
   const story = { title: "Loop Data raises $3.1M", url: "https://news.example/loop-data-raises", snippet: "Loop Data raised funding for scanner websites security monitoring vulnerability protection hosting audits." };
   const out = await findCompanySite(raise({ companyName: "Loop Data, Inc.", contact: { city: "AUSTIN", state: "TX", phone: "", people: ["Ann Lee"] } }), { fetcher, search: async () => [story] });
   assert.equal(out.domain, null);
+});
+
+test("the daily run stops at the open job cap", () => {
+  const finding = (id: string, jobs: number) => ({ raise: { id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", evidence: ["https://news.example/a"] },
+    domain: `${id}.ai`, websiteUrl: `https://${id}.ai/`, boardUrl: `https://jobs.ashbyhq.com/${id}`, pageUrl: null, jobs });
+  assert.deepEqual(withinJobRoom([finding("a", 6), finding("b", 5), finding("c", 4)], 10).map((item) => item.raise.id), ["a", "c"]);
 });
