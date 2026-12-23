@@ -151,7 +151,7 @@ async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
  * website the employer entered. A matching website is the strongest evidence a
  * non-domain slug belongs to this company.
  */
-async function ashbyOrganization(slug: string, fetcher: typeof fetch) {
+export async function ashbyOrganization(slug: string, fetcher: typeof fetch) {
   try {
     const response = await fetcher(
       "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName",

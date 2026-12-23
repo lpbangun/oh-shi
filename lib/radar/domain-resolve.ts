@@ -11,6 +11,7 @@
 import { registrableDomain } from "../domain-registry";
 import { boundedText, discardResponseBody, PublicWebSession } from "../public-web";
 import { inUsCanada, type RaiseRecord } from "./raises";
+import { ashbyOrganization } from "../ats-slug-probe";
 
 export const RESOLVER_USER_AGENT = "OH-SHI/1.0 radar-domain-resolver (+https://ohshi.work/about)";
 export const RESOLVE_TIMEOUT_MS = 8_000;
@@ -236,6 +237,40 @@ export async function resolveRaiseDomain(
     }
   }
   return { domain: null, websiteUrl: null, method: null, tried };
+}
+
+/** Pure: the Ashby board slugs a company name most often uses ("Acme Robotics" -> acmerobotics, acme-robotics, acme). */
+export function ashbyNameSlugs(companyName: string) {
+  const { base, core } = distinctiveName(companyName);
+  const out = [base.join(""), base.join("-"), core.join("")].filter((slug) => slug.length >= 3 && slug.length <= 40);
+  return [...new Set(out)].slice(0, 3);
+}
+
+/**
+ * When no guessed domain works (notion.so, a .xyz, a renamed brand), the
+ * company's own Ashby board may name its website. Accepted only when the
+ * organization's name names the company; the caller still verifies the
+ * homepage. At most three small public requests, no cost.
+ */
+export async function ashbyWebsiteForName(
+  companyName: string,
+  fetcher: typeof fetch,
+  lookup: typeof ashbyOrganization = ashbyOrganization,
+): Promise<string | null> {
+  for (const slug of ashbyNameSlugs(companyName)) {
+    const organization = await lookup(slug, fetcher);
+    if (!organization?.website || !organization.name) continue;
+    if (!textNamesCompany(organization.name, companyName)) continue;
+    const website = /^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`;
+    try {
+      const host = new URL(website).hostname;
+      if (!host || NOT_COMPANY_HOST.test(host)) continue;
+      return `https://${host}/`;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /** Raises worth a lookup: no domain, US/Canada, confidence >= 70, newest first, one per company. */
