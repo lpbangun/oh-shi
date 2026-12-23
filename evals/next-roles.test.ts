@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { afterRaise } from "@/lib/radar/after-raise";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
@@ -159,4 +160,17 @@ test("a frozen forecast cannot be changed later in the week, and old rows read a
   assert.deepEqual((await latestNextRoleScores(db)).map((row) => row.score), [score]);
   assert.equal(readNextRoles('{"basis":"round","sampleSize":9,"roles":[{"role":"Marketing","share":0.4}]}'), null);
   assert.equal(readNextRoles(JSON.stringify(forecastNextRoles(jobs, "", new Date("2026-10-05T00:00:00Z"))))?.status, "forecast");
+});
+
+test("the usual roles after a raise need a stated round and a recent date, and use the forecast types", () => {
+  const now = new Date("2026-12-23T12:00:00Z");
+  const raise = { roundType: "series_a", roundInferred: false, announcedOn: "2026-12-01" };
+  assert.equal(afterRaise(raise, now)?.companies, 35);
+  assert.equal(afterRaise({ ...raise, roundInferred: true }, now), null);
+  assert.equal(afterRaise({ ...raise, roundType: "unknown" }, now), null);
+  assert.equal(afterRaise({ ...raise, announcedOn: "2026-08-01" }, now), null);
+  for (const roundType of ["seed", "series_a", "series_b", "series_c"]) {
+    const { companies, posted } = afterRaise({ ...raise, roundType }, now)!;
+    assert.ok(posted.every(([role, count]) => NEXT_ROLES.includes(role) && count <= companies));
+  }
 });

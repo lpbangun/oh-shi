@@ -10,6 +10,7 @@ import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
+import { afterRaise } from "@/lib/radar/after-raise";
 import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
 import "../../home/longopen.css";
@@ -236,6 +237,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
   const hasExpected = Boolean(expected && expected.status !== "no_recent_raise" && (window || expected.status === "hiring"));
   const hasPosting = Boolean(posting && posting.receipts?.length);
   const hasForecast = nextRoles?.status === "forecast";
+  const similar = afterRaise(raise, new Date());
   if (!raise && !hasExpected && !hasForecast && !hasPosting) return null;
   return (
     <section className="rb-outlook" aria-labelledby="hiring-outlook-heading">
@@ -254,6 +256,15 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
             </p>
+          </div>
+        ) : null}
+        {raise && similar ? (
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Usual after a {roundLabel(raise.roundType)} raise</span>
+            <ul>
+              {similar.posted.map(([role, companies]) => <li key={role}><b>{role}</b>: {companies} of {similar.companies} companies</li>)}
+            </ul>
+            <p className="a-small">Types of role that other startups posted in the 30 days after this round. Small sample. This is not a forecast for this company.</p>
           </div>
         ) : null}
         {hasExpected && expected ? (

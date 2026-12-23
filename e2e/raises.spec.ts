@@ -28,7 +28,7 @@ test.describe("raise radar pages", () => {
     expect((await post(request, "raises", [
       raise({}),
       raise({ companyName: "Late Stage Labs", companyDomain: "latestage.example.com", roundType: "series_c", amountUsd: 90_000_000, announcedOn: daysAgo(3) }),
-      raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10), roundInferred: true }),
+      raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10) }),
       raise({ companyName: "Old Money Inc", companyDomain: "oldmoney.example.com", announcedOn: daysAgo(60) }),
     ])).status()).toBe(202);
     expect((await post(request, "trackers", [{
@@ -64,6 +64,7 @@ test.describe("raise radar pages", () => {
     const outlook = page.getByRole("region", { name: "Hiring outlook" });
     await expect(outlook).toBeVisible();
     await expect(outlook).toContainText("Posting health");
+    await expect(outlook).toContainText("Usual after a Series A raise");
     await expect(outlook).toContainText("Open more than 90 days");
     await expect(outlook.getByRole("heading", { name: "Most probable next types of role" })).toBeVisible();
     await expect(outlook.locator(".nr-row")).toHaveCount(3);
