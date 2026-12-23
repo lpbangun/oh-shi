@@ -61,7 +61,13 @@ def text(h):
 def site_jobs(include_closed=True):
     s, b, _ = get(SITE + "/exports/jobs.jsonl", timeout=600)
     if s == 200:
-        return [json.loads(l) for l in b.splitlines() if l.strip()]
+        J = [json.loads(l) for l in b.splitlines() if l.strip()]
+        cs, cov = getj(SITE + "/api/v1/coverage")
+        want = ((cov or {}).get("data") or {}).get("verifiedOpenJobs")
+        got = sum(1 for j in J if j.get("status") == "verified_open")
+        if want is None or got >= want:
+            return J
+        print(f"jobs export incomplete: {got} open lines vs coverage {want}; using paginated API", flush=True)
     print(f"jobs export returned {s}; falling back to paginated /api/v1/jobs", flush=True)
     out = []
     for status in (["verified_open", "verified_closed"] if include_closed else ["verified_open"]):
