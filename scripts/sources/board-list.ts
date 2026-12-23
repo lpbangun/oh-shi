@@ -6,7 +6,7 @@
  * board names come from the lists; every count is from our own check.
  *
  * Usage:
- *   npx tsx scripts/sources/board-list.ts <folder> [--lists <folder>] [--commoncrawl <file>] [--live <url>] [--old-links <file>] [--startups <file>] [--limit N] [--guess-limit N] [--jobs-out <file>]
+ *   npx tsx scripts/sources/board-list.ts <folder> [--lists <folder>] [--commoncrawl <file>] [--live <url>] [--old-links <file>] [--startups <file>] [--limit N] [--guess-limit N] [--website-limit N] [--jobs-out <file>]
  * <folder> holds boards.csv (created when missing), changes.csv, guesses.csv,
  * boards.json and summary.json. --lists holds one clone per entry of LISTS, by
  * its id. --old-links is data/old-job-links.jsonl.gz (boards of the first OH SHI
@@ -24,9 +24,11 @@ import {
   applyAnswer, BOARD_LIST_PROVIDERS, boardListKey, fromCsv, isDue, mergeSource, parseCsv, summarizeJobs, toCsv,
   type BoardAnswer, type BoardChange, type BoardListProvider, type BoardRow,
 } from "../../lib/board-list";
+import { websiteFromJobText } from "../../lib/board-website";
+import { registrableDomain } from "../../lib/domain-registry";
 
 /** Lists whose licence lets anyone reuse and republish the board names, with credit. */
-const LISTS: Array<{ id: string; files: string[]; provider?: string; board: string; name?: string }> = [
+const LISTS: Array<{ id: string; files: string[]; provider?: string; board: string; name?: string; website?: string }> = [
   // https://github.com/storesignalhq/ats-job-boards, CC BY 4.0
   { id: "storesignal", files: ["boards.csv"], provider: "ats", board: "slug", name: "company_name" },
   // https://github.com/veresk06/open-ats-feed, data in the public domain
@@ -34,7 +36,7 @@ const LISTS: Array<{ id: string; files: string[]; provider?: string; board: stri
   // https://github.com/kalil0321/ats-scrapers, MIT
   { id: "stapply", files: BOARD_LIST_PROVIDERS.map((provider) => `ats-companies/${provider}.csv`), board: "slug", name: "name" },
   // https://github.com/mrvishal2k2/ats-job-hunter, Apache 2.0
-  { id: "ats-job-hunter", files: BOARD_LIST_PROVIDERS.map((provider) => `ats/${provider}.csv`), board: "slug", name: "company_name" },
+  { id: "ats-job-hunter", files: BOARD_LIST_PROVIDERS.map((provider) => `ats/${provider}.csv`), board: "slug", name: "company_name", website: "domain" },
 ];
 
 const USER_AGENT = "OH-SHI-discovery/1.0";
@@ -64,7 +66,7 @@ const rows = fromCsv(previous);
 const firstRun = rows.size === 0;
 const changes: BoardChange[] = [];
 
-function merge(source: string, entries: Array<{ provider: string; board: string; name?: string }>) {
+function merge(source: string, entries: Array<{ provider: string; board: string; name?: string; website?: string }>) {
   const added = mergeSource(rows, source, entries, today);
   console.log(`${source}: ${entries.length} entries, ${added.length} new boards.`);
   // The first run is the baseline; it does not mean that 16,000 boards opened today.
@@ -92,7 +94,7 @@ if (lists) {
     for (const file of list.files) {
       const provider = file.split("/").pop()?.replace(/\.csv$/, "") || "";
       for (const row of parseCsv(await readFile(join(lists, list.id, file), "utf8"))) {
-        entries.push({ provider: list.provider ? row[list.provider] : provider, board: decode(row[list.board] || ""), name: list.name ? row[list.name] : "" });
+        entries.push({ provider: list.provider ? row[list.provider] : provider, board: decode(row[list.board] || ""), name: list.name ? row[list.name] : "", website: list.website ? registrableDomain(row[list.website] || "") : "" });
       }
     }
     merge(list.id, entries);
@@ -197,6 +199,48 @@ await save();
 await Promise.all(BOARD_LIST_PROVIDERS.map(checkProvider));
 await save();
 
+// Ashby has the website on its own board page. For the others, read the job text
+// once. Greenhouse sends all texts in one answer, so large boards are left out.
+const websiteLimit = Number(option("--website-limit") ?? 500);
+async function readJson(url: string) {
+  const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!response?.ok) { await response?.body?.cancel(); return null; }
+  return response.json().catch(() => null) as Promise<unknown>;
+}
+async function findWebsite(row: BoardRow) {
+  const id = encodeURIComponent(row.board);
+  let name = row.name;
+  let texts: string[];
+  if (row.provider === "lever") {
+    const jobs = await readJson(`${ENDPOINT.lever(id)}&limit=5`) as Array<{ description?: string; additional?: string }> | null;
+    if (!Array.isArray(jobs)) return;
+    texts = jobs.map((job) => `${job.description || ""} ${job.additional || ""}`);
+  } else {
+    const board = await readJson(`https://boards-api.greenhouse.io/v1/boards/${id}`) as { name?: string; content?: string } | null;
+    const all = await readJson(`${ENDPOINT.greenhouse(id)}?content=true`) as { jobs?: Array<{ content?: string }> } | null;
+    if (!board || !Array.isArray(all?.jobs)) return;
+    name = board.name || name;
+    texts = [board.content || "", ...all.jobs.slice(0, 15).map((job) => job.content || "")];
+  }
+  const website = websiteFromJobText(texts, [row.board, name]);
+  Object.assign(row, { website, websiteFrom: website ? "job_text" : "none" });
+}
+let websitesAsked = 0;
+await Promise.all((["greenhouse", "lever"] as const).map(async (provider) => {
+  const open = [...rows.values()].filter((row) => row.provider === provider && row.status === "hiring" && !row.websiteFrom && row.usCaJobs <= 100).slice(0, websiteLimit);
+  const pending = new Set<Promise<void>>();
+  for (const [index, row] of open.entries()) {
+    if (pending.size >= 4) await Promise.race(pending);
+    const job = findWebsite(row).finally(() => pending.delete(job));
+    pending.add(job);
+    websitesAsked += 1;
+    if (index % 250 === 249) { console.log(`${provider} websites: ${index + 1} of ${open.length}`); await save(); }
+    await sleep(provider === "greenhouse" ? 2 * GAP_MS.greenhouse : GAP_MS.lever);
+  }
+  await Promise.all(pending);
+}));
+await save();
+
 // Startups that no list has a board for: ask the two providers that startups use
 // most. A name that has no board is asked again after 30 days.
 const guessFile = join(folder, "guesses.csv");
@@ -263,7 +307,8 @@ const summary = {
   usefulBoards: useful.length,
   usCaJobs: useful.reduce((sum, row) => sum + row.usCaJobs, 0),
   usCaNew7d: useful.reduce((sum, row) => sum + row.usCaNew7d, 0),
-  thisRun: { ...totals, namesAsked: guessList.length, foundByName: guessed, changes: changes.length },
+  thisRun: { ...totals, namesAsked: guessList.length, foundByName: guessed, changes: changes.length, websitesAsked },
+  websites: useful.filter((row) => row.website).length,
 };
 await writeFile(join(folder, "summary.json"), `${JSON.stringify(summary, null, 1)}\n`);
 console.log(JSON.stringify(summary, null, 1));

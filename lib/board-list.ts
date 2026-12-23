@@ -5,6 +5,7 @@
  * These are the pure rules; scripts/sources/board-list.ts does the reading.
  */
 import type { NormalizedJob } from "./ats-adapters";
+import { websiteFromJobLinks } from "./board-website";
 
 export const BOARD_LIST_PROVIDERS = ["ashby", "greenhouse", "lever"] as const;
 export type BoardListProvider = (typeof BOARD_LIST_PROVIDERS)[number];
@@ -31,10 +32,14 @@ export type BoardRow = {
   lastChecked: string;
   /** Last day the status changed between two clear answers. Empty until we see a change. */
   statusChanged: string;
+  /** The company's own domain. Empty when we do not know it. */
+  website: string;
+  /** Where the website comes from. "none": we read the job text and found no site. */
+  websiteFrom: "" | "job_links" | "list" | "job_text" | "none";
 };
 
 export type BoardAnswer =
-  | { status: "hiring" | "abroad" | "empty"; usCaJobs: number; usCaNew7d: number; newestPosted: string; name?: string }
+  | { status: "hiring" | "abroad" | "empty"; usCaJobs: number; usCaNew7d: number; newestPosted: string; name?: string; website?: string }
   | { status: "gone" }
   | { status: "failed" };
 
@@ -55,7 +60,7 @@ export function isBoardListProvider(value: string): value is BoardListProvider {
 export function mergeSource(
   rows: Map<string, BoardRow>,
   source: string,
-  entries: Iterable<{ provider: string; board: string; name?: string }>,
+  entries: Iterable<{ provider: string; board: string; name?: string; website?: string }>,
   today: string,
 ) {
   const added: BoardRow[] = [];
@@ -67,11 +72,13 @@ export function mergeSource(
     if (known) {
       if (!known.sources.includes(source)) known.sources = [...known.sources, source].sort();
       if (!known.name && entry.name) known.name = entry.name.trim();
+      if (entry.website && known.websiteFrom !== "job_links" && known.websiteFrom !== "list") Object.assign(known, { website: entry.website, websiteFrom: "list" });
       continue;
     }
     const row: BoardRow = {
       provider: entry.provider, board, name: entry.name?.trim() || "", sources: [source], status: "unchecked",
       usCaJobs: 0, usCaNew7d: 0, newestPosted: "", firstSeen: today, lastChecked: "", statusChanged: "",
+      website: entry.website || "", websiteFrom: entry.website ? "list" : "",
     };
     rows.set(key, row);
     added.push(row);
@@ -84,8 +91,10 @@ export function summarizeJobs(jobs: NormalizedJob[], total: number, now: Date): 
   if (!jobs.length) return { status: total > 0 ? "abroad" : "empty", usCaJobs: 0, usCaNew7d: 0, newestPosted: "" };
   const weekAgo = now.getTime() - 7 * 86_400_000;
   const times = jobs.map((job) => Date.parse(job.publishedAt || "")).filter((time) => Number.isFinite(time) && time <= now.getTime());
+  const website = websiteFromJobLinks(jobs.map((job) => job.canonicalUrl));
   return {
     status: "hiring",
+    ...(website ? { website } : {}),
     usCaJobs: jobs.length,
     usCaNew7d: times.filter((time) => time >= weekAgo).length,
     newestPosted: times.length ? new Date(times.reduce((a, b) => Math.max(a, b))).toISOString().slice(0, 10) : "",
@@ -104,6 +113,7 @@ export function applyAnswer(row: BoardRow, answer: BoardAnswer, today: string): 
     row.usCaNew7d = answer.usCaNew7d;
     if (answer.newestPosted) row.newestPosted = answer.newestPosted;
     if (answer.name && !row.name) row.name = answer.name;
+    if (answer.website) Object.assign(row, { website: answer.website, websiteFrom: "job_links" });
   }
   if (before === "unchecked" || before === row.status) return null;
   row.statusChanged = today;
@@ -124,7 +134,7 @@ export function isDue(row: BoardRow, today: string) {
   return (Date.parse(today) - Date.parse(row.lastChecked)) / 86_400_000 >= checkEveryDays(row);
 }
 
-const COLUMNS = ["provider", "board", "name", "sources", "status", "us_ca_jobs", "us_ca_new_7d", "newest_posted", "first_seen", "last_checked", "status_changed", "board_url"] as const;
+const COLUMNS = ["provider", "board", "name", "sources", "status", "us_ca_jobs", "us_ca_new_7d", "newest_posted", "first_seen", "last_checked", "status_changed", "website", "website_from", "board_url"] as const;
 
 export function boardUrl(provider: BoardListProvider, board: string) {
   const id = encodeURIComponent(board);
@@ -141,7 +151,7 @@ export function toCsv(rows: Iterable<BoardRow>) {
   const sorted = [...rows].sort((a, b) => a.provider.localeCompare(b.provider) || (boardListKey(a.provider, a.board) < boardListKey(b.provider, b.board) ? -1 : 1));
   const lines = sorted.map((row) => [
     row.provider, row.board, row.name, row.sources.join(" "), row.status, row.usCaJobs, row.usCaNew7d,
-    row.newestPosted, row.firstSeen, row.lastChecked, row.statusChanged, boardUrl(row.provider, row.board),
+    row.newestPosted, row.firstSeen, row.lastChecked, row.statusChanged, row.website, row.websiteFrom, boardUrl(row.provider, row.board),
   ].map(cell).join(","));
   return `${COLUMNS.join(",")}\n${lines.join("\n")}\n`;
 }
@@ -179,6 +189,7 @@ export function fromCsv(text: string) {
       status: item.status as BoardStatus, usCaJobs: Number(item.us_ca_jobs) || 0,
       usCaNew7d: Number(item.us_ca_new_7d) || 0, newestPosted: item.newest_posted, firstSeen: item.first_seen,
       lastChecked: item.last_checked, statusChanged: item.status_changed,
+      website: item.website || "", websiteFrom: (item.website_from || "") as BoardRow["websiteFrom"],
     });
   }
   return rows;

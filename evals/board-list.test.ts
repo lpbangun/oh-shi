@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAnswer, boardListKey, fromCsv, isDue, mergeSource, summarizeJobs, toCsv, type BoardRow } from "../lib/board-list";
+import { websiteFromJobLinks, websiteFromJobText } from "../lib/board-website";
 import type { NormalizedJob } from "../lib/ats-adapters";
 
 const job = (location: string, publishedAt: string | null) => ({ title: "Account Executive", location, remoteStatus: "On-site", publishedAt }) as NormalizedJob;
@@ -58,4 +59,14 @@ test("board list survives a round trip through CSV", () => {
   mergeSource(rows, "ohshi", [{ provider: "ashby", board: "acme, inc", name: 'Acme "A", Inc.' }], "2026-12-23");
   const read = fromCsv(toCsv(rows.values()));
   assert.deepEqual(read.get(boardListKey("ashby", "Acme, Inc")), rows.get("ashby:acme, inc"));
+});
+
+test("board website comes from job links or from a site with the company's name", () => {
+  assert.equal(websiteFromJobLinks(["https://careers.roblox.com/jobs/1", "https://careers.roblox.com/jobs/2"]), "roblox.com");
+  assert.equal(websiteFromJobLinks(["https://job-boards.greenhouse.io/acme/jobs/1"]), "");
+  const text = "&lt;a href=&quot;https://www.forbes.com/list&quot;&gt; and &lt;a href=&quot;https://www.wisetack.com/about&quot;&gt;";
+  assert.equal(websiteFromJobText([text], ["wisetack", "Wisetack"]), "wisetack.com");
+  assert.equal(websiteFromJobText(["Our partner is deloitte.com, see avmaplit.com"], ["shawnee", "Shawnee Animal Hospital"]), "");
+  assert.equal(websiteFromJobText(["mail jobs@du.co or visit glassdoor.co.uk"], ["duco", "Duco"]), "du.co");
+  assert.equal(websiteFromJobText(["/action-garage-logo.png and jobs%40actiongarage.com"], ["action", "Action Garage"]), "actiongarage.com");
 });
