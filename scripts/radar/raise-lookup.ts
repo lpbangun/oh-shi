@@ -38,14 +38,18 @@ const args = process.argv.slice(2);
 const flag = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** TinyFish allows 30 searches a minute: one shared 2.1 s pacer, one retry on 429. */
+/**
+ * TinyFish allows 30 searches a minute and 500 an hour. The daily run makes
+ * more than 400, so it keeps to the hourly limit; a small sample goes faster.
+ */
+const SEARCH_GAP_MS = process.argv.includes("--daily") ? 7_500 : 2_100;
 let nextSearch = 0;
 const searchErrors = new Map<string, number>();
-async function search(query: string): Promise<SearchHit[]> {
+async function search(query: string): Promise<SearchHit[] | null> {
   if (!env.TINYFISH_API_KEY) throw new Error("TINYFISH_API_KEY is not set");
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const at = Math.max(Date.now(), nextSearch);
-    nextSearch = at + 2_100;
+    nextSearch = at + SEARCH_GAP_MS;
     await sleep(at - Date.now());
     const url = new URL("https://api.search.tinyfish.ai");
     url.searchParams.set("query", query);
@@ -57,14 +61,14 @@ async function search(query: string): Promise<SearchHit[]> {
       const reason = `http_${response.status}`;
       searchErrors.set(reason, (searchErrors.get(reason) || 0) + 1);
       await response.body?.cancel();
-      if (response.status !== 429 && response.status < 500) return [];
-      nextSearch = Date.now() + 15_000;
+      if (response.status !== 429 && response.status < 500) return null;
+      nextSearch = Math.max(nextSearch, Date.now() + 30_000);
     } catch (error) {
       const reason = (error as Error).message.slice(0, 60);
       searchErrors.set(reason, (searchErrors.get(reason) || 0) + 1);
     }
   }
-  return [];
+  return null;
 }
 
 async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
@@ -198,6 +202,8 @@ async function main() {
     raises = (flag("set") || "A").split(",").flatMap((name) => (sample[name.trim()] || []).map((raise) => ({ ...raise, set: name.trim() })));
   }
   const findings: LookupFinding[] = [];
+  /** A raise with no answer from search is not "no website": it keeps no mark, so the next run takes it. */
+  const failedSearch = new Set<string>();
   const deadline = Date.now() + (Number(env.LOOKUP_DEADLINE_MIN) || 40) * 60_000;
   const yc = new Map<string, string>();
   try { for (const company of await loadYcDirectory()) { const identity = ycIdentity(company); if (identity?.ycSlug) yc.set(identity.domain, identity.ycSlug); } } catch { /* optional */ }
@@ -214,7 +220,7 @@ async function main() {
     const contact = await contactFor(raise).catch(() => null);
     const facts: RaiseFacts = { companyName: raise.company_name, evidence: raise.evidence, sourceKind: raise.source_kind, roundType: raise.round_type, amountUsd: raise.amount_usd, announcedOn: raise.announced_on, storedDomain: raise.company_domain, contact };
     const hits: SearchHit[] = [];
-    const site = await findCompanySite(facts, { fetcher, render: (url) => driver.get(url), search: async (query) => { const found = await search(query); hits.push(...found); return found; } });
+    const site = await findCompanySite(facts, { fetcher, render: (url) => driver.get(url), search: async (query) => { const found = await search(query); if (!found) failedSearch.add(raise.id); hits.push(...(found || [])); return found || []; } });
     let result: ResolveResult | null = null;
     let careers: CareersRead | null = null;
     let refusedBoard: string | undefined;
@@ -266,8 +272,8 @@ async function main() {
       const counts: Record<string, number> = {};
       for (const outcome of outcomes.values()) counts[outcome.split(":")[0]] = (counts[outcome.split(":")[0]] || 0) + 1;
       // Saved only after the site has the results, so a failed run is done again.
-      const searchBroken = searchErrors.size > 0 && tally.site === 0;
-      if (!searchBroken) for (const { raise, domain, jobs } of sent) {
+      for (const { raise, domain, jobs } of sent) {
+        if (!domain && failedSearch.has(raise.id)) continue;
         state[raise.id] = { at: new Date().toISOString(), tries: (state[raise.id]?.tries || 0) + 1, outcome: domain ? outcomes.get(domain) || "no_roles_found" : "no_website", domain: domain || undefined, jobs };
       }
       await mkdir(path.dirname(stateFile()), { recursive: true });

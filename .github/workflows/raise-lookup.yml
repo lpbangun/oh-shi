@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: Raises to look up (1-250; about 17 seconds each)
+        description: Raises to look up (1-250; about 16 seconds each)
         required: false
         default: "100"
         type: string

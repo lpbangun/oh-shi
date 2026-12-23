@@ -93,7 +93,7 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
 
 The run never replaces a website that a raise already has. It prints a `CHECK` line when the proof points to a different site. A raise with no result is read again after 14 days, five times at most.
 
-`raise-lookup-measure.yml` runs the same code on saved random samples (`data/raise-lookup/`) and prints each result with its proof. It writes nothing.
+`raise-lookup-measure.yml` runs the same code on saved samples (`data/raise-lookup/`, set names in `set.txt`; `none` reads nothing) and prints each result with its proof. It writes nothing. Search has a limit of 500 an hour, shared with news search: run one lookup at a time.
 
 ## Trackers
 
