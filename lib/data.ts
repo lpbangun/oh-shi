@@ -21,7 +21,7 @@ import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
 import { findPlace } from "./places";
-import { buildJobSearchSql, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
+import { buildJobSearchSql, JOBS_SEARCH_INDEX, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -890,6 +890,7 @@ async function prepareDatabase() {
       // corrections when a new classifier is deployed (once per version, not
       // on every cold Worker, which read the whole companies table each time).
       await ensureRefreshScheduleSchema();
+      await ensureJobsSearchIndex();
       await backfillCompanySectorsOnce();
       return;
     }
@@ -901,6 +902,12 @@ async function prepareDatabase() {
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
   await ensureRefreshScheduleSchema();
+  await ensureJobsSearchIndex();
+}
+
+async function ensureJobsSearchIndex() {
+  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name='jobs_search_idx'").first();
+  if (!found) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
 }
 
 // Bump when normalizeSector changes so existing rows are reclassified once.
@@ -1302,20 +1309,33 @@ export async function planJobSearch(input: JobSearchInput, columns: string) {
   return readJobSearchPlan(input, columns);
 }
 
+/** How many jobs match, without reading any of them. */
+export async function countJobs(input: JobSearchInput) {
+  await ensureDatabase();
+  const plan = await readJobSearchPlan(input, "jobs.id");
+  return Number(await env.DB.prepare(plan.countSql).bind(...plan.bindings).first<number>("total") || 0);
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
-  const companiesRead = listCompanies();
-  const { excluded, ...plan } = await readJobSearchPlan(input, jobColumns);
-  const [count, rows, companies] = await Promise.all([
-    env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
-    env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
-    companiesRead,
-  ]);
-  const total = Number(count?.total || 0);
+  const { excluded, ...plan } = await readJobSearchPlan(input, "jobs.id, COUNT(*) OVER () AS total");
+  const page = (await env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset)
+    .all<{ id: string; total: number }>()).results;
+  const total = page.length || !input.offset ? Number(page[0]?.total || 0) : await countJobs(input);
   if (input.offset > total && total > 0) {
     throw new JobSearchError("Requested job page is beyond the matching results.");
   }
-  const attached = attachCompaniesToJobs(rows.results, companies);
+  let attached: Job[] = [];
+  if (page.length) {
+    // Only the jobs of this page are read in full.
+    const [rows, companies] = await Promise.all([
+      env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(page.map((job) => job.id))).all<Job>(),
+      listCompanies(),
+    ]);
+    const byId = new Map(rows.results.map((job) => [job.id, job]));
+    attached = attachCompaniesToJobs(page.flatMap(({ id }) => byId.get(id) || []), companies);
+  }
   return {
     jobs: attached,
     total,

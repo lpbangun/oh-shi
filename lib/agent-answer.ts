@@ -1,9 +1,11 @@
 import { env } from "cloudflare:workers";
-import { planJobSearch, searchJobs } from "./data";
+import { countJobs, planJobSearch, searchJobs } from "./data";
 import { parseJobSearch, type JobSearchInput } from "./job-search";
-import { meaningModel, searchByMeaning } from "./meaning-search";
+import { meaningModel, searchByMeaning, type VectorCache } from "./meaning-search";
 import { pastH1b } from "./h1b";
 import { compactJob } from "./radar/mcp";
+
+const vectorCache: VectorCache = {};
 
 /** How far back an agent's search looks when the request names no period. */
 export const AGENT_POSTED_DAYS = 14;
@@ -38,25 +40,22 @@ async function searchWithMeaning(params: URLSearchParams, query: JobSearchInput)
   const { filters, named, read } = exactLimits(params, query);
   // A name that fits no job of any date was misread, or we do not have it: say so and go on without it.
   const misread = read.length > 0 &&
-    !(await searchJobs({ ...named, postedSince: null, newSince: null, limit: 1, offset: 0 })).total;
+    !await countJobs({ ...named, postedSince: null, newSince: null });
   // "Remote jobs in Toronto" has no wish left to rank; the word search answers it exactly.
   if (!query.rankText && !misread) return null;
   const mixed = await searchByMeaning({
-    database: env.DB, model, wish, words: query, limits: misread ? filters : named, plan: planJobSearch,
+    database: env.DB, model, wish, words: query, limits: misread ? filters : named, plan: planJobSearch, cache: vectorCache,
   });
   if (!mixed) return null;
-  const page = mixed.slice(query.offset, query.offset + query.limit);
+  const page = mixed.jobs.slice(query.offset, query.offset + query.limit);
   const matchedBy = new Map(page.map((job) => [job.id, job.matchedBy]));
   const order = new Map(page.map((job, index) => [job.id, index]));
-  const [words, found] = await Promise.all([
-    searchJobs({ ...query, limit: 1, offset: 0 }),
-    searchJobs({ ...filters, jobIds: page.map((job) => job.id), offset: 0, limit: Math.max(1, page.length) }),
-  ]);
+  const found = await searchJobs({ ...filters, jobIds: page.map((job) => job.id), offset: 0, limit: Math.max(1, page.length) });
   return {
-    total: words.total,
+    total: mixed.wordTotal,
     notApplied: misread ? read.map((name) => `${name} "${named[name]}"`).join(", ") : null,
-    unknownExcludedCompanies: words.unknownExcludedCompanies,
-    nextOffset: query.offset + page.length < mixed.length ? query.offset + page.length : null,
+    unknownExcludedCompanies: found.unknownExcludedCompanies,
+    nextOffset: query.offset + page.length < mixed.jobs.length ? query.offset + page.length : null,
     jobs: found.jobs.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
       .map((job) => ({ ...compactJob(job), matched_by: matchedBy.get(job.id) })),
   };
@@ -70,7 +69,7 @@ export async function answerJobSearch(params: URLSearchParams) {
   const query = parseJobSearch(params, PARSE_OPTIONS);
   const [mixed, anyAge] = await Promise.all([
     searchWithMeaning(params, query),
-    query.usedDefaultPeriod ? searchJobs({ ...query, postedSince: null, limit: 1, offset: 0 }) : null,
+    query.usedDefaultPeriod ? countJobs({ ...query, postedSince: null }) : null,
   ]);
   const words = mixed ? null : await searchJobs(query);
   const result = mixed || { ...words!, jobs: words!.jobs.map((job) => compactJob(job)) };
@@ -79,7 +78,7 @@ export async function answerJobSearch(params: URLSearchParams) {
     ...query.warnings,
     ...(mixed?.notApplied ? [`No open job here has ${mixed.notApplied}, so these results do not use it. If you meant it as a limit, tell the person that we have none.`] : []),
   ];
-  const older = anyAge ? anyAge.total - result.total : 0;
+  const older = anyAge !== null ? anyAge - result.total : 0;
   return {
     total: result.total,
     ...(query.usedDefaultPeriod ? { period: `posted in the last ${AGENT_POSTED_DAYS} days` } : {}),

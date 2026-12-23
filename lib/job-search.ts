@@ -282,6 +282,11 @@ function annualPaySql(end: "low" | "high") {
     * CASE WHEN jobs.compensation LIKE 'CA$%' THEN 0.72 ELSE 1 END END)`;
 }
 
+/** Every jobs column that a search filters or sorts on. Add a new one here and in a new index name. */
+export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_idx ON jobs(status, published_at, id,
+  company_id, title, role_family, location, remote_status, employment_type, compensation, first_seen_at,
+  last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version)`;
+
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
     PARTITION BY jobs.company_id
@@ -441,7 +446,10 @@ export function buildJobSearchSql(
     bindings.push(JSON.stringify(excludedCompanyIds));
   }
   const predicate = where.length ? ` WHERE ${where.join(" AND ")}` : "";
-  const from = " FROM jobs JOIN companies ON companies.id=jobs.company_id";
+  // CROSS JOIN makes SQLite start at jobs, where jobs_search_idx holds every
+  // column above. A search must not read the job rows: the posting text is in
+  // them, and a few searches in a row then overload the database.
+  const from = " FROM jobs CROSS JOIN companies ON companies.id=jobs.company_id";
   // Only these orders rank by relevance; any other sort is kept as asked.
   const ranked = ["signal", "newest_match"].includes(input.sort) && input.rankText ? parseQueryMatch(input.rankText) : [];
   const rank = ranked.length ? rankSql(normalizedSql("jobs.title"), normalizedSql("companies.name"), ranked) : null;
