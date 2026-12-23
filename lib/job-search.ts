@@ -108,7 +108,7 @@ function boundedInteger(
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "posted_within_days", "stage", "sort",
-  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies",
+  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies", "posting_kind",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
 

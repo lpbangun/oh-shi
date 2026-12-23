@@ -915,13 +915,15 @@ async function prepareDatabase() {
   await backfillPostingKindsOnce();
 }
 
+// The older index without posting_kind (jobs_search_idx) is replaced, not kept
+// beside it: it is dropped whenever it is found, also if an older Worker made it
+// again after the new one was built. This code never creates it.
 async function ensureJobsSearchIndex() {
-  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name=?")
-    .bind(JOBS_SEARCH_INDEX_NAME).first();
-  if (found) return;
-  await env.DB.prepare(JOBS_SEARCH_INDEX).run();
-  // The older index without posting_kind is replaced, not kept beside it.
-  await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
+  const found = new Set((await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type='index' AND name IN (?, 'jobs_search_idx')"
+  ).bind(JOBS_SEARCH_INDEX_NAME).all<{ name: string }>()).results.map((row) => row.name));
+  if (!found.has(JOBS_SEARCH_INDEX_NAME)) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  if (found.has("jobs_search_idx")) await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
 }
 
 /**
