@@ -3,6 +3,7 @@ import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
 import { chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
 <relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
@@ -97,4 +98,31 @@ test("the live reader takes a plain role only with its own page, a US or Canada 
     ? new Response(pages[String(input)], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 })) as typeof fetch;
   const { jobs } = await fetchStructuredCareerSource("https://acme.ai/careers", fetcher);
   assert.deepEqual(jobs.map((job) => [job.title, job.location, job.canonicalUrl]), [["Founding Engineer", "San Francisco, CA", "https://acme.ai/careers/founding-engineer"]]);
+});
+
+test("the daily run takes new Seed and Series A raises in the US and Canada that are not on the site", () => {
+  const row = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
+  const now = new Date("2026-12-23T00:00:00Z");
+  const due = raisesToLookUp([
+    row("old", { announced_on: "2026-11-01" }), row("new", { round_type: "series_a", country: "CA" }),
+    row("pre", { round_type: "pre_seed" }), row("later", { round_type: "series_b" }), row("abroad", { country: null }),
+    row("live", { company_domain: "www.live.com" }), row("recent"), row("retry", { announced_on: "2026-10-01" }), row("done", { announced_on: "2026-10-01" }),
+  ], new Set(["live.com"]), {
+    recent: { at: "2026-12-20T00:00:00Z", tries: 1, outcome: "no_website" },
+    retry: { at: "2026-12-01T00:00:00Z", tries: 1, outcome: "no_roles_found" },
+    done: { at: "2026-10-01T00:00:00Z", tries: 5, outcome: "no_website" },
+  }, 10, now);
+  assert.deepEqual(due.map((item) => item.id), ["new", "old", "retry"]);
+});
+
+test("a website that a raise already has is never replaced", () => {
+  const base = { id: "a", company_name: "Acme", round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", evidence: ["https://news.example/a"] };
+  const found = { domain: "acme.ai", websiteUrl: "https://acme.ai/", boardUrl: null, pageUrl: "https://acme.ai/careers" };
+  const differs = { raise: { ...base, company_domain: "acme.com" }, ...found };
+  assert.equal(storedSiteDiffers(differs), true);
+  assert.equal(domainRecord(differs), null);
+  assert.equal(boardResult(differs), null);
+  const open = { raise: { ...base, company_domain: null }, ...found };
+  assert.equal(domainRecord(open)?.homepageEvidence, true);
+  assert.deepEqual(boardResult(open), { domain: "acme.ai", evidenceUrls: [], structuredUrl: "https://acme.ai/careers", pages: [], error: null });
 });

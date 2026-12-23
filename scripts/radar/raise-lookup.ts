@@ -4,12 +4,22 @@
  * companies' own pages and public job feeds. No AI and no paid call.
  *
  *   pnpm exec tsx scripts/radar/raise-lookup.ts --sample <file.json> [--set A]   (reads only, prints a report)
+ *   pnpm exec tsx scripts/radar/raise-lookup.ts --daily                          (new raises first, see below)
+ *
+ * --daily takes the Seed and Series A raises that are not on the site yet. It
+ * sends a result to the site only when RAISE_LOOKUP_WRITE=on; otherwise it
+ * prints what it would send. The site keeps its own checks: the Worker reads
+ * the board or careers page again before it publishes a company.
  *
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
+ *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (100),
+ *   LOOKUP_DAYS (100), RADAR_CACHE_DIR (.radar-cache)
  */
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
+import { registrableDomain } from "../../lib/domain-registry";
 import { rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
 import { findCompanySite, formDContact, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
@@ -17,10 +27,10 @@ import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
 import { htmlToText } from "../../lib/radar/free-check/text";
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
+import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupFinding, type LookupRaise, type LookupState } from "../../lib/radar/raise-lookup-plan";
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
 import { loadYcDirectory, makeContext, nodeAdapters, pool, summary, writeReport, ycIdentity } from "../sources/shared";
 
-type ApiRaise = { id: string; company_name: string; company_domain: string | null; round_type: string; amount_usd: number | null; announced_on: string; source_kind: string; evidence: string[] };
 
 const env = process.env;
 const args = process.argv.slice(2);
@@ -56,7 +66,7 @@ async function search(query: string): Promise<SearchHit[]> {
   return [];
 }
 
-async function contactFor(raise: ApiRaise): Promise<FormDContact | null> {
+async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
   const filing = raise.evidence.find((url) => /sec\.gov\/Archives\/.*primary_doc\.xml/.test(url));
   if (!filing || !env.SEC_USER_AGENT) return null;
   const response = await fetch(filing, { headers: { "User-Agent": env.SEC_USER_AGENT }, signal: AbortSignal.timeout(20_000) });
@@ -92,11 +102,74 @@ async function readCareers(websiteUrl: string, driver: RobotsGuardedDriver): Pro
 /** The part of a careers page that talks about open roles, for the report. */
 const excerpt = (text: string) => { const at = text.search(/open (?:roles?|positions?)|current openings|opportunit|we(?:'|’)re hiring|vacanc/i); return text.replace(/\s+/g, " ").slice(Math.max(0, at - 100), Math.max(0, at - 100) + 900); };
 
+const chunks = <T,>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+const baseUrl = (env.OH_SHI_BASE_URL || "").trim().replace(/\/+$/, "");
+
+async function api<T>(pathname: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${baseUrl}${pathname}`, {
+    method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${env.OH_SHI_INGEST_TOKEN || ""}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) throw new Error(`${pathname} -> HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  return response.json() as Promise<T>;
+}
+
+const stateFile = () => path.join(env.RADAR_CACHE_DIR || ".radar-cache", "raise-lookup.json");
+
+async function loadDaily(state: LookupState) {
+  if (!baseUrl || !env.OH_SHI_INGEST_TOKEN) throw new Error("Set OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN.");
+  // A run with no search would mark every raise as "no website" for two weeks.
+  if (!env.TINYFISH_API_KEY) throw new Error("TINYFISH_API_KEY is not set");
+  const raises: LookupRaise[] = [];
+  for (let offset: number | null = 0; offset !== null;) {
+    const page: { data: { raises: LookupRaise[]; next_offset: number | null } } = await api(`/api/v1/raises?days=${Number(env.LOOKUP_DAYS) || 100}&limit=100&offset=${offset}`);
+    raises.push(...page.data.raises);
+    offset = page.data.next_offset;
+    if (offset !== null) await sleep(500);
+  }
+  const live = new Set<string>();
+  for (let offset = 0; ; offset += 1_000) {
+    const { rows } = await api<{ rows: Array<{ domain: string }> }>(`/api/internal/radar/context?part=companies&limit=1000&offset=${offset}`);
+    for (const row of rows) live.add(registrableDomain(row.domain));
+    if (rows.length < 1_000) break;
+  }
+  const due = raisesToLookUp(raises, live, state, Number(env.LOOKUP_LIMIT) || 100);
+  console.log(`raises=${raises.length} companies on the site=${live.size} to look up today=${due.length}`);
+  return due;
+}
+
+/** Sends proven websites, then boards and careers pages. Returns the site's answer for each domain. */
+async function send(findings: LookupFinding[]) {
+  const outcomes = new Map<string, string>();
+  const records = findings.map(domainRecord).filter((record) => record !== null);
+  const runKey = `raise-lookup:${env.GITHUB_RUN_ID || Date.now()}`;
+  for (const [index, group] of chunks(records, 50).entries()) {
+    const answer = await api<Record<string, unknown>>("/api/internal/radar/raise-domains", { run_key: `${runKey}:${index}`, records: group });
+    console.log(`websites sent: ${JSON.stringify(answer)}`);
+  }
+  for (const group of chunks(findings.map(boardResult).filter((result) => result !== null), 5)) {
+    const answer = await api<{ outcomes: Array<{ domain: string; outcome: string }> }>("/api/internal/discovery/headless-results", { results: group });
+    for (const { domain, outcome } of answer.outcomes) outcomes.set(domain, outcome);
+    await sleep(1_000);
+  }
+  return outcomes;
+}
+
 async function main() {
-  const file = flag("sample");
-  if (!file) throw new Error("Pass --sample <file.json>.");
-  const sample = JSON.parse(await readFile(file, "utf8")) as Record<string, ApiRaise[]>;
-  const raises = (flag("set") || "A").split(",").flatMap((name) => (sample[name.trim()] || []).map((raise) => ({ ...raise, set: name.trim() })));
+  const daily = args.includes("--daily");
+  const write = daily && (env.RAISE_LOOKUP_WRITE || "").trim().toLowerCase() === "on";
+  const state: LookupState = daily ? await readFile(stateFile(), "utf8").then((text) => JSON.parse(text) as LookupState, () => ({})) : {};
+  let raises: Array<LookupRaise & { set?: string }>;
+  if (daily) {
+    raises = await loadDaily(state);
+  } else {
+    const file = flag("sample");
+    if (!file) throw new Error("Pass --daily or --sample <file.json>.");
+    const sample = JSON.parse(await readFile(file, "utf8")) as Record<string, LookupRaise[]>;
+    raises = (flag("set") || "A").split(",").flatMap((name) => (sample[name.trim()] || []).map((raise) => ({ ...raise, set: name.trim() })));
+  }
+  const findings: LookupFinding[] = [];
   const deadline = Date.now() + (Number(env.LOOKUP_DEADLINE_MIN) || 40) * 60_000;
   const yc = new Map<string, string>();
   try { for (const company of await loadYcDirectory()) { const identity = ycIdentity(company); if (identity?.ycSlug) yc.set(identity.domain, identity.ycSlug); } } catch { /* optional */ }
@@ -120,19 +193,22 @@ async function main() {
       result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
       if (!result.board && !result.structuredUrl) careers = await readCareers(site.websiteUrl, driver);
     }
-    // The site publishes a page only when it can read it without a browser: use the same reader here.
+    // The Worker publishes a page only when it can read it without a browser: use the same reader here.
     let publishable: string[] | undefined;
     if (careers?.url && careers.roles.length) {
       publishable = await fetchCanonicalBoard("structured", careers.url, fetcher).then((board) => board.jobs.map((job) => `${job.title} | ${job.location}`), (error: Error) => [`error: ${error.message.slice(0, 120)}`]);
     }
+    const pageRoles = Boolean(publishable?.length && !publishable[0].startsWith("error:"));
     tally.raises += 1;
-    if (publishable?.length && !publishable[0].startsWith("error:")) tally.publishable += 1;
+    if (pageRoles) tally.publishable += 1;
     if (site.domain) tally.site += 1;
     if (result?.board) tally.board += 1;
     if (result?.board || result?.structuredUrl || careers?.url) tally.careers += 1;
     if (careers?.roles.length) tally.pageRoles += 1;
     if (careers?.url && !careers.roles.length) tally.unreadCareers += 1;
-    const row = { set: raise.set,
+    findings.push({ raise, domain: site.domain, websiteUrl: site.websiteUrl, boardUrl: result?.board?.careersUrl || null, pageUrl: result?.structuredUrl || (pageRoles ? careers?.url || null : null) });
+    const row = {
+      set: raise.set,
       company: raise.company_name, stored: raise.company_domain, filing: Boolean(contact), site: site.domain, reason: site.reason, proofs: site.proofs,
       candidates: site.candidates.map((item) => `${item.domain}[${item.from}] ${item.reject || item.proofs.join("+") || "no proof"} "${item.title.slice(0, 70)}"`),
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
@@ -144,6 +220,26 @@ async function main() {
     console.log(`ROW ${JSON.stringify(row)}`);
   });
   await Promise.race([Promise.all([close(), driver.close()]), sleep(10_000)]);
+  if (daily) {
+    for (const finding of findings) {
+      if (storedSiteDiffers(finding)) console.log(`CHECK ${finding.raise.company_name}: the raise has ${finding.raise.company_domain}, the proof points to ${finding.domain}`);
+    }
+    if (write) {
+      const outcomes = await send(findings);
+      const counts: Record<string, number> = {};
+      for (const outcome of outcomes.values()) counts[outcome.split(":")[0]] = (counts[outcome.split(":")[0]] || 0) + 1;
+      // Saved only after the site has the results, so a failed run is done again.
+      const searchBroken = searchErrors.size > 0 && tally.site === 0;
+      if (!searchBroken) for (const { raise, domain } of findings) {
+        state[raise.id] = { at: new Date().toISOString(), tries: (state[raise.id]?.tries || 0) + 1, outcome: domain ? outcomes.get(domain) || "no_roles_found" : "no_website" };
+      }
+      await mkdir(path.dirname(stateFile()), { recursive: true });
+      await writeFile(stateFile(), JSON.stringify(state));
+      summary(`raise lookup sent: ${JSON.stringify(counts)}`);
+    } else {
+      console.log(`dry run (RAISE_LOOKUP_WRITE is not "on"): would send ${findings.filter((item) => domainRecord(item)).length} websites and ${findings.filter((item) => boardResult(item)).length} boards or careers pages`);
+    }
+  }
   writeReport("artifacts/raise-lookup/report.json", JSON.stringify(rows, null, 1));
   summary(`raise lookup: ${JSON.stringify(tally)} searchErrors=${JSON.stringify(Object.fromEntries(searchErrors))}`);
 }
