@@ -26,12 +26,14 @@ export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow
   const [page, setPage] = useState(0);
   const pick = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(0); };
   const found = rows.filter((row) => (!sector || row.sector === sector) && (!stage || row.round === stage)).sort(compare[sort]);
+  // Only the choices that still find a company.
+  const left = (names: string[], has: (row: CompanyListRow, name: string) => boolean) => names.filter((name) => rows.some((row) => has(row, name)));
   const options = (all: string, names: string[]) => [["", all], ...names.map((name) => [name, name] as const)] as const;
   return (
     <>
       <div className="ff" role="group" aria-label="Filter and sort the companies">
-        <Choice label="Industry" value={sector} onChange={pick(setSector)} options={options("All industries", sectors)} />
-        <Choice label="Stage" value={stage} onChange={pick(setStage)} options={options("All stages", stages)} />
+        <Choice label="Industry" value={sector} onChange={pick(setSector)} options={options("All industries", left(sectors, (row, name) => row.sector === name && (!stage || row.round === stage)))} />
+        <Choice label="Stage" value={stage} onChange={pick(setStage)} options={options("All stages", left(stages, (row, name) => row.round === name && (!sector || row.sector === sector)))} />
         {sector || stage ? <><span className="ff-count" role="status">{found.length} {found.length === 1 ? "company" : "companies"}</span><button type="button" className="ff-clear" onClick={() => { setSector(""); setStage(""); setPage(0); }}>Clear</button></> : null}
         <div className="ff-sort"><span aria-hidden="true">Sort by</span><Choice label="Sort by" value={sort} onChange={pick((value: string) => setSort(value as Sort))} options={SORTS} /></div>
       </div>
@@ -47,7 +49,7 @@ export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow
           </li>
         ))}
       </ol>
-      {found.length ? null : <p className="ff-none">No company with open roles fits both choices. We do not know the stage of every company.</p>}
+      {stage ? <p className="ff-note">We know the stage of {rows.filter((row) => row.round).length} of {rows.length} companies.</p> : null}
       <Pages label="Pages of companies" page={page} pages={Math.ceil(found.length / PAGE)} go={setPage}>
         <Link href={companiesHref({ sector, stage, hiring: true, sort: sort === "raised" || sort === "name" ? sort : sort === "open" ? "open" : "fresh" })} className="a-link nj-all">{sector || stage ? "See them in the full table" : "See the full table"}</Link>
       </Pages>

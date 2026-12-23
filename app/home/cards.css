@@ -78,7 +78,7 @@
   .sg-card .sg-pic, .sg-card:first-child .sg-pic { flex: none; height: 220px; }
   .sg-card:first-child .sg-body { padding: 18px 18px 20px; }
   .sg-card:first-child .sg-post { width: calc(100% - 20px); padding: 12px 14px; font-size: 15px; }
-  .sg-card:first-child .sg-words { -webkit-line-clamp: 6; }
+  .sg-card:first-child .sg-words { -webkit-line-clamp: 6; white-space: normal; }
   .sn-pop .sn-two { grid-template-columns: minmax(0, 1fr); }
   .sn-glass .sg { padding-top: 76px; }
 }

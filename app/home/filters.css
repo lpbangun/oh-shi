@@ -24,3 +24,4 @@
   .ff-sort .ff-choice { flex: 1; }
   .ff-count { margin: 0; }
 }
+.ff-note { margin-top: 18px; font-size: 15px; color: var(--ink2); }
