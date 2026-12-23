@@ -76,11 +76,10 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
     <main className="a-wrap rb-page">
       <header className="ph ph-raises">
       <Link href="/" className="rb-back">&larr; Back to open jobs</Link>
-      <h1 className="a-h1">Who raised, and are they hiring yet?</h1>
+      <h1 className="a-h1">Who raised recently</h1>
       <p className="a-lede">
-        US and Canada funding rounds, newest first. Each row links to its source. Hiring status comes from
-        our Expected tracker, which estimates a posting window from past rounds and is not a prediction of any
-        single company. Also available as <Link href="/api/v1/raises">JSON</Link>.
+        US and Canada funding rounds, newest first. Each row links to its source. Open roles are the ones on the
+        company&rsquo;s own job board. We have not found a job board for most of these companies yet. Also available as <Link href="/api/v1/raises">JSON</Link>.
       </p>
       </header>
 
@@ -115,7 +114,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
         <div className="rb-table" role="table" aria-label="Recent raises">
           <div className="rb-thead" role="row">
             <span role="columnheader">Company</span><span role="columnheader">Round</span><span role="columnheader">Amount</span>
-            <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Hiring status</span>
+            <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Open roles</span>
           </div>
           {raises.map((raise) => (
             <div className="rb-tr" role="row" key={raise.id}>

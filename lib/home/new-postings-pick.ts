@@ -1,13 +1,13 @@
 export type NewPostingRow = {
   id: string; title: string; location: string; pay: string; publishedAt: string;
-  company: string; slug: string; domain: string; stage: string;
+  company: string; slug: string; domain: string; stage: string; family: string; remote: boolean;
 };
 export type NewPostingGroup = {
   company: string; slug: string; domain: string; stage: string;
   /** Every new posting of the company in the window, one per office. */
   count: number;
   /** Newest first; the same title in several offices is one entry. */
-  roles: Array<{ id: string; title: string; locations: string[]; pay: string; publishedAt: string }>;
+  roles: Array<{ id: string; title: string; locations: string[]; pay: string; publishedAt: string; family: string; remote: boolean }>;
 };
 
 /** Windows to try, in days: "today" stays today unless too few companies posted. */
@@ -25,7 +25,7 @@ export function groupByCompany(rows: NewPostingRow[]): NewPostingGroup[] {
     if (!group) groups.set(row.slug, group = { company: row.company, slug: row.slug, domain: row.domain, stage: row.stage, count: 0, roles: [] });
     group.count += 1;
     const same = group.roles.find((role) => role.title.toLowerCase() === row.title.toLowerCase());
-    if (!same) group.roles.push({ id: row.id, title: row.title, locations: row.location ? [row.location] : [], pay: row.pay, publishedAt: row.publishedAt });
+    if (!same) group.roles.push({ id: row.id, title: row.title, locations: row.location ? [row.location] : [], pay: row.pay, publishedAt: row.publishedAt, family: row.family, remote: row.remote });
     else if (row.location && !same.locations.includes(row.location)) same.locations.push(row.location);
   }
   return [...groups.values()].sort((a, b) => b.roles.length - a.roles.length || b.roles[0].publishedAt.localeCompare(a.roles[0].publishedAt));

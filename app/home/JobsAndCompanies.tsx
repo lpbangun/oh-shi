@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import { getCompanyList, type CompanyListRow } from "@/lib/home/company-list";
+import { stageOptions } from "@/lib/home/companies-table";
 import { getOverviewStats } from "@/lib/home/overview-stats";
 import { getNewPostings, type NewPostings } from "@/lib/home/new-postings";
+import { locationCountries, ROLE_FAMILIES } from "@/lib/job-normalization";
+import { SECTOR_TAXONOMY } from "@/lib/types";
 import { CompaniesPager } from "./CompaniesPager";
-import { NewJobsPager, type JobCard } from "./NewJobsPager";
+import { NewJobsPager, type JobCompany } from "./NewJobsPager";
 import "./newjobs.css";
 
-const MAX = 80;
 const n = (value: number) => value.toLocaleString("en-US");
 
 /** "4 h ago" inside a day, "2 d ago" after it. */
@@ -32,13 +34,14 @@ export async function JobsAndCompanies() {
     getOverviewStats(env.DB).catch(() => null),
   ]);
   const now = new Date().getTime();
-  const cards: JobCard[] = (data?.week ?? []).slice(0, MAX).map((group) => {
-    const [lead, ...rest] = group.roles;
-    return {
-      slug: group.slug, company: group.company, domain: group.domain, stage: group.stage, id: lead.id, title: lead.title,
-      place: place(lead.locations), pay: lead.pay, when: ago(lead.publishedAt, now), iso: lead.publishedAt, day: dayOf(lead.publishedAt, now), more: rest.length,
-    };
-  });
+  const rows: JobCompany[] = (data?.week ?? []).map((group) => ({
+    slug: group.slug, company: group.company, domain: group.domain, stage: group.stage,
+    roles: group.roles.map((role) => ({
+      id: role.id, title: role.title, place: place(role.locations), pay: role.pay, when: ago(role.publishedAt, now), iso: role.publishedAt, day: dayOf(role.publishedAt, now),
+      family: role.family, remote: role.remote, countries: [...new Set(role.locations.flatMap((value) => [...locationCountries(value)]))].join(","),
+    })),
+  }));
+  const present = <T extends string>(all: readonly T[], values: string[]) => all.filter((name) => name !== "Other" && values.includes(name));
   return (
     <>
       <section className="nj" id="postings" aria-labelledby="nj-title">
@@ -47,16 +50,16 @@ export async function JobsAndCompanies() {
           {data?.roles ? <p>{n(data.companies)} companies posted {n(data.roles)} roles in the last {data.days === 1 ? "24 hours" : `${data.days} days`}. The next pages go back 7 days.</p> : null}
         </div></header>
         <div className="a-wrap">
-          {cards.length ? <NewJobsPager cards={cards} /> : <p className="nj-empty">No company published a new role in the last 7 days. <Link className="a-link" href="/postings">See all open jobs</Link></p>}
+          {rows.length ? <NewJobsPager companies={rows} families={present(ROLE_FAMILIES, rows.flatMap((row) => row.roles.map((role) => role.family)))} /> : <p className="nj-empty">No company published a new role in the last 7 days. <Link className="a-link" href="/postings">See all open jobs</Link></p>}
         </div>
       </section>
       {companies.length ? (
         <section className="nj" id="companies" aria-labelledby="nj-companies">
           <header className="sec-head sec-companies"><div className="a-wrap">
             <h2 className="a-h2" id="nj-companies">Companies</h2>
-            <p>{stats ? `${n(stats.companies)} companies have open roles. ` : ""}The ones with the most new roles this week come first.</p>
+            <p>{stats ? `${n(stats.companies)} companies have open roles. ` : ""}Pick an industry or a stage.</p>
           </div></header>
-          <div className="a-wrap"><CompaniesPager rows={companies} /></div>
+          <div className="a-wrap"><CompaniesPager rows={companies} stages={stageOptions(companies.map((row) => row.round))} sectors={present(SECTOR_TAXONOMY, companies.map((row) => row.sector))} /></div>
         </section>
       ) : null}
     </>

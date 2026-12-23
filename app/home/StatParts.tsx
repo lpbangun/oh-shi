@@ -22,6 +22,9 @@ export function TopCompanies({ s, max = 8 }: { s: OverviewStats; max?: number })
   );
 }
 
+/** Only the listing date is known, so this gives reasons and no verdict. */
+export const AGE_NOTE = "Some are hard to fill, some stay open all year, and some may be out of date. Look at the date before you apply.";
+
 export function AgeSplit({ s }: { s: OverviewStats }) {
   const ages = [["Under 90 days", s.age.under90], ["90 to 180 days", s.age.d90to180], ["180 days to a year", s.age.d180to365], ["Over a year", s.age.over365]] as const;
   return (

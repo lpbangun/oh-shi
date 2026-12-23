@@ -1,0 +1,96 @@
+/* Early signals: one large card and smaller ones. The whole card opens the post. */
+.sg { padding-top: calc(var(--bar-h) + 24px); }
+.sg-head { width: 100%; }
+.sg-head h2 { font-size: clamp(44px, 5.4vw, 84px); line-height: .98; letter-spacing: -0.045em; }
+.sg-head h2 .hint { margin-left: .12em; }
+.sg-head p { margin-top: 12px; font-size: 18px; line-height: 1.45; text-wrap: pretty; }
+.sg-grid { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(300px, auto); }
+.sg-card:first-child { grid-column: span 2; grid-row: span 2; }
+.sg-card { min-width: 0; }
+.sg-card > a { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.sg-pic { position: relative; flex: 1 1 0; min-height: 120px; overflow: hidden; }
+.sg-pic img, .sg-none { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: filter .22s, scale .4s; }
+.sg-none { display: grid; place-items: center; background: #3a2113; color: #ffb486; font-family: var(--font-display); font-size: 26px; }
+.sg-post { position: absolute; inset: 0; margin: auto; display: flex; flex-direction: column; gap: 5px; width: calc(100% - 20px); height: fit-content; max-height: calc(100% - 16px); overflow: hidden; padding: 12px 14px; background: #fff; color: #0f1419; font: 400 14px/1.4 var(--font-body); letter-spacing: 0; opacity: 0; transform: translateY(8px); transition: opacity .18s, transform .18s; }
+.sg-post-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sg-post-head b { font-weight: 650; }
+.sg-post-head span { overflow: hidden; min-width: 0; color: #536471; text-overflow: ellipsis; }
+.sg-post-head svg { flex: none; margin-left: auto; fill: currentColor; }
+.sg-words { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; white-space: normal; overflow-wrap: anywhere; }
+.sg-card:first-child .sg-post { width: min(440px, calc(100% - 40px)); padding: 20px 22px; gap: 10px; font-size: 17.5px; }
+.sg-card:first-child .sg-words { -webkit-line-clamp: 9; white-space: pre-line; }
+.sg-body { display: flex; flex-direction: column; padding: 16px 18px 18px; }
+.sg-co { display: flex; align-items: center; gap: 9px; font-size: 16px; }
+.sg-role { margin: 9px 0 12px; font-family: var(--font-display); font-weight: 500; font-size: 22px; line-height: 1.12; letter-spacing: -0.025em; text-wrap: balance; }
+.sg-by { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin-top: auto; font-size: 14.5px; line-height: 1.35; }
+.sg-open { text-decoration: underline; text-underline-offset: 3px; }
+.sg-card:first-child .sg-body { padding: 24px 28px 26px; }
+.sg-card:first-child .sg-co { font-size: 18px; }
+.sg-card:first-child .sg-role { margin: 12px 0 16px; font-size: clamp(32px, 3.1vw, 48px); line-height: 1.02; letter-spacing: -0.04em; }
+.sg-card:first-child .sg-by { font-size: 16px; }
+.sg-card > a:is(:hover, :focus-visible) .sg-pic > :is(img, .sg-none) { filter: blur(9px) brightness(.62); scale: 1.06; }
+.sg-card > a:is(:hover, :focus-visible) .sg-post { opacity: 1; transform: none; }
+.sg-card > a:focus-visible { outline: 3px solid var(--sg-ring, #fff); outline-offset: -3px; }
+/* A finger cannot point: the words of the post are always there. */
+@media (hover: none) {
+  .sg-pic { min-height: 210px; }
+  .sg-pic > :is(img, .sg-none) { filter: blur(9px) brightness(.62); scale: 1.06; }
+  .sg-post { opacity: 1; transform: none; }
+}
+
+/* Pop: black, straight edges, the large card in blue. */
+.sn-pop { padding: 0 0 80px; background: var(--pop-black); }
+.sn-pop .sg { display: flex; flex-direction: column; background: var(--pop-black); }
+.sn-pop .sg-grid { flex: 1; min-height: 0; width: 100%; margin-top: 24px; padding: 0 !important; max-width: none; grid-template-rows: repeat(2, minmax(270px, 1fr)); }
+.sn-pop .sg-card { background: #211f1e; color: #fff; }
+.sn-pop .sg-card:nth-child(3), .sn-pop .sg-card:nth-child(4) { background: #2d2a28; }
+.sn-pop .sg-card:first-child { background: var(--pop-blue); }
+.sn-pop .sg-head p { color: #d6d3cd; }
+.sn-pop .sn-cols { grid-template-columns: minmax(0, 1fr); margin-top: 84px; }
+.sn-pop .sn-two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sn-pop .sn-sub { font-size: 30px; }
+
+/* Glass: white cards with a thin line. */
+.sn-glass .sg { padding-top: 110px; }
+.sn-glass .sg-head h2 { font-size: clamp(40px, 4.6vw, 68px); }
+.sn-glass .sg-head p { color: var(--ink2); }
+.sn-glass .sg-grid { gap: 18px; margin-top: 38px; grid-auto-rows: 326px; }
+.sn-glass .sg-card > a { border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s; }
+.sn-glass .sg-card > a:hover { box-shadow: inset 0 0 0 1px var(--line2), 0 26px 50px -34px rgba(80,50,30,.5); }
+.sn-glass .sg-pic { margin: 6px 6px 0; border-radius: 13px; }
+.sn-glass .sg-role { font-weight: 400; }
+.sn-glass .sg-co, .sn-glass .sg-by { color: var(--ink2); }
+.sn-glass .sg-open { color: var(--hl-ink); }
+.sn-glass .sg-card:not(:first-child) .sg-words { -webkit-line-clamp: 4; }
+.sn-glass .sg-post { border-radius: 11px; background: rgba(255,255,255,.95); }
+.sn-glass .sg-card { --sg-ring: var(--hl); }
+.sn-glass .sg-none { background: var(--bg2); color: var(--ink); }
+.sn-paint .sg { padding: 90px 0 0; } .sn-paint .sg-grid { gap: 2px; margin-top: 30px; } .sn-paint .sg-card { background: var(--bg2); }
+
+@media (max-width: 1100px) {
+  .sg .sg-grid.sg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(330px, auto); }
+  .sg-card:first-child { grid-row: auto; min-height: 460px; }
+  .sn-pop .sn-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .sg .sg-grid.sg-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+  .sg-card:first-child { grid-column: auto; min-height: 0; }
+  .sg-card .sg-pic, .sg-card:first-child .sg-pic { flex: none; height: 220px; }
+  .sg-card:first-child .sg-body { padding: 18px 18px 20px; }
+  .sg-card:first-child .sg-post { width: calc(100% - 20px); padding: 12px 14px; font-size: 15px; }
+  .sg-card:first-child .sg-words { -webkit-line-clamp: 6; }
+  .sn-pop .sn-two { grid-template-columns: minmax(0, 1fr); }
+  .sn-glass .sg { padding-top: 76px; }
+}
+@media (prefers-reduced-motion: reduce) { .sg-pic img, .sg-post { transition: none; } }
+
+/*
+ * A full screen that waits: it stays in place for about a third of a screen of
+ * scrolling, then the next part comes. It never takes over the scroll wheel.
+ * Not on small windows, and not for people who ask for less motion.
+ */
+@media (min-width: 1181px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
+  [data-look="pop"] .hold { height: calc(100svh + 36svh); }
+  [data-look="pop"] .hold > * { position: sticky; top: 0; height: 100svh; min-height: 0; }
+}
+[data-look="pop"] :is(#signals, #market) { scroll-margin-top: 0; }

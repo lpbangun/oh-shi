@@ -162,6 +162,6 @@ export function hiringStatusText(status: HiringStatus) {
     case "hiring": return status.openRoles ? `Hiring now, ${status.openRoles} open role${status.openRoles === 1 ? "" : "s"}` : "Hiring now";
     case "expected": return `Likely posts between ${status.start} and ${status.end}`;
     case "quiet": return "Quiet";
-    default: return "Unknown";
+    default: return "No job board found yet";
   }
 }

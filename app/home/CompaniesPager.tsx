@@ -2,32 +2,55 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { companiesHref } from "@/lib/home/companies-table";
 import type { CompanyListRow } from "@/lib/home/company-list";
+import { Choice, Pages } from "./Filters";
 import { HeroLogo } from "./HeroLogo";
 
 const PAGE = 18;
+const SORTS = [["", "New roles this week"], ["open", "Most open roles"], ["raised", "Latest raise"], ["name", "Name, A to Z"]] as const;
+type Sort = (typeof SORTS)[number][0];
 
-export function CompaniesPager({ rows }: { rows: CompanyListRow[] }) {
+const month = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const compare: Record<Sort, (a: CompanyListRow, b: CompanyListRow) => number> = {
+  "": (a, b) => b.fresh - a.fresh || b.open - a.open,
+  open: (a, b) => b.open - a.open,
+  raised: (a, b) => (b.raisedOn || "").localeCompare(a.raisedOn || ""),
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+
+export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow[]; stages: string[]; sectors: string[] }) {
+  const [sector, setSector] = useState("");
+  const [stage, setStage] = useState("");
+  const [sort, setSort] = useState<Sort>("");
   const [page, setPage] = useState(0);
-  const pages = Math.ceil(rows.length / PAGE);
+  const pick = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(0); };
+  const found = rows.filter((row) => (!sector || row.sector === sector) && (!stage || row.round === stage)).sort(compare[sort]);
+  const options = (all: string, names: string[]) => [["", all], ...names.map((name) => [name, name] as const)] as const;
   return (
     <>
+      <div className="ff" role="group" aria-label="Filter and sort the companies">
+        <Choice label="Industry" value={sector} onChange={pick(setSector)} options={options("All industries", sectors)} />
+        <Choice label="Stage" value={stage} onChange={pick(setStage)} options={options("All stages", stages)} />
+        {sector || stage ? <><span className="ff-count" role="status">{found.length} {found.length === 1 ? "company" : "companies"}</span><button type="button" className="ff-clear" onClick={() => { setSector(""); setStage(""); setPage(0); }}>Clear</button></> : null}
+        <div className="ff-sort"><span aria-hidden="true">Sort by</span><Choice label="Sort by" value={sort} onChange={pick((value: string) => setSort(value as Sort))} options={SORTS} /></div>
+      </div>
       <ol className="cl-list">
-        {rows.slice(page * PAGE, (page + 1) * PAGE).map((row) => (
+        {found.slice(page * PAGE, (page + 1) * PAGE).map((row) => (
           <li key={row.slug}>
             <Link className="cl-row" href={`/company/${row.slug}`}>
               <HeroLogo domain={row.domain} name={row.name} size={32} />
-              <span className="cl-name"><b>{row.name}</b>{row.stage ? <span>{row.stage}</span> : null}</span>
+              <span className="cl-name"><b>{row.name}</b><span>{[row.round, sort === "raised" && row.raisedOn ? month(row.raisedOn) : row.sector].filter(Boolean).join(", ") || "Stage not known"}</span></span>
               {row.fresh ? <span className="cl-new">{row.fresh} new</span> : <span />}
               <span className="cl-open">{row.open} open</span>
             </Link>
           </li>
         ))}
       </ol>
-      <nav className="nj-nav" aria-label="Pages of companies">
-        <button type="button" className="a-btn a-btn-ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-        <button type="button" className="a-btn" disabled={page === pages - 1} onClick={() => setPage(page + 1)}>Next page</button>
-      </nav>
+      {found.length ? null : <p className="ff-none">No company with open roles fits both choices. We do not know the stage of every company.</p>}
+      <Pages label="Pages of companies" page={page} pages={Math.ceil(found.length / PAGE)} go={setPage}>
+        <Link href={companiesHref({ sector, stage, hiring: true, sort: sort === "raised" || sort === "name" ? sort : sort === "open" ? "open" : "fresh" })} className="a-link nj-all">{sector || stage ? "See them in the full table" : "See the full table"}</Link>
+      </Pages>
     </>
   );
 }

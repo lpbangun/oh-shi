@@ -1,5 +1,5 @@
 /* The two looks, for every page. Straight edges, rules in place of boxes, one display face, no costume mono. */
-:root[data-look] { --r-card: 0; --r-dark: 0; --r-tile: 0; --r-pill: 0; --font-mono: var(--font-body); --muted: #5d5c57; --ink2: #33322e; }
+:root[data-look] { --bar-h: 66px; --r-card: 0; --r-dark: 0; --r-tile: 0; --r-pill: 0; --font-mono: var(--font-body); --muted: #5d5c57; --ink2: #33322e; }
 :root[data-look="board"] {
   --bg: #fff; --panel: #fff; --hl-light: #ffa06b; --age-3: var(--ink); --fam-eng: var(--ink); --fam-gtm: var(--hl);
 }
@@ -11,14 +11,16 @@
   --ph: linear-gradient(90deg, rgba(236,240,246,.9) 0 30%, rgba(236,240,246,0) 78%), #a9bbd8 url("/art/city.webp") 50% 34% / cover no-repeat;
 }
 :root[data-light="glass"] {
+  --art-ribbon: image-set(url("/art/ribbon-m.webp") 1x, url("/art/ribbon.webp") 2x); --art-ring: image-set(url("/art/ring-m.webp") 1x, url("/art/ring.webp") 2x);
   --font-display: var(--font-host), system-ui, sans-serif; --font-body: var(--font-host), system-ui, sans-serif;
   --ink: #161514; --ink2: #3d3a37; --muted: #67635e; --bg2: #f3f1ef; --bg3: #e6e3e0; --line: #e4e1dd; --line2: #a19d98; --hl: #ff6d24; --hl-ink: #b8430a;
   --fam-product: #9b9691; --fam-other: #d3cec9; --age-0: #dcd8d4; --age-1: #a8a29c; --age-2: #ff6d24;
   --r-card: 18px; --r-dark: 18px; --r-tile: 14px; --r-pill: 10px;
-  --ph: linear-gradient(90deg, rgba(240,238,236,.85) 0 30%, rgba(240,238,236,0) 78%), #e8e6e4 url("/art/ribbon.webp") 50% 20% / cover no-repeat;
+  --ph: linear-gradient(90deg, rgba(240,238,236,.85) 0 30%, rgba(240,238,236,0) 78%), #e8e6e4 var(--art-ribbon) 50% 20% / cover no-repeat;
 }
 /* Jobs are blue, companies are pink, raises are orange. */
 :root[data-look="pop"] {
+  --bar-h: 88px;
   --bg: #f4f3f1; --bg2: #eae8e5; --bg3: #dfdcd8; --panel: #fff; --ink: #141313; --line: #dcd9d5; --line2: #8f8c88;
   --pop-black: #141313; --pop-link: #2438c9;
   --pop-blue: linear-gradient(160deg, #2f5bff, #2419a8); --pop-red: linear-gradient(100deg, #ff5fa6, #ff8f7a); --pop-warm: linear-gradient(90deg, #ff8a1f, #ffb43a);
@@ -41,8 +43,13 @@
 [data-look] .lo-rank { display: none; }
 [data-look] .lo-row { grid-template-columns: minmax(0, 1fr) 120px 64px; }
 
+/* The height of the bar, with its gap: every page starts below it. In a narrow window the running line has its own row. */
+@media (max-width: 1160px) { :root[data-look] { --bar-h: 102px; } :root[data-look="pop"] { --bar-h: 118px; } }
+@media (max-width: 700px) { :root[data-look] { --bar-h: 92px; } :root[data-look="pop"] { --bar-h: 100px; } }
+[data-look] :is([id], .nj-list) { scroll-margin-top: calc(var(--bar-h) + 22px); }
+
 /* A band across the window at the top of each page. */
-.ph { position: relative; z-index: 0; padding: 100px 0 26px; }
+.ph { position: relative; z-index: 0; padding: calc(var(--bar-h) + 38px) 0 26px; }
 .ph::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: var(--ph); }
 .ph .a-h1 { max-width: 28ch; font-size: clamp(34px, 3.7vw, 54px); line-height: 1.02; }
 .ph .po-job-title { max-width: 24ch; font-size: clamp(32px, 3.4vw, 50px); }
@@ -111,7 +118,6 @@
 [data-look] .a-footer .a-note { margin-top: 48px; }
 [data-look] .a-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 760px) {
-  .ph { padding: 122px 0 22px; }
   .ph + * { margin-top: 24px; }
   [data-look] .lo-row { grid-template-columns: minmax(0, 1fr) 56px; }
   [data-look] .co-tiles { gap: 20px; }

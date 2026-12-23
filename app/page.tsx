@@ -19,9 +19,9 @@ export default async function Home() {
   return (
     <main className="a-home">
       <HeroSection look={look} />
-      {look === "glass" ? <ShowcaseSection /> : null}
       {look === "pop" ? <MosaicSection /> : <BoardStats look={look} />}
       <SignalsSection look={look} />
+      {look === "glass" ? <ShowcaseSection /> : null}
       <JobsAndCompanies />
       <LongOpenSection />
     </main>

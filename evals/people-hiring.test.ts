@@ -121,7 +121,7 @@ test("one row per person and company: unposted, then a named role, then the newe
 
 test("new jobs: one group per company, offices merged, and the shortest window with enough companies", () => {
   const job = (id: string, slug: string, title: string, hours: number, location = "Austin"): NewPostingRow => ({
-    id, slug, company: slug, title, location, pay: "", domain: "", stage: "", publishedAt: new Date(now.getTime() - hours * 3_600_000).toISOString(),
+    id, slug, company: slug, title, location, pay: "", domain: "", stage: "", family: "GTM", remote: false, publishedAt: new Date(now.getTime() - hours * 3_600_000).toISOString(),
   });
   const rows = [job("1", "big", "Marketer", 5), job("2", "big", "Marketer", 6, "Denver"), job("3", "two", "Engineer", 9), job("4", "two", "Lawyer", 8), job("5", "new", "Designer", 1)];
   const groups = groupByCompany(rows);
@@ -135,12 +135,12 @@ test("new jobs: one group per company, offices merged, and the shortest window w
 });
 
 test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {
-  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
+  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0029_hiring_post_text"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
   for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
   try {
     const db = await mf.getD1Database("DB") as unknown as D1Database;
-    const unposted = statement({ boardStatus: "unposted", unpostedRoles: ["Head of Design"], boardRoleCount: 7 });
+    const unposted = statement({ boardStatus: "unposted", unpostedRoles: ["Head of Design"], boardRoleCount: 7, excerpt: "We look for a Head of Design." });
     await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }, { handle: "Bo", name: "Bo", bio: "" }]);
     await persistStatements(db, [unposted, statement({ id: "10002", postedAt: "2026-12-08T11:59:00.000Z" })]);
     const read = async () => readStatements(db, 14, now);
@@ -148,6 +148,7 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
 
     await persistStatements(db, [statement()]);
     assert.equal((await read())[0].boardStatus, "unposted", "an unreadable board changes nothing");
+    assert.equal((await read())[0].excerpt, unposted.excerpt, "the words of the post stay when a later check brings none");
     await persistStatements(db, [statement({ boardStatus: "posted" })]);
     assert.equal((await read())[0].boardStatus, "posted");
     assert.deepEqual((await read())[0].unpostedRoles, []);
@@ -168,7 +169,7 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
     await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10006", personHandle: "BO", personName: "Bo Ray" })]);
     assert.deepEqual((await readPool(db)).map((person) => person.handle), ["cy"], "a deleted person stays out of the pool, others still import");
     assert.deepEqual((await read()).map((row) => row.id), ["10005"]);
-    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all()].map((result) => result.results));
+    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all(), await db.prepare("SELECT * FROM hiring_post_text").all()].map((result) => result.results));
     assert.ok(!/bo ray|"bo"|ann/i.test(kept), "no name or handle of a deleted person stays");
   } finally { await mf.dispose(); }
 });

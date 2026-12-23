@@ -11,7 +11,7 @@ export type SignalCompany = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean;
   /** For an unposted company, only the roles that its job board does not show. */
   roles: string[];
-  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; dm: boolean }>;
+  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; dm: boolean; handle: string; excerpt: string }>;
 };
 
 /** "Product" alone does not read as a job. */
@@ -23,6 +23,7 @@ export function signalCompanies(rows: HiringStatement[], unposted: boolean): Sig
     roles: [...new Set(group.flatMap((row) => (unposted ? row.unpostedRoles : row.roles)))].map(roleName),
     people: group.map((row) => ({
       id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, dm: row.contact === "dm",
+      handle: row.personHandle, excerpt: row.excerpt || "",
     })),
   }));
 }

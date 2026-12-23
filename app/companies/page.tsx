@@ -124,7 +124,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         </AutoSubmitSelect>
         <AutoSubmitSelect name="stage" defaultValue={query.stage} key={`s-${query.stage}`} aria-label="Company stage" className={query.stage ? "a-input po-select is-set" : "a-input po-select"}>
           <option value="">Any stage</option>
-          {stageOptions(all).map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+          {stageOptions(all.map((row) => row.stage)).map((stage) => <option key={stage} value={stage}>{stage}</option>)}
         </AutoSubmitSelect>
         <span className="ct-form-sort">
           <AutoSubmitSelect name="sort" defaultValue={query.sort} key={`o-${query.sort}`} aria-label="Sort by" className="a-input po-select">

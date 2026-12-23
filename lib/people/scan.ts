@@ -8,7 +8,7 @@
  */
 import { completeJson, type LlmDeps } from "../radar/llm";
 import { classifyByRules, outsideUsCanada, type XPost } from "../radar/x-signals";
-import type { BoardStatus, ContactAsk, HiringStatement, PoolPerson } from "./store";
+import { EXCERPT_MAX, type BoardStatus, type ContactAsk, type HiringStatement, type PoolPerson } from "./store";
 
 /** Statements older than this are never shown or checked again. */
 export const WINDOW_DAYS = 14;
@@ -152,6 +152,7 @@ export function toStatement(post: XPost, label: StatementLabel, person: PoolPers
     personName: cleanName(post.authorName || person?.name || post.authorHandle), personHandle: post.authorHandle, personTitle: label.title,
     companyName: label.company, companyDomain: null, roles: label.roles, unpostedRoles: [], contact: label.contact,
     postedAt: post.postedAt, boardStatus: "unknown", boardUrl: null, boardRoleCount: null, boardCheckedAt: null,
+    excerpt: post.text.trim().slice(0, EXCERPT_MAX),
   };
 }
 

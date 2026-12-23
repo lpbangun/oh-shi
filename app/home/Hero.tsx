@@ -6,6 +6,7 @@ import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
 import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
+import { HeroSearch } from "./HeroSearch";
 import { SwapTiles } from "./SwapTiles";
 import type { Look } from "@/lib/look";
 import "./hero.css";
@@ -16,10 +17,10 @@ import "./pop.css";
 const n = (v: number) => v.toLocaleString("en-US");
 
 /** The company's own site with a white card: what it raised, or the role that it posted. */
-function Tile({ tile }: { tile: HeroTile }) {
+function Tile({ tile, copy }: { tile: HeroTile; copy?: boolean }) {
   const shot = siteShot(tile.domain);
   return (
-    <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`}>
+    <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={copy ? -1 : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {shot ? <img className="hero-shot" src={shot} alt="" width={480} height={300} decoding="async" /> : null}
       <span className="hero-card">
@@ -35,20 +36,34 @@ function Tile({ tile }: { tile: HeroTile }) {
   );
 }
 
+/** Two columns that move very slowly, the left one up and the right one down. The second copy closes the loop. */
+function Drift({ tiles }: { tiles: HeroTile[] }) {
+  return (
+    <div className="hero-drift">
+      {[0, 1].map((side) => {
+        const own = tiles.filter((_, index) => index % 2 === side);
+        return (
+          <div className="hero-col" key={side}>
+            <div className="hero-track" style={{ animationDuration: `${own.length * 34}s` }}>
+              {[false, true].map((copy) => <div key={String(copy)} aria-hidden={copy || undefined}>{own.map((tile) => <Tile key={tile.company} tile={tile} copy={copy} />)}</div>)}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function SearchBox({ s }: { s: OverviewStats | null }) {
   return (
     <>
-      <form className="hero-search" action="/postings" method="get" role="search">
-        <input className="hero-input" type="search" name="q" placeholder="Role, company or city" aria-label="Search roles" autoComplete="off" />
-        <button type="submit" className="a-btn hero-go">Search</button>
-      </form>
+      <HeroSearch />
       <div className="hero-chips">
         {(s?.families.slice(0, 2) ?? []).map((c) => (
           <Link key={c.family} className="a-chip" href={`/postings?family=${encodeURIComponent(c.family)}`}>{c.family} <span className="a-mono">{n(c.count)}</span></Link>
         ))}
         <Link className="a-chip" href="/postings?country=ca">Canada</Link>
         <Link className="a-chip" href="/postings?remote=1">Remote</Link>
-        <Link className="a-chip" href="/raises">Raised this month</Link>
       </div>
     </>
   );
@@ -89,7 +104,7 @@ export async function HeroSection({ look }: { look: Look }) {
           </div>
         </div>
       </div>
-      {shown.length && look === "pop" ? <SwapTiles>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
+      {shown.length && look === "pop" ? <Drift tiles={shown} /> : null}
       {shown.length && look === "paint" ? <SwapTiles places={1}>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
       {s && look === "paint" ? (
         <div className="hero-strip" aria-label="Companies with the most open roles" role="group">

@@ -8,7 +8,7 @@ export async function ShowcaseSection() {
   return (
     <section className="scs" aria-labelledby="sc-title">
       <div className="a-wrap">
-        <h2 className="a-h2 two-tone" id="sc-title">Look inside the companies. <span>Point at one to see its open roles and its latest raise.</span></h2>
+        <h2 className="a-h2 two-tone" id="sc-title">Look inside the companies. <span>Their sites, their open roles and their latest raises.</span></h2>
       </div>
       <Showcase companies={companies} />
     </section>
