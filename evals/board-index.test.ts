@@ -18,3 +18,9 @@ test("board index keeps startups and sorts out the rest", () => {
   assert.equal(evidence.sourceId, "board-index:ashby:acme");
   assert.equal(evidence.sourceId.split(":").pop(), "acme");
 });
+
+test("law firms, roofers and agencies are not startups", () => {
+  for (const name of ["Foley Hoag LLP", "3MG Roofing & Solar", "Acceleration Partners"]) {
+    assert.equal(classifyBoard({ name, domain: "example.com", northAmericaJobs: 4 }), "agency", name);
+  }
+});

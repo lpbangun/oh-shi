@@ -35,7 +35,7 @@ export const OLDEST_STARTUP_YEAR = 2008;
 
 const GOV_EDU_TLD = /\.(?:gov|edu|mil|org|k12\.[a-z]{2}\.us)$/i;
 const GOV_EDU_NAME = /\b(?:county|city of|state of|department|university|college|school|academy|hospital|health system|medical center|clinic|church|ministr(?:y|ies)|foundation|association|society|institute|museum|library|council|authority|district|nonprofit|non-profit)\b/i;
-const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting group|consultants)\b/i;
+const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting group|consultants|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
 
 export function classifyBoard(facts: BoardFacts): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
