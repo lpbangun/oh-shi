@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
-import { chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+import { guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
@@ -125,4 +125,31 @@ test("a website that a raise already has is never replaced", () => {
   const open = { raise: { ...base, company_domain: null }, ...found };
   assert.equal(domainRecord(open)?.homepageEvidence, true);
   assert.deepEqual(boardResult(open), { domain: "acme.ai", evidenceUrls: [], structuredUrl: "https://acme.ai/careers", pages: [], error: null });
+});
+
+test("an older raise of another company with the same name is not a story about this raise", () => {
+  const mural = raise({ companyName: "Mural", sourceKind: "news", roundType: "series_a", amountUsd: 15_000_000, announcedOn: "2026-10-21", contact: null });
+  const hit = (title: string, url: string) => ({ title, url, snippet: "" });
+  assert.equal(isOtherRaise(hit("Mural raises $23M to reimagine visual collaboration", "https://mural.co/blog/growth"), mural), true);
+  assert.equal(isOtherRaise(hit("Mural raises its Series A", "https://techcrunch.com/2020/01/27/mural-raises-series-a"), mural), true);
+  assert.equal(isOtherRaise(hit("Mural Raises $15M in Series A Funding", "https://www.finsmes.com/2026/10/mural-raises-15m-in-series-a-funding.html"), mural), false);
+});
+
+test("the website a news raise already has wins over a namesake with weak proof", () => {
+  const item = (domain: string, proofs: SiteCandidate["proofs"]): SiteCandidate => ({ domain, from: "search", websiteUrl: `https://${domain}/`, title: "", proofs, reject: null });
+  const stored = item("halluminate.ai", ["exact_domain", "stored_on_raise"]);
+  assert.equal(chooseSite([item("halluminate.online", ["same_business", "exact_domain"]), stored]).domain, "halluminate.ai");
+  assert.equal(chooseSite([item("snag.app", ["story_links_site", "exact_domain"]), stored]).domain, "snag.app");
+});
+
+test("a guessed job board must point back to the company", () => {
+  const base = { companyName: "Newton Research, Inc.", siteDomain: "newton.ai", siteText: "Newton Research builds AI agents for marketing analytics", boardWebsite: null };
+  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", jobTexts: ["Newton, powered by Affle, is a platform for iOS app growth and marketing"] }), false);
+  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", jobTexts: ["Read more at https://newton.ai/about"] }), true);
+  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", boardWebsite: "https://www.newton.ai", jobTexts: [""] }), true);
+});
+
+test("product words inside a title do not hide a role", () => {
+  for (const title of ["AI SOLUTIONS ARCHITECT", "Customer Success Manager", "Platform Engineer"]) assert.equal(looksLikeRoleTitle(title), true, title);
+  assert.equal(looksLikeRoleTitle("Operations Platform"), false);
 });

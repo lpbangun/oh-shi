@@ -30,6 +30,10 @@ export type RaiseFacts = {
   sourceKind: string;
   roundType: string;
   amountUsd: number | null;
+  /** YYYY-MM-DD. With the amount, it keeps out the raises of another company with the same name. */
+  announcedOn?: string;
+  /** The website the raise already has, if any. */
+  storedDomain?: string | null;
   /** From the Form D filing, when there is one. */
   contact?: FormDContact | null;
 };
@@ -37,7 +41,7 @@ export type FormDContact = { city: string; state: string; phone: string; people:
 
 export type SiteProof =
   | "story_links_site" | "raise_links_site" | "phone_on_site" | "person_on_site" | "round_on_site" | "person_with_site"
-  | "place_on_site" | "same_business" | "unusual_name" | "exact_domain";
+  | "place_on_site" | "same_business" | "stored_on_raise" | "unusual_name" | "exact_domain";
 const STRONG = new Set<SiteProof>(["story_links_site", "raise_links_site", "phone_on_site", "person_on_site", "round_on_site", "person_with_site"]);
 
 export type SiteCandidate = { domain: string; from: "story" | "raise" | "search" | "guess"; websiteUrl: string; title: string; proofs: SiteProof[]; reject: string | null };
@@ -71,6 +75,19 @@ export function shortName(companyName: string) {
 export function isRaiseStory(hit: SearchHit, companyName: string) {
   const text = `${hit.title} ${hit.snippet}`;
   return textNamesCompany(text, companyName) && mentionsFunding(text);
+}
+
+/**
+ * "Mural raised $23M" in 2020 is not the Mural that raised $15M this year.
+ * News raises only: a Form D amount is often a part of the announced amount.
+ */
+export function isOtherRaise(hit: SearchHit, raise: RaiseFacts) {
+  if (raise.sourceKind === "form_d") return false;
+  const amount = fundingMention(hit.title).amountUsd;
+  // A round can be reported in Canadian dollars or rounded, so the limits are wide.
+  if (amount && raise.amountUsd && (amount / raise.amountUsd > 1.45 || amount / raise.amountUsd < 0.69)) return true;
+  const year = Number(hit.url.match(/\/(20\d{2})[/-]?(?:0[1-9]|1[0-2])\b/)?.[1]);
+  return Boolean(year && raise.announcedOn && Number(raise.announcedOn.slice(0, 4)) - year > 1);
 }
 
 /** Domains that a story links on the company name, or prints next to it. */
@@ -184,6 +201,7 @@ export function siteProofs(raise: RaiseFacts, site: SiteFacts, stories: SearchHi
   const whole = fullNameInText(site.text, raise.companyName) || label.includes(base.join(""));
   if (whole && base.length >= 2 && base.join("").length >= 10 && !isShortOrCommonName(raise.companyName)) proofs.push("unusual_name");
   if (label === base.join("")) proofs.push("exact_domain");
+  if (raise.sourceKind !== "form_d" && raise.storedDomain && registrableDomain(raise.storedDomain) === site.domain) proofs.push("stored_on_raise");
   return proofs;
 }
 
@@ -192,12 +210,12 @@ const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** One strong proof, or two weaker ones that are not both only about the name. */
 export function proofIsEnough(proofs: SiteProof[]) {
   if (proofs.some((proof) => STRONG.has(proof))) return true;
-  const facts = proofs.filter((proof) => proof === "place_on_site" || proof === "same_business").length;
+  const facts = proofs.filter((proof) => proof === "place_on_site" || proof === "same_business" || proof === "stored_on_raise").length;
   const names = proofs.filter((proof) => proof === "unusual_name" || proof === "exact_domain").length;
   return facts >= 2 || (facts === 1 && names >= 1);
 }
 
-const weight = (candidate: SiteCandidate) => candidate.proofs.reduce((sum, proof) => sum + (STRONG.has(proof) ? 3 : 1), 0);
+const weight = (candidate: SiteCandidate) => candidate.proofs.reduce((sum, proof) => sum + (STRONG.has(proof) ? 3 : proof === "stored_on_raise" ? 2 : 1), 0);
 
 /** Pure: the best proven site, or none when two different companies fit equally well. */
 export function chooseSite(candidates: SiteCandidate[]): Pick<SiteOutcome, "domain" | "websiteUrl" | "proofs" | "reason"> {
@@ -268,7 +286,7 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
   const add = (domain: string, source: SiteCandidate["from"]) => { if (domain && !isOther(domain) && (!from.has(domain) || source === "story")) from.set(domain, source); };
   const addHits = (found: SearchHit[]) => {
     for (const hit of found) {
-      if (isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url)) for (const domain of domainsInStory(hit, raise.companyName)) { linkedByStory.add(domain); if (hit.snippet.toLowerCase().includes(`](https://${domain}`) || hit.snippet.toLowerCase().includes(`](https://www.${domain}`)) storyNamedLink.add(domain); add(domain, "story"); }
+      if (isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url) && !isOtherRaise(hit, raise)) for (const domain of domainsInStory(hit, raise.companyName)) { linkedByStory.add(domain); if (hit.snippet.toLowerCase().includes(`](https://${domain}`) || hit.snippet.toLowerCase().includes(`](https://www.${domain}`)) storyNamedLink.add(domain); add(domain, "story"); }
       const domain = registrableDomain(hostOf(hit.url));
       const label = flat(domain.split(".")[0]);
       // A company's own site is found at its home page; a database page is deep in someone else's site.
@@ -277,12 +295,13 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
     }
   };
   addHits(hits);
+  if (raise.storedDomain) add(registrableDomain(raise.storedDomain), "raise");
   for (const domain of candidateDomains(raise.companyName, raise.evidence)) add(domain, "guess");
 
   const candidates: SiteCandidate[] = [];
   const tried = new Set<string>();
   const seen = new Set<string>();
-  const stories = () => hits.filter((hit) => isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url));
+  const stories = () => hits.filter((hit) => isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url) && !isOtherRaise(hit, raise));
   const prove = (domain: string, html: string, text: string, source: SiteCandidate["from"]) => {
     const proofs = siteProofs(raise, { domain, html, text, from: source }, stories(), hits);
     if (linkedByStory.has(domain) && !proofs.includes("story_links_site")) proofs.unshift("story_links_site");
@@ -369,4 +388,19 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
     choice = chooseSite(candidates);
   }
   return { ...choice, candidates, searches };
+}
+
+/**
+ * A board found by guessing its address ("greenhouse:newton" for Newton
+ * Research) can belong to another company with that name. The jobs must point
+ * back: they name the company's website, or name the whole company and describe
+ * the same business as the website.
+ */
+export function guessedBoardIsCompany(input: { companyName: string; siteDomain: string; siteText: string; boardName: string; boardWebsite: string | null; jobTexts: string[] }) {
+  const website = input.boardWebsite ? registrableDomain(hostOf(/^https?:/i.test(input.boardWebsite) ? input.boardWebsite : `https://${input.boardWebsite}`)) : "";
+  if (website) return website === registrableDomain(input.siteDomain);
+  const jobs = input.jobTexts.join(" ");
+  if (jobs.toLowerCase().includes(input.siteDomain)) return true;
+  if (!fullNameInText(`${input.boardName} ${jobs}`, input.companyName)) return false;
+  return sharedBusinessWords(businessWords(jobs, input.companyName), businessWords(input.siteText, input.companyName)).length >= 6;
 }

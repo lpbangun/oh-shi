@@ -19,10 +19,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
+import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
 import { rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
-import { findCompanySite, formDContact, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
+import { findCompanySite, formDContact, guessedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
 import { htmlToText } from "../../lib/radar/free-check/text";
@@ -72,6 +73,14 @@ async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
   const response = await fetch(filing, { headers: { "User-Agent": env.SEC_USER_AGENT }, signal: AbortSignal.timeout(20_000) });
   if (!response.ok) { await response.body?.cancel(); return null; }
   return formDContact(await response.text());
+}
+
+/** Only for boards found by guessing the address; other finders follow a link from the company. */
+async function guessedBoardFits(raise: LookupRaise, domain: string, websiteUrl: string, board: NonNullable<ResolveResult["board"]>, fetcher: typeof fetch, driver: RobotsGuardedDriver) {
+  const [home, jobs] = await Promise.all([driver.get(websiteUrl), fetchCanonicalBoard(board.provider, board.boardId, fetcher)]);
+  const organization = board.provider === "ashby" ? await ashbyOrganization(board.boardId, fetcher) : null;
+  const boardName = organization?.name || (board.provider === "greenhouse" ? await greenhouseBoardName(board.boardId, fetcher) : "") || "";
+  return guessedBoardIsCompany({ companyName: raise.company_name, siteDomain: domain, siteText: home.text, boardName, boardWebsite: organization?.website || null, jobTexts: jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`) });
 }
 
 type CareersRead = { url: string | null; roles: PageRole[]; text: string; error: string | null };
@@ -184,13 +193,18 @@ async function main() {
   await pool(raises, Number(env.LOOKUP_CONCURRENCY) || 6, async (raise) => {
     if (Date.now() > deadline) return;
     const contact = await contactFor(raise).catch(() => null);
-    const facts: RaiseFacts = { companyName: raise.company_name, evidence: raise.evidence, sourceKind: raise.source_kind, roundType: raise.round_type, amountUsd: raise.amount_usd, contact };
+    const facts: RaiseFacts = { companyName: raise.company_name, evidence: raise.evidence, sourceKind: raise.source_kind, roundType: raise.round_type, amountUsd: raise.amount_usd, announcedOn: raise.announced_on, storedDomain: raise.company_domain, contact };
     const hits: SearchHit[] = [];
     const site = await findCompanySite(facts, { fetcher, render: (url) => driver.get(url), search: async (query) => { const found = await search(query); hits.push(...found); return found; } });
     let result: ResolveResult | null = null;
     let careers: CareersRead | null = null;
+    let refusedBoard: string | undefined;
     if (site.domain && site.websiteUrl) {
       result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
+      if (result.board && result.foundBy === "ats-slug" && !(await guessedBoardFits(raise, site.domain, site.websiteUrl, result.board, fetcher, driver).catch(() => false))) {
+        refusedBoard = `${result.board.provider}:${result.board.boardId}`;
+        result.board = null;
+      }
       if (!result.board && !result.structuredUrl) careers = await readCareers(site.websiteUrl, driver);
     }
     // The Worker publishes a page only when it can read it without a browser: use the same reader here.
@@ -212,6 +226,7 @@ async function main() {
       company: raise.company_name, stored: raise.company_domain, filing: Boolean(contact), site: site.domain, reason: site.reason, proofs: site.proofs,
       candidates: site.candidates.map((item) => `${item.domain}[${item.from}] ${item.reject || item.proofs.join("+") || "no proof"} "${item.title.slice(0, 70)}"`),
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
+      refusedBoard,
       boardNotes: result && !result.board ? result.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ").slice(0, 300) : undefined,
       searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), publishable, careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined,
       hits: hits.slice(0, 40).map((hit) => `${hit.url.slice(0, 90)} | ${hit.title.slice(0, 80)}`).slice(0, 8),

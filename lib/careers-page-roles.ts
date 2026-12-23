@@ -16,7 +16,9 @@ export const CAREERS_PAGE_ROLES_VERSION = "1.0";
 export type PageRole = { title: string; applyUrl: string; context: string };
 
 const ROLE_WORD = /\b(?:engineers?|developers?|scientists?|researchers?|designers?|managers?|directors?|head of|vp|vice president|lead|analysts?|architects?|recruiters?|associates?|specialists?|representatives?|account executives?|sdr|bdr|coordinators?|technicians?|counsel|accountants?|controllers?|administrators?|assistants?|interns?|internship|fellows?|chief of staff|operations|marketers?|writers?|nurses?|physicians?|therapists?|machinists?|operators?|mechanics?|consultants?|strategists?|generalists?|growth|gtm|devops|sre|founding [a-z]+)\b/i;
-const NOT_ROLE = /\b(?:open (?:roles|positions)|we(?:'|’)?re hiring|our team|meet the|privacy|cookie|learn more|read more|view all|see all|sign up|log ?in|book a|request a|contact|blog|case stud|webinar|podcast|terms|how (?:to|we)|why |what |solutions?|platform|customers?|resources|for (?:engineers|developers|managers|teams))\b/i;
+const NOT_ROLE = /\b(?:open (?:roles|positions)|we(?:'|’)?re hiring|our team|meet the|privacy|cookie|learn more|read more|view all|see all|sign up|log ?in|book a|request a|contact|blog|case stud|webinar|podcast|terms|how (?:to|we)|why |what |for (?:engineers|developers|managers|teams))\b/i;
+/** "Customer Success Manager" and "Solutions Architect" are roles; "Operations Platform" is a product. */
+const PRODUCT_WORD_LAST = /\b(?:solutions?|platform|customers?|resources)$/i;
 const CAREER_PAGE = /(?:^|\/)(?:careers?|jobs?|join(?:-us|-our-team)?|work-with-us|hiring|openings?|open-roles|positions?)(?:\/|$)/i;
 const CAREER_HOST = /^(?:careers?|jobs|join|hiring)\./i;
 const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.so|airtable\.com|notion\.site|notion\.so|wellfound\.com|linkedin\.com|dover\.com|polymer\.co|teamtailor\.com|pinpointhq\.com|applytojob\.com|jazz\.co|kula\.ai|comeet\.com|paylocity\.com|trinethire\.com|zohorecruit\.com|freshteam\.com|homerun\.co|join\.com|careerpuck\.com|welcometothejungle\.com|hibob\.com|jobvite\.com|icims\.com|myworkdayjobs\.com|adp\.com|gusto\.com|indeed\.com)$/i;
@@ -30,7 +32,7 @@ export function looksLikeRoleTitle(value: string) {
   const text = value.replace(/\s+/g, " ").trim();
   if (text.length < 4 || text.length > 90 || text.split(" ").length > 11) return false;
   if (/[.!?]$/.test(text) || /^(?:we|you|our|your|as|the|this|if|and|i)\b/i.test(text)) return false;
-  return ROLE_WORD.test(text) && !NOT_ROLE.test(text);
+  return ROLE_WORD.test(text) && !NOT_ROLE.test(text) && !PRODUCT_WORD_LAST.test(text);
 }
 
 /** The short line that states a place in the US or Canada ("San Francisco, CA", "Remote (US)"), or "". */
