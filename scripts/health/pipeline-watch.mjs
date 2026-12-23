@@ -23,6 +23,8 @@ export const WATCHED_WORKFLOWS = [
   { file: "headless-detect.yml", name: "Headless board detection", maxHours: 30 },
   { file: "funding-stage.yml", name: "Funding stage", maxHours: 30 },
   { file: "board-list.yml", name: "Board list", maxHours: 30 },
+  { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
+  { file: "board-import.yml", name: "Board import", maxHours: 30 },
 ];
 
 /** Limits on the live numbers. */
