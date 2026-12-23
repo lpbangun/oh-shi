@@ -70,7 +70,12 @@ jobs:
         run: |
           set -o pipefail
           # Prefer the saved board index (several public lists) when it is in the repo.
-          pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
+          if [ -f data/board-index/boards.csv ]; then
+            # Same selection as the stage-1 import: boards with a US/CA job in 7 days.
+            pnpm exec tsx scripts/sources/import-board-index.ts data/board-index/boards.csv --recent --dry-run --limit 120 --random | tee dry-run.txt
+          else
+            pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -50,6 +50,9 @@ export function splitCsvLine(line: string): string[] {
   return cells;
 }
 
+/** Website per board from boards.csv ("website", "website_from"), by provider:board. */
+const listedWebsites = new Map<string, { website: string; from: string }>();
+
 async function boardKeys(path: string): Promise<string[]> {
   const text = await readFile(path, "utf8");
   if (!path.endsWith(".csv")) return (JSON.parse(text) as { boards: string[] }).boards;
@@ -57,6 +60,10 @@ async function boardKeys(path: string): Promise<string[]> {
   const columns = header.split(",");
   const at = (name: string) => columns.indexOf(name);
   const rows = lines.map(splitCsvLine).filter((cells) => Number(cells[at("us_ca_jobs")]) > 0);
+  for (const cells of rows) {
+    const website = at("website") >= 0 ? cells[at("website")] : "";
+    if (website && website !== "none") listedWebsites.set(`${cells[at("provider")]}:${cells[at("board")]}`.toLowerCase(), { website, from: cells[at("website_from")] || "" });
+  }
   const kept = args.includes("--recent") ? rows.filter((cells) => Number(cells[at("us_ca_new_7d")]) > 0) : rows;
   kept.sort((a, b) => (b[at("newest_posted")] || "").localeCompare(a[at("newest_posted")] || ""));
   return kept.map((cells) => `${cells[at("provider")]}:${cells[at("board")]}`);
@@ -117,9 +124,16 @@ for (const board of boards) {
       }
       // Lever gives no company name or website: the homepage check below must
       // name the company from the board name alone.
+      const listedSite = listedWebsites.get(key.toLowerCase());
+      if (!domain && listedSite && listedSite.from !== "job_text") {
+        // The board's own job links (or an open list) point at this site.
+        try { domain = registrableDomain(new URL(/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`).hostname) || null; } catch { domain = null; }
+      }
       if (!domain) {
         // The company's own homepage must name it (same check as raise domains).
-        const outcome = await resolveRaiseDomain({ companyName: name, evidence: [] }, fetcher, { maxCandidates: 4 });
+        // A site seen in the job text is only a lead: the homepage check decides.
+        const evidence = listedSite ? [/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`] : [];
+        const outcome = await resolveRaiseDomain({ companyName: name, evidence }, fetcher, { maxCandidates: 4 });
         domain = outcome.domain;
       }
     }
