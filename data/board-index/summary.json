@@ -1,25 +1,25 @@
 {
- "updated": "2026-12-23T07:24:07.203Z",
- "boards": 15895,
+ "updated": "2026-12-23T07:51:24.890Z",
+ "boards": 15949,
  "byProvider": {
   "ashby": {
-   "boards": 4871,
-   "hiring": 3459,
-   "abroad": 649,
-   "empty": 518,
+   "boards": 4918,
+   "hiring": 3472,
+   "abroad": 651,
+   "empty": 550,
    "gone": 245,
    "unchecked": 0,
-   "usCaJobs": 45393,
-   "usCaNew7d": 4283
+   "usCaJobs": 45511,
+   "usCaNew7d": 4348
   },
   "greenhouse": {
-   "boards": 8329,
-   "hiring": 5689,
+   "boards": 8336,
+   "hiring": 5692,
    "abroad": 1128,
-   "empty": 1151,
+   "empty": 1155,
    "gone": 361,
    "unchecked": 0,
-   "usCaJobs": 141482,
+   "usCaJobs": 141493,
    "usCaNew7d": 11770
   },
   "lever": {
@@ -33,14 +33,14 @@
    "usCaNew7d": 6002
   }
  },
- "usefulBoards": 10824,
- "usCaJobs": 234515,
- "usCaNew7d": 22055,
+ "usefulBoards": 10840,
+ "usCaJobs": 234644,
+ "usCaNew7d": 22120,
  "thisRun": {
-  "checked": 5388,
+  "checked": 15949,
   "failed": 0,
-  "namesAsked": 0,
-  "foundByName": 0,
-  "changes": 13
+  "namesAsked": 6114,
+  "foundByName": 54,
+  "changes": 0
  }
 }
