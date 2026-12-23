@@ -144,7 +144,7 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
 }
@@ -156,7 +156,7 @@ const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, 
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
   if (!fact) continue;
-  const next = classifyBoard({ name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees });
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees });
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
 }

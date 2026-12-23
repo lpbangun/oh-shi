@@ -46,3 +46,11 @@ test("Wikidata facts match by website, or by name only when the site name agrees
   assert.equal(classifyBoard({ name: "Moss Consulting", domain: "mossconsulting.com", northAmericaJobs: 6 }), "agency");
   assert.equal(classifyBoard({ name: "Canada Infrastructure Bank", domain: "cib-bic.ca", northAmericaJobs: 6 }), "agency");
 });
+
+test("a Greenhouse or Lever board on a .com site needs startup evidence", () => {
+  assert.equal(classifyBoard({ provider: "greenhouse", name: "Van Metre", domain: "vanmetre.com", northAmericaJobs: 12 }), "needs_evidence");
+  assert.equal(classifyBoard({ provider: "greenhouse", name: "Chainguard", domain: "chainguard.dev", northAmericaJobs: 54 }), "startup");
+  assert.equal(classifyBoard({ provider: "lever", name: "Tend", domain: "hellotend.com", northAmericaJobs: 23, knownStartup: true }), "startup");
+  assert.equal(classifyBoard({ provider: "ashby", name: "Gorgias", domain: "gorgias.com", northAmericaJobs: 8 }), "startup");
+  assert.equal(classifyBoard({ provider: "ashby", name: "Fresno Summit Advisors", domain: "fresnosummit.com", northAmericaJobs: 9 }), "agency");
+});

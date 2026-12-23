@@ -14,7 +14,8 @@ export type BoardClass =
   | "agency"
   | "old"
   | "no_us_jobs"
-  | "no_website";
+  | "no_website"
+  | "needs_evidence";
 
 export type BoardFacts = {
   name: string;
@@ -30,7 +31,20 @@ export type BoardFacts = {
   hasParent?: boolean;
   /** Employees, when Wikidata gives a number. */
   employees?: number | null;
+  /** ATS of the board. Ashby is mostly used by startups; Greenhouse and Lever by all. */
+  provider?: string;
 };
+
+/** Domain endings that startups use much more than older firms. */
+const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|vc|energy|space|run|sh|gg|new|computer|ml)$/i;
+
+/**
+ * A Greenhouse or Lever board on a .com site is as often a clinic, a builder or
+ * a public company as a startup (dry run 23 Dec: 7 of 24 were startups). Such a
+ * board needs positive evidence (YC, a raise) before import; set false to drop
+ * this rule.
+ */
+export const GREENHOUSE_LEVER_NEED_EVIDENCE = true;
 
 /** More employees than this (Wikidata) is a large company. */
 export const LARGE_COMPANY_EMPLOYEES = 2000;
@@ -42,7 +56,7 @@ export const OLDEST_STARTUP_YEAR = 2008;
 
 const GOV_EDU_TLD = /\.(?:gov|edu|mil|org|k12\.[a-z]{2}\.us)$/i;
 const GOV_EDU_NAME = /\b(?:county|city of|state of|department|university|college|school|academy|hospital|health system|medical center|clinic|church|ministr(?:y|ies)|foundation|association|society|institute|museum|library|council|authority|district|nonprofit|non-profit)\b/i;
-const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
+const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|advisors|advisory|companies|management|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
 
 export function classifyBoard(facts: BoardFacts): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
@@ -54,6 +68,7 @@ export function classifyBoard(facts: BoardFacts): BoardClass {
   if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
   if (facts.hasParent || (facts.employees || 0) > LARGE_COMPANY_EMPLOYEES) return "large";
   if (facts.northAmericaJobs > LARGE_COMPANY_JOBS) return "large";
+  if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && !STARTUP_TLD.test(facts.domain)) return "needs_evidence";
   return "startup";
 }
 
@@ -117,7 +132,8 @@ export function mergeCompanyFacts(candidates: Array<{ name: string; domain: stri
     const label = (row.label?.value || "").toLowerCase();
     for (const candidate of candidates) {
       const byWebsite = host === candidate.domain;
-      const byName = !!label && label === plainCompanyName(candidate.name).toLowerCase() && domainLabel(host) === domainLabel(candidate.domain);
+      // Short names ("Hex") match too many items: a name match needs 5+ letters.
+      const byName = label.length >= 5 && label === plainCompanyName(candidate.name).toLowerCase() && domainLabel(host) === domainLabel(candidate.domain);
       if (!byWebsite && !byName) continue;
       const entry = facts.get(candidate.domain) || { listed: false, foundedYear: null, hasParent: false, employees: null };
       if (row.listed?.value) entry.listed = true;
@@ -146,7 +162,7 @@ export async function wikidataCompanyFacts(candidates: Array<{ name: string; dom
   { VALUES ?label { ${labels} } ?item rdfs:label ?label ; wdt:P856 ?w . }
   OPTIONAL { ?item wdt:P571 ?inception }
   OPTIONAL { ?item wdt:P414 ?listed }
-  OPTIONAL { ?item wdt:P749 ?parent }
+  OPTIONAL { ?item wdt:P749|wdt:P127 ?parent }
   OPTIONAL { ?item wdt:P1128 ?emp }
 }`;
     for (let attempt = 0; attempt < 4; attempt += 1) {
