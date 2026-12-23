@@ -54,3 +54,4 @@ import "./h1b.test";
 import "./old-history.test";
 import "./page-meta.test";
 import "./old-links.test";
+import "./schema-readiness.test";
