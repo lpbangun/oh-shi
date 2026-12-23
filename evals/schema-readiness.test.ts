@@ -34,7 +34,8 @@ test("intelligence views read every job without the posting text", async () => {
   assert.doesNotMatch(route, /\blistJobs\(/);
   assert.match(route, /listJobsWithoutText\(true\)/);
   const source = await readFile(path.join(process.cwd(), "lib/data.ts"), "utf8");
-  assert.match(source, /NULL as description, '' as summary/);
+  assert.match(source, /const intelligenceJobColumns = `/);
+  assert.doesNotMatch(source.slice(source.indexOf("const intelligenceJobColumns"), source.indexOf("const INTELLIGENCE_PAGE")), /description/);
 });
 
 test("an alias slug from the first word of a name does not confirm a different board", async () => {

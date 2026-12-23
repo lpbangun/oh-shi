@@ -1462,33 +1462,56 @@ export async function jobExportStats() {
   return { count, version: `${count}:${row?.seen || ""}:${row?.closed || ""}` };
 }
 
-/** Job columns without description and summary text, for reads of every job. */
-const jobColumnsWithoutText = jobColumns.replace(
-  "jobs.description, jobs.summary",
-  "NULL as description, '' as summary",
-);
+/**
+ * The few job columns the intelligence views count and group by. A full read
+ * of every job with all columns was about 1.3 KB a row in D1 (69 MB at 51,000
+ * jobs on a local copy), above D1's result limit; these columns are about a
+ * quarter of that, and the read is split into keyset pages.
+ */
+const intelligenceJobColumns = `
+  jobs.id, jobs.company_id as companyId, jobs.provider, jobs.source, jobs.status, jobs.title,
+  jobs.role_family as roleFamily, jobs.location, jobs.remote_status as remoteStatus,
+  jobs.employment_type as employmentType, jobs.canonical_url as canonicalUrl,
+  jobs.first_seen_at as firstSeenAt, jobs.last_verified_at as lastVerifiedAt,
+  jobs.published_at as publishedAt, jobs.closed_at as closedAt
+`;
+const INTELLIGENCE_PAGE = 5_000;
 
 /**
- * Every job with its company, but without the posting text. A full-table read
- * with descriptions passed D1's result size limit at about 7,400 jobs; the
- * intelligence views only count and group jobs, so they do not need the text.
+ * Every job with its company, without posting text and with only the columns
+ * the intelligence views use. Other Job fields are empty defaults.
  */
 export async function listJobsWithoutText(includeClosed = false): Promise<Job[]> {
   await ensureDatabase();
-  const where = includeClosed ? "" : "WHERE status = 'verified_open'";
-  const [stored, companies] = await Promise.all([
-    env.DB.prepare(`SELECT ${jobColumnsWithoutText} FROM jobs ${where} ORDER BY first_seen_at DESC`)
-      .all<Job>(),
-    listCompanies(),
-  ]);
-  const jobs = stored.results.map((job) => ({
+  const companies = await listCompanies();
+  const rows: Job[] = [];
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const statement = env.DB.prepare(
+      `SELECT ${intelligenceJobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, INTELLIGENCE_PAGE);
+    const page = (await retryWhenOverloaded(() => statement.all<Job>())).results;
+    rows.push(...page);
+    if (page.length < INTELLIGENCE_PAGE) break;
+    after = page[page.length - 1].id;
+  }
+  rows.sort((left, right) => String(right.firstSeenAt).localeCompare(String(left.firstSeenAt)));
+  const defaults = {
+    externalId: "", sourceId: "", compensation: "", sourceUpdatedAt: null, rawUrl: "",
+    discoveryChannel: "", evidenceUrl: "", parserVersion: "", snapshotRunId: "",
+    linkedInPresenceState: "unknown", linkedInEvidenceUrl: null, linkedInCheckedAt: null,
+    summary: "", visaSponsorship: "not_checked", workEligibility: "not_checked", minYearsExperience: null,
+  };
+  const jobs = rows.map((job) => ({
+    ...defaults,
     ...job,
     description: null,
     descriptionAvailable: false,
     descriptionUrl: job.canonicalUrl,
     market: jobMarket(job),
     summaryTruncated: true,
-  }));
+  })) as Job[];
   return attachCompaniesToJobs(jobs, companies);
 }
 
