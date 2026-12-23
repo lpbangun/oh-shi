@@ -351,6 +351,11 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
         }
         candidate.proofs = prove(finalDomain, html, text, source);
       }
+      // A guessed address with only the name and the business in common can be anyone's ("Loop Data"
+      // sells web security at loopdata.com). A filing gives people, a phone and a city: one must agree.
+      if (source === "guess" && raise.sourceKind === "form_d" && !candidate.proofs.some((proof) => STRONG.has(proof) || proof === "place_on_site")) {
+        candidate.proofs = candidate.proofs.filter((proof) => proof !== "same_business");
+      }
     } catch (error) {
       candidate.reject = ((error as Error).message || "fetch_failed").slice(0, 80);
     }

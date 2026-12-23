@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
-import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
+import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage } from "../lib/careers-page-roles";
 import { guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
@@ -152,4 +152,18 @@ test("a guessed job board must point back to the company", () => {
 test("product words inside a title do not hide a role", () => {
   for (const title of ["AI SOLUTIONS ARCHITECT", "Customer Success Manager", "Platform Engineer"]) assert.equal(looksLikeRoleTitle(title), true, title);
   assert.equal(looksLikeRoleTitle("Operations Platform"), false);
+});
+
+test("a careers page without roles gives the link to its list", () => {
+  const html = `<a href="/team">Our team</a><a href="https://acme.example/board">See open positions</a><a href="#top">View open roles</a>`;
+  assert.deepEqual(openRolesLinks(html, "https://acme.ai/careers"), ["https://acme.example/board"]);
+});
+
+test("a guessed site for a Form D raise needs a fact from the filing", async () => {
+  const page = "<html><title>Loop Data</title><body>Loop Data: scanner websites security monitoring vulnerability protection hosting audits.</body></html>";
+  const fetcher = (async (input: string | URL | Request) => String(input) === "https://loopdata.com/"
+    ? new Response(page, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 })) as typeof fetch;
+  const story = { title: "Loop Data raises $3.1M", url: "https://news.example/loop-data-raises", snippet: "Loop Data raised funding for scanner websites security monitoring vulnerability protection hosting audits." };
+  const out = await findCompanySite(raise({ companyName: "Loop Data, Inc.", contact: { city: "AUSTIN", state: "TX", phone: "", people: ["Ann Lee"] } }), { fetcher, search: async () => [story] });
+  assert.equal(out.domain, null);
 });

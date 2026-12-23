@@ -21,7 +21,7 @@ import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
-import { rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
+import { openRolesLinks, rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
 import { findCompanySite, formDContact, guessedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -83,10 +83,10 @@ async function guessedBoardFits(raise: LookupRaise, domain: string, websiteUrl: 
   return guessedBoardIsCompany({ companyName: raise.company_name, siteDomain: domain, siteText: home.text, boardName, boardWebsite: organization?.website || null, jobTexts: jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`) });
 }
 
-type CareersRead = { url: string | null; roles: PageRole[]; text: string; error: string | null };
+type CareersRead = { url: string | null; roles: PageRole[]; text: string; error: string | null; listLinks: string[] };
 
 async function readCareers(websiteUrl: string, driver: RobotsGuardedDriver): Promise<CareersRead> {
-  const out: CareersRead = { url: null, roles: [], text: "", error: null };
+  const out: CareersRead = { url: null, roles: [], text: "", error: null, listLinks: [] };
   try {
     const home = await driver.get(websiteUrl);
     const anchors = [...home.html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((match) => ({ href: match[1], text: htmlToText(match[2]) }));
@@ -100,6 +100,15 @@ async function readCareers(websiteUrl: string, driver: RobotsGuardedDriver): Pro
       out.url = page.finalUrl;
       out.text = page.text;
       out.roles = rolesFromCareersPage(page.html, page.finalUrl);
+      if (!out.roles.length) {
+        out.listLinks = openRolesLinks(page.html, page.finalUrl);
+        for (const link of out.listLinks) {
+          if (registrableDomain(new URL(link).hostname) !== registrableDomain(new URL(page.finalUrl).hostname)) continue;
+          const list = await driver.get(link).catch(() => null);
+          const roles = list && list.status < 400 ? rolesFromCareersPage(list.html, list.finalUrl) : [];
+          if (list && roles.length) { out.url = list.finalUrl; out.text = list.text; out.roles = roles; break; }
+        }
+      }
       break;
     }
   } catch (error) {
@@ -228,7 +237,7 @@ async function main() {
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
       refusedBoard,
       boardNotes: result && !result.board ? result.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ").slice(0, 300) : undefined,
-      searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), publishable, careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined,
+      searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), publishable, careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined, listLinks: careers?.listLinks.length ? careers.listLinks : undefined,
       hits: hits.slice(0, 40).map((hit) => `${hit.url.slice(0, 90)} | ${hit.title.slice(0, 80)}`).slice(0, 8),
     };
     rows.push(row);

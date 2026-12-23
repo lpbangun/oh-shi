@@ -103,3 +103,20 @@ export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] 
   });
   return [...roles.values()].slice(0, 100);
 }
+
+const OPEN_ROLES_LINK = /\b(?:(?:see|view|explore|check|browse|find|search|our|all|current|available|open)\b.{0,25}\b(?:roles|positions|openings|jobs|opportunities)|we(?:'|\u2019)re hiring)\b/i;
+
+/** "See open positions" on a careers page that lists no role itself: where the list really is. */
+export function openRolesLinks(html: string, pageUrl: string) {
+  const page = new URL(pageUrl);
+  const out = new Set<string>();
+  for (const match of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const text = htmlToText(match[2]);
+    if (text.length > 60 || !OPEN_ROLES_LINK.test(text)) continue;
+    try {
+      const url = new URL(decodeEntities(match[1]), pageUrl);
+      if (url.protocol === "https:" && (url.hostname !== page.hostname || url.pathname.replace(/\/$/, "") !== page.pathname.replace(/\/$/, ""))) out.add(url.href);
+    } catch { /* not a link */ }
+  }
+  return [...out].slice(0, 3);
+}
