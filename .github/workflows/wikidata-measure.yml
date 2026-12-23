@@ -1,0 +1,57 @@
+name: Wikidata source measure
+
+# Free and read-only: queries Wikidata (CC0) for US/Canada startups and probes
+# a random sample for public job boards. Writes nothing to the site.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "lib/wikidata-startups.ts"
+      - "scripts/sync-wikidata-startups.ts"
+      - ".github/workflows/wikidata-measure.yml"
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Sample size
+        type: string
+        default: "60"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wikidata-measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Query and count
+        env:
+          WIKIDATA_CHECK_NAMES: "Anduril,Glean,Cohere,Perplexity,Sierra,Baseten,Notion,Mercury,Ramp,Harvey,Replit,Faire,Ironclad"
+        run: pnpm exec tsx scripts/sync-wikidata-startups.ts --dry-run | tee dry-run.txt
+      - name: Probe a random sample for boards
+        env:
+          WIKIDATA_FILE: wikidata.json
+        run: pnpm exec tsx scripts/sync-wikidata-startups.ts --measure "${{ inputs.size || '60' }}" | tee measure.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wikidata-measure
+          path: |
+            dry-run.txt
+            measure.txt
+            wikidata-measure.json
+            wikidata.json
+          if-no-files-found: ignore

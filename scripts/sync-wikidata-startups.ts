@@ -42,7 +42,10 @@ async function loadBindings(): Promise<WikidataBinding[]> {
     signal: AbortSignal.timeout(120_000),
   });
   if (!response.ok) throw new Error(`Wikidata query failed: HTTP ${response.status}`);
-  const payload = await response.json() as { results: { bindings: WikidataBinding[] } };
+  const text = await response.text();
+  // Saved so a second step can reuse the result without a second query.
+  await writeFile("wikidata.json", text);
+  const payload = JSON.parse(text) as { results: { bindings: WikidataBinding[] } };
   return payload.results.bindings;
 }
 
@@ -52,6 +55,12 @@ const { companies, dropped } = wikidataStartups(bindings);
 console.log(`Wikidata rows ${bindings.length}; companies ${companies.length}; dropped ${JSON.stringify(dropped)}`);
 
 if (mode === "--dry-run") {
+  const wanted = (process.env.WIKIDATA_CHECK_NAMES || "").split(",").map((name) => name.trim()).filter(Boolean);
+  for (const name of wanted) {
+    const hits = companies.filter((company) => company.name.toLowerCase().includes(name.toLowerCase()));
+    const raw = bindings.filter((row) => (row.itemLabel?.value || "").toLowerCase().includes(name.toLowerCase()));
+    console.log(`check ${name}: ${hits.map((company) => `${company.name} -> ${company.domain}`).join("; ") || (raw.length ? `in query but dropped (${raw.length} rows)` : "not in query")}`);
+  }
   for (const company of companies.slice(0, 15)) console.log(`  ${company.name} -> ${company.domain} (${company.inception}, ${company.item})`);
   process.exit(0);
 }
