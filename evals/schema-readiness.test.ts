@@ -26,3 +26,13 @@ test("readiness probe names every jobs column and late table the bootstrap adds"
     assert.match(probe, new RegExp(`FROM ${table} LIMIT 0`), `probe misses table ${table}`);
   }
 });
+
+// D1 refuses results over its size limit; the intelligence views read every job,
+// so they must read them without the posting text.
+test("intelligence views read every job without the posting text", async () => {
+  const route = await readFile(path.join(process.cwd(), "app/api/v1/intelligence/route.ts"), "utf8");
+  assert.doesNotMatch(route, /\blistJobs\(/);
+  assert.match(route, /listJobsWithoutText\(true\)/);
+  const source = await readFile(path.join(process.cwd(), "lib/data.ts"), "utf8");
+  assert.match(source, /NULL as description, '' as summary/);
+});

@@ -1433,6 +1433,36 @@ export async function jobExportVersion() {
   return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
 }
 
+/** Job columns without description and summary text, for reads of every job. */
+const jobColumnsWithoutText = jobColumns.replace(
+  "jobs.description, jobs.summary",
+  "NULL as description, '' as summary",
+);
+
+/**
+ * Every job with its company, but without the posting text. A full-table read
+ * with descriptions passed D1's result size limit at about 7,400 jobs; the
+ * intelligence views only count and group jobs, so they do not need the text.
+ */
+export async function listJobsWithoutText(includeClosed = false): Promise<Job[]> {
+  await ensureDatabase();
+  const where = includeClosed ? "" : "WHERE status = 'verified_open'";
+  const [stored, companies] = await Promise.all([
+    env.DB.prepare(`SELECT ${jobColumnsWithoutText} FROM jobs ${where} ORDER BY first_seen_at DESC`)
+      .all<Job>(),
+    listCompanies(),
+  ]);
+  const jobs = stored.results.map((job) => ({
+    ...job,
+    description: null,
+    descriptionAvailable: false,
+    descriptionUrl: job.canonicalUrl,
+    market: jobMarket(job),
+    summaryTruncated: true,
+  }));
+  return attachCompaniesToJobs(jobs, companies);
+}
+
 export async function listJobs(includeClosed = false): Promise<Job[]> {
   const [storedJobs, companies] = await Promise.all([
     listStoredJobs(includeClosed),

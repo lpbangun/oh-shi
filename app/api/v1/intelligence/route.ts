@@ -24,7 +24,7 @@ import {
   validateParameters,
   type IntelligenceView,
 } from "@/lib/intelligence-query";
-import { getCoverageMetrics, listChanges, listCompanies, listJobs, searchJobs } from "@/lib/data";
+import { getCoverageMetrics, listChanges, listCompanies, listJobsWithoutText, searchJobs } from "@/lib/data";
 import { answerJobSearch } from "@/lib/agent-answer";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
 import { JobSearchError, parseJobSearch, VISA_FILTERS } from "@/lib/job-search";
@@ -328,7 +328,7 @@ export async function GET(request: Request) {
 
     const [companies, jobs, changes, coverage] = await Promise.all([
       listCompanies(),
-      listJobs(true),
+      listJobsWithoutText(true),
       listChanges(),
       getCoverageMetrics(),
     ]);
@@ -371,7 +371,7 @@ export async function GET(request: Request) {
           if (minConfidence !== null && company.evidenceConfidence < minConfidence) return false;
           if (investor && !company.investors?.some((value) => lower(value) === lower(investor))) return false;
           if (provider && !company.providers?.some((value) => lower(value) === lower(provider))) return false;
-          return !q || [company.name, company.sector, company.industry, company.stage]
+          return !q || [company.name, company.domain, company.sector, company.industry, company.stage]
             .some((value) => contains(value, q));
         })
         .sort((a, b) => b.hiringScore - a.hiringScore || a.id.localeCompare(b.id));
