@@ -31,12 +31,16 @@ export async function LongOpenSection() {
   const maxDays = Math.max(1, ...data.longest.map((role) => role.days));
   const asOf = longDate(data.asOf);
   return (
-    <section id="long-open" className="a-section lo-section" aria-labelledby="lo-title">
+    <section id="long-open" className="a-section lo-section" aria-labelledby="lo-head">
+      <header className="sec-head sec-long"><div className="a-wrap">
+        <h2 className="a-h2" id="lo-head">Open for a long time</h2>
+        <p>A role can stay open for good reasons. Use this as a place to look, not as a verdict.</p>
+      </div></header>
       <div className="a-wrap">
         <div className="lo-top">
           <div className="a-card lo-card">
             <div className="a-card-head">
-              <h2 className="a-h3" id="lo-title">Longest-open postings</h2>
+              <h3 className="a-h3">Longest-open postings</h3>
               <Info text="The open roles with the oldest first-listed date. Age uses the publish date when the careers page gives one, otherwise the day we first saw the role." />
             </div>
             {data.longest.length ? (
@@ -59,7 +63,7 @@ export async function LongOpenSection() {
 
         <div className="a-card lo-card lo-conc">
           <div className="lo-conc-head">
-            <h2 className="a-h3" id="lo-conc-title">Where long-open roles concentrate</h2>
+            <h3 className="a-h3">Where long-open roles concentrate</h3>
             <ul className="lo-legend a-mono" aria-label="Legend">
               {[["Under 90 days", "var(--age-0)"], ["90 to 180", "var(--age-1)"], ["180 to 365", "var(--age-2)"], ["Over a year", "var(--age-3)"]].map(([l, c]) => (
                 <li key={l}><i style={{ background: c }} />{l}</li>
@@ -84,7 +88,7 @@ export async function LongOpenSection() {
             </ol>
           ) : <p className="a-small">No company has 20 or more dated open roles yet.</p>}
           <p className="a-small lo-foot">
-            Each bar is one company&rsquo;s open roles, split by how long ago they were first listed. The figure on the right is the share listed more than 180 days ago. Read from {nf.format(data.total)} open postings on {asOf}. A role can stay open for good reasons, so treat this as a place to look, not a verdict.
+            Each bar is one company&rsquo;s open roles, split by how long ago they were first listed. The figure on the right is the share listed more than 180 days ago. Read from {nf.format(data.total)} open postings on {asOf}.
           </p>
         </div>
         </div>

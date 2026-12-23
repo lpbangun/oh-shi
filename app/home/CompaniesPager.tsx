@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { CompanyListRow } from "@/lib/home/company-list";
 import { HeroLogo } from "./HeroLogo";
 
-const PAGE = 12;
+const PAGE = 18;
 
 export function CompaniesPager({ rows }: { rows: CompanyListRow[] }) {
   const [page, setPage] = useState(0);

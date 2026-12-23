@@ -1,3 +1,6 @@
-/** Two looks until one is chosen. "board": white with one yellow. "pop": black with blue and red. The cookie "look" selects one. */
-export type Look = "board" | "pop";
-export const readLook = (value: string | undefined): Look => (value === "pop" ? "pop" : "board");
+/**
+ * Three looks until one is chosen; the cookie "look" selects one.
+ * "paint": white pages, two paintings. "glass": light 3D shapes behind clear panels. "pop": colour blocks.
+ */
+export type Look = "paint" | "glass" | "pop";
+export const readLook = (value: string | undefined): Look => (value === "pop" || value === "glass" ? value : "paint");

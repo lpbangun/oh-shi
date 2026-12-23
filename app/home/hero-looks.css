@@ -18,17 +18,11 @@
 .hero-tile-when { font-size: 13px; color: #17794a; }
 .hero-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 16px; }
 
-/* A wall of company sites that moves slowly. */
-.hero-stream { z-index: 1; display: grid; overflow: hidden; }
-.hero-col { display: flex; flex-direction: column; will-change: transform; animation: hero-rise 70s linear infinite; }
-.hero-col:nth-child(2) { animation-name: hero-fall; animation-duration: 84s; }
-.hero-col:nth-child(3) { animation-duration: 96s; }
-.hero-stream:hover .hero-col, .hero-stream:focus-within .hero-col, [data-still] .hero-col { animation-play-state: paused; }
-@keyframes hero-rise { to { transform: translateY(-50%); } }
-@keyframes hero-fall { from { transform: translateY(-50%); } to { transform: none; } }
+/* Point at a card: the place that a click opens. */
+.hero-tile-go { font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.hero-tile:hover .hero-shot { filter: brightness(1.06); }
 
 @media (max-width: 760px) {
   .hero-input { padding-right: 112px; }
   .hero .hero-input { height: 56px; font-size: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .hero-col { animation: none; } }

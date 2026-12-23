@@ -24,7 +24,7 @@ function dayOf(value: string, now: number) {
 }
 const place = (locations: string[]) => locations.length > 1 ? `${locations.length} locations` : (locations[0] || "").split(/;|\|/)[0].trim();
 
-/** New jobs, one card for each company, with the company list beside them. */
+/** New jobs first, one row for each company. Then the company list. */
 export async function JobsAndCompanies() {
   const [data, companies, stats] = await Promise.all([
     getNewPostings(env.DB).catch((error): NewPostings | null => { console.error("new postings failed", error); return null; }),
@@ -40,19 +40,25 @@ export async function JobsAndCompanies() {
     };
   });
   return (
-    <div className="a-wrap nj-both">
+    <>
       <section className="nj" id="postings" aria-labelledby="nj-title">
-        <h2 className="a-h2" id="nj-title">{!data || data.days === 1 ? "New jobs today" : `New jobs in the last ${data.days} days`}</h2>
-        {data?.roles ? <p className="nj-note">{n(data.companies)} companies posted {n(data.roles)} roles in the last {data.days === 1 ? "24 hours" : `${data.days} days`}. The next pages go back 7 days.</p> : null}
-        {cards.length ? <NewJobsPager cards={cards} /> : <p className="nj-empty">No company published a new role in the last 7 days. <Link className="a-link" href="/postings">See all open jobs</Link></p>}
+        <header className="sec-head sec-jobs"><div className="a-wrap">
+          <h2 className="a-h2" id="nj-title">{!data || data.days === 1 ? "New jobs today" : `New jobs in the last ${data.days} days`}</h2>
+          {data?.roles ? <p>{n(data.companies)} companies posted {n(data.roles)} roles in the last {data.days === 1 ? "24 hours" : `${data.days} days`}. The next pages go back 7 days.</p> : null}
+        </div></header>
+        <div className="a-wrap">
+          {cards.length ? <NewJobsPager cards={cards} /> : <p className="nj-empty">No company published a new role in the last 7 days. <Link className="a-link" href="/postings">See all open jobs</Link></p>}
+        </div>
       </section>
       {companies.length ? (
         <section className="nj" id="companies" aria-labelledby="nj-companies">
-          <h2 className="a-h2" id="nj-companies">Companies</h2>
-          <p className="nj-note">{stats ? `${n(stats.companies)} companies have open roles. ` : ""}The ones with the most new roles this week come first.</p>
-          <CompaniesPager rows={companies} />
+          <header className="sec-head sec-companies"><div className="a-wrap">
+            <h2 className="a-h2" id="nj-companies">Companies</h2>
+            <p>{stats ? `${n(stats.companies)} companies have open roles. ` : ""}The ones with the most new roles this week come first.</p>
+          </div></header>
+          <div className="a-wrap"><CompaniesPager rows={companies} /></div>
         </section>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { HeroSection } from "./home/Hero";
 import { JobsAndCompanies } from "./home/JobsAndCompanies";
 import { LongOpenSection } from "./home/LongOpen";
 import { MosaicSection } from "./home/Mosaic";
+import { ShowcaseSection } from "./home/ShowcaseSection";
 import { SignalsSection } from "./home/SignalsSection";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export default async function Home() {
   return (
     <main className="a-home">
       <HeroSection look={look} />
-      {look === "pop" ? <MosaicSection /> : <BoardStats />}
+      {look === "glass" ? <ShowcaseSection /> : null}
+      {look === "pop" ? <MosaicSection /> : <BoardStats look={look} />}
       <SignalsSection look={look} />
       <JobsAndCompanies />
       <LongOpenSection />

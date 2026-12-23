@@ -93,13 +93,13 @@ export async function SignalsSection({ look }: { look: Look }) {
   const count = unposted.reduce((sum, item) => sum + item.roles.length, 0);
   return (
     <section className={`sn sn-${look}`} id="signals" aria-labelledby="sn-title">
-      <div className="a-wrap">
-        <header className="sn-head">
+      <header className="sn-top"><div className="a-wrap sn-head">
           <h2 className="a-h2 sn-title" id="sn-title">
             {count ? `${plural(count, "role")} that the company job boards do not show` : total ? `${plural(total, "person", "people")} said they are hiring` : "Companies that just raised"}
           </h2>
           <p className="sn-lede">A founder or an employee wrote that they are hiring. We checked the job board of the company and did not find these roles. Open the post and write to the person.</p>
-        </header>
+      </div></header>
+      <div className="a-wrap sn-body">
             {unposted.length ? look === "pop"
               ? <ul className="sn-grid">{unposted.slice(0, 5).map((item) => <Tile key={item.key} item={item} />)}</ul>
               : <ul className="sn-rows">{unposted.slice(0, 6).map((item) => <Row key={item.key} item={item} />)}</ul> : null}

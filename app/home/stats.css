@@ -15,7 +15,4 @@
 .st-ages div { display: flex; justify-content: space-between; padding: 5px 0; }
 .st-ages dd { font-variant-numeric: tabular-nums; }
 .st-family a:focus-visible, .st-top a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-[data-look] .ov-stack { opacity: 1; gap: 0; }
-[data-look] .ov-col.is-dim .ov-stack { opacity: .5; }
 [data-look] .ov-legend { font-size: 14px; }
-[data-look] .ov-axis { font-size: 14px; }

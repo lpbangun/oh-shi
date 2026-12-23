@@ -25,8 +25,8 @@ export async function MosaicSection() {
   return (
     <section className="mo" id="market" aria-label="The market in numbers">
       <div className="mo-week">
-        <OverviewWeekly weeks={s.weeks.map((w) => ({ label: w.label, start: w.start, total: w.total, groups: w.groups }))}
-          families={s.families.map((f) => ({ family: f.family, count: f.count, group: f.group }))} total={s.weeksTotal} since={s.weeksSince} />
+        <OverviewWeekly days={s.days} weeks={s.weeks}
+          families={s.families.map((f) => ({ family: f.family, count: f.count, group: f.group }))} open={s.open} since={s.weeksSince} />
       </div>
       <div className="mo-top"><h2>Who is hiring most</h2><TopCompanies s={s} /></div>
       <RollingStats stats={stats} />

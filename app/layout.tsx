@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
+import { Hanken_Grotesk, Host_Grotesk, IBM_Plex_Mono, Newsreader, Public_Sans, Schibsted_Grotesk } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -13,13 +13,15 @@ import "./looks.css";
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
-
+const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], weight: ["400", "500"], preload: false });
+const hanken = Hanken_Grotesk({ variable: "--font-hanken", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
+const host = Host_Grotesk({ variable: "--font-host", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
-  const protocol = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const hostName = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
+  const protocol = h.get("x-forwarded-proto") || (hostName.startsWith("localhost") ? "http" : "https");
+  const origin = `${protocol}://${hostName}`;
   return {
     metadataBase: new URL(origin),
     ...pageMeta({
@@ -39,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const look = readLook((await cookies()).get("look")?.value);
   return (
-    <html lang="en" data-theme="light" data-look={look} className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-look={look === "pop" ? "pop" : "board"} data-light={look === "pop" ? undefined : look} className={`${newsreader.variable} ${hanken.variable} ${host.variable} ${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <body>
         <Suspense fallback={null}><SiteBar /></Suspense>
 

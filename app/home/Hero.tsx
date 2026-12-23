@@ -10,16 +10,16 @@ import { SwapTiles } from "./SwapTiles";
 import type { Look } from "@/lib/look";
 import "./hero.css";
 import "./hero-looks.css";
-import "./board.css";
+import "./light.css";
 import "./pop.css";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
 /** The company's own site with a white card: what it raised, or the role that it posted. */
-function Tile({ tile, hidden }: { tile: HeroTile; hidden?: boolean }) {
+function Tile({ tile }: { tile: HeroTile }) {
   const shot = siteShot(tile.domain);
   return (
-    <Link href={tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={hidden ? -1 : undefined} aria-hidden={hidden || undefined}>
+    <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {shot ? <img className="hero-shot" src={shot} alt="" width={480} height={300} decoding="async" /> : null}
       <span className="hero-card">
@@ -29,6 +29,7 @@ function Tile({ tile, hidden }: { tile: HeroTile; hidden?: boolean }) {
         ) : (
           <><span className="hero-tile-title">{tile.title}</span><span className="hero-tile-when">Posted {tile.date}</span></>
         )}
+        <span className="hero-tile-go">{tile.kind === "role" ? "Open the job post" : tile.slug ? "See the company" : "See the raise"} <i aria-hidden="true">→</i></span>
       </span>
     </Link>
   );
@@ -64,14 +65,13 @@ export async function HeroSection({ look }: { look: Look }) {
   const tiles = s?.tiles ?? [];
   const shown = tiles.filter((tile) => siteShot(tile.domain)).slice(0, 18);
   const fresh = s ? GROUP_ORDER.map((group) => s.fresh[group]) : [];
-  const columns = [0, 1, 2].map((column) => tiles.slice(0, 15).filter((_, index) => index % 3 === column));
 
   return (
     <section className={`hero hero-${look}`}>
       {look === "pop" ? (
         <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i><b /><b /><b /></i></div>
       ) : null}
-      <div className="hero-inner">
+      <div className={look === "glass" ? "hero-inner glass" : "hero-inner"}>
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
         <p className="hero-sub">
           Every role is read from its company&rsquo;s careers page.
@@ -90,14 +90,10 @@ export async function HeroSection({ look }: { look: Look }) {
         </div>
       </div>
       {shown.length && look === "pop" ? <SwapTiles>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
-      {tiles.length && look === "board" ? (
-        <div className="hero-stream">
-          {columns.map((column, index) => (
-            <div className="hero-col" key={index}>
-              {column.map((tile) => <Tile key={tile.company} tile={tile} />)}
-              {column.map((tile) => <Tile key={`${tile.company}-copy`} tile={tile} hidden />)}
-            </div>
-          ))}
+      {shown.length && look === "paint" ? <SwapTiles places={1}>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
+      {s && look === "paint" ? (
+        <div className="hero-strip" aria-label="Companies with the most open roles" role="group">
+          <ul>{s.top.map((c) => <li key={c.slug}><Link href={`/company/${c.slug}`}><span>{c.name}</span><span>{n(c.count)} open</span><HeroLogo domain={c.domain} name={c.name} size={34} /></Link></li>)}</ul>
         </div>
       ) : null}
       {s && look === "pop" ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} large dots were posted in the last 7 days.</p> : null}

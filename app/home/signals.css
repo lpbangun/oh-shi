@@ -1,7 +1,8 @@
 /* The signals section: black, at least one screen high, directly below the hero. */
 .sn { min-height: 100vh; padding: 104px 0 72px; background: #0d0c0b; color: #f6f5ef; scroll-margin-top: 76px; }
 .sn ul { list-style: none; }
-.sn-head { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 60px; align-items: end; margin-bottom: 52px; }
+.sn-head { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 60px; align-items: end; }
+.sn-pop .sn-head { padding-bottom: 52px !important; }
 .sn-title { font-size: clamp(36px, 4.2vw, 56px); letter-spacing: -0.035em; line-height: 1.02; text-wrap: balance; }
 .sn-lede { max-width: 48ch; font-size: 16px; line-height: 1.55; color: #cfccc2; }
 .sn-foot { margin-top: 32px; font-size: 13px; color: var(--dark-muted); }
@@ -45,7 +46,7 @@
 }
 @media (max-width: 760px) {
   .sn { padding: 60px 0 44px; scroll-margin-top: 60px; }
-  .sn-head { margin-bottom: 30px; }
+  .sn-pop .sn-head { padding-bottom: 30px !important; }
   .sn-grid { display: flex; gap: 12px; margin: 0 -18px; padding: 0 18px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .sn-tile { flex: 0 0 82%; scroll-snap-align: center; }
   .sn-tile:first-child .sn-shot { flex: none; aspect-ratio: 16/9; }

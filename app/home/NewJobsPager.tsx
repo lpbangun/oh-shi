@@ -21,14 +21,14 @@ export function NewJobsPager({ cards }: { cards: JobCard[] }) {
       <ul className="nj-list" ref={top}>
         {cards.slice(page * PAGE, (page + 1) * PAGE).map((card, index, shown) => (
           <Fragment key={card.slug}>
-          {card.day.number !== shown[index - 1]?.day.number ? <li className="nj-day"><b>{card.day.number}</b><span>{card.day.month}<br />{card.day.word}</span></li> : null}
+          {card.day.number !== shown[index - 1]?.day.number ? <li className="nj-day"><b>{card.day.number}</b><span>{card.day.month} <br />{card.day.word}</span></li> : null}
           <li className="nj-card">
             <HeroLogo domain={card.domain} name={card.company} size={44} />
             <div className="nj-main">
               <p className="nj-co"><Link href={`/company/${card.slug}`}>{card.company}</Link>{card.stage ? <span>{card.stage}</span> : null}</p>
               <Link className="nj-title" href={`/job/${card.id}`}>{card.title}</Link>
-              <p className="nj-sub">{[card.place, card.pay].filter(Boolean).join(", ")}</p>
             </div>
+            <p className="nj-sub"><span>{card.place}</span>{card.pay ? <span>{card.pay}</span> : null}</p>
             <div className="nj-side">
               <time dateTime={card.iso}>{card.when}</time>
               {card.more ? <Link href={`/company/${card.slug}`} aria-label={`${card.more} more new ${card.more === 1 ? "role" : "roles"} at ${card.company}`}>{card.more} more</Link> : null}
