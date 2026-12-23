@@ -16,37 +16,58 @@ import { probeAtsBySlug } from "../lib/ats-slug-probe";
 import { pacedFetcher } from "../lib/radar/domain-resolve";
 import { wikidataStartups, type WikidataBinding } from "../lib/wikidata-startups";
 
-export const WIKIDATA_QUERY = `SELECT ?item ?itemLabel ?website ?inception ?employees ?parent WHERE {
-  VALUES ?type { wd:Q4830453 wd:Q6881511 wd:Q783794 wd:Q1589009 wd:Q18388277 wd:Q1058914 wd:Q21980538 wd:Q7397 }
-  VALUES ?country { wd:Q30 wd:Q16 }
-  ?item wdt:P31 ?type ; wdt:P17 ?country ; wdt:P856 ?website ; wdt:P571 ?inception .
-  FILTER(YEAR(?inception) >= 2012)
+/** Company types queried one at a time: one query over all of them times out (HTTP 500). */
+export const WIKIDATA_TYPES = ["Q4830453", "Q6881511", "Q783794", "Q1589009", "Q18388277", "Q1058914", "Q21980538", "Q7397"];
+
+export function wikidataQuery(type: string, country: string) {
+  return `SELECT ?item ?itemLabel ?website ?inception ?employees ?parent WHERE {
+  ?item wdt:P31 wd:${type} ; wdt:P17 wd:${country} ; wdt:P856 ?website ; wdt:P571 ?inception .
+  FILTER(?inception >= "2012-01-01T00:00:00Z"^^xsd:dateTime)
   FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
   FILTER NOT EXISTS { ?item wdt:P414 ?exchange }
   OPTIONAL { ?item wdt:P1128 ?employees }
   OPTIONAL { ?item wdt:P749 ?parent }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }`;
+}
 
 const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
 const COHORT = "wikidata-startups";
 const BATCH_SIZE = 500;
 
+async function runQuery(query: string) {
+  const url = new URL("https://query.wikidata.org/sparql");
+  url.searchParams.set("query", query);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetch(url, {
+      headers: { Accept: "application/sparql-results+json", "User-Agent": USER_AGENT },
+      signal: AbortSignal.timeout(90_000),
+    }).catch((error: Error) => ({ ok: false, status: error.name, json: async () => null }) as unknown as Response);
+    if (response.ok) return ((await response.json()) as { results: { bindings: WikidataBinding[] } }).results.bindings;
+    console.log(`  query HTTP ${response.status}, attempt ${attempt + 1}`);
+    await new Promise((resolve) => setTimeout(resolve, 5_000 * (attempt + 1)));
+  }
+  return null;
+}
+
 async function loadBindings(): Promise<WikidataBinding[]> {
   const file = process.env.WIKIDATA_FILE?.trim();
   if (file) return JSON.parse(await readFile(file, "utf8")).results.bindings;
-  const url = new URL("https://query.wikidata.org/sparql");
-  url.searchParams.set("query", WIKIDATA_QUERY);
-  const response = await fetch(url, {
-    headers: { Accept: "application/sparql-results+json", "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!response.ok) throw new Error(`Wikidata query failed: HTTP ${response.status}`);
-  const text = await response.text();
+  const all: WikidataBinding[] = [];
+  const failed: string[] = [];
+  for (const country of ["Q30", "Q16"]) {
+    for (const type of WIKIDATA_TYPES) {
+      const rows = await runQuery(wikidataQuery(type, country));
+      console.log(`type ${type} country ${country}: ${rows ? rows.length : "failed"}`);
+      if (rows) all.push(...rows); else failed.push(`${type}/${country}`);
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
+  if (failed.length) console.log(`Queries that failed: ${failed.join(", ")}`);
+  if (!all.length) throw new Error("Wikidata returned no rows.");
   // Saved so a second step can reuse the result without a second query.
-  await writeFile("wikidata.json", text);
-  const payload = JSON.parse(text) as { results: { bindings: WikidataBinding[] } };
-  return payload.results.bindings;
+  await writeFile("wikidata.json", JSON.stringify({ results: { bindings: all } }));
+  return all;
 }
 
 const mode = process.argv[2] || "--dry-run";

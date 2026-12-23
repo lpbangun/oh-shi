@@ -40,11 +40,11 @@ jobs:
       - name: Query and count
         env:
           WIKIDATA_CHECK_NAMES: "Anduril,Glean,Cohere,Perplexity,Sierra,Baseten,Notion,Mercury,Ramp,Harvey,Replit,Faire,Ironclad"
-        run: pnpm exec tsx scripts/sync-wikidata-startups.ts --dry-run | tee dry-run.txt
+        run: set -o pipefail; pnpm exec tsx scripts/sync-wikidata-startups.ts --dry-run | tee dry-run.txt
       - name: Probe a random sample for boards
         env:
           WIKIDATA_FILE: wikidata.json
-        run: pnpm exec tsx scripts/sync-wikidata-startups.ts --measure "${{ inputs.size || '60' }}" | tee measure.txt
+        run: set -o pipefail; pnpm exec tsx scripts/sync-wikidata-startups.ts --measure "${{ inputs.size || '60' }}" | tee measure.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
