@@ -1709,7 +1709,26 @@ export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {
   };
 }
 
-export async function getCoverageMetrics(now = new Date()): Promise<CoverageMetrics> {
+// Coverage runs about 20 counting queries (some read ~36k rows each) and many
+// pages and agent tools ask for it. D1 statistics on 2026-12-23 showed these
+// counts run over 1,000 times a day and add to D1 overloads. One result per
+// Worker instance is shared for a minute; the numbers move only with refreshes.
+const COVERAGE_TTL_MS = 60_000;
+let coverageCache: { at: number; load: Promise<CoverageMetrics> } | null = null;
+
+export async function getCoverageMetrics(now?: Date): Promise<CoverageMetrics> {
+  if (now) return computeCoverageMetrics(now);
+  const at = Date.now();
+  if (coverageCache && at - coverageCache.at < COVERAGE_TTL_MS) return coverageCache.load;
+  const entry = { at, load: computeCoverageMetrics(new Date(at)) };
+  coverageCache = entry;
+  entry.load.catch(() => {
+    if (coverageCache === entry) coverageCache = null;
+  });
+  return entry.load;
+}
+
+async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
   await ensureDatabase();
   const nowIso = now.toISOString();
   const dayAgo = new Date(now.valueOf() - 86_400_000).toISOString();

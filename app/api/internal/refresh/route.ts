@@ -162,7 +162,7 @@ export async function POST(request: Request) {
           processLimit: limit ?? undefined,
           skipInvestorSources,
         });
-        const coverage = await getCoverageMetrics();
+        const coverage = await getCoverageMetrics(new Date());
         return {
           completed: true,
           // Discovery failure is reported in the receipt but must not prevent
@@ -184,7 +184,7 @@ export async function POST(request: Request) {
           // Search by words still works for a job that is not read yet.
           await indexJobVectors(env.DB, model, 200).catch((error) => console.error("Job vectors failed.", error));
         }
-        const coverage = await getCoverageMetrics();
+        const coverage = await getCoverageMetrics(new Date());
         const discovery = emptyDiscovery(canonical.refreshed_at);
         const body = refreshEnvelope({ runKey, canonical, discovery, coverage });
         return {
