@@ -61,8 +61,8 @@ export type QueryAlternative = { phrase: string; groups: string[][] };
 const singular = (word: string) =>
   word.length > 3 && word.endsWith("s") && !/(?:ss|us|is|ics|sales)$/.test(word) ? word.slice(0, -1) : word;
 
-/** Short words must match a whole word; longer ones may be a word start. */
-const needle = (term: string) => ` ${term}${term.length <= 3 ? " " : ""}`;
+/** Short words must match a whole word; longer ones may be a word start. "sales" must not find "Salesforce". */
+const needle = (term: string) => ` ${term}${term.length <= 3 || term === "sales" ? " " : ""}`;
 
 export function parseQueryMatch(q: string): QueryAlternative[] {
   const alternatives: QueryAlternative[] = [];
@@ -80,7 +80,9 @@ export function parseQueryMatch(q: string): QueryAlternative[] {
       groups.push(names.map(needle));
       rest = rest.replace(rest.includes(` ${hit} `) ? ` ${hit} ` : ` ${hit}s `, " ");
     }
-    for (const word of rest.trim().split(" ")) {
+    // "GTM engineering" is also written "GTM engineer"; "engineering manager" keeps its word.
+    const words = rest.trim().replace(/\bengineering$/, "engineer").split(" ");
+    for (const word of words) {
       if (word && !FILLER.has(word)) groups.push([needle(singular(word))]);
     }
     const size = groups.slice(0, 8).flat().length;

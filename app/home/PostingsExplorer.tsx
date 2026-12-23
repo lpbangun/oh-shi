@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STATUS_OPTIONS, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
+  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
 import { PostingLogo } from "./PostingLogo";
@@ -17,6 +17,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   const [rows, setRows] = useState<PostingRow[]>(initial.rows);
   const [total, setTotal] = useState(initial.total);
   const [understood, setUnderstood] = useState(initial.understood || null);
+  const [noMatch, setNoMatch] = useState(initial.noMatch || null);
   const [nextPage, setNextPage] = useState<number | null>(initial.nextPage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(Boolean(initial.failed));
@@ -44,6 +45,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       setRows((prev) => (page === 1 ? body.data : [...prev, ...body.data]));
       setTotal(body.page.total);
       setUnderstood(body.understood || null);
+      setNoMatch(body.no_match || null);
       setNextPage(body.page.next_page);
       if (page === 1) loaded.current = postingsHref(wanted);
     } catch (e) {
@@ -57,6 +59,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   /** Each filter is a step for the Back button; the letters of one search are one step. */
   const change = (patch: Partial<PostingsFilters>) => {
     const next = { ...filters, ...patch };
+    // The first letter of a search changes the default order to "Best match", unless the reader chose one.
+    if ("q" in patch && filters.sort === defaultSort(filters.q)) next.sort = defaultSort(next.q);
     const isTyping = "q" in patch;
     const target = postingsHref(next);
     if (target !== href) window.history[isTyping && typing.current ? "replaceState" : "pushState"](null, "", target);
@@ -101,7 +105,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     value: c.slug, label: c.name, count: c.open, icon: <PostingLogo domain={c.domain} name={c.name} />,
   })), [facets]);
   const sectors = useMemo(() => facets.sectors.map((s) => ({ value: s.sector, label: sectorLabel(s.sector), count: s.open })), [facets]);
-  const active = (["family", "location", "company", "sector", "country", "posted", "status", "remote", "pay", "pitch"] as const).filter((name) => filters[name]).length;
+  const active = (["family", "location", "company", "sector", "country", "posted", "stage", "minPay", "status", "remote", "pay", "pitch"] as const).filter((name) => filters[name]).length;
   const closed = filters.status === "closed";
 
   return (
@@ -150,15 +154,15 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
               ? (total === 1 ? "open application" : "open applications")
               : (total === 1 ? "posting" : "postings")}</>}
         </span>
-        {active || filters.q ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort })}>Clear all</button> : null}
+        {active || filters.q ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort === "best" ? NONE.sort : filters.sort })}>Clear all</button> : null}
         <label className="po-sort">Sort
           <select className="a-input po-select" value={filters.sort} onChange={(e) => change({ sort: e.target.value as PostingsSort })}>
-            {SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {SORT_OPTIONS.filter(([value]) => value !== "best" || filters.q.trim()).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             {filters.sort === "listed_oldest" ? <option value="listed_oldest">First on OH SHI</option> : null}
           </select>
         </label>
       </div>
-      {understood && filters.q.trim() ? <p className="po-read" data-testid="postings-understood">We read “{filters.q.trim()}” as: {understood}.</p> : null}
+      {understood && filters.q.trim() ? <p className="po-read" data-testid="postings-understood">{noMatch ? understood : `We read “${filters.q.trim()}” as: ${understood}.`}</p> : null}
       <div className="po-list" aria-busy={busy}>
         {error ? (
           <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}

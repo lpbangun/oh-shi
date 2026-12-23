@@ -5,8 +5,19 @@ import { Miniflare } from "miniflare";
 import { buildJobSearchSql, parseJobSearch, type JobSearchInput } from "../lib/job-search";
 import {
   DAILY_NEURON_LIMIT, INDEX_NEURON_LIMIT, indexJobVectors, meaningModel, meaningText, mixRankings,
-  reserveNeurons, searchByMeaning, worstCaseNeurons, type MeaningModel,
+  reserveNeurons, worstCaseNeurons, type MeaningModel,
 } from "../lib/meaning-search";
+import { findJobs, type FindContext } from "../lib/find-jobs";
+
+/** The parts that lib/data.ts gives the search on the site. */
+const contextOf = (database: D1Database, model: MeaningModel): FindContext => {
+  const plan = async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns);
+  return { database, model, cache: {}, plan, count: async (query) => {
+    const { countSql, bindings } = await plan(query, "jobs.id");
+    return Number(await database.prepare(countSql).bind(...bindings).first<number>("total"));
+  } };
+};
+const newestMatch = (params: Record<string, string>) => parseJobSearch(new URLSearchParams(params), { defaultSort: "newest_match" });
 
 const FREE_NEURONS_PER_DAY = 10_000;
 
@@ -87,24 +98,20 @@ test("meaning adds jobs that the words miss, and never breaks an exact limit", a
   const db = await openDatabase(t);
   const { model, calls } = fakeModel();
   await indexJobVectors(db, model, 10);
-  const search = async (ask: MeaningModel, filters: Record<string, string> = {}) => (await searchByMeaning({
-    database: db, model: ask, wish: "climate",
-    words: parseJobSearch(new URLSearchParams({ q: "climate", ...filters })),
-    limits: parseJobSearch(new URLSearchParams(filters)),
-    cache: {},
-    plan: async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns),
-  }))?.jobs ?? null;
+  const search = async (ask: MeaningModel, filters: Record<string, string> = {}) => (await findJobs(contextOf(db, ask),
+    newestMatch({ q: "climate", ...filters }), { sentence: "climate", addCloseMeaning: true })).jobs;
   const everywhere = await search(model);
   assert.deepEqual(everywhere?.[0], { id: "climate-word", matchedBy: "words and meaning" });
   assert.deepEqual(everywhere?.slice(1, 3).map((job) => [job.id, job.matchedBy]).sort(), [["carbon-ny", "meaning"], ["carbon-sf", "meaning"]]);
   assert.equal((await search(model, { location: "New York" }))?.some((job) => job.id === "carbon-sf"), false);
 
   // An error, or no allowance left, means "use the words".
-  assert.equal(await search({ run: async () => { throw new Error("down"); } }), null);
-  assert.equal(await search({ run: async () => ({ data: [[1, 2]] }) }), null);
+  const wordsOnly = [{ id: "climate-word" }];
+  assert.deepEqual(await search({ run: async () => { throw new Error("down"); } }), wordsOnly);
+  assert.deepEqual(await search({ run: async () => ({ data: [[1, 2]] }) }), wordsOnly);
   await db.prepare("UPDATE ai_free_usage SET neurons=?").bind(DAILY_NEURON_LIMIT).run();
   const before = calls.length;
-  assert.equal(await search(model), null);
+  assert.deepEqual(await search(model), wordsOnly);
   assert.equal(calls.length, before);
 });
 
@@ -139,12 +146,9 @@ test("a site with more jobs than one page of numbers is searched in full", async
     const value = target[key as keyof D1Database];
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  const cache = {};
-  const search = async (filters: Record<string, string>) => (await searchByMeaning({
-    database: counted, model, wish: "climate", cache,
-    words: parseJobSearch(new URLSearchParams({ q: "climate", ...filters })), limits: parseJobSearch(new URLSearchParams(filters)),
-    plan: async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns),
-  }))?.jobs ?? [];
+  const context = contextOf(counted, model);
+  const search = async (filters: Record<string, string>) => (await findJobs(context, newestMatch({ q: "climate", limit: "100", ...filters }),
+    { sentence: "climate", addCloseMeaning: true })).jobs;
   // Two searches at the same moment share one load: 6,004 jobs, so two pages.
   const [boston, sanFrancisco] = await Promise.all([search({ location: "Boston" }), search({ location: "San Francisco" })]);
   assert.equal(reads, 2);
