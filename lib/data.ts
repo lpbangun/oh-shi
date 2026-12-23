@@ -1,4 +1,5 @@
 import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
+import { retryWhenOverloaded } from "./d1-retry";
 import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
@@ -1433,9 +1434,10 @@ export async function* exportJobPages(includeClosed = true, pageSize = 400) {
   let after = "";
   for (;;) {
     const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
-    const result = await env.DB.prepare(
+    const statement = env.DB.prepare(
       `SELECT ${jobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
-    ).bind(after, pageSize).all<Job>();
+    ).bind(after, pageSize);
+    const result = await retryWhenOverloaded(() => statement.all<Job>());
     const rows = result.results;
     if (!rows.length) return;
     yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
@@ -1446,11 +1448,18 @@ export async function* exportJobPages(includeClosed = true, pageSize = 400) {
 
 /** Cheap validator for the export: changes when any job row changes. */
 export async function jobExportVersion() {
+  const { version } = await jobExportStats();
+  return version;
+}
+
+/** Row count and validator for the export, from one small read. */
+export async function jobExportStats() {
   await ensureDatabase();
-  const row = await env.DB.prepare(
+  const row = await retryWhenOverloaded(() => env.DB.prepare(
     "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
-  ).first<{ n: number; seen: string | null; closed: string | null }>();
-  return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
+  ).first<{ n: number; seen: string | null; closed: string | null }>());
+  const count = Number(row?.n || 0);
+  return { count, version: `${count}:${row?.seen || ""}:${row?.closed || ""}` };
 }
 
 /** Job columns without description and summary text, for reads of every job. */

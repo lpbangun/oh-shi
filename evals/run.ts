@@ -56,3 +56,4 @@ import "./old-history.test";
 import "./page-meta.test";
 import "./old-links.test";
 import "./schema-readiness.test";
+import "./d1-retry.test";

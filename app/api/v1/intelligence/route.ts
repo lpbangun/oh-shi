@@ -137,6 +137,30 @@ const lower = (value: string | null | undefined) => value?.trim().toLowerCase() 
 const contains = (value: string | null | undefined, query: string | null) =>
   !query || lower(value).includes(lower(query));
 
+// The companies, movements and sectors views read every company, job and change.
+// One copy per Worker instance, shared by requests for two minutes (and by
+// requests that arrive while it loads), keeps a burst of agents from sending
+// that full read to D1 again and again. Data changes at most every few hours.
+const INTELLIGENCE_DATA_TTL_MS = 120_000;
+let intelligenceData: { at: number; load: Promise<[Company[], Job[], ChangeEvent[], Awaited<ReturnType<typeof getCoverageMetrics>>]> } | null = null;
+
+function loadIntelligenceData() {
+  const now = Date.now();
+  if (intelligenceData && now - intelligenceData.at < INTELLIGENCE_DATA_TTL_MS) return intelligenceData.load;
+  const load = Promise.all([
+    listCompanies(),
+    listJobsWithoutText(true),
+    listChanges(),
+    getCoverageMetrics(),
+  ]);
+  const entry = { at: now, load };
+  intelligenceData = entry;
+  load.catch(() => {
+    if (intelligenceData === entry) intelligenceData = null;
+  });
+  return load;
+}
+
 function latestTimestamp(companies: Company[], jobs: Job[], changes: ChangeEvent[]) {
   const timestamps = [
     ...companies.map((item) => item.lastVerifiedAt),
@@ -326,12 +350,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [companies, jobs, changes, coverage] = await Promise.all([
-      listCompanies(),
-      listJobsWithoutText(true),
-      listChanges(),
-      getCoverageMetrics(),
-    ]);
+    const [companies, jobs, changes, coverage] = await loadIntelligenceData();
     const dataAsOf = latestTimestamp(companies, jobs, changes);
     const calculationTime = new Date().toISOString();
     const q = stringFilter(url.searchParams, "q");
