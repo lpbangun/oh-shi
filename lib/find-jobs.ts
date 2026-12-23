@@ -1,4 +1,4 @@
-import { parseQueryMatch, normalizeWords } from "./job-query-match";
+import { parseQueryMatch, normalizeWords, titleForm } from "./job-query-match";
 import type { JobSearchInput } from "./job-search";
 import {
   companyFit, mixRankings, nearestAllowed, readMeaning,
@@ -142,7 +142,7 @@ const holdsTitle = (title: string, names: string[]) => {
 
 /** True when a title on this page holds the words side by side: "GTM engineer", not "GTM Program Manager, Legal Engineering". */
 const holdsPhrase = (titles: string[], q: string) => {
-  const phrases = parseQueryMatch(q).map(({ phrase }) => ` ${phrase.replace(/ing$/, "")}`);
+  const phrases = parseQueryMatch(q).map(({ phrase }) => ` ${titleForm(phrase)}`);
   return titles.some((title) => phrases.some((phrase) => ` ${normalizeWords(title)}`.includes(phrase)));
 };
 
@@ -228,7 +228,10 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
     const enough = known.length ? known.reduce((sum, score) => sum + score, 0) / known.length - CLOSE_ENOUGH : -1;
     const inWords = new Set(rows.map((job) => job.id));
     const mixed = mixRankings(rows.map((job) => job.id), closest).filter(({ id }) => inWords.has(id) || near[place.get(id)!] >= enough);
-    return { ...page(mixed), total, exactTitle: !query.q || holdsPhrase(rows.map((job) => job.title), query.q) };
+    // Titles that hold the words side by side come first; the mix keeps its order inside both groups.
+    const exact = new Set(query.q ? rows.filter((job) => holdsPhrase([job.title], query.q!)).map((job) => job.id) : []);
+    const ordered = [...mixed.filter(({ id }) => exact.has(id)), ...mixed.filter(({ id }) => !exact.has(id))];
+    return { ...page(ordered), total, exactTitle: !query.q || exact.size > 0 };
   }
   return inOrder();
 }

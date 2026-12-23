@@ -56,6 +56,9 @@ function spacedSql(lowered: string) {
 const MAX_TERMS = 40;
 
 /** Each inner list holds spellings of one idea; a job must match one of each. */
+/** "GTM engineering" is also written "GTM engineer"; "engineering manager" keeps its word. */
+export const titleForm = (phrase: string) => phrase.replace(/\bengineering$/, "engineer");
+
 export type QueryAlternative = { phrase: string; groups: string[][] };
 
 const singular = (word: string) =>
@@ -80,8 +83,7 @@ export function parseQueryMatch(q: string): QueryAlternative[] {
       groups.push(names.map(needle));
       rest = rest.replace(rest.includes(` ${hit} `) ? ` ${hit} ` : ` ${hit}s `, " ");
     }
-    // "GTM engineering" is also written "GTM engineer"; "engineering manager" keeps its word.
-    const words = rest.trim().replace(/\bengineering$/, "engineer").split(" ");
+    const words = titleForm(rest.trim()).split(" ");
     for (const word of words) {
       if (word && !FILLER.has(word)) groups.push([needle(singular(word))]);
     }
@@ -127,7 +129,7 @@ export function matchSql(text: string, alternatives: QueryAlternative[]) {
 /** 0: the words are the company's name. 1: the title holds them exactly. 2: it holds all ideas. 3: other fields matched. */
 export function rankSql(title: string, companyName: string, alternatives: QueryAlternative[]) {
   const company = alternatives.map(({ phrase }) => `company_words = ${literal(` ${phrase} `)}`).join(" OR ");
-  const exact = alternatives.map(({ phrase }) => `instr(title_words, ${literal(` ${phrase}`)}) > 0`).join(" OR ");
+  const exact = alternatives.map(({ phrase }) => `instr(title_words, ${literal(` ${titleForm(phrase)}`)}) > 0`).join(" OR ");
   return `(SELECT CASE WHEN ${company} THEN 0 WHEN ${exact} THEN 1 WHEN ${groupsSql("title_words", alternatives)} THEN 2 ELSE 3 END
     FROM (SELECT ${normalizedSql(title)} AS title_words, ${normalizedSql(companyName)} AS company_words LIMIT 1))`;
 }

@@ -22,6 +22,7 @@ export function PostingRows({ rows, detail = false }: { rows: PostingRow[]; deta
             <span className="po-text">
               <span className="a-list-title" style={{ display: "block" }}>{r.title}</span>
               <span className="a-list-sub" style={{ display: "block" }}>{r.country ? <span className="a-country">{r.country}</span> : null}{r.company}{r.location ? ` · ${r.location}` : ""}{r.stage ? ` · ${r.stage}` : ""}</span>
+              {r.whyClose ? <span className="a-list-sub" style={{ display: "block" }}>Not a full match: {r.whyClose}</span> : null}
               {r.pay ? <span className="po-pay-inline">{r.pay}</span> : null}
             </span>
             <span className="a-mono po-pay">{r.pay}</span>
