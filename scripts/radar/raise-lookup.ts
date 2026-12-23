@@ -9,6 +9,7 @@
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
  */
 import { readFile } from "node:fs/promises";
+import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
 import { findCompanySite, formDContact, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
@@ -95,7 +96,7 @@ async function main() {
   const file = flag("sample");
   if (!file) throw new Error("Pass --sample <file.json>.");
   const sample = JSON.parse(await readFile(file, "utf8")) as Record<string, ApiRaise[]>;
-  const raises = sample[flag("set") || "A"];
+  const raises = (flag("set") || "A").split(",").flatMap((name) => (sample[name.trim()] || []).map((raise) => ({ ...raise, set: name.trim() })));
   const deadline = Date.now() + (Number(env.LOOKUP_DEADLINE_MIN) || 40) * 60_000;
   const yc = new Map<string, string>();
   try { for (const company of await loadYcDirectory()) { const identity = ycIdentity(company); if (identity?.ycSlug) yc.set(identity.domain, identity.ycSlug); } } catch { /* optional */ }
@@ -106,7 +107,7 @@ async function main() {
   const driver = new RobotsGuardedDriver(inner);
   const fetcher = pacedFetcher(fetch, { perHostMs: 800, timeoutMs: 15_000 });
   const rows: Array<Record<string, unknown>> = [];
-  const tally = { raises: 0, site: 0, careers: 0, board: 0, pageRoles: 0, unreadCareers: 0 };
+  const tally = { raises: 0, site: 0, careers: 0, board: 0, pageRoles: 0, publishable: 0, unreadCareers: 0 };
   await pool(raises, Number(env.LOOKUP_CONCURRENCY) || 6, async (raise) => {
     if (Date.now() > deadline) return;
     const contact = await contactFor(raise).catch(() => null);
@@ -119,18 +120,24 @@ async function main() {
       result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
       if (!result.board && !result.structuredUrl) careers = await readCareers(site.websiteUrl, driver);
     }
+    // The site publishes a page only when it can read it without a browser: use the same reader here.
+    let publishable: string[] | undefined;
+    if (careers?.url && careers.roles.length) {
+      publishable = await fetchCanonicalBoard("structured", careers.url, fetcher).then((board) => board.jobs.map((job) => `${job.title} | ${job.location}`), (error: Error) => [`error: ${error.message.slice(0, 120)}`]);
+    }
     tally.raises += 1;
+    if (publishable?.length && !publishable[0].startsWith("error:")) tally.publishable += 1;
     if (site.domain) tally.site += 1;
     if (result?.board) tally.board += 1;
     if (result?.board || result?.structuredUrl || careers?.url) tally.careers += 1;
     if (careers?.roles.length) tally.pageRoles += 1;
     if (careers?.url && !careers.roles.length) tally.unreadCareers += 1;
-    const row = {
+    const row = { set: raise.set,
       company: raise.company_name, stored: raise.company_domain, filing: Boolean(contact), site: site.domain, reason: site.reason, proofs: site.proofs,
       candidates: site.candidates.map((item) => `${item.domain}[${item.from}] ${item.reject || item.proofs.join("+") || "no proof"} "${item.title.slice(0, 70)}"`),
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
       boardNotes: result && !result.board ? result.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ").slice(0, 300) : undefined,
-      searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined,
+      searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), publishable, careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined,
       hits: hits.slice(0, 40).map((hit) => `${hit.url.slice(0, 90)} | ${hit.title.slice(0, 80)}`).slice(0, 8),
     };
     rows.push(row);

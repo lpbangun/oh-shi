@@ -8,6 +8,7 @@
  * full of them ("Head of Engineering").
  */
 import { registrableDomain } from "./domain-registry";
+import { locationCountries } from "./job-normalization";
 import { decodeEntities, htmlToText } from "./radar/free-check/text";
 
 export const CAREERS_PAGE_ROLES_VERSION = "1.0";
@@ -22,7 +23,7 @@ const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.
 
 export function isCareersPage(pageUrl: string) {
   const url = new URL(pageUrl);
-  return CAREER_PAGE.test(url.pathname) || CAREER_HOST.test(url.hostname);
+  return CAREER_PAGE.test(url.pathname) || /^#(?:careers?|jobs?|open-(?:roles|positions)|openings?|join-us|hiring)$/i.test(url.hash) || CAREER_HOST.test(url.hostname);
 }
 
 export function looksLikeRoleTitle(value: string) {
@@ -32,8 +33,19 @@ export function looksLikeRoleTitle(value: string) {
   return ROLE_WORD.test(text) && !NOT_ROLE.test(text);
 }
 
+/** The short line that states a place in the US or Canada ("San Francisco, CA", "Remote (US)"), or "". */
+export function statedPlace(lines: string[]) {
+  for (const line of lines) {
+    const labelled = line.match(/\blocation\s*:\s*([^|·•]{2,80})/i)?.[1]?.trim();
+    for (const part of [labelled || "", ...line.split(/\s*[|·•]\s*/)]) {
+      if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$/.test(part) && locationCountries(part).size) return part;
+    }
+  }
+  return "";
+}
+
 /** "Founding Engineer San Francisco · Full-time Apply" -> "Founding Engineer": the first block of a role card. */
-const blocks = (html: string) => decodeEntities(html
+export const blocks = (html: string) => decodeEntities(html
   .replace(/<(script|style|svg|noscript)[\s\S]*?<\/\1>/gi, " ")
   .replace(/<\/?(?:h[1-6]|p|div|li|ul|section|article|br|tr|td|button)\b[^>]*>/gi, "\n")
   .replace(/<\/span>\s*<span\b[^>]*>/gi, "\n")
@@ -62,7 +74,7 @@ export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] 
   const add = (title: string, applyUrl: string, context: string) => {
     const clean = title.replace(/\s+/g, " ").replace(/\s*[-–|→>]+\s*$/, "").trim();
     const key = `${clean.toLowerCase()}`;
-    if (!roles.has(key)) roles.set(key, { title: clean, applyUrl, context: context.slice(0, 240) });
+    if (!roles.has(key)) roles.set(key, { title: clean, applyUrl, context: context.slice(0, 6_000) });
   };
   const anchors = [...body.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   // 1. The link itself holds the title (a role card or a plain link).
@@ -84,7 +96,7 @@ export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] 
     for (const link of section.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
       if (!/\b(?:apply|email|send|submit|view|details|learn|join)\b|@/i.test(htmlToText(link[2]))) continue;
       const target = /^mailto:/i.test(link[1]) ? link[1] : applyTarget(link[1], pageUrl);
-      if (target) { add(title, target, htmlToText(section).slice(0, 240)); return; }
+      if (target) { add(title, target, blocks(section).join(" · ")); return; }
     }
   });
   return [...roles.values()].slice(0, 100);

@@ -12,6 +12,7 @@ import {
   urlsFromSitemap,
 } from "./public-web";
 import type { NormalizedJob } from "./ats-adapters";
+import { blocks, rolesFromCareersPage, statedPlace } from "./careers-page-roles";
 
 export const STRUCTURED_CAREER_ADAPTER_VERSION = "1.0";
 
@@ -267,7 +268,70 @@ export type StructuredCrawlOptions = {
   maxPages?: number;
   maxDepth?: number;
   sitemapJobLimit?: number;
+  /** Also read roles written as plain text and links, when the site has no job data. */
+  plainRoles?: boolean;
 };
+
+const MAX_PLAIN_ROLES = 30;
+
+/**
+ * Roles from a plain careers page. Each one needs a title tied to an apply
+ * link, a stated place in the US or Canada, and a real description. A role
+ * with its own page takes its text from that page, and that page must repeat
+ * the title.
+ */
+async function plainRoleJobs(
+  pages: Array<{ url: string; html: string }>,
+  session: PublicWebSession,
+  site: URL
+): Promise<NormalizedJob[]> {
+  const jobs = new Map<string, NormalizedJob>();
+  for (const page of pages) {
+    for (const role of rolesFromCareersPage(page.html, page.url).slice(0, MAX_PLAIN_ROLES)) {
+      let lines = role.context.split(" · ");
+      let canonicalUrl = "";
+      const slug = role.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const target = role.applyUrl.startsWith("mailto:") ? null : new URL(role.applyUrl);
+      if (target && target.protocol === "https:" && sameSite(target, site) && target.pathname !== new URL(page.url).pathname) {
+        const response = await session.fetch(target.href);
+        // A role page that is gone is a closed role. Another error is an incomplete read.
+        if (response.status === 404 || response.status === 410) continue;
+        if (!response.ok) throw new Error(`structured source returned ${response.status}`);
+        const body = blocks((await boundedText(response)).replace(/<(nav|footer|header)\b[\s\S]*?<\/\1>/gi, " "));
+        const at = body.findIndex((line) => line.toLowerCase().includes(role.title.toLowerCase()));
+        if (at < 0) continue;
+        lines = [...lines, ...body.slice(at)];
+        canonicalUrl = target.href;
+      } else {
+        // Job addresses drop "#...", so a role without its own page is told apart by a query.
+        const own = new URL(page.url);
+        own.hash = "";
+        own.searchParams.set("role", slug);
+        canonicalUrl = own.href;
+      }
+      const location = statedPlace(lines);
+      const text = lines.join("\n");
+      if (!location || text.length < 200) continue;
+      const remote = /\bremote\b/i.test(location);
+      const jobInput = { title: role.title, location, isRemote: remote, descriptionPlain: text };
+      if (!isNorthAmericaEligible(jobInput)) continue;
+      jobs.set(slug, {
+        externalId: slug,
+        title: role.title,
+        roleFamily: classifyRole(role.title),
+        location,
+        remoteStatus: remote ? "Remote" : "See posting",
+        employmentType: text.match(/\b(?:Full[- ]time|Part[- ]time|Contract|Internship)\b/i)?.[0] || "See posting",
+        compensation: resolveCompensation("", text),
+        canonicalUrl,
+        publishedAt: null,
+        description: normalizeCanonicalJobDescription(jobInput),
+        summary: summarizeCanonicalJob(jobInput),
+      });
+    }
+  }
+  return [...jobs.values()];
+}
 
 async function crawlStructuredCareerSite(
   websiteUrl: string,
@@ -317,6 +381,7 @@ async function crawlStructuredCareerSite(
   const queue = [...seedMap].map(([url, required]) => ({ url, depth: 0, required }));
   const visited = new Set<string>();
   const jobs = new Map<string, NormalizedJob>();
+  const careerPages: Array<{ url: string; html: string }> = [];
   let indexUrl = "";
   const maxPages = Math.min(60, Math.max(1, options.maxPages ?? 60));
   const maxDepth = Math.min(2, Math.max(0, options.maxDepth ?? 2));
@@ -349,6 +414,7 @@ async function crawlStructuredCareerSite(
     for (const page of pages) {
       if (!page) continue;
       const parsedJobs = parseStructuredCareerPage(page.html, page.url, now);
+      if (options.plainRoles && careerPages.length < 4 && rolesFromCareersPage(page.html, page.url).length) careerPages.push(page);
       if (!indexUrl && !parsedJobs.length) indexUrl = page.url;
       for (const job of parsedJobs) jobs.set(job.externalId, job);
       if (page.depth >= maxDepth) continue;
@@ -368,6 +434,9 @@ async function crawlStructuredCareerSite(
   }
   if (queue.length) {
     throw new Error("structured source returned an incomplete payload: crawl limit");
+  }
+  if (options.plainRoles && !jobs.size) {
+    for (const job of await plainRoleJobs(careerPages, session, site)) jobs.set(job.externalId, job);
   }
   return { indexUrl: indexUrl || websiteUrl, jobs: [...jobs.values()] };
 }
@@ -394,6 +463,6 @@ export async function fetchStructuredCareerSource(
   fetcher: typeof fetch = fetch,
   now = new Date().toISOString()
 ) {
-  const result = await crawlStructuredCareerSite(indexUrl, fetcher, now, true);
+  const result = await crawlStructuredCareerSite(indexUrl, fetcher, now, true, { plainRoles: true });
   return { complete: true as const, jobs: result.jobs };
 }

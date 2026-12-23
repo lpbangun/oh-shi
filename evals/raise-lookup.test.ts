@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
 import { chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 
@@ -75,4 +76,25 @@ test("a story page gives the link on the company's name, not the investor's", ()
 test("a filing database is a lead, not a story", () => {
   assert.equal(isDatabasePage("https://streetzero.com/deals/altius-orthopedics-inc-3fa9f7"), true);
   assert.equal(isDatabasePage("https://thefnn.com/p/exclusive-marc-raises-5m"), false);
+});
+
+test("a site that shows only the short form of the name is refused", async () => {
+  const page = "<html><title>Employment Background Checks | Critical Research</title><body>Critical Research, Leesburg. Employment screening reports, courts, records.</body></html>";
+  const fetcher = (async (input: string | URL | Request) => String(input) === "https://criticalresearch.com/"
+    ? new Response(page, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 })) as typeof fetch;
+  const out = await findCompanySite(raise({ companyName: "Critical AI Research, Inc.", contact: { city: "LEESBURG", state: "IN", phone: "", people: [] } }), { fetcher, search: async () => [] });
+  assert.equal(out.domain, null);
+});
+
+test("the live reader takes a plain role only with its own page, a US or Canada place and a description", async () => {
+  const text = "You will build the core product with the founders and talk to customers each week. ".repeat(4);
+  const pages: Record<string, string> = {
+    "https://acme.ai/careers": `<a href="/careers/founding-engineer"><h3>Founding Engineer</h3><p>San Francisco, CA</p></a><a href="/careers/designer"><h3>Product Designer</h3><p>Berlin, Germany</p></a>`,
+    "https://acme.ai/careers/founding-engineer": `<h1>Founding Engineer</h1><p>${text}</p>`,
+    "https://acme.ai/careers/designer": `<h1>Product Designer</h1><p>${text}</p>`,
+  };
+  const fetcher = (async (input: string | URL | Request) => pages[String(input)]
+    ? new Response(pages[String(input)], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 })) as typeof fetch;
+  const { jobs } = await fetchStructuredCareerSource("https://acme.ai/careers", fetcher);
+  assert.deepEqual(jobs.map((job) => [job.title, job.location, job.canonicalUrl]), [["Founding Engineer", "San Francisco, CA", "https://acme.ai/careers/founding-engineer"]]);
 });

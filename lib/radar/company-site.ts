@@ -140,11 +140,17 @@ export function storyKeywords(stories: SearchHit[], companyName: string, limit =
 
 export type SiteFacts = { domain: string; html: string; text: string; from: SiteCandidate["from"] };
 
+/** The whole name ("trunk technologies"), not only its short form ("trunk"), appears in the text. */
+export function fullNameInText(text: string, companyName: string) {
+  const { base } = distinctiveName(companyName);
+  return base.length > 0 && ` ${text.toLowerCase().normalize("NFKD").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ")} `.includes(` ${base.join(" ")} `);
+}
+
 /** Pure: which facts of the raise agree with this site? */
 export function siteProofs(raise: RaiseFacts, site: SiteFacts, stories: SearchHit[], hits: SearchHit[]): SiteProof[] {
   const proofs: SiteProof[] = [];
   const text = site.text.toLowerCase();
-  const { base, core } = distinctiveName(raise.companyName);
+  const { base } = distinctiveName(raise.companyName);
   const label = flat(site.domain.split(".")[0]);
   if (stories.some((story) => domainsInStory(story, raise.companyName).includes(site.domain))) proofs.push("story_links_site");
   const contact = raise.contact;
@@ -172,8 +178,11 @@ export function siteProofs(raise: RaiseFacts, site: SiteFacts, stories: SearchHi
   }
   // Only stories count here. The site's own search results would agree with themselves.
   const outside = stories.filter((story) => registrableDomain(hostOf(story.url)) !== site.domain).map((story) => `${story.title} ${story.snippet}`).join(" ");
-  if (outside && sharedBusinessWords(businessWords(outside, raise.companyName), businessWords(site.text.slice(0, 12_000), raise.companyName)).length >= 4) proofs.push("same_business");
-  if (base.length >= 2 && base.join("").length >= 10 && !isShortOrCommonName(raise.companyName) && core.length >= 1) proofs.push("unusual_name");
+  // A one-word name needs a closer match: every "Marc" and "Virt" is some company's name.
+  const enough = base.length >= 2 ? 4 : 6;
+  if (outside && sharedBusinessWords(businessWords(outside, raise.companyName), businessWords(site.text.slice(0, 12_000), raise.companyName)).length >= enough) proofs.push("same_business");
+  const whole = fullNameInText(site.text, raise.companyName) || label.includes(base.join(""));
+  if (whole && base.length >= 2 && base.join("").length >= 10 && !isShortOrCommonName(raise.companyName)) proofs.push("unusual_name");
   if (label === base.join("")) proofs.push("exact_domain");
   return proofs;
 }
@@ -253,11 +262,13 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
   };
   const coreName = distinctiveName(raise.companyName).core.join("");
   const linkedByStory = new Set<string>();
+  /** The story's link text itself is the company's name. */
+  const storyNamedLink = new Set<string>();
   const from = new Map<string, SiteCandidate["from"]>();
   const add = (domain: string, source: SiteCandidate["from"]) => { if (domain && !isOther(domain) && (!from.has(domain) || source === "story")) from.set(domain, source); };
   const addHits = (found: SearchHit[]) => {
     for (const hit of found) {
-      if (isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url)) for (const domain of domainsInStory(hit, raise.companyName)) { linkedByStory.add(domain); add(domain, "story"); }
+      if (isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url)) for (const domain of domainsInStory(hit, raise.companyName)) { linkedByStory.add(domain); if (hit.snippet.toLowerCase().includes(`](https://${domain}`) || hit.snippet.toLowerCase().includes(`](https://www.${domain}`)) storyNamedLink.add(domain); add(domain, "story"); }
       const domain = registrableDomain(hostOf(hit.url));
       const label = flat(domain.split(".")[0]);
       // A company's own site is found at its home page; a database page is deep in someone else's site.
@@ -275,6 +286,11 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
   const prove = (domain: string, html: string, text: string, source: SiteCandidate["from"]) => {
     const proofs = siteProofs(raise, { domain, html, text, from: source }, stories(), hits);
     if (linkedByStory.has(domain) && !proofs.includes("story_links_site")) proofs.unshift("story_links_site");
+    // "Critical AI Research" is not criticalresearch.com, and "Tactical Edge Systems" is not tactical-edge.com:
+    // a site that never shows the whole name needs a fact from the raise itself.
+    const { base, core } = distinctiveName(raise.companyName);
+    if (base.length !== core.length && !fullNameInText(text, raise.companyName) && !flat(domain.split(".")[0]).includes(base.join("")) &&
+      !proofs.some((proof) => ["phone_on_site", "person_on_site", "person_with_site", "round_on_site"].includes(proof)) && !storyNamedLink.has(domain)) return [];
     return proofs;
   };
   const check = async (domain: string, source: SiteCandidate["from"]) => {
@@ -294,7 +310,7 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
         candidate.reject = `http_${page.status}`; return;
       }
       const finalDomain = registrableDomain(hostOf(page.finalUrl));
-      if (!finalDomain || isOther(finalDomain)) { candidate.reject = "redirects_to_platform"; return; }
+      if (!finalDomain || isOther(finalDomain)) { candidate.reject = `redirects_to_platform ${page.finalUrl.slice(0, 60)}`; return; }
       if (linkedByStory.has(domain)) linkedByStory.add(finalDomain);
       candidate.domain = finalDomain;
       candidate.websiteUrl = `https://${new URL(page.finalUrl).hostname}/`;

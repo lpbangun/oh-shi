@@ -99,9 +99,35 @@ async function listedDomains() {
   }
 }
 
-const [listed, yc] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => [])]);
+/**
+ * Website domains of US and Canada companies with a recent raise, from our own
+ * public raise list. A raise is proof that the company is a startup. Only a
+ * stored domain counts, never a matching name.
+ */
+async function raisedDomains() {
+  const base = (process.env.OH_SHI_BASE_URL?.trim() || "https://ohshi.lpbangun.workers.dev").replace(/\/+$/, "");
+  const out = new Set<string>();
+  try {
+    for (let offset: number | null = 0; offset !== null;) {
+      const response: Response = await fetch(`${base}/api/v1/raises?days=365&limit=100&offset=${offset}`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { data } = await response.json() as { data: { raises: Array<{ company_domain: string | null; country: string | null }>; next_offset: number | null } };
+      for (const raise of data.raises) if (raise.company_domain && (raise.country === "US" || raise.country === "CA")) out.add(registrableDomain(raise.company_domain));
+      offset = data.next_offset;
+      if (offset !== null) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  } catch (error) {
+    // Without the list the rules stay as strict as before.
+    console.log(`raise list failed: ${(error as Error).message}`);
+  }
+  out.delete("");
+  return out;
+}
+
+const [listed, yc, raised] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains()]);
 const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; boards to check ${boards.length}`);
+const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
+console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
@@ -144,14 +170,14 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain) });
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
 }
 
 // Second pass: what Wikidata says about each kept company (listed, founded,
 // parent company, employees). One query per 30 companies.
-const kept = results.filter((item) => item.class === "startup" && item.domain && !ycDomains.has(item.domain));
+const kept = results.filter((item) => item.class === "startup" && item.domain && !isKnownStartup(item.domain));
 const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
