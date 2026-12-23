@@ -33,6 +33,11 @@ export function websiteFromJobLinks(urls: string[]) {
   return registrableDomain(top[0]);
 }
 
+/** True when the site has exactly the board's or the company's name (figma.com for "Figma"). A link in the company's own job text to such a site is proof enough. */
+export function isExactWebsite(domain: string, names: string[]) {
+  return nameFit(domain, names.map(plain).filter((name) => name.length >= 2)) === 3;
+}
+
 /** How well a domain fits the company: 3 = the same name, 2 = one starts with the other, 1 = the name holds it. */
 function nameFit(domain: string, keys: string[]) {
   const label = plain(parse(domain).domainWithoutSuffix || "");

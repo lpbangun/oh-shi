@@ -30,10 +30,10 @@ not exist) or `unchecked`.
    the right name can belong to another company, so the import still checks the
    owner.
 4. It looks for the company's own website, once for each Greenhouse and Lever
-   board with 1 to 100 US or Canada jobs. `website_from` tells where it comes
+   board with US or Canada jobs. `website_from` tells where it comes
    from: `job_links` (the job links go to the company's own site), `list` (an
-   open list gives it), `job_text` (the job text links to a site that has the
-   company's name) or `none`. A `job_text` website can be wrong, so check it
+   open list gives it), `job_text_exact` (the job text links to a site with exactly
+   the company's name), `job_text` (the name fits only in part) or `none`. A `job_text` website can be wrong, so check it
    before use. Ashby gives the website on its own board page, so most Ashby
    rows have none here.
 5. A failed request changes nothing. Only a clear answer changes a status, so
