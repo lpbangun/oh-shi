@@ -4,8 +4,8 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { buildJobSearchSql, JOBS_SEARCH_INDEX, parseJobSearch } from "../lib/job-search";
 
-// On 23 December 2026 six searches in a row overloaded the live database: each
-// one read the posting text of every job several times.
+// On 23 December 2026 a few searches and page loads overloaded the live database:
+// each search read the posting text of every job several times.
 test("a search reads the search index, never the job rows with the posting text", async (t) => {
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "load" } });
   t.after(() => miniflare.dispose());

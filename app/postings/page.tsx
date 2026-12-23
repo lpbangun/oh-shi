@@ -19,7 +19,10 @@ export default async function PostingsPage({ searchParams }: { searchParams: Pro
   }
   const filters = readPostingsFilters(asked);
   const [initial, facets] = await Promise.all([
-    queryPostings(postingsSearchParams({ ...filters, page: 1 }), { days: null, limit: 40 }).catch(() => ({ rows: [], total: 0, page: 1, limit: 40, nextPage: null })),
+    queryPostings(postingsSearchParams({ ...filters, page: 1 }), { days: null, limit: 40 }).catch((error) => {
+      console.error("Postings could not load.", error);
+      return { rows: [], total: 0, page: 1, limit: 40, nextPage: null, failed: true };
+    }),
     getPostingsFacets().catch(() => ({ places: [], companies: [], sectors: [] })),
   ]);
   return (

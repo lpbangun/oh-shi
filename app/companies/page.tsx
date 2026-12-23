@@ -83,7 +83,20 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
     if (one) asked.set(name, one);
   }
   const query = readCompaniesQuery(asked);
-  const all = await listCompanyRows();
+  const all = await listCompanyRows().catch((error) => {
+    console.error("Companies could not load.", error);
+    return null;
+  });
+  if (!all) {
+    return (
+      <main className="a-wrap">
+        <header className="po-page-head">
+          <h1 className="a-h1">Companies</h1>
+          <p className="a-lede">The table did not load. The site is busy for a moment. <a className="a-link" href={companiesHref({ ...query })}>Try again</a></p>
+        </header>
+      </main>
+    );
+  }
   const found = selectCompanies(all, query);
   const pages = Math.max(1, Math.ceil(found.length / COMPANIES_PAGE_SIZE));
   const page = Math.min(query.page, pages);
