@@ -222,7 +222,7 @@ function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
           <span className="a-pill">Early signal, weak evidence</span>
           {forecast.roles.some((item) => item.role === early.role)
             ? <p><b>{early.role}</b>, in the list above, has no open job at this company yet.</p>
-            : <p><b>{early.role}</b>: {early.percent}. This company has no open job of this type yet. {compared(early.compared_with_typical)}.</p>}
+            : <p><b>{early.role}</b>: {early.percent}. {early.reason} {compared(early.compared_with_typical)}.</p>}
         </div>
       ) : null}
       <p className="a-small">{forecast.note} <Link href="/how-it-works#next-roles">How we test this</Link></p>

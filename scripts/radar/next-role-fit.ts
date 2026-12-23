@@ -109,6 +109,9 @@ function gainsOver(live: NextRoleParams, next: NextRoleParams, examples: Example
   return examples.filter((item) => item.happened.size).map((item) => error(item, live) - error(item, next));
 }
 
+const foundIn = (params: NextRoleParams, examples: Example[]) => examples.reduce((sum, item) =>
+  sum + roleProbabilities(item.facts, item.sector, params).slice(0, 3).filter(({ role }) => item.happened.has(role)).length, 0);
+
 const foldOf = (company: string) => [...company].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % 10;
 
 async function main() {
@@ -152,9 +155,11 @@ async function main() {
   const liveSince = Date.parse(`${NEXT_ROLE_PARAMS.version.slice(-10)}T00:00:00Z`);
   const sameRoles = NEXT_ROLES.length === Object.keys(NEXT_ROLE_PARAMS.base).length && NEXT_ROLES.every((role) => role in NEXT_ROLE_PARAMS.base);
   if (!sameRoles) console.log("The list of roles changed, so there is no live version to compare with.");
-  const verdict = newVersionWins(!sameRoles ? [] : gainsOver(NEXT_ROLE_PARAMS, fit(samples.slice(0, 2).flat(), "candidate"), samples[2]));
+  const candidate = fit(samples.slice(0, 2).flat(), "candidate");
+  const extraFound = sameRoles ? foundIn(candidate, samples[2]) - foundIn(NEXT_ROLE_PARAMS, samples[2]) : 0;
+  const verdict = newVersionWins(sameRoles ? gainsOver(NEXT_ROLE_PARAMS, candidate, samples[2]) : [], extraFound);
   const fresh = cutoffs[2] >= liveSince;
-  console.log(`new version against ${NEXT_ROLE_PARAMS.version}: gain ${verdict.gain.toFixed(4)} (95% range ${verdict.low.toFixed(4)} to ${verdict.high.toFixed(4)}), ` +
+  console.log(`new version against ${NEXT_ROLE_PARAMS.version}: gain ${verdict.gain.toFixed(4)} (95% range ${verdict.low.toFixed(4)} to ${verdict.high.toFixed(4)}), ${extraFound} more posted types found, ` +
     `${samples[2].filter((item) => item.happened.size).length} companies, at least ${MIN_CASES_TO_CHANGE} needed; test period ${fresh ? "is new for both" : `is not over: run it ${HORIZON_DAYS} days after the live version was made`}`);
   if (!process.argv.includes("--write")) return;
   if (sameRoles && (!fresh || !verdict.wins)) { console.log("Not saved: the new version did not prove that it is better."); return; }

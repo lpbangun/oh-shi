@@ -218,7 +218,7 @@ export default async function HowItWorksPage() {
                 ["Early signal", "This is the most probable type with no open job at the company. In 275 cases the company posted a type that it did not have open. The early signal was correct in 39% of them, and the most common type in 37%. Treat it as a hint."],
                 ["What it does not show", "It is about job posts, not hires. Companies fill some jobs without a post. We save the forecasts each week before we know the result, and we score them after 7, 14 and 30 days."],
                 ["Our live score", liveScoreText(liveScore)],
-                ["How we improve it", "We look at which roles we named and which we missed. A new version replaces the old one only when it did better on at least " + MIN_CASES_TO_CHANGE + " companies that it did not learn from, and luck does not explain the gain."],
+                ["How we improve it", "We look at which roles we named and which we missed. A new version replaces the old one only when it did better on at least " + MIN_CASES_TO_CHANGE + " companies that it did not learn from, and luck does not explain the gain. It must also find at least as many of the posted types."],
               ]} />
             </Section>
 

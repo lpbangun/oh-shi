@@ -185,6 +185,15 @@ function trend(role: string, sector: RoleSector, params: NextRoleParams) {
   return name && lift >= 1.25 ? ` ${name} startups post this type more often than other startups.` : "";
 }
 
+/** Above this number of job titles, a company is too large for a "first hire". */
+const SMALL_BOARD_TITLES = 10;
+
+/** A type that we never saw on a small company's board, open or closed. It is a hint: the company can have such people already. */
+function firstHire(role: string, jobs: DatedJob[]) {
+  if (new Set(jobs.map((job) => job.titleKey)).size > SMALL_BOARD_TITLES || jobs.some((job) => job.role === role)) return "";
+  return " We have not seen a job of this type at this company before, so it can be the first hire of this type.";
+}
+
 export type NextRole = {
   /** A type of role. "examples" gives titles that it covers. */
   role: string; examples?: string; percent: string; probability: number;
@@ -216,11 +225,12 @@ export function forecastNextRoles(jobs: NextRoleJob[], storedSector: string, now
       note: "No forecast: the test covers only companies with an open job on an Ashby job board.",
     };
   }
+  const dated = datedJobs(jobs).filter((job) => job.published <= now.getTime());
   const describe = (item: (typeof result.all)[number]): NextRole => ({
     role: item.role, examples: ROLE_EXAMPLES[item.role], percent: percentLabel(item.probability), probability: Math.round(item.probability * 1000) / 1000,
     times_typical: Math.round((item.probability / item.typical) * 10) / 10,
     compared_with_typical: typicalLabel(item.probability / item.typical),
-    listed_now: Boolean(result.facts.open.get(item.role)), reason: reason(item.role, result.facts) + trend(item.role, result.sector, params),
+    listed_now: Boolean(result.facts.open.get(item.role)), reason: reason(item.role, result.facts) + trend(item.role, result.sector, params) + firstHire(item.role, dated),
   });
   const unlisted = result.all.find((item) => !result.facts.open.get(item.role));
   return {
@@ -378,11 +388,14 @@ export const MIN_CASES_TO_CHANGE = 200;
 /**
  * A new version replaces the present one only when it had less error on
  * forecasts that neither version learned from, and luck does not explain it.
- * Input: for each company, error of the present version minus error of the new one.
+ * It must also find at least as many of the posted types in its first 3, because
+ * a missed role costs a job seeker more than a wrong guess.
+ * Input: for each company, error of the present version minus error of the new
+ * one, and posted types found by the new version minus those found by the present one.
  */
-export function newVersionWins(gains: number[]): { wins: boolean; gain: number; low: number; high: number } {
+export function newVersionWins(gains: number[], extraFound = 0): { wins: boolean; gain: number; low: number; high: number } {
   const mean = gains.reduce((sum, value) => sum + value, 0) / (gains.length || 1);
   const variance = gains.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, gains.length - 1);
   const margin = 1.96 * Math.sqrt(variance / (gains.length || 1));
-  return { wins: gains.length >= MIN_CASES_TO_CHANGE && mean - margin > 0, gain: mean, low: mean - margin, high: mean + margin };
+  return { wins: gains.length >= MIN_CASES_TO_CHANGE && mean - margin > 0 && extraFound >= 0, gain: mean, low: mean - margin, high: mean + margin };
 }

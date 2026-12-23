@@ -57,6 +57,14 @@ test("a forecast has 3 ordered roles, reasons, and an early signal that is not l
   assert.ok(!["Sales", "Software engineering"].includes(forecast.early_signal!.role));
 });
 
+test("a small company with no job of a type gets a first-hire hint", () => {
+  const small = [job("Software Engineer", "2026-12-01T00:00:00Z")];
+  assert.match(forecastNextRoles(small, "", now).early_signal!.reason, /it can be the first hire of this type/);
+  assert.doesNotMatch(forecastNextRoles(small, "", now).roles.find((item) => item.role === "Software engineering")!.reason, /first hire/);
+  const large = Array.from({ length: 11 }, (_, index) => job(`Software Engineer ${index}`, "2026-12-01T00:00:00Z"));
+  assert.doesNotMatch(forecastNextRoles(large, "", now).early_signal!.reason, /first hire/);
+});
+
 test("one job in many cities counts one time, and future or closed jobs do not count", () => {
   const cities = ["Boston", "Austin", "Denver"].map((city) => job(`Account Executive - ${city}`, "2026-12-01T00:00:00Z"));
   const one = forecastNextRoles([cities[0]], "", now);
@@ -118,6 +126,7 @@ test("a new version needs enough cases and a gain that is not luck", () => {
   assert.equal(newVersionWins(steady.slice(1)).wins, false);
   assert.equal(newVersionWins(steady.map((_, index) => index % 2 ? 0.02 : -0.02)).wins, false);
   assert.equal(newVersionWins([]).wins, false);
+  assert.equal(newVersionWins(steady, -1).wins, false, "it must not miss more posted types");
 });
 
 test("the fit finds a known slope", () => {
