@@ -24,8 +24,7 @@ import {
   applyAnswer, BOARD_LIST_PROVIDERS, boardListKey, fromCsv, isDue, mergeSource, parseCsv, summarizeJobs, toCsv,
   type BoardAnswer, type BoardChange, type BoardListProvider, type BoardRow,
 } from "../../lib/board-list";
-import { websiteFromJobText } from "../../lib/board-website";
-import { registrableDomain } from "../../lib/domain-registry";
+import { companyDomain, websiteFromJobText } from "../../lib/board-website";
 
 /** Lists whose licence lets anyone reuse and republish the board names, with credit. */
 const LISTS: Array<{ id: string; files: string[]; provider?: string; board: string; name?: string; website?: string }> = [
@@ -94,7 +93,7 @@ if (lists) {
     for (const file of list.files) {
       const provider = file.split("/").pop()?.replace(/\.csv$/, "") || "";
       for (const row of parseCsv(await readFile(join(lists, list.id, file), "utf8"))) {
-        entries.push({ provider: list.provider ? row[list.provider] : provider, board: decode(row[list.board] || ""), name: list.name ? row[list.name] : "", website: list.website ? registrableDomain(row[list.website] || "") : "" });
+        entries.push({ provider: list.provider ? row[list.provider] : provider, board: decode(row[list.board] || ""), name: list.name ? row[list.name] : "", website: list.website ? companyDomain(row[list.website] || "") : "" });
       }
     }
     merge(list.id, entries);

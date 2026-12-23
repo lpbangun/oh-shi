@@ -12,6 +12,12 @@ const JOB_HOST = /(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|careerpuck\.c
 /** Sites that job text often links to, and that a short company name can match by accident. */
 const COMMON_SITE = /^(?:linkedin|facebook|twitter|x|instagram|youtube|youtu|glassdoor|google|goo|gmail|outlook|vimeo|tiktok|bit|medium|notion|techcrunch|forbes|fortune|inc|crunchbase|builtin|github|wikipedia|apple|indeed|greatplacetowork|prnewswire|businesswire|slack-edge|sharepoint|imgur|cloudfront|amazonaws|w3)\.[a-z.]+$/i;
 
+/** The registrable domain of a website that a list gives, or empty when it is job software. */
+export function companyDomain(website: string) {
+  const domain = registrableDomain(website);
+  return JOB_HOST.test(domain) ? "" : domain;
+}
+
 const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** The site that most job links go to, when that is not the job board itself. */
