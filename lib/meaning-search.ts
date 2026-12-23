@@ -24,6 +24,14 @@ const MAX_WISH_LENGTH = 400;
 const SEARCH_TIMEOUT_MS = 2_000;
 const MAX_CANDIDATES = 20_000;
 const MATCHES = 100;
+const VECTORS_FRESH_MS = 15 * 60_000;
+
+/**
+ * All job numbers, kept in the memory of one Worker (about 3 MB for 7,500 jobs),
+ * so that a search does not read them from the database again. A new job is
+ * found by its words at once, and by its meaning after at most 15 minutes.
+ */
+export type VectorCache = { readAt?: number; vectors?: Map<string, Int8Array> };
 
 export type MeaningModel = {
   run(model: string, input: { text: string[]; pooling: "cls" }): Promise<unknown>;
@@ -66,12 +74,25 @@ export function packVector(vector: readonly number[]) {
   return btoa(bytes);
 }
 
-function similarity(wish: Float32Array, packed: string) {
+function unpackVector(packed: string) {
   const bytes = atob(packed);
+  return Int8Array.from({ length: DIMENSIONS }, (_, index) => (bytes.charCodeAt(index) << 24) >> 24);
+}
+
+async function readVectors(database: D1Database, cache: VectorCache) {
+  if (cache.vectors && Date.now() - cache.readAt! < VECTORS_FRESH_MS) return cache.vectors;
+  const rows = await database.prepare("SELECT job_id AS id, vector FROM job_vectors LIMIT ?")
+    .bind(MAX_CANDIDATES).all<{ id: string; vector: string }>();
+  cache.vectors = new Map(rows.results.map((row) => [row.id, unpackVector(row.vector)]));
+  cache.readAt = Date.now();
+  return cache.vectors;
+}
+
+function similarity(wish: Float32Array, vector: Int8Array) {
   let sum = 0;
   let square = 0;
   for (let index = 0; index < DIMENSIONS; index += 1) {
-    const value = (bytes.charCodeAt(index) << 24) >> 24;
+    const value = vector[index];
     sum += wish[index] * value;
     square += value * value;
   }
@@ -88,14 +109,28 @@ async function embed(model: MeaningModel, texts: string[]) {
 
 const SOURCE_KEY = `'${VECTOR_VERSION}:' || LENGTH(COALESCE(jobs.description, '')) || ':' || jobs.title`;
 
-/** Reads open jobs that have no numbers yet, or whose text changed, newest first. */
+/** Job text changes are looked for among the events of this many days. */
+const CHANGED_WITHIN_DAYS = 3;
+
+/**
+ * Reads open jobs that have no numbers yet, or whose text changed, newest first.
+ * Finds them from small indexes; only the jobs it will read are opened in full.
+ */
 export async function indexJobVectors(database: D1Database, model: MeaningModel, limit: number) {
+  const changedSince = new Date(Date.now() - CHANGED_WITHIN_DAYS * 86_400_000).toISOString();
   const page = await database.prepare(`SELECT jobs.id, jobs.title, jobs.description, companies.name AS companyName,
       ${SOURCE_KEY} AS sourceKey
-    FROM jobs JOIN companies ON companies.id=jobs.company_id
+    FROM (
+      SELECT id FROM (SELECT jobs.id FROM jobs LEFT JOIN job_vectors ON job_vectors.job_id=jobs.id
+        WHERE jobs.status='verified_open' AND job_vectors.job_id IS NULL
+        ORDER BY jobs.published_at DESC, jobs.id LIMIT ?1)
+      UNION SELECT entity_id FROM changes WHERE change_type='job_updated' AND occurred_at >= ?2
+      UNION SELECT job_id FROM job_vectors WHERE source_key NOT LIKE '${VECTOR_VERSION}:%'
+    ) AS due
+    CROSS JOIN jobs ON jobs.id=due.id JOIN companies ON companies.id=jobs.company_id
     LEFT JOIN job_vectors ON job_vectors.job_id=jobs.id
     WHERE jobs.status='verified_open' AND (job_vectors.job_id IS NULL OR job_vectors.source_key <> ${SOURCE_KEY})
-    ORDER BY jobs.published_at DESC, jobs.id LIMIT ?`).bind(limit)
+    ORDER BY jobs.published_at DESC, jobs.id LIMIT ?1`).bind(limit, changedSince)
     .all<{ id: string; title: string; description: string | null; companyName: string; sourceKey: string }>();
   let indexed = 0;
   let stopped: "free_allowance_reserved" | null = null;
@@ -149,6 +184,7 @@ export async function searchByMeaning(input: {
   words: JobSearchInput;
   limits: JobSearchInput;
   plan: (query: JobSearchInput, columns: string) => Promise<SearchPlan>;
+  cache: VectorCache;
 }) {
   const { database, model, plan } = input;
   const text = QUERY_PREFIX + input.wish.slice(0, MAX_WISH_LENGTH);
@@ -162,17 +198,21 @@ export async function searchByMeaning(input: {
     if (!vectors) return null;
     const wish = Float32Array.from(vectors[0]);
     const [wordPlan, limitPlan] = await Promise.all([
-      plan(input.words, "jobs.id"),
-      plan({ ...input.limits, sort: "posted" }, "jobs.id, (SELECT vector FROM job_vectors WHERE job_id=jobs.id) AS vector"),
+      plan(input.words, "jobs.id, COUNT(*) OVER () AS total"),
+      plan({ ...input.limits, sort: "posted" }, "jobs.id"),
     ]);
-    const [words, candidates] = await Promise.all([
-      database.prepare(wordPlan.dataSql).bind(...wordPlan.bindings, MATCHES, 0).all<{ id: string }>(),
-      database.prepare(limitPlan.dataSql).bind(...limitPlan.bindings, MAX_CANDIDATES, 0).all<{ id: string; vector: string | null }>(),
+    const [words, candidates, known] = await Promise.all([
+      database.prepare(wordPlan.dataSql).bind(...wordPlan.bindings, MATCHES, 0).all<{ id: string; total: number }>(),
+      database.prepare(limitPlan.dataSql).bind(...limitPlan.bindings, MAX_CANDIDATES, 0).all<{ id: string }>(),
+      readVectors(database, input.cache),
     ]);
-    const meaning = candidates.results.flatMap((job) => job.vector ? [{ id: job.id, score: similarity(wish, job.vector) }] : [])
+    const meaning = candidates.results.flatMap(({ id }) => {
+      const vector = known.get(id);
+      return vector ? [{ id, score: similarity(wish, vector) }] : [];
+    })
       .sort((a, b) => b.score - a.score).slice(0, MATCHES).map((job) => job.id);
     if (!meaning.length) return null;
-    return mixRankings(words.results.map((job) => job.id), meaning);
+    return { wordTotal: Number(words.results[0]?.total || 0), jobs: mixRankings(words.results.map((job) => job.id), meaning) };
   } catch (error) {
     console.error("Search by meaning failed; using words.", error instanceof Error ? error.message : error);
     return null;

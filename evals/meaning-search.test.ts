@@ -33,6 +33,7 @@ async function openDatabase(t: { after(fn: () => unknown): void }) {
   await db.batch([
     db.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
     db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, description TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT)"),
+    db.prepare("CREATE TABLE changes (entity_id TEXT, change_type TEXT, occurred_at TEXT)"),
     db.prepare("INSERT INTO companies VALUES ('c', 'Acme', 'acme', 'Other', 'Not published', 'Not published', 50)"),
     ...([["carbon-ny", "Analyst", "We cut carbon emissions.", "New York"], ["carbon-sf", "Designer", "We cut carbon emissions.", "San Francisco"],
       ["climate-word", "Climate Lead", "We sell software.", "New York"], ["other", "Accountant", "We sell shoes.", "New York"]] as const)
@@ -59,18 +60,23 @@ test("the free allowance is a hard stop, also for calls at the same moment", asy
 test("jobs are read once, again when the text changes, and dropped when they close", async (t) => {
   const db = await openDatabase(t);
   const { model, calls } = fakeModel();
+  // The refresh writes this event in the same transaction as the new text.
+  const updated = (id: string) => db.prepare("INSERT INTO changes VALUES (?, 'job_updated', ?)").bind(id, new Date().toISOString()).run();
   assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 3, not_indexed_yet: 1, stopped: null });
   assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 1, not_indexed_yet: 0, stopped: null });
   assert.equal((await indexJobVectors(db, model, 3)).indexed, 0);
   assert.equal(calls.length, 2);
   await db.prepare("UPDATE jobs SET description='<p>We now sell boots.</p>' WHERE id='other'").run();
+  await updated("other");
   assert.equal((await indexJobVectors(db, model, 3)).indexed, 1);
+  assert.equal((await indexJobVectors(db, model, 3)).indexed, 0);
   await db.prepare("UPDATE jobs SET status='verified_closed' WHERE id='other'").run();
   await indexJobVectors(db, model, 3);
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM job_vectors").first<{ n: number }>())?.n, 3);
 
   // With the share for postings used up, the model is not called.
   await db.prepare("UPDATE jobs SET title='Senior Analyst' WHERE id='carbon-ny'").run();
+  await updated("carbon-ny");
   await db.prepare("UPDATE ai_free_usage SET neurons=?").bind(INDEX_NEURON_LIMIT).run();
   const before = calls.length;
   assert.deepEqual(await indexJobVectors(db, model, 3), { indexed: 0, not_indexed_yet: 0, stopped: "free_allowance_reserved" });
@@ -81,12 +87,13 @@ test("meaning adds jobs that the words miss, and never breaks an exact limit", a
   const db = await openDatabase(t);
   const { model, calls } = fakeModel();
   await indexJobVectors(db, model, 10);
-  const search = (ask: MeaningModel, filters: Record<string, string> = {}) => searchByMeaning({
+  const search = async (ask: MeaningModel, filters: Record<string, string> = {}) => (await searchByMeaning({
     database: db, model: ask, wish: "climate",
     words: parseJobSearch(new URLSearchParams({ q: "climate", ...filters })),
     limits: parseJobSearch(new URLSearchParams(filters)),
+    cache: {},
     plan: async (query: JobSearchInput, columns: string) => buildJobSearchSql(query, columns),
-  });
+  }))?.jobs ?? null;
   const everywhere = await search(model);
   assert.deepEqual(everywhere?.[0], { id: "climate-word", matchedBy: "words and meaning" });
   assert.deepEqual(everywhere?.slice(1, 3).map((job) => [job.id, job.matchedBy]).sort(), [["carbon-ny", "meaning"], ["carbon-sf", "meaning"]]);

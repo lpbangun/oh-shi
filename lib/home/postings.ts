@@ -1,4 +1,4 @@
-import { ensureDatabase, searchJobs } from "@/lib/data";
+import { countJobs, ensureDatabase, searchJobs } from "@/lib/data";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch, type JobSearchInput } from "@/lib/job-search";
@@ -72,8 +72,10 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   const parsed = parseJobSearch(search, { allowPage: true });
   const understood = q ? readAs(parsed, search) : null;
   // A page past the end is an empty page, not an error.
-  const probe = await searchJobs({ ...parsed, offset: 0, limit: 1 });
-  if (parsed.offset >= probe.total) return { rows: [], total: probe.total, page, limit, nextPage: null, understood };
+  if (parsed.offset) {
+    const total = await countJobs(parsed);
+    if (parsed.offset >= total) return { rows: [], total, page, limit, nextPage: null, understood };
+  }
   const result = await searchJobs(parsed);
   const rows: PostingRow[] = result.jobs.map((job) => ({
     id: job.id,
