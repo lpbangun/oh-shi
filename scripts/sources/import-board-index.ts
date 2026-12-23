@@ -1,0 +1,126 @@
+/**
+ * Job-board index import: boards listed by the Common Crawl URL index
+ * (commoncrawl-boards.json from scripts/sources/commoncrawl-boards.ts).
+ * For each board: fetch it (public JSON), count US/Canada jobs, find the
+ * company website (Ashby gives it; for Greenhouse the homepage must name the
+ * company), sort it with lib/board-index.ts, and keep only startups. The real
+ * import sends registry evidence only; discovery then live-checks each board.
+ *
+ * Usage:
+ *   npx tsx scripts/sources/import-board-index.ts <commoncrawl-boards.json> --dry-run [--limit N] [--random]
+ *   OH_SHI_BASE_URL=... OH_SHI_INGEST_TOKEN=... npx tsx ... <file> --import [--limit N]
+ * --limit stages the import (for example 300 boards first).
+ */
+import { readFile, writeFile } from "node:fs/promises";
+import { fetchCanonicalBoard } from "../../lib/ats-adapters";
+import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
+import { boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
+import { registrableDomain } from "../../lib/domain-registry";
+import { isNorthAmericaEligible } from "../../lib/job-normalization";
+import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
+import { fetchYcDirectory } from "../../lib/startup-directory";
+import type { AtsProvider } from "../../lib/source-registry";
+
+const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
+const args = process.argv.slice(2);
+const file = args[0];
+if (!file) throw new Error("Pass commoncrawl-boards.json.");
+const mode = args.includes("--import") ? "import" : "dry-run";
+const limitIndex = args.indexOf("--limit");
+const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
+const random = args.includes("--random");
+
+const keys = (JSON.parse(await readFile(file, "utf8")) as { boards: string[] }).boards;
+const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
+  const [provider, ...rest] = key.split(":");
+  return { provider: provider as AtsProvider, boardId: rest.join(":") };
+});
+
+/** Listed (public) US/Canada companies by website domain, from Wikidata (CC0). */
+async function listedDomains() {
+  const query = `SELECT ?website WHERE { VALUES ?country { wd:Q30 wd:Q16 } ?item wdt:P17 ?country ; wdt:P414 ?exchange ; wdt:P856 ?website . }`;
+  const url = new URL("https://query.wikidata.org/sparql");
+  url.searchParams.set("query", query);
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/sparql-results+json", "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(90_000) });
+    if (!response.ok) { console.log(`listed-company query HTTP ${response.status}`); return new Set<string>(); }
+    const rows = (await response.json() as { results: { bindings: Array<{ website: { value: string } }> } }).results.bindings;
+    const out = new Set<string>();
+    for (const row of rows) { try { out.add(registrableDomain(new URL(row.website.value).hostname)); } catch { /* skip */ } }
+    return out;
+  } catch (error) {
+    console.log(`listed-company query failed: ${(error as Error).message}`);
+    return new Set<string>();
+  }
+}
+
+const [listed, yc] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => [])]);
+const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
+console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; boards to check ${boards.length}`);
+
+const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
+const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
+for (const board of boards) {
+  const key = `${board.provider}:${board.boardId}`;
+  const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}` : `https://job-boards.greenhouse.io/${board.boardId}`;
+  let jobs = 0;
+  let northAmerica = 0;
+  let name = board.boardId;
+  let domain: string | null = null;
+  try {
+    const fetched = await fetchCanonicalBoard(board.provider, board.boardId, fetcher);
+    jobs = fetched.jobs.length;
+    northAmerica = fetched.jobs.filter((job) => isNorthAmericaEligible(job)).length;
+    if (northAmerica > 0) {
+      if (board.provider === "ashby") {
+        const organization = await ashbyOrganization(board.boardId, fetcher);
+        if (organization?.name) name = organization.name;
+        if (organization?.website) {
+          try { domain = registrableDomain(new URL(/^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`).hostname) || null; } catch { domain = null; }
+        }
+      } else {
+        name = (await greenhouseBoardName(board.boardId, fetcher)) || board.boardId;
+      }
+      if (!domain) {
+        // The company's own homepage must name it (same check as raise domains).
+        const outcome = await resolveRaiseDomain({ companyName: name, evidence: [] }, fetcher, { maxCandidates: 4 });
+        domain = outcome.domain;
+      }
+    }
+  } catch { /* board did not answer: counted as no jobs */ }
+  const boardClass = classifyBoard({ name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
+  results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
+  console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
+}
+
+const counts = results.reduce<Record<string, { boards: number; jobs: number }>>((sum, item) => {
+  sum[item.class] = sum[item.class] || { boards: 0, jobs: 0 };
+  sum[item.class].boards += 1;
+  sum[item.class].jobs += item.northAmerica;
+  return sum;
+}, {});
+console.log(`Classes: ${JSON.stringify(counts)}`);
+await writeFile("board-index-results.json", JSON.stringify(results, null, 1));
+
+const startups = results.filter((item) => item.class === "startup" && item.domain);
+console.log(`Startups to import: ${startups.length} boards, ${startups.reduce((sum, item) => sum + item.northAmerica, 0)} US/Canada jobs.`);
+if (mode === "dry-run") process.exit(0);
+
+const baseUrl = process.env.OH_SHI_BASE_URL?.trim();
+const token = process.env.OH_SHI_INGEST_TOKEN?.trim();
+if (!baseUrl || !token) throw new Error("OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN are required.");
+const observedAt = new Date().toISOString();
+const records = startups.map((item) => boardIndexEvidence({ name: item.name, domain: item.domain as string, provider: item.board.split(":")[0], boardId: item.board.split(":").slice(1).join(":"), careersUrl: item.careersUrl, observedAt }));
+for (let index = 0; index < records.length; index += 250) {
+  const response = await fetch(new URL("/api/internal/discovery/domains", baseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ cohort: "board-index", records: records.slice(index, index + 250) }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const body = await response.text();
+  if (response.status !== 202) throw new Error(`Import failed at ${index}: HTTP ${response.status}: ${body.slice(0, 300)}`);
+  const receipt = JSON.parse(body).receipt || {};
+  console.log(`Batch ${index / 250 + 1}: ${receipt.accepted ?? "?"} accepted, ${receipt.rejectedRecords ?? 0} rejected.`);
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+}

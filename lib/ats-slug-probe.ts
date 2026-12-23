@@ -147,7 +147,7 @@ function providerBoardIds(provider: AtsProvider, slug: string) {
 }
 
 /** Greenhouse publishes the employer's display name on the board resource. */
-async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
+export async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
   const payload = await fetchJson(
     `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`,
     fetcher

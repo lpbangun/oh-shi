@@ -8,6 +8,8 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "scripts/sources/commoncrawl-boards.ts"
+      - "scripts/sources/import-board-index.ts"
+      - "lib/board-index.ts"
       - ".github/workflows/commoncrawl-measure.yml"
   workflow_dispatch:
 
@@ -33,7 +35,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: List boards and sample them
-        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts 80 | tee measure.txt
+        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts 20 | tee measure.txt
+      - name: Import dry run on a random 120 boards (sort startups from the rest)
+        run: set -o pipefail; pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -41,4 +45,6 @@ jobs:
           path: |
             measure.txt
             commoncrawl-boards.json
+            dry-run.txt
+            board-index-results.json
           if-no-files-found: ignore
