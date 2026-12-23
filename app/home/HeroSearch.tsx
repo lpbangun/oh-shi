@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { parseNaturalLanguageJobSearch } from "@/lib/natural-language-job-search";
 import "./search.css";
 
-const EXAMPLES = ["Sales jobs in New York over $120K, posted this week", "Chief of staff at an early startup in San Francisco", "Remote design jobs"];
+const EXAMPLES = ["Sales jobs in New York over $120K, posted this week", "Chief of staff in San Francisco", "Remote design jobs"];
 
 /** What the search understands of the sentence, in short parts; empty while it reads plain words only. */
 function understood(text: string) {
