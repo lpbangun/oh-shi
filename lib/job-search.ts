@@ -20,6 +20,8 @@ export const JOB_SORTS = [
 ] as const;
 
 export const VISA_FILTERS = ["offered", "limited", "not_offered", "not_stated"] as const;
+export const POSTING_KIND_FILTERS = ["role", "open_application", "role_pool", "pitch"] as const;
+export type PostingKindFilter = (typeof POSTING_KIND_FILTERS)[number];
 export type VisaFilter = (typeof VISA_FILTERS)[number];
 const MAX_EXCLUDED_COMPANIES = 200;
 
@@ -56,6 +58,11 @@ export type JobSearchInput = {
   maxYears: number | null;
   /** Names, slugs or domains that the caller does not want to see. */
   excludeCompanies: string[];
+  /**
+   * Only this kind of posting (lib/posting-kind.ts). "pitch" = open
+   * applications and role pools together. Unset = every kind.
+   */
+  postingKind?: PostingKindFilter | null;
   /** Set by the server only: search inside these job ids. */
   jobIds?: string[];
   /** Title words used to rank; also set when they became a role family. */
@@ -220,6 +227,10 @@ export function parseJobSearch(
     throw new JobSearchError(`visa must be one of: ${VISA_FILTERS.join(", ")}.`);
   }
   const visa = (visaRaw as VisaFilter | null) || (visaInQuery ? "offered" : null);
+  const postingKindRaw = one(params, "posting_kind");
+  if (postingKindRaw && !(POSTING_KIND_FILTERS as readonly string[]).includes(postingKindRaw)) {
+    throw new JobSearchError(`posting_kind must be one of: ${POSTING_KIND_FILTERS.join(", ")}.`);
+  }
   const excludeCompanies = [...new Set((one(params, "exclude_companies") || "")
     .split(/[,;\n]/).map((name) => name.trim()).filter(Boolean))];
   if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
@@ -247,6 +258,7 @@ export function parseJobSearch(
     hideUsPersonsOnly: flag("hide_us_persons_only"),
     maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : null,
     excludeCompanies,
+    postingKind: (postingKindRaw as PostingKindFilter | null) || null,
     rankText: natural?.rankText || null,
     interpretation: natural?.interpretation || null,
     warnings: [
@@ -283,9 +295,11 @@ function annualPaySql(end: "low" | "high") {
 }
 
 /** Every jobs column that a search filters or sorts on. Add a new one here and in a new index name. */
-export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_idx ON jobs(status, published_at, id,
+export const JOBS_SEARCH_INDEX_NAME = "jobs_search_v2_idx";
+export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_v2_idx ON jobs(status, published_at, id,
   company_id, title, role_family, location, remote_status, employment_type, compensation, first_seen_at,
-  last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version)`;
+  last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version,
+  posting_kind)`;
 
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
@@ -437,6 +451,12 @@ export function buildJobSearchSql(
     where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
     bindings.push(input.maxYears);
   }
+  if (input.postingKind === "pitch") {
+    where.push("jobs.posting_kind IN ('open_application', 'role_pool')");
+  } else if (input.postingKind) {
+    where.push("jobs.posting_kind = ?");
+    bindings.push(input.postingKind);
+  }
   if (input.jobIds) {
     where.push("jobs.id IN (SELECT value FROM json_each(?))");
     bindings.push(JSON.stringify(input.jobIds));
@@ -446,7 +466,7 @@ export function buildJobSearchSql(
     bindings.push(JSON.stringify(excludedCompanyIds));
   }
   const predicate = where.length ? ` WHERE ${where.join(" AND ")}` : "";
-  // CROSS JOIN makes SQLite start at jobs, where jobs_search_idx holds every
+  // CROSS JOIN makes SQLite start at jobs, where jobs_search_v2_idx holds every
   // column above. A search must not read the job rows: the posting text is in
   // them, and a few searches in a row then overload the database.
   const from = " FROM jobs CROSS JOIN companies ON companies.id=jobs.company_id";

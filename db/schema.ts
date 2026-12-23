@@ -72,13 +72,18 @@ export const jobs = sqliteTable("jobs", {
   minYears: real("min_years"),
   /** 0 = the text was not read yet. */
   requirementsVersion: integer("requirements_version").notNull().default(0),
+  /** lib/posting-kind.ts: role | open_application | role_pool. */
+  postingKind: text("posting_kind").notNull().default("role"),
+  /** POSTING_KIND_VERSION that set posting_kind; 0 = not classified yet. */
+  postingKindVersion: integer("posting_kind_version").notNull().default(0),
 }, (table) => [
   index("jobs_company_idx").on(table.companyId, table.status),
   index("jobs_source_status_idx").on(table.provider, table.sourceId, table.status),
   // Holds every column that a search filters or sorts on (JOBS_SEARCH_INDEX in lib/job-search.ts).
-  index("jobs_search_idx").on(table.status, table.publishedAt, table.id, table.companyId, table.title, table.roleFamily,
+  index("jobs_search_v2_idx").on(table.status, table.publishedAt, table.id, table.companyId, table.title, table.roleFamily,
     table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
-    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion),
+    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
+    table.postingKind),
   uniqueIndex("jobs_provider_identity_idx")
     .on(table.provider, table.sourceId, table.externalId),
   check(

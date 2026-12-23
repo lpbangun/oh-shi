@@ -2,6 +2,7 @@
  * Turns raw context (companies, jobs, raises, headcount) into one tracker
  * snapshot per company. Pure, so the runner and the evals share it.
  */
+import { isSingleRole } from "../posting-kind";
 import { roundTypeFromText, type RoundType } from "./raises";
 import { forecastNextRoles } from "./next-roles";
 import { findLinkedInReposts, type LinkedInRepost, type LinkedInRepostRow } from "./reposts";
@@ -60,7 +61,8 @@ export function computeTrackers(input: {
   const linkedinByCompany = new Map<string, LinkedInRepost[]>();
   for (const item of findLinkedInReposts(input.linkedin || [], input.now)) linkedinByCompany.set(item.companyDomain, [...(linkedinByCompany.get(item.companyDomain) || []), item]);
   const jobsByCompany = new Map<string, ContextJob[]>();
-  for (const job of input.jobs) jobsByCompany.set(job.companyDomain, [...(jobsByCompany.get(job.companyDomain) || []), job]);
+  // Open applications and role pools are not one opening: no tracker counts them.
+  for (const job of input.jobs.filter((item) => isSingleRole(item.title))) jobsByCompany.set(job.companyDomain, [...(jobsByCompany.get(job.companyDomain) || []), job]);
   const headcountByCompany = new Map<string, HeadcountPoint[]>();
   for (const point of input.headcount) headcountByCompany.set(point.companyDomain, [...(headcountByCompany.get(point.companyDomain) || []), point]);
   const raiseByCompany = latestRaises(input.companies, input.raises);

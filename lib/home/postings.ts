@@ -20,12 +20,12 @@ export async function getPostingsOverview(now = new Date()) {
   const nowIso = now.toISOString();
   const [families, companies, week, checked] = await Promise.all([
     env.DB.prepare(`SELECT role_family AS family, COUNT(*) AS n FROM jobs
-      WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?
+      WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?
       GROUP BY role_family ORDER BY n DESC, role_family ASC`).bind(since48, nowIso).all<{ family: string; n: number }>(),
     env.DB.prepare(`SELECT companies.name AS name, COUNT(*) AS n FROM jobs JOIN companies ON companies.id=jobs.company_id
-      WHERE jobs.status='verified_open' AND jobs.first_seen_at >= ? AND jobs.first_seen_at <= ?
+      WHERE jobs.status='verified_open' AND jobs.posting_kind='role' AND jobs.first_seen_at >= ? AND jobs.first_seen_at <= ?
       GROUP BY companies.id ORDER BY n DESC, companies.name ASC LIMIT 3`).bind(since48, nowIso).all<{ name: string; n: number }>(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?`)
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?`)
       .bind(since7, nowIso).first<{ n: number }>(),
     env.DB.prepare(`SELECT COALESCE(MAX(last_successful_at), (SELECT MAX(last_verified_at) FROM jobs)) AS at FROM company_sources WHERE enabled=1 AND discovery_status='active'`)
       .first<{ at: string | null }>(),
@@ -57,6 +57,9 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     const value = params.get(name)?.trim();
     if (value) search.set(name, value);
   }
+  // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
+  // the open applications and role pools that the normal list leaves out.
+  search.set("posting_kind", params.get("kind") === "pitch" ? "pitch" : "role");
   const status = params.get("status");
   if (status === "closed") search.set("status", "verified_closed");
   else if (status === "all") search.set("status", "all");

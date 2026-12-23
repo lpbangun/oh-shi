@@ -12,6 +12,7 @@ import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
 import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
+import { postingKind } from "@/lib/posting-kind";
 import "../../home/longopen.css";
 import { LongOpenLogo } from "../../home/LongOpenLogo";
 import { ageSplit, getCompanySource, providerLabel } from "@/lib/home/company-page";
@@ -37,15 +38,19 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
     getCompanySource(company.id).catch(() => null),
   ]);
   const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
+  // "General application" and talent pools are not one opening: they get their own section.
+  const kindOf = (job: (typeof jobs)[number]) => job.postingKind ?? postingKind(job.title);
+  const pitches = jobs.filter((job) => job.status === "verified_open" && kindOf(job) !== "role");
+  const roleJobs = jobs.filter((job) => kindOf(job) === "role");
   const receipts = companyScoreReceipts(
     company,
-    jobs,
+    roleJobs,
     changes,
     new Date().toISOString(),
     isBoardTracked(company.id)
   );
-  const openJobs = jobs.filter((job) => job.status === "verified_open");
-  const closedJobs = jobs.filter((job) => job.status !== "verified_open");
+  const openJobs = roleJobs.filter((job) => job.status === "verified_open");
+  const closedJobs = roleJobs.filter((job) => job.status !== "verified_open");
   const split = ageSplit(openJobs);
   // The round on a Form D raise is only estimated from its amount, so it never
   // replaces a round that a source states.
@@ -117,6 +122,16 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             ) : null}
             {openJobs.length === 0 && <p className="a-small">No U.S.-eligible jobs are currently verified open. This company remains on signal watch.</p>}
           </div>
+          {pitches.length ? (
+            <>
+              <h3 className="co-closed-h a-mono a-muted">Open to pitches ({pitches.length})</h3>
+              <p className="a-small">
+                {company.name} invites people to apply without a listed role. Tell them what you want to do.
+                These posts are not counted as open roles, and their age is not counted as a long-open role.
+              </p>
+              <div className="co-list">{pitches.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
+            </>
+          ) : null}
           {closedJobs.length ? (
             <>
               <h3 className="co-closed-h a-mono a-muted">Closed ({closedJobs.length})</h3>

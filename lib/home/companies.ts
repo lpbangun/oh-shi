@@ -15,7 +15,7 @@ async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
     env.DB.prepare(`SELECT id, slug, name, domain, sector, stage, latest_funding_label AS label, latest_funding_date AS date FROM companies`)
       .all<StoredCompany>(),
     env.DB.prepare(`SELECT company_id AS companyId, substr(NULLIF(published_at, ''), 1, 10) AS day, COUNT(*) AS n
-      FROM jobs WHERE status='verified_open' GROUP BY company_id, day`).all<{ companyId: string; day: string | null; n: number }>(),
+      FROM jobs WHERE status='verified_open' AND COALESCE(posting_kind, 'role')='role' GROUP BY company_id, day`).all<{ companyId: string; day: string | null; n: number }>(),
     env.DB.prepare(`SELECT company_domain AS domain, round_type AS roundType, round_inferred AS inferred, amount_usd AS amountUsd,
       announced_on AS announcedOn FROM raises WHERE company_domain IS NOT NULL ORDER BY announced_on ASC`).all<StoredRaise>(),
   ]);

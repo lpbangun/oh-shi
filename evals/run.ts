@@ -62,3 +62,4 @@ import "./wikidata-startups.test";
 import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";
+import "./posting-kind.test";
