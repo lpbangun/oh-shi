@@ -76,7 +76,7 @@ async function boardNames(cdxApi: string, host: string, maxPages: number) {
 
 const sampleSize = Math.max(1, Number(process.argv[2]) || 60);
 const maxPages = Number(process.env.CC_MAX_PAGES) || 40;
-const indexes = await latestIndex();
+const indexes = (await latestIndex()).slice(0, Number(process.env.CC_INDEXES) || 1);
 const boards = new Map<string, { provider: AtsProvider; boardId: string }>();
 for (const index of indexes) {
   for (const { host, provider } of HOSTS) {
@@ -93,6 +93,11 @@ console.log(`BOARDS_JSON ${JSON.stringify([...boards.keys()].sort())}`);
 for (const name of CHECK) {
   const hits = [...boards.keys()].filter((key) => key.split(":")[1] === name.trim());
   console.log(`check ${name}: ${hits.join(", ") || "not seen"}`);
+}
+
+if (process.env.CC_LIST_ONLY === "1") {
+  await writeFile("commoncrawl-boards.json", JSON.stringify({ boards: [...boards.keys()], sample: [] }, null, 1));
+  process.exit(0);
 }
 
 // Random sample: does the board answer, and how many US/Canada jobs does it have?
