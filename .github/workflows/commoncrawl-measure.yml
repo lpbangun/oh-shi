@@ -1,0 +1,44 @@
+name: Common Crawl board list measure
+
+# Free and read-only: lists Ashby, Greenhouse and Lever board names from the
+# public Common Crawl URL index and checks a random sample of boards for US and
+# Canada jobs. Writes nothing to the site.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "scripts/sources/commoncrawl-boards.ts"
+      - ".github/workflows/commoncrawl-measure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commoncrawl-measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: List boards and sample them
+        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts 80 | tee measure.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: commoncrawl-measure
+          path: |
+            measure.txt
+            commoncrawl-boards.json
+          if-no-files-found: ignore
