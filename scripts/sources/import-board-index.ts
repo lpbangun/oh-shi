@@ -76,7 +76,24 @@ const listKeys = await boardKeys(file);
 const keys = keysFileIndex >= 0
   ? (await readFile(args[keysFileIndex + 1], "utf8")).split("\n").map((line) => line.trim()).filter(Boolean)
   : listKeys;
-const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
+// --skip <file>: boards imported before (one provider:board per line).
+// --skip-tracked: also skip boards the live site already tracks.
+const skipIndex = args.indexOf("--skip");
+const skipped = new Set<string>();
+if (skipIndex >= 0) {
+  try {
+    for (const line of (await readFile(args[skipIndex + 1], "utf8")).split("\n")) if (line.trim()) skipped.add(line.trim().toLowerCase());
+  } catch { /* no file yet */ }
+}
+if (args.includes("--skip-tracked")) {
+  const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
+  const response = await fetch(`${site}/api/v1/boards`, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`Tracked boards: HTTP ${response.status}`);
+  for (const item of ((await response.json()) as { data: { boards: Array<{ provider: string; boardId: string }> } }).data.boards) skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
+}
+const freshKeys = keys.filter((key) => !skipped.has(key.toLowerCase()));
+if (skipped.size) console.log(`Skipped ${keys.length - freshKeys.length} boards imported or tracked before; ${freshKeys.length} left.`);
+const boards = (random ? [...freshKeys].sort(() => Math.random() - 0.5) : freshKeys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
 });
@@ -170,7 +187,22 @@ const counts = results.reduce<Record<string, { boards: number; jobs: number }>>(
 console.log(`Classes: ${JSON.stringify(counts)}`);
 await writeFile("board-index-results.json", JSON.stringify(results, null, 1));
 
-const startups = results.filter((item) => item.class === "startup" && item.domain);
+let startups = results.filter((item) => item.class === "startup" && item.domain);
+// --max-open-jobs N: keep the site under N open jobs (the jobs of these boards
+// go live after discovery, so the room is counted now, before the write).
+const maxOpenIndex = args.indexOf("--max-open-jobs");
+if (maxOpenIndex >= 0) {
+  const cap = Number(args[maxOpenIndex + 1]);
+  const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
+  const coverage = await (await fetch(`${site}/api/v1/coverage`, { signal: AbortSignal.timeout(60_000) })).json() as { data?: { verifiedOpenJobs?: number }; verifiedOpenJobs?: number };
+  const open = Number((coverage.data || coverage).verifiedOpenJobs);
+  if (!Number.isFinite(open) || !Number.isFinite(cap)) throw new Error("Cannot read open jobs for --max-open-jobs.");
+  let room = cap - open;
+  const fitting: typeof startups = [];
+  for (const item of startups) { if (item.northAmerica <= room) { fitting.push(item); room -= item.northAmerica; } }
+  console.log(`Open jobs ${open}, cap ${cap}: ${fitting.length} of ${startups.length} startups fit.`);
+  startups = fitting;
+}
 console.log(`Startups to import: ${startups.length} boards, ${startups.reduce((sum, item) => sum + item.northAmerica, 0)} US/Canada jobs.`);
 if (mode === "dry-run") process.exit(0);
 
@@ -191,4 +223,14 @@ for (let index = 0; index < records.length; index += 250) {
   const receipt = JSON.parse(body).receipt || {};
   console.log(`Batch ${index / 250 + 1}: ${receipt.accepted ?? "?"} accepted, ${receipt.rejectedRecords ?? 0} rejected.`);
   await new Promise((resolve) => setTimeout(resolve, 5_000));
+}
+
+// --record <file>: add every board checked in this run, so that the next daily
+// run takes new boards. Delete the file to check all boards again (after a
+// rule change).
+const recordIndex = args.indexOf("--record");
+if (recordIndex >= 0) {
+  const { appendFile } = await import("node:fs/promises");
+  await appendFile(args[recordIndex + 1], results.map((item) => item.board).join("\n") + "\n");
+  console.log(`Recorded ${results.length} checked boards in ${args[recordIndex + 1]}.`);
 }

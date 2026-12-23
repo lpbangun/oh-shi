@@ -1,0 +1,82 @@
+name: Board import (daily)
+
+# Adds new startups from the board list every day, with the startup filter of
+# scripts/sources/import-board-index.ts. Off until the repository variable
+# BOARD_IMPORT_DAILY is "on" (Logani approves the rule once).
+# Limits: BOARD_IMPORT_BOARDS boards checked a day (default 300, about 90
+# startups and 2,000 jobs) and no write that takes the site over
+# BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 15000). Free: public board
+# feeds, Wikidata and company homepages. The companies go to the discovery
+# queue; the normal refresh checks their boards.
+on:
+  schedule:
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Write to the site (off = dry run)"
+        required: true
+        default: "off"
+        type: choice
+        options: ["off", "on"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: board-list
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: ${{ vars.BOARD_IMPORT_DAILY == 'on' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Get the newest board list
+        run: |
+          mkdir -p out
+          if git ls-remote --exit-code origin refs/heads/board-list-data; then
+            git fetch --depth 1 origin board-list-data
+            git archive FETCH_HEAD | tar -x -C out
+          else
+            cp data/board-index/* out/
+          fi
+      - name: Check new recent boards and import the startups
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          WRITE: ${{ github.event_name == 'schedule' && 'on' || inputs.write }}
+        run: |
+          set -o pipefail
+          mode="--dry-run"
+          [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random \
+            --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
+            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '15000' }}" $mode | tee import.txt
+      - name: Save the list of checked boards
+        if: ${{ github.event_name == 'schedule' || inputs.write == 'on' }}
+        working-directory: out
+        run: |
+          git init --quiet --initial-branch board-list-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit --quiet -m "Board list $(date -u +%F) (after import)"
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" board-list-data
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: board-import
+          path: |
+            import.txt
+            board-index-results.json
