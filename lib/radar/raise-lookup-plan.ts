@@ -5,7 +5,7 @@ export type LookupRaise = {
   id: string; company_name: string; company_domain: string | null; round_type: string; amount_usd: number | null;
   announced_on: string; source_kind: string; country?: string | null; evidence: string[];
 };
-export type LookupMark = { at: string; tries: number; outcome: string };
+export type LookupMark = { at: string; tries: number; outcome: string; domain?: string; jobs?: number };
 export type LookupState = Record<string, LookupMark>;
 
 /**

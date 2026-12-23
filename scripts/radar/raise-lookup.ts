@@ -14,7 +14,7 @@
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
  *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (100),
- *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (18000: search gets slow above about 20,000), RADAR_CACHE_DIR (.radar-cache)
+ *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (14000: search gets slow above about 20,000, and board imports add jobs too), RADAR_CACHE_DIR (.radar-cache)
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -151,13 +151,16 @@ async function loadDaily(state: LookupState) {
   }
   const live = new Set<string>();
   let openJobs = 0;
+  const counted = new Set<string>();
   for (let offset = 0; ; offset += 1_000) {
     const { rows } = await api<{ rows: Array<{ domain: string; openJobCount: number | null }> }>(`/api/internal/radar/context?part=companies&limit=1000&offset=${offset}`);
-    for (const row of rows) { live.add(registrableDomain(row.domain)); openJobs += Number(row.openJobCount) || 0; }
+    for (const row of rows) { live.add(registrableDomain(row.domain)); openJobs += Number(row.openJobCount) || 0; if (Number(row.openJobCount) > 0) counted.add(registrableDomain(row.domain)); }
     if (rows.length < 1_000) break;
   }
-  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 18_000) - openJobs;
-  console.log(`open jobs=${openJobs}, room before the cap=${jobRoom}`);
+  // A new company has no jobs until the next refresh reads its board: count what earlier runs sent.
+  const waiting = Object.values(state).reduce((sum, mark) => sum + (mark.outcome === "activated" && mark.domain && !counted.has(registrableDomain(mark.domain)) ? mark.jobs || 0 : 0), 0);
+  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 14_000) - openJobs - waiting;
+  console.log(`open jobs=${openJobs}, waiting for a refresh=${waiting}, room before the cap=${jobRoom}`);
   if (jobRoom <= 0) return [];
   const due = raisesToLookUp(raises, live, state, Number(env.LOOKUP_LIMIT) || 100);
   console.log(`raises=${raises.length} companies on the site=${live.size} to look up today=${due.length}`);
@@ -264,8 +267,8 @@ async function main() {
       for (const outcome of outcomes.values()) counts[outcome.split(":")[0]] = (counts[outcome.split(":")[0]] || 0) + 1;
       // Saved only after the site has the results, so a failed run is done again.
       const searchBroken = searchErrors.size > 0 && tally.site === 0;
-      if (!searchBroken) for (const { raise, domain } of sent) {
-        state[raise.id] = { at: new Date().toISOString(), tries: (state[raise.id]?.tries || 0) + 1, outcome: domain ? outcomes.get(domain) || "no_roles_found" : "no_website" };
+      if (!searchBroken) for (const { raise, domain, jobs } of sent) {
+        state[raise.id] = { at: new Date().toISOString(), tries: (state[raise.id]?.tries || 0) + 1, outcome: domain ? outcomes.get(domain) || "no_roles_found" : "no_website", domain: domain || undefined, jobs };
       }
       await mkdir(path.dirname(stateFile()), { recursive: true });
       await writeFile(stateFile(), JSON.stringify(state));
