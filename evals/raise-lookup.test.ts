@@ -173,3 +173,19 @@ test("the daily run stops at the open job cap", () => {
     domain: `${id}.ai`, websiteUrl: `https://${id}.ai/`, boardUrl: `https://jobs.ashbyhq.com/${id}`, pageUrl: null, jobs });
   assert.deepEqual(withinJobRoom([finding("a", 6), finding("b", 5), finding("c", 4)], 10).map((item) => item.raise.id), ["a", "c"]);
 });
+
+test("Earendil's page: roles with only a place and an email link, and only the US ones are published", async () => {
+  const row = (title: string, place: string) => `<li><h3>${title}</h3><span>${place}</span><a href="mailto:join@earendil.com?subject=Application%20to%20${encodeURIComponent(title)}">APPLY<span>: ${title}</span></a></li>`;
+  const html = `<h1>Join</h1><ul>${row("Developer Relations", "SF")}${row("Founder's Office", "Vienna")}${row("Member of the Technical Staff", "Vienna, SF, London")}${row("MTS, Infrastructure", "Vienna, SF")}</ul>`;
+  assert.deepEqual(rolesFromCareersPage(html, "https://earendil.com/join/").map((role) => role.title), ["Developer Relations", "Founder's Office", "Member of the Technical Staff", "MTS, Infrastructure"]);
+  const fetcher = (async (input: string | URL | Request) => String(input) === "https://earendil.com/join/"
+    ? new Response(html, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 })) as typeof fetch;
+  const { jobs } = await fetchStructuredCareerSource("https://earendil.com/join/", fetcher);
+  assert.deepEqual(jobs.map((job) => [job.title, job.location]), [["Developer Relations", "San Francisco"], ["Member of the Technical Staff", "Vienna, San Francisco, London"], ["MTS, Infrastructure", "Vienna, San Francisco"]]);
+});
+
+test("a guessed board with a longer name is another company", () => {
+  const words = "design strategy brands consumer packaging identity research growth creative teams";
+  assert.equal(guessedBoardIsCompany({ companyName: "Sterling", siteDomain: "sterlinglabs.co", siteText: words, boardName: "Sterling Brands", boardWebsite: null, jobTexts: [words] }), false);
+  assert.equal(guessedBoardIsCompany({ companyName: "Sterling, Inc.", siteDomain: "sterlinglabs.co", siteText: words, boardName: "Sterling", boardWebsite: null, jobTexts: [words] }), true);
+});

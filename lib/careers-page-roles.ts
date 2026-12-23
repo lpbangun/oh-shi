@@ -25,7 +25,7 @@ const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.
 
 export function isCareersPage(pageUrl: string) {
   const url = new URL(pageUrl);
-  return CAREER_PAGE.test(url.pathname) || /^#(?:careers?|jobs?|open-(?:roles|positions)|openings?|join-us|hiring)$/i.test(url.hash) || CAREER_HOST.test(url.hostname);
+  return CAREER_PAGE.test(url.pathname) || /^#(?:[a-z]+-)?(?:careers?|jobs?|roles|open-(?:roles|positions)|openings?|join-us|hiring)$/i.test(url.hash) || CAREER_HOST.test(url.hostname);
 }
 
 export function looksLikeRoleTitle(value: string) {
@@ -37,7 +37,8 @@ export function looksLikeRoleTitle(value: string) {
 
 /** The short line that states a place in the US or Canada ("San Francisco, CA", "Remote (US)"), or "". */
 export function statedPlace(lines: string[]) {
-  for (const line of lines) {
+  for (const raw of lines) {
+    const line = raw.replace(/\bSF\b/g, "San Francisco");
     const labelled = line.match(/\blocation\s*:\s*([^|·•]{2,80})/i)?.[1]?.trim();
     for (const part of [labelled || "", ...line.split(/\s*[|·•]\s*/)]) {
       if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$/.test(part) && locationCountries(part).size) return part;
@@ -68,6 +69,20 @@ function applyTarget(href: string, pageUrl: string): string | null {
   return CAREER_PAGE.test(url.pathname) || /apply|role/i.test(url.pathname) || CAREER_HOST.test(url.hostname) ? url.href : null;
 }
 
+/**
+ * "APPLY: Field Engineer", or an email with the subject "Application to Field
+ * Engineer". The page itself says that this is a role, so the title needs no
+ * known role word ("Member of the Technical Staff", "Founder's Office").
+ */
+function statedRole(href: string, text: string) {
+  const fromText = text.replace(/\s+/g, " ").trim().match(/^apply(?: now)?(?: for)?\s*[:–—-]\s*(.{3,80})$/i)?.[1];
+  const subject = /^mailto:/i.test(href) ? decodeEntities(href).match(/[?&]subject=([^&]*)/i)?.[1] : undefined;
+  let fromSubject: string | undefined;
+  try { fromSubject = subject && decodeURIComponent(subject.replace(/\+/g, " ")).trim().match(/^(?:job )?application (?:to|for)(?: the)?\s*:?\s*(.{3,80})$/i)?.[1]; } catch { /* not readable */ }
+  const title = (fromText || fromSubject || "").trim();
+  return title && !/\b(?:general|open|spontaneous) application\b|^(?:acme|your|role|position|job)\b/i.test(title) ? title : null;
+}
+
 /** Pure: roles on one careers page. Empty when the page is not a careers page. */
 export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] {
   if (!isCareersPage(pageUrl)) return [];
@@ -80,9 +95,19 @@ export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] 
   };
   const anchors = [...body.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   // 1. The link itself holds the title (a role card or a plain link).
+  let after = 0;
   for (const anchor of anchors) {
     const target = applyTarget(anchor[1], pageUrl);
     if (!target) continue;
+    const stated = statedRole(anchor[1], htmlToText(anchor[2]));
+    if (stated) {
+      // The row around the link holds the place: from the title down to this link.
+      const row = blocks(body.slice(Math.max(after, anchor.index! - 6_000), anchor.index!));
+      const at = row.findLastIndex((line) => line.toLowerCase().includes(stated.toLowerCase()));
+      add(stated, target, (at >= 0 ? row.slice(at) : [stated]).join(" · "));
+      after = anchor.index! + anchor[0].length;
+      continue;
+    }
     const lines = blocks(anchor[2]);
     const title = lines.slice(0, 3).find(looksLikeRoleTitle);
     if (title) add(title, target, lines.join(" · "));

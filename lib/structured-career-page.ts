@@ -276,7 +276,8 @@ const MAX_PLAIN_ROLES = 30;
 
 /**
  * Roles from a plain careers page. Each one needs a title tied to an apply
- * link, a stated place in the US or Canada, and a real description. A role
+ * link, a stated place in the US or Canada, and a description or an email
+ * address to apply. A role
  * with its own page takes its text from that page, and that page must repeat
  * the title.
  */
@@ -310,8 +311,13 @@ async function plainRoleJobs(
         canonicalUrl = own.href;
       }
       const location = statedPlace(lines);
-      const text = lines.join("\n");
-      if (!location || text.length < 200) continue;
+      let text = lines.join("\n");
+      if (!location) continue;
+      if (text.length < 200) {
+        // Some startups list only the title, the place and an email address. The email is a real way to apply.
+        if (!role.applyUrl.startsWith("mailto:")) continue;
+        text = `${role.title}\n${location}\n${site.hostname.replace(/^www\./, "")} lists this open role on its careers page with no description. To apply, open the careers page and use the email link next to the role.`;
+      }
       const remote = /\bremote\b/i.test(location);
       const jobInput = { title: role.title, location, isRemote: remote, descriptionPlain: text };
       if (!isNorthAmericaEligible(jobInput)) continue;

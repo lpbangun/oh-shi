@@ -59,7 +59,7 @@ export function formDContact(xml: string): FormDContact {
 }
 
 /** Sites that write about companies. A result here is a story or a profile, never the company's own site. */
-const PROFILE_HOST = /(?:^|\.)(?:dealroom\.co|pitchbook\.com|cbinsights\.com|tracxn\.com|zoominfo\.com|rocketreach\.co|apollo\.io|signalhire\.com|glassdoor\.[a-z.]+|indeed\.com|wellfound\.com|angel\.co|ycombinator\.com|producthunt\.com|reddit\.com|quora\.com|tiktok\.com|threads\.net|bizapedia\.com|opencorporates\.com|bbb\.org|yelp\.com|mapquest\.com|formds\.com|intelligence360\.news|streetinsider\.com|marketscreener\.com|benzinga\.com|citybiz\.co|vcnewsdaily\.com|thesaasnews\.com|fundz\.net|parsers\.vc|startupintros\.com|eu-startups\.com|tech\.eu|geekwire\.com|siliconangle\.com|pymnts\.com|fintech\.global|theorg\.com|leadiq\.com|f6s\.com|datanyze\.com|growjo\.com|getlatka\.com|owler\.com|craft\.co|clutch\.co|g2\.com|capterra\.com|trustpilot\.com|uspto\.gov|justia\.com|google\.[a-z.]+|bing\.com|npmjs\.com|pypi\.org|huggingface\.co|notion\.site|docs\.google\.com|amazon\.com|ashbyhq\.com|lever\.co|greenhouse\.io|workable\.com)$/i;
+const PROFILE_HOST = /(?:^|\.)(?:dealroom\.co|pitchbook\.com|cbinsights\.com|tracxn\.com|zoominfo\.com|rocketreach\.co|apollo\.io|signalhire\.com|glassdoor\.[a-z.]+|indeed\.com|wellfound\.com|angel\.co|ycombinator\.com|producthunt\.com|reddit\.com|quora\.com|tiktok\.com|threads\.net|bizapedia\.com|opencorporates\.com|bbb\.org|yelp\.com|mapquest\.com|formds\.com|intelligence360\.news|streetinsider\.com|marketscreener\.com|benzinga\.com|citybiz\.co|vcnewsdaily\.com|thesaasnews\.com|fundz\.net|parsers\.vc|startupintros\.com|eu-startups\.com|tech\.eu|geekwire\.com|siliconangle\.com|pymnts\.com|fintech\.global|theorg\.com|leadiq\.com|f6s\.com|datanyze\.com|growjo\.com|getlatka\.com|owler\.com|craft\.co|clutch\.co|g2\.com|capterra\.com|trustpilot\.com|uspto\.gov|justia\.com|google\.[a-z.]+|bing\.com|npmjs\.com|pypi\.org|huggingface\.co|framer\.website|webflow\.io|notion\.site|docs\.google\.com|amazon\.com|ashbyhq\.com|lever\.co|greenhouse\.io|workable\.com)$/i;
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 const isOther = (host: string) => !host || NOT_COMPANY_HOST.test(host) || PROFILE_HOST.test(host);
@@ -398,7 +398,7 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
 /**
  * A board found by guessing its address ("greenhouse:newton" for Newton
  * Research) can belong to another company with that name. The jobs must point
- * back: they name the company's website, or name the whole company and describe
+ * back: they name the company's website, or carry the same whole name and describe
  * the same business as the website.
  */
 export function guessedBoardIsCompany(input: { companyName: string; siteDomain: string; siteText: string; boardName: string; boardWebsite: string | null; jobTexts: string[] }) {
@@ -406,6 +406,8 @@ export function guessedBoardIsCompany(input: { companyName: string; siteDomain: 
   if (website) return website === registrableDomain(input.siteDomain);
   const jobs = input.jobTexts.join(" ");
   if (jobs.toLowerCase().includes(input.siteDomain)) return true;
-  if (!fullNameInText(`${input.boardName} ${jobs}`, input.companyName)) return false;
+  // "Sterling Brands" is not Sterling. A board with no public name must write the whole name in its jobs.
+  const plain = (value: string) => flat(shortName(value));
+  if (input.boardName ? plain(input.boardName) !== plain(input.companyName) : !fullNameInText(jobs, input.companyName)) return false;
   return sharedBusinessWords(businessWords(jobs, input.companyName), businessWords(input.siteText, input.companyName)).length >= 6;
 }
