@@ -26,7 +26,14 @@ export type BoardFacts = {
   listedCompany?: boolean;
   /** The domain is in a startup source we already trust (YC directory, a raise). */
   knownStartup?: boolean;
+  /** Wikidata names a parent company (a subsidiary is not a startup). */
+  hasParent?: boolean;
+  /** Employees, when Wikidata gives a number. */
+  employees?: number | null;
 };
+
+/** More employees than this (Wikidata) is a large company. */
+export const LARGE_COMPANY_EMPLOYEES = 2000;
 
 /** More open North America roles than this is a large employer, not a startup. */
 export const LARGE_COMPANY_JOBS = 250;
@@ -35,7 +42,7 @@ export const OLDEST_STARTUP_YEAR = 2008;
 
 const GOV_EDU_TLD = /\.(?:gov|edu|mil|org|k12\.[a-z]{2}\.us)$/i;
 const GOV_EDU_NAME = /\b(?:county|city of|state of|department|university|college|school|academy|hospital|health system|medical center|clinic|church|ministr(?:y|ies)|foundation|association|society|institute|museum|library|council|authority|district|nonprofit|non-profit)\b/i;
-const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting group|consultants|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
+const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
 
 export function classifyBoard(facts: BoardFacts): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
@@ -45,6 +52,7 @@ export function classifyBoard(facts: BoardFacts): BoardClass {
   if (GOV_EDU_TLD.test(facts.domain) || GOV_EDU_NAME.test(facts.name)) return "gov_edu_health_nonprofit";
   if (AGENCY_NAME.test(facts.name)) return "agency";
   if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
+  if (facts.hasParent || (facts.employees || 0) > LARGE_COMPANY_EMPLOYEES) return "large";
   if (facts.northAmericaJobs > LARGE_COMPANY_JOBS) return "large";
   return "startup";
 }
@@ -64,4 +72,96 @@ export function boardIndexEvidence(input: { name: string; domain: string; provid
     activityState: "unknown",
     reviewStatus: "pending",
   };
+}
+
+/** What Wikidata (CC0) says about one company, matched by website or by name. */
+export type CompanyFacts = { listed: boolean; foundedYear: number | null; hasParent: boolean; employees: number | null };
+
+const LEGAL_SUFFIX = /[\s,]+(?:inc\.?|incorporated|llc|l\.l\.c\.|ltd\.?|limited|corp\.?|corporation|co\.?|plc|gmbh|s\.a\.|n\.v\.|b\.v\.)$/i;
+
+/** "Black Duck Software, Inc. " -> "Black Duck Software" (for an exact label match). */
+export function plainCompanyName(name: string) {
+  let out = name.replace(/\s+/g, " ").trim();
+  for (let step = 0; step < 2; step += 1) out = out.replace(LEGAL_SUFFIX, "").trim();
+  return out;
+}
+
+/** "www.instacart.careers" and "instacart.com" both give "instacart". */
+export function domainLabel(domain: string) {
+  const parts = domain.toLowerCase().replace(/^www\./, "").split(".");
+  return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
+}
+
+export function websiteVariants(domain: string) {
+  const out: string[] = [];
+  for (const scheme of ["https", "http"]) {
+    for (const host of [domain, `www.${domain}`]) out.push(`${scheme}://${host}`, `${scheme}://${host}/`);
+  }
+  return out;
+}
+
+type FactRow = { w?: { value: string }; label?: { value: string }; inception?: { value: string }; listed?: { value: string }; parent?: { value: string }; emp?: { value: string } };
+
+/**
+ * Merges Wikidata rows into facts per candidate domain. A website match counts
+ * at once. A name match counts only when the item's own website has the same
+ * name part as ours (Instacart: instacart.com vs instacart.careers), so that a
+ * listed "Render" or "Kong" elsewhere does not mark a startup with that name.
+ */
+export function mergeCompanyFacts(candidates: Array<{ name: string; domain: string }>, rows: FactRow[], registrable: (host: string) => string) {
+  const facts = new Map<string, CompanyFacts>();
+  for (const row of rows) {
+    let host = "";
+    try { host = registrable(new URL(row.w?.value || "").hostname); } catch { continue; }
+    if (!host) continue;
+    const label = (row.label?.value || "").toLowerCase();
+    for (const candidate of candidates) {
+      const byWebsite = host === candidate.domain;
+      const byName = !!label && label === plainCompanyName(candidate.name).toLowerCase() && domainLabel(host) === domainLabel(candidate.domain);
+      if (!byWebsite && !byName) continue;
+      const entry = facts.get(candidate.domain) || { listed: false, foundedYear: null, hasParent: false, employees: null };
+      if (row.listed?.value) entry.listed = true;
+      if (row.parent?.value) entry.hasParent = true;
+      const year = Number((row.inception?.value || "").slice(0, 4));
+      if (year > 1000 && (!entry.foundedYear || year < entry.foundedYear)) entry.foundedYear = year;
+      const employees = Number(row.emp?.value);
+      if (Number.isFinite(employees) && employees > 0) entry.employees = Math.max(entry.employees || 0, employees);
+      facts.set(candidate.domain, entry);
+    }
+  }
+  return facts;
+}
+
+/** One SPARQL query per 30 candidates: by website IRI, and by exact English name. */
+export async function wikidataCompanyFacts(candidates: Array<{ name: string; domain: string }>, fetcher: typeof fetch, registrable: (host: string) => string, userAgent: string) {
+  const rows: FactRow[] = [];
+  for (let index = 0; index < candidates.length; index += 30) {
+    const batch = candidates.slice(index, index + 30);
+    const iris = batch.flatMap((item) => websiteVariants(item.domain)).map((url) => `<${url}>`).join(" ");
+    const labels = [...new Set(batch.map((item) => plainCompanyName(item.name)).filter((name) => name.length >= 3))]
+      .map((name) => `${JSON.stringify(name)}@en`).join(" ");
+    const query = `SELECT ?w ?label ?inception ?listed ?parent ?emp WHERE {
+  { VALUES ?w { ${iris} } ?item wdt:P856 ?w . }
+  UNION
+  { VALUES ?label { ${labels} } ?item rdfs:label ?label ; wdt:P856 ?w . }
+  OPTIONAL { ?item wdt:P571 ?inception }
+  OPTIONAL { ?item wdt:P414 ?listed }
+  OPTIONAL { ?item wdt:P749 ?parent }
+  OPTIONAL { ?item wdt:P1128 ?emp }
+}`;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const url = new URL("https://query.wikidata.org/sparql");
+        url.searchParams.set("query", query);
+        const response = await fetcher(url, { headers: { Accept: "application/sparql-results+json", "User-Agent": userAgent }, signal: AbortSignal.timeout(60_000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        rows.push(...((await response.json()) as { results: { bindings: FactRow[] } }).results.bindings);
+        break;
+      } catch (error) {
+        if (attempt === 2) console.warn(`Wikidata facts batch ${index / 30 + 1} failed: ${String(error)}`);
+        await new Promise((resolve) => setTimeout(resolve, 3_000 * (attempt + 1)));
+      }
+    }
+  }
+  return mergeCompanyFacts(candidates, rows, registrable);
 }

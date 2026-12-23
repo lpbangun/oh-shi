@@ -14,7 +14,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
+import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
@@ -69,7 +69,11 @@ async function boardKeys(path: string): Promise<string[]> {
   return kept.map((cells) => `${cells[at("provider")]}:${cells[at("board")]}`);
 }
 
-const keys = await boardKeys(file);
+const keysFileIndex = args.indexOf("--keys");
+// --keys <file>: one provider:board per line (to measure the same boards again).
+const keys = keysFileIndex >= 0
+  ? (await readFile(args[keysFileIndex + 1], "utf8")).split("\n").map((line) => line.trim()).filter(Boolean)
+  : await boardKeys(file);
 const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
@@ -141,6 +145,18 @@ for (const board of boards) {
   const boardClass = classifyBoard({ name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
+}
+
+// Second pass: what Wikidata says about each kept company (listed, founded,
+// parent company, employees). One query per 30 companies.
+const kept = results.filter((item) => item.class === "startup" && item.domain && !ycDomains.has(item.domain));
+const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
+for (const item of kept) {
+  const fact = facts.get(item.domain as string);
+  if (!fact) continue;
+  const next = classifyBoard({ name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees });
+  if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
+  item.class = next;
 }
 
 const counts = results.reduce<Record<string, { boards: number; jobs: number }>>((sum, item) => {

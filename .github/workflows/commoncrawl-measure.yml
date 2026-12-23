@@ -73,6 +73,11 @@ jobs:
           if [ -f data/board-index/boards.csv ]; then
             # Same selection as the stage-1 import: boards with a US/CA job in 7 days.
             pnpm exec tsx scripts/sources/import-board-index.ts data/board-index/boards.csv --recent --dry-run --limit 120 --random | tee dry-run.txt
+            # The same 62 boards the last run kept, to count what tighter rules drop.
+            if [ -f data/board-index/samples/kept-2026-12-23-run2.txt ]; then
+              echo "=== RECHECK previous kept boards ===" | tee -a dry-run.txt
+              pnpm exec tsx scripts/sources/import-board-index.ts data/board-index/boards.csv --keys data/board-index/samples/kept-2026-12-23-run2.txt --dry-run | tee -a dry-run.txt
+            fi
           else
             pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
           fi
