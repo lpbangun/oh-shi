@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
+import { chooseSite, domainsInStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+
+const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
+<relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
+
+const raise = (over: Partial<RaiseFacts> = {}): RaiseFacts => ({ companyName: "Kaliber Labs Inc.", evidence: [], sourceKind: "form_d", roundType: "seed", amountUsd: 4_257_647, contact: formDContact(FORM_D), ...over });
+const site = (text: string, domain = "kaliberlabs.com") => ({ domain, html: text, text, from: "guess" as const });
+
+test("Form D gives the phone, city and people of the issuer", () => {
+  assert.deepEqual(formDContact(FORM_D), { city: "SAN FRANCISCO", state: "CA", phone: "415-555-0123", people: ["Ray Rahman"] });
+});
+
+test("a Form D phone number or a person on the site proves the site", () => {
+  assert.ok(siteProofs(raise(), site("Kaliber Labs. Call (415) 555-0123"), [], []).includes("phone_on_site"));
+  assert.ok(siteProofs(raise(), site("Kaliber Labs. Ray Q. Rahman, founder"), [], []).includes("person_on_site"));
+  assert.equal(siteProofs(raise(), site("Kaliber Labs. Call (212) 555-9999"), [], []).includes("phone_on_site"), false);
+});
+
+test("a name match alone is never enough", () => {
+  assert.equal(proofIsEnough(["unusual_name", "exact_domain"]), false);
+  assert.equal(proofIsEnough(["exact_domain", "place_on_site"]), true);
+  assert.equal(proofIsEnough(["story_links_site"]), true);
+  assert.equal(proofIsEnough(["same_business"]), false);
+});
+
+test("a story proves only the domain it links on the company name", () => {
+  const story = { title: "Marc raises $5M", url: "https://finsmes.com/x.html", snippet: "[Marc](https://trymarc.com/), a NYC-based platform, raised $5M led by [Marc Capital Partners](https://marccap.com)" };
+  assert.deepEqual(domainsInStory(story, "Marc").includes("trymarc.com"), true);
+  assert.deepEqual(domainsInStory({ ...story, snippet: "Backed by [Accel](https://accel.com)" }, "Marc"), []);
+});
+
+test("two companies that fit equally well give no site", () => {
+  const item = (domain: string): SiteCandidate => ({ domain, from: "guess", websiteUrl: `https://${domain}/`, title: "", proofs: ["person_on_site"], reject: null });
+  assert.equal(chooseSite([item("a.com"), item("b.com")]).reason, "two_companies");
+  assert.equal(chooseSite([item("a.com")]).domain, "a.com");
+  assert.equal(chooseSite([]).reason, "no_candidate");
+});
+
+test("a namesake with no agreeing fact is refused end to end", async () => {
+  const pages: Record<string, string> = { "https://trunktechnologies.com/": "<html><title>Trunk Technologies</title><body>Trunk Technologies sells luggage in Leeds.</body></html>" };
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const out = await findCompanySite(raise({ companyName: "Trunk Technologies, Inc." }), { fetcher, search: async () => [] });
+  assert.equal(out.domain, null);
+  assert.equal(out.reason, "no_proof");
+});
+
+test("shortName drops the legal ending", () => {
+  assert.equal(shortName("Kaliber Labs Inc."), "Kaliber Labs");
+  assert.equal(shortName("North Beam, Inc."), "North Beam");
+});
+
+test("roles need a title and a way to apply, on a careers page", () => {
+  const html = `<nav><a href="/careers/engineering-manager">Engineering Manager</a></nav>
+    <a href="/careers/founding-engineer"><h3>Founding Engineer</h3><p>San Francisco</p></a>
+    <h3>Account Executive</h3><p>New York</p><a href="mailto:jobs@acme.ai">Apply by email</a>
+    <h3>Head of Engineering</h3><p>Jane leads our team.</p>`;
+  assert.deepEqual(rolesFromCareersPage(html, "https://acme.ai/careers").map((role) => role.title), ["Founding Engineer", "Account Executive"]);
+  assert.deepEqual(rolesFromCareersPage(html, "https://acme.ai/team"), []);
+  assert.equal(looksLikeRoleTitle("We are looking for an engineer who cares."), false);
+  assert.equal(looksLikeRoleTitle("Senior Mechanical Engineer"), true);
+});
