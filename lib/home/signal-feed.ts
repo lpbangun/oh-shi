@@ -1,32 +1,9 @@
-/** Shapes the people-hiring statements and the raises for the signals section and the ticker. */
+/** One list for the ticker: postings, people who say they are hiring, and raises. */
 import { formatAmount } from "../raises-view";
-import type { HiringStatement } from "../people/store";
 import type { NewPostingGroup } from "./new-postings-pick";
-import { dayMonth, etDayWord } from "./overview-stats";
-import { byCompany } from "./people-hiring-pick";
+import { etDayWord } from "./overview-stats";
 import type { BandRaise } from "./raises-band";
-import { siteShot } from "./site-shots";
-
-export type SignalCompany = {
-  key: string; company: string; domain: string; shot: string | null; unposted: boolean;
-  /** For an unposted company, only the roles that its job board does not show. */
-  roles: string[];
-  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; dm: boolean; handle: string; excerpt: string }>;
-};
-
-/** "Product" alone does not read as a job. */
-const roleName = (role: string) => (/^(product|design|engineering|marketing|sales|content|operations|growth)$/i.test(role) ? `${role} role` : role);
-
-export function signalCompanies(rows: HiringStatement[], unposted: boolean): SignalCompany[] {
-  return byCompany(rows).map((group) => ({
-    key: group[0].id, company: group[0].companyName, domain: group[0].companyDomain || "", shot: siteShot(group[0].companyDomain), unposted,
-    roles: [...new Set(group.flatMap((row) => (unposted ? row.unpostedRoles : row.roles)))].map(roleName),
-    people: group.map((row) => ({
-      id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, dm: row.contact === "dm",
-      handle: row.personHandle, excerpt: row.excerpt || "",
-    })),
-  }));
-}
+import type { SignalCompany } from "./signal-cards";
 
 export type TickerItem = { key: string; kind: "job" | "people" | "raise"; company: string; domain: string; text: string; when: string; href: string };
 

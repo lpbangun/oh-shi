@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import "./filters.css";
 
 /** A short row of choices above a list. One look for jobs and companies. */
@@ -11,6 +12,11 @@ export function Choice({ label, value, options, onChange }: { label: string; val
       </select>
     </span>
   );
+}
+
+/** The way out of a section: large, dark, with an arrow. */
+export function Onward({ href, children }: { href: string; children: React.ReactNode }) {
+  return <Link href={href} className="nj-all">{children}<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500" /></svg></Link>;
 }
 
 export function Pages({ label, page, pages, go, children }: { label: string; page: number; pages: number; go: (page: number) => void; children?: React.ReactNode }) {

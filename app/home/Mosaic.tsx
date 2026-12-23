@@ -24,8 +24,7 @@ export async function MosaicSection() {
     { key: "age", tab: "Over 90 days", panel: <><h2>Listed more than 90 days ago</h2><p className="mo-big">{s.over90Pct}%</p><div className="ro-side"><p>{AGE_NOTE}</p><AgeSplit s={s} /></div></> },
   ];
   return (
-    <div className="hold">
-      <section className="mo" id="market" aria-label="The market in numbers">
+      <section className="mo" id="market" data-screen="Market" aria-label="The market in numbers">
         <div className="mo-week">
           <OverviewWeekly days={s.days} weeks={s.weeks}
             families={s.families.map((f) => ({ family: f.family, count: f.count, group: f.group }))} open={s.open} since={s.weeksSince} />
@@ -44,6 +43,5 @@ export async function MosaicSection() {
         <div className="mo-top"><h2>Who is hiring most</h2><TopCompanies s={s} max={6} /></div>
         <RollingStats stats={stats} />
       </section>
-    </div>
   );
 }

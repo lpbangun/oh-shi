@@ -242,3 +242,13 @@ export function resolveCompensation(structured: string, description: string) {
   const parsed = parsePayRange(description);
   return parsed ? formatPayRange(parsed) : PAY_UNKNOWN;
 }
+
+const PER_YEAR: Record<string, number> = { "/hr": 2_080, "/day": 260, "/wk": 52, "/mo": 12 };
+
+/** The top of a pay label as one year of full-time work, in the currency of the label; null when it states no number. */
+export function yearlyTop(label: string): number | null {
+  const amounts = [...label.matchAll(/([\d,]+(?:\.\d+)?)(K?)/g)].map(([, value, k]) => Number(value.replace(/,/g, "")) * (k ? 1_000 : 1)).filter((value) => value > 0);
+  if (!amounts.length) return null;
+  const unit = label.match(/\/(?:hr|day|wk|mo)/)?.[0];
+  return Math.round(Math.max(...amounts) * (unit ? PER_YEAR[unit] : 1));
+}

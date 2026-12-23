@@ -31,7 +31,7 @@ export async function LongOpenSection() {
   const maxDays = Math.max(1, ...data.longest.map((role) => role.days));
   const asOf = longDate(data.asOf);
   return (
-    <section id="long-open" className="a-section lo-section" aria-labelledby="lo-head">
+    <section id="long-open" data-screen="Open for long" className="a-section lo-section" aria-labelledby="lo-head">
       <header className="sec-head sec-long"><div className="a-wrap">
         <h2 className="a-h2" id="lo-head">Open for a long time</h2>
         <p>A role can stay open for good reasons. Use this as a place to look, not as a verdict.</p>

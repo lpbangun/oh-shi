@@ -54,6 +54,12 @@ function Drift({ tiles }: { tiles: HeroTile[] }) {
   );
 }
 
+/** The side of the companies: one bar for each week, as long as the number of roles listed in it. This week is at the top. */
+function WeekBars({ weeks }: { weeks: OverviewStats["weeks"] }) {
+  const most = Math.max(1, ...weeks.map((week) => week.total));
+  return <span className="pop-weeks">{[...weeks].reverse().map((week) => <s key={week.start} style={{ width: `${Math.max(3, (week.total / most) * 100)}%` }} />)}</span>;
+}
+
 function SearchBox({ s }: { s: OverviewStats | null }) {
   return (
     <>
@@ -82,9 +88,9 @@ export async function HeroSection({ look }: { look: Look }) {
   const fresh = s ? GROUP_ORDER.map((group) => s.fresh[group]) : [];
 
   return (
-    <section className={`hero hero-${look}`}>
+    <section className={`hero hero-${look}`} data-screen="Search">
       {look === "pop" ? (
-        <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i><b /><b /><b /></i></div>
+        <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i>{s ? <WeekBars weeks={s.weeks} /> : null}</i></div>
       ) : null}
       <div className={look === "glass" ? "hero-inner glass" : "hero-inner"}>
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
@@ -111,7 +117,7 @@ export async function HeroSection({ look }: { look: Look }) {
           <ul>{s.top.map((c) => <li key={c.slug}><Link href={`/company/${c.slug}`}><span>{c.name}</span><span>{n(c.count)} open</span><HeroLogo domain={c.domain} name={c.name} size={34} /></Link></li>)}</ul>
         </div>
       ) : null}
-      {s && look === "pop" ? <p className="hero-key">Each dot is one open role. The {n(fresh.reduce((a, b) => a + b, 0))} large dots were posted in the last 7 days.</p> : null}
+      {s && look === "pop" ? <p className="hero-key">Left: each square is one open role, and the {n(fresh.reduce((a, b) => a + b, 0))} white ones were posted in the last 7 days. Right: each bar is one week of new roles.</p> : null}
     </section>
   );
 }

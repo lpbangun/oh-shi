@@ -8,6 +8,9 @@ import { ensureDatabase } from "../data";
 import { ROLE_FAMILIES } from "../job-normalization";
 import { recentRaisesStrip, formatAmount, roundLabel } from "../raises-view";
 import { siteShot } from "./site-shots";
+import { dayMonth, MONTHS } from "./day-month";
+
+export { dayMonth };
 
 export const WEEKS = 16;
 export const DAYS = 28;
@@ -56,14 +59,9 @@ export type OverviewStats = {
 
 const OPEN = "jobs.status = 'verified_open'";
 const AGE_TS = "COALESCE(NULLIF(jobs.published_at, ''), jobs.first_seen_at)";
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
-export const dayMonth = (value: string) => {
-  const d = new Date(value.length === 10 ? `${value}T00:00:00Z` : value);
-  return Number.isNaN(d.valueOf()) ? "" : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-};
 function weekLabel(start: Date, end: Date) {
   const sm = MONTHS[start.getUTCMonth()], em = MONTHS[end.getUTCMonth()];
   return sm === em

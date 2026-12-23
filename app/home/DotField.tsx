@@ -29,7 +29,9 @@ export function DotField({ open, fresh, onBlue }: { open: number; fresh: number[
         const x = (i % cols + 0.5) * gx, y = (Math.floor(i / cols) + 0.5) * gy, c = colour.get(i);
         const near = pointer ? Math.max(0, 1 - Math.hypot(pointer.x - x, pointer.y - y) / 130) : 0;
         ctx.fillStyle = onBlue ? (c ? "#fff" : "rgba(255,255,255,.42)") : c || (near ? "#a9a698" : "#c9c7b8");
-        ctx.beginPath(); ctx.arc(x, y, (c ? base * 1.7 : base) * (1 + near * 1.5), 0, 7); ctx.fill();
+        const size = (c ? base * 1.7 : base) * (1 + near * 1.5);
+        if (onBlue) ctx.fillRect(x - size, y - size, size * 2, size * 2);
+        else { ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill(); }
       }
     };
     const ask = () => { if (!frame) frame = requestAnimationFrame(draw); };

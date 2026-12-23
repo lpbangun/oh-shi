@@ -25,3 +25,5 @@
   .ff-count { margin: 0; }
 }
 .ff-note { margin-top: 18px; font-size: 15px; color: var(--ink2); }
+.ff-nopay { min-height: 44px; padding: 0 14px; border: 1.5px dashed #8b8983; background: transparent; color: var(--ink); font: 500 15px/1.2 var(--font-body); text-align: left; cursor: pointer; }
+.ff-nopay[aria-pressed="true"] { border-style: solid; }

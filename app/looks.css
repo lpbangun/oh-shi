@@ -23,9 +23,10 @@
   --bar-h: 88px;
   --bg: #f4f3f1; --bg2: #eae8e5; --bg3: #dfdcd8; --panel: #fff; --ink: #141313; --line: #dcd9d5; --line2: #8f8c88;
   --pop-black: #141313; --pop-link: #2438c9;
-  --pop-blue: linear-gradient(160deg, #2f5bff, #2419a8); --pop-red: linear-gradient(100deg, #ff5fa6, #ff8f7a); --pop-warm: linear-gradient(90deg, #ff8a1f, #ffb43a);
-  --pop-side: linear-gradient(180deg, #ff4f9e, #ff7f63); --pop-c1: #f0308a; --pop-c2: #ffa24a;
-  --pop-age: linear-gradient(180deg, #a81468, #cb2a6c); --pop-raise: linear-gradient(180deg, #b23c06, #c9530c);
+  /* Flat colour that ends in steps, like the bars of our own charts. No soft blends. */
+  --pop-blue: linear-gradient(90deg, #2b49ec 0 70%, #253fd4 70% 80%, #1f34b8 80% 90%, #19299a 90%); --pop-red: linear-gradient(90deg, #ff6fae 0 70%, #ff7c98 70% 80%, #ff8981 80% 90%, #ff976b 90%); --pop-warm: linear-gradient(90deg, #ff9a2b 0 70%, #ffa83c 70% 80%, #ffb64e 80% 90%, #ffc462 90%);
+  --pop-side: #ff5fa6;
+  --pop-age: #b01a68;
   --pop-f1: #5b80ff; --pop-f2: #ffa03a; --pop-f3: #ff7ab8; --pop-f4: #f4f3f1;
   --age-0: #dfdcd8; --age-1: #ffb053; --age-2: #ff5fa6; --age-3: #141313;
 }

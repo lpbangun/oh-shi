@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { companiesHref } from "@/lib/home/companies-table";
 import type { CompanyListRow } from "@/lib/home/company-list";
-import { Choice, Pages } from "./Filters";
+import { Choice, Onward, Pages } from "./Filters";
 import { HeroLogo } from "./HeroLogo";
+import { useFit } from "./useFit";
 
-const PAGE = 18;
 const SORTS = [["", "New roles this week"], ["open", "Most open roles"], ["raised", "Latest raise"], ["name", "Name, A to Z"]] as const;
 type Sort = (typeof SORTS)[number][0];
 
@@ -23,9 +23,12 @@ export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow
   const [sector, setSector] = useState("");
   const [stage, setStage] = useState("");
   const [sort, setSort] = useState<Sort>("");
-  const [page, setPage] = useState(0);
+  const [wanted, setPage] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
+  const PAGE = useFit(list, 66, 18, 3);
   const pick = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(0); };
   const found = rows.filter((row) => (!sector || row.sector === sector) && (!stage || row.round === stage)).sort(compare[sort]);
+  const pages = Math.ceil(found.length / PAGE), page = Math.min(wanted, Math.max(0, pages - 1));
   // Only the choices that still find a company.
   const left = (names: string[], has: (row: CompanyListRow, name: string) => boolean) => names.filter((name) => rows.some((row) => has(row, name)));
   const options = (all: string, names: string[]) => [["", all], ...names.map((name) => [name, name] as const)] as const;
@@ -37,7 +40,7 @@ export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow
         {sector || stage ? <><span className="ff-count" role="status">{found.length} {found.length === 1 ? "company" : "companies"}</span><button type="button" className="ff-clear" onClick={() => { setSector(""); setStage(""); setPage(0); }}>Clear</button></> : null}
         <div className="ff-sort"><span aria-hidden="true">Sort by</span><Choice label="Sort by" value={sort} onChange={pick((value: string) => setSort(value as Sort))} options={SORTS} /></div>
       </div>
-      <ol className="cl-list">
+      <ol className="cl-list" ref={list}>
         {found.slice(page * PAGE, (page + 1) * PAGE).map((row) => (
           <li key={row.slug}>
             <Link className="cl-row" href={`/company/${row.slug}`}>
@@ -50,8 +53,8 @@ export function CompaniesPager({ rows, stages, sectors }: { rows: CompanyListRow
         ))}
       </ol>
       {stage ? <p className="ff-note">We know the stage of {rows.filter((row) => row.round).length} of {rows.length} companies.</p> : null}
-      <Pages label="Pages of companies" page={page} pages={Math.ceil(found.length / PAGE)} go={setPage}>
-        <Link href={companiesHref({ sector, stage, hiring: true, sort: sort === "raised" || sort === "name" ? sort : sort === "open" ? "open" : "fresh" })} className="a-link nj-all">{sector || stage ? "See them in the full table" : "See the full table"}</Link>
+      <Pages label="Pages of companies" page={page} pages={pages} go={setPage}>
+        <Onward href={companiesHref({ sector, stage, hiring: true, sort: sort === "raised" || sort === "name" ? sort : sort === "open" ? "open" : "fresh" })}>{sector || stage ? `See these ${found.length} in the full table` : `See all ${rows.length} companies`}</Onward>
       </Pages>
     </>
   );

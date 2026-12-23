@@ -35,11 +35,12 @@ export async function ensurePeopleSchema(db: D1Database) {
   ready.add(db);
 }
 
-const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+/** An X handle, or "in/name" for a person on LinkedIn, so the two never mix. */
+const HANDLE = /^(?:[A-Za-z0-9_]{1,15}|in\/[\w%-]{3,100})$/;
 const DOMAIN = /^[a-z0-9.-]+\.[a-z]{2,}$/;
 const CONTACTS = new Set(["dm", "email", "form", "comment"]);
 const STATUSES = new Set(["posted", "unposted", "unknown"]);
-const POST_URL = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/;
+const POST_URL = /^https:\/\/(?:(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+|www\.linkedin\.com\/(?:posts\/[\w%.-]+|feed\/update\/urn:li:(?:activity|share|ugcPost):\d+)\/?)$/;
 
 function httpsUrl(value: unknown) {
   try { return typeof value === "string" && new URL(value).protocol === "https:"; } catch { return false; }
@@ -66,6 +67,7 @@ export function validateStatement(value: unknown): HiringStatement | string {
   if (!/^\d{5,25}$/.test(String(item.id || ""))) return "id";
   if (typeof item.url !== "string" || !POST_URL.test(item.url)) return "url";
   if (!HANDLE.test(String(item.personHandle || ""))) return "personHandle";
+  if (item.url.includes("linkedin.com") !== String(item.personHandle).startsWith("in/")) return "personHandle";
   const personName = text(item.personName, 100);
   if (!personName) return "personName";
   const companyName = text(item.companyName, 100);
