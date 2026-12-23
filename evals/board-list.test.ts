@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAnswer, boardListKey, fromCsv, isDue, mergeSource, summarizeJobs, toCsv, type BoardRow } from "../lib/board-list";
-import { websiteFromJobLinks, websiteFromJobText } from "../lib/board-website";
+import { isExactWebsite, websiteFromJobLinks, websiteFromJobText } from "../lib/board-website";
 import type { NormalizedJob } from "../lib/ats-adapters";
 
 const job = (location: string, publishedAt: string | null) => ({ title: "Account Executive", location, remoteStatus: "On-site", publishedAt }) as NormalizedJob;
@@ -69,4 +69,7 @@ test("board website comes from job links or from a site with the company's name"
   assert.equal(websiteFromJobText(["Our partner is deloitte.com, see avmaplit.com"], ["shawnee", "Shawnee Animal Hospital"]), "");
   assert.equal(websiteFromJobText(["mail jobs@du.co or visit glassdoor.co.uk"], ["duco", "Duco"]), "du.co");
   assert.equal(websiteFromJobText(["/action-garage-logo.png and jobs%40actiongarage.com"], ["action", "Action Garage"]), "actiongarage.com");
+  assert.equal(isExactWebsite("figma.com", ["figma", "Figma"]), true);
+  assert.equal(isExactWebsite("hear.com", ["hearcom", "Hear.com US"]), true);
+  assert.equal(isExactWebsite("currentagency.com", ["current", "Current"]), false);
 });

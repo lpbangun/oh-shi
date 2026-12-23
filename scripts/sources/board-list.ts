@@ -24,7 +24,7 @@ import {
   applyAnswer, BOARD_LIST_PROVIDERS, boardListKey, fromCsv, isDue, mergeSource, parseCsv, summarizeJobs, toCsv,
   type BoardAnswer, type BoardChange, type BoardListProvider, type BoardRow,
 } from "../../lib/board-list";
-import { companyDomain, websiteFromJobText } from "../../lib/board-website";
+import { companyDomain, isExactWebsite, websiteFromJobText } from "../../lib/board-website";
 
 /** Lists whose licence lets anyone reuse and republish the board names, with credit. */
 const LISTS: Array<{ id: string; files: string[]; provider?: string; board: string; name?: string; website?: string }> = [
@@ -199,7 +199,7 @@ await Promise.all(BOARD_LIST_PROVIDERS.map(checkProvider));
 await save();
 
 // Ashby has the website on its own board page. For the others, read the job text
-// once. Greenhouse sends all texts in one answer, so large boards are left out.
+// once.
 const websiteLimit = Number(option("--website-limit") ?? 500);
 async function readJson(url: string) {
   const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
@@ -222,11 +222,11 @@ async function findWebsite(row: BoardRow) {
     texts = [board.content || "", ...all.jobs.slice(0, 15).map((job) => job.content || "")];
   }
   const website = websiteFromJobText(texts, [row.board, name]);
-  Object.assign(row, { website, websiteFrom: website ? "job_text" : "none" });
+  Object.assign(row, { website, websiteFrom: !website ? "none" : isExactWebsite(website, [row.board, name]) ? "job_text_exact" : "job_text" });
 }
 let websitesAsked = 0;
 await Promise.all((["greenhouse", "lever"] as const).map(async (provider) => {
-  const open = [...rows.values()].filter((row) => row.provider === provider && row.status === "hiring" && !row.websiteFrom && row.usCaJobs <= 100).slice(0, websiteLimit);
+  const open = [...rows.values()].filter((row) => row.provider === provider && row.status === "hiring" && !row.websiteFrom).slice(0, websiteLimit);
   const pending = new Set<Promise<void>>();
   for (const [index, row] of open.entries()) {
     if (pending.size >= 4) await Promise.race(pending);

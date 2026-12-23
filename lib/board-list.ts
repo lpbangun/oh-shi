@@ -34,8 +34,8 @@ export type BoardRow = {
   statusChanged: string;
   /** The company's own domain. Empty when we do not know it. */
   website: string;
-  /** Where the website comes from. "none": we read the job text and found no site. */
-  websiteFrom: "" | "job_links" | "list" | "job_text" | "none";
+  /** Where the website comes from. "job_text_exact": the job text links to a site with exactly the company's name. "job_text": the name fits only in part. "none": we read the job text and found no site. */
+  websiteFrom: "" | "job_links" | "list" | "job_text_exact" | "job_text" | "none";
 };
 
 export type BoardAnswer =
