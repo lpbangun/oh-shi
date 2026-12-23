@@ -93,6 +93,16 @@ export function boardNameMatches(boardName: string, companyName: string, slug: s
   return board === company || board.startsWith(company) || company.startsWith(board);
 }
 
+/** Strict: the board name is the company's whole name (legal suffixes aside), not just its first word. */
+export function boardNameIsCompany(boardName: string, companyName: string) {
+  const simplify = (value: string) => value.toLowerCase()
+    .replace(/\b(?:inc|llc|ltd|corp|corporation|co|company|pbc)\b\.?/g, " ")
+    .replace(/[^a-z0-9]+/g, "");
+  const board = simplify(boardName);
+  const company = simplify(companyName);
+  return board.length >= 3 && (board === company || board.startsWith(company));
+}
+
 async function fetchJson(url: string, fetcher: typeof fetch) {
   const response = await fetcher(url, {
     headers: { Accept: "application/json", "User-Agent": PROBE_USER_AGENT },
@@ -137,7 +147,7 @@ function providerBoardIds(provider: AtsProvider, slug: string) {
 }
 
 /** Greenhouse publishes the employer's display name on the board resource. */
-async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
+export async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
   const payload = await fetchJson(
     `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`,
     fetcher
@@ -151,7 +161,7 @@ async function greenhouseBoardName(slug: string, fetcher: typeof fetch) {
  * website the employer entered. A matching website is the strongest evidence a
  * non-domain slug belongs to this company.
  */
-async function ashbyOrganization(slug: string, fetcher: typeof fetch) {
+export async function ashbyOrganization(slug: string, fetcher: typeof fetch) {
   try {
     const response = await fetcher(
       "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName",
@@ -283,7 +293,10 @@ export async function probeAtsBySlug(
             matches.push({ provider, boardId, careersUrl, confirmedBy, strength, jobs });
           if (provider === "greenhouse") {
             const boardName = await greenhouseBoardName(slug, guardedFetcher);
-            if (!boardNameMatches(boardName, companyName, slug)) continue;
+            // An alias slug came from the company name, so checking the board
+            // name against it proves nothing: "Supreme Fencing" -> slug
+            // "supreme" -> a board named "Supreme". Require the full name.
+            if (alias ? !boardNameIsCompany(boardName, companyName) : !boardNameMatches(boardName, companyName, slug)) continue;
             add(payloadMentionsDomain(payload, domain) ? "postings_domain" : "board_name",
               payloadMentionsDomain(payload, domain) ? 3 : 2);
             continue;

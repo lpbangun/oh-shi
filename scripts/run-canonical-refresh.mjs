@@ -177,6 +177,32 @@ while (lastCanonicalBoards > 0 && extraCanonical.calls + 1 < canonicalCallLimit)
     break;
   }
 }
+
+// Search by meaning: each canonical call above reads up to 200 new jobs. After a
+// large import more are left, so go on until none is left or today's free
+// allowance is used (the Worker checks it). Words still find the other jobs.
+const vectors = { calls: 0, indexed: 0 };
+try {
+  while (vectors.calls < 20) {
+    vectors.calls += 1;
+    const response = await fetchWithTimeout(new URL("/api/internal/job-vectors", baseUrl), {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ limit: 500 }),
+    }, 300_000);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const step = await response.json();
+    vectors.indexed += step.indexed;
+    if (!step.indexed || !step.not_indexed_yet || step.stopped) {
+      console.log(`Search by meaning: ${vectors.indexed} more jobs read, ${step.not_indexed_yet} left` +
+        `${step.stopped ? " (today's free allowance is used)" : ""}.`);
+      break;
+    }
+  }
+} catch (error) {
+  console.warn(`Search by meaning: reading new jobs stopped: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 const preflight = canonicalRun.preflight;
 const result = {
   ...canonicalRun.result,

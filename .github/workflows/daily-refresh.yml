@@ -91,6 +91,11 @@ jobs:
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          # Discovery backlog (2,706 ready on 23 Dec): 80 min of queue work per
+          # run instead of 40, still inside the 120-minute job. Repo variables
+          # can override both.
+          OH_SHI_DRAIN_BUDGET_MINUTES: ${{ vars.OH_SHI_DRAIN_BUDGET_MINUTES || '80' }}
+          OH_SHI_DRAIN_BATCH: ${{ vars.OH_SHI_DRAIN_BATCH || '20' }}
         run: node scripts/run-canonical-refresh.mjs
 
       - name: Stage candidates for review without publishing

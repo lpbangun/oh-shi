@@ -1,4 +1,5 @@
 import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
+import { retryWhenOverloaded } from "./d1-retry";
 import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
@@ -21,7 +22,7 @@ import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
 import { findPlace } from "./places";
-import { buildJobSearchSql, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
+import { buildJobSearchSql, JOBS_SEARCH_INDEX, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -890,6 +891,7 @@ async function prepareDatabase() {
       // corrections when a new classifier is deployed (once per version, not
       // on every cold Worker, which read the whole companies table each time).
       await ensureRefreshScheduleSchema();
+      await ensureJobsSearchIndex();
       await backfillCompanySectorsOnce();
       return;
     }
@@ -901,6 +903,12 @@ async function prepareDatabase() {
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
   await ensureRefreshScheduleSchema();
+  await ensureJobsSearchIndex();
+}
+
+async function ensureJobsSearchIndex() {
+  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name='jobs_search_idx'").first();
+  if (!found) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
 }
 
 // Bump when normalizeSector changes so existing rows are reclassified once.
@@ -1222,27 +1230,43 @@ export async function completeRefreshRun<T>(
   }
 }
 
-export async function listCompanies(): Promise<Company[]> {
+/** All companies, or only those with these ids. */
+export async function listCompanies(ids?: string[]): Promise<Company[]> {
   await ensureDatabase();
+  const read = <T>(sql: (only: (column: string) => string) => string) => {
+    const statement = env.DB.prepare(sql((column) => ids ? `${column} IN (SELECT value FROM json_each(?))` : "1"));
+    return (ids ? statement.bind(JSON.stringify(ids)) : statement).all<T>();
+  };
   const [result, investors, providers, discovered, boardStatus] = await Promise.all([
-    env.DB.prepare(
-    `SELECT ${companyColumns} FROM companies ORDER BY hiring_score DESC, name ASC`
-    ).all<Company>(),
-    env.DB.prepare(`SELECT ci.company_id as companyId, i.name
+    read<Company>((only) => `SELECT ${companyColumns} FROM companies WHERE ${only("id")} ORDER BY hiring_score DESC, name ASC`),
+    read<{ companyId: string; name: string }>((only) => `SELECT ci.company_id as companyId, i.name
       FROM company_investors ci JOIN investor_sources i ON i.id=ci.investor_source_id
-      ORDER BY i.name`).all<{ companyId: string; name: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, provider FROM company_sources
-      WHERE enabled=1 ORDER BY provider`).all<{ companyId: string; provider: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, MIN(first_discovered_at) as firstDiscoveredAt
-      FROM company_sources GROUP BY company_id`).all<{ companyId: string; firstDiscoveredAt: string }>(),
-    companyDiscoveryStatuses(env.DB),
+      WHERE ${only("ci.company_id")} ORDER BY i.name`),
+    read<{ companyId: string; provider: string }>((only) => `SELECT company_id as companyId, provider FROM company_sources
+      WHERE enabled=1 AND ${only("company_id")} ORDER BY provider`),
+    read<{ companyId: string; firstDiscoveredAt: string }>((only) => `SELECT company_id as companyId,
+      MIN(first_discovered_at) as firstDiscoveredAt FROM company_sources WHERE ${only("company_id")} GROUP BY company_id`),
+    companyDiscoveryStatuses(env.DB, ids),
   ]);
+  // One pass over each list: a search per company took too long with thousands of companies.
+  const namesOf = (rows: Array<{ companyId: string; name: string }>) => {
+    const byCompany = new Map<string, string[]>();
+    for (const row of rows) {
+      const names = byCompany.get(row.companyId);
+      if (names) names.push(row.name);
+      else byCompany.set(row.companyId, [row.name]);
+    }
+    return byCompany;
+  };
+  const investorsOf = namesOf(investors.results);
+  const providersOf = namesOf(providers.results.map((row) => ({ companyId: row.companyId, name: row.provider })));
+  const discoveredAt = new Map(discovered.results.map((row) => [row.companyId, row.firstDiscoveredAt]));
   return result.results.map((company) => ({
     ...company,
     discoveryStatus: deriveDiscoveryStatus(boardStatus.byCompany.get(company.id) || []),
-    investors: investors.results.filter((item) => item.companyId === company.id).map((item) => item.name),
-    providers: providers.results.filter((item) => item.companyId === company.id).map((item) => item.provider),
-    firstDiscoveredAt: discovered.results.find((item) => item.companyId === company.id)?.firstDiscoveredAt || null,
+    investors: investorsOf.get(company.id) || [],
+    providers: providersOf.get(company.id) || [],
+    firstDiscoveredAt: discoveredAt.get(company.id) || null,
   }));
 }
 
@@ -1288,7 +1312,9 @@ async function readJobSearchPlan(input: JobSearchInput, columns: string) {
   const place = findPlace(input.location);
   const [locations, companies] = await Promise.all([
     country || place ? distinctLocations() : [],
-    input.excludeCompanies.length ? listCompanies() : [],
+    input.excludeCompanies.length
+      ? env.DB.prepare("SELECT id, name, slug, domain FROM companies").all<Pick<Company, "id" | "name" | "slug" | "domain">>().then((rows) => rows.results)
+      : [],
   ]);
   const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
   const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
@@ -1302,20 +1328,31 @@ export async function planJobSearch(input: JobSearchInput, columns: string) {
   return readJobSearchPlan(input, columns);
 }
 
+/** How many jobs match, without reading any of them. */
+export async function countJobs(input: JobSearchInput) {
+  await ensureDatabase();
+  const plan = await readJobSearchPlan(input, "jobs.id");
+  return Number(await env.DB.prepare(plan.countSql).bind(...plan.bindings).first<number>("total") || 0);
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
-  const companiesRead = listCompanies();
-  const { excluded, ...plan } = await readJobSearchPlan(input, jobColumns);
-  const [count, rows, companies] = await Promise.all([
-    env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
-    env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
-    companiesRead,
-  ]);
-  const total = Number(count?.total || 0);
+  const { excluded, ...plan } = await readJobSearchPlan(input, "jobs.id, COUNT(*) OVER () AS total");
+  const page = (await env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset)
+    .all<{ id: string; total: number }>()).results;
+  const total = page.length || !input.offset ? Number(page[0]?.total || 0) : await countJobs(input);
   if (input.offset > total && total > 0) {
     throw new JobSearchError("Requested job page is beyond the matching results.");
   }
-  const attached = attachCompaniesToJobs(rows.results, companies);
+  let attached: Job[] = [];
+  if (page.length) {
+    // Only the jobs of this page and their companies are read in full.
+    const rows = await env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(page.map((job) => job.id))).all<Job>();
+    const companies = await listCompanies([...new Set(rows.results.map((job) => job.companyId))]);
+    const byId = new Map(rows.results.map((job) => [job.id, job]));
+    attached = attachCompaniesToJobs(page.flatMap(({ id }) => byId.get(id) || []), companies);
+  }
   return {
     jobs: attached,
     total,
@@ -1413,9 +1450,10 @@ export async function* exportJobPages(includeClosed = true, pageSize = 400) {
   let after = "";
   for (;;) {
     const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
-    const result = await env.DB.prepare(
+    const statement = env.DB.prepare(
       `SELECT ${jobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
-    ).bind(after, pageSize).all<Job>();
+    ).bind(after, pageSize);
+    const result = await retryWhenOverloaded(() => statement.all<Job>());
     const rows = result.results;
     if (!rows.length) return;
     yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
@@ -1426,40 +1464,70 @@ export async function* exportJobPages(includeClosed = true, pageSize = 400) {
 
 /** Cheap validator for the export: changes when any job row changes. */
 export async function jobExportVersion() {
-  await ensureDatabase();
-  const row = await env.DB.prepare(
-    "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
-  ).first<{ n: number; seen: string | null; closed: string | null }>();
-  return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
+  const { version } = await jobExportStats();
+  return version;
 }
 
-/** Job columns without description and summary text, for reads of every job. */
-const jobColumnsWithoutText = jobColumns.replace(
-  "jobs.description, jobs.summary",
-  "NULL as description, '' as summary",
-);
+/** Row count and validator for the export, from one small read. */
+export async function jobExportStats() {
+  await ensureDatabase();
+  const row = await retryWhenOverloaded(() => env.DB.prepare(
+    "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
+  ).first<{ n: number; seen: string | null; closed: string | null }>());
+  const count = Number(row?.n || 0);
+  return { count, version: `${count}:${row?.seen || ""}:${row?.closed || ""}` };
+}
 
 /**
- * Every job with its company, but without the posting text. A full-table read
- * with descriptions passed D1's result size limit at about 7,400 jobs; the
- * intelligence views only count and group jobs, so they do not need the text.
+ * The few job columns the intelligence views count and group by. A full read
+ * of every job with all columns was about 1.3 KB a row in D1 (69 MB at 51,000
+ * jobs on a local copy), above D1's result limit; these columns are about a
+ * quarter of that, and the read is split into keyset pages.
+ */
+const intelligenceJobColumns = `
+  jobs.id, jobs.company_id as companyId, jobs.provider, jobs.source, jobs.status, jobs.title,
+  jobs.role_family as roleFamily, jobs.location, jobs.remote_status as remoteStatus,
+  jobs.employment_type as employmentType, jobs.canonical_url as canonicalUrl,
+  jobs.first_seen_at as firstSeenAt, jobs.last_verified_at as lastVerifiedAt,
+  jobs.published_at as publishedAt, jobs.closed_at as closedAt
+`;
+const INTELLIGENCE_PAGE = 5_000;
+
+/**
+ * Every job with its company, without posting text and with only the columns
+ * the intelligence views use. Other Job fields are empty defaults.
  */
 export async function listJobsWithoutText(includeClosed = false): Promise<Job[]> {
   await ensureDatabase();
-  const where = includeClosed ? "" : "WHERE status = 'verified_open'";
-  const [stored, companies] = await Promise.all([
-    env.DB.prepare(`SELECT ${jobColumnsWithoutText} FROM jobs ${where} ORDER BY first_seen_at DESC`)
-      .all<Job>(),
-    listCompanies(),
-  ]);
-  const jobs = stored.results.map((job) => ({
+  const companies = await listCompanies();
+  const rows: Job[] = [];
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const statement = env.DB.prepare(
+      `SELECT ${intelligenceJobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, INTELLIGENCE_PAGE);
+    const page = (await retryWhenOverloaded(() => statement.all<Job>())).results;
+    rows.push(...page);
+    if (page.length < INTELLIGENCE_PAGE) break;
+    after = page[page.length - 1].id;
+  }
+  rows.sort((left, right) => String(right.firstSeenAt).localeCompare(String(left.firstSeenAt)));
+  const defaults = {
+    externalId: "", sourceId: "", compensation: "", sourceUpdatedAt: null, rawUrl: "",
+    discoveryChannel: "", evidenceUrl: "", parserVersion: "", snapshotRunId: "",
+    linkedInPresenceState: "unknown", linkedInEvidenceUrl: null, linkedInCheckedAt: null,
+    summary: "", visaSponsorship: "not_checked", workEligibility: "not_checked", minYearsExperience: null,
+  };
+  const jobs = rows.map((job) => ({
+    ...defaults,
     ...job,
     description: null,
     descriptionAvailable: false,
     descriptionUrl: job.canonicalUrl,
     market: jobMarket(job),
     summaryTruncated: true,
-  }));
+  })) as Job[];
   return attachCompaniesToJobs(jobs, companies);
 }
 
@@ -1608,7 +1676,7 @@ export async function getCompanyById(id: string): Promise<Company | null> {
     .bind(id)
     .first<Company>();
   if (!company) return null;
-  const { byCompany } = await companyDiscoveryStatuses(env.DB);
+  const { byCompany } = await companyDiscoveryStatuses(env.DB, [company.id]);
   const boards = byCompany.get(company.id) || [];
   return { ...company, discoveryStatus: deriveDiscoveryStatus(boards), boards };
 }
@@ -1680,7 +1748,26 @@ export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {
   };
 }
 
-export async function getCoverageMetrics(now = new Date()): Promise<CoverageMetrics> {
+// Coverage runs about 20 counting queries (some read ~36k rows each) and many
+// pages and agent tools ask for it. D1 statistics on 2026-12-23 showed these
+// counts run over 1,000 times a day and add to D1 overloads. One result per
+// Worker instance is shared for a minute; the numbers move only with refreshes.
+const COVERAGE_TTL_MS = 60_000;
+let coverageCache: { at: number; load: Promise<CoverageMetrics> } | null = null;
+
+export async function getCoverageMetrics(now?: Date): Promise<CoverageMetrics> {
+  if (now) return computeCoverageMetrics(now);
+  const at = Date.now();
+  if (coverageCache && at - coverageCache.at < COVERAGE_TTL_MS) return coverageCache.load;
+  const entry = { at, load: computeCoverageMetrics(new Date(at)) };
+  coverageCache = entry;
+  entry.load.catch(() => {
+    if (coverageCache === entry) coverageCache = null;
+  });
+  return entry.load;
+}
+
+async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
   await ensureDatabase();
   const nowIso = now.toISOString();
   const dayAgo = new Date(now.valueOf() - 86_400_000).toISOString();

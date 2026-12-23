@@ -1,10 +1,11 @@
+import { countJobs, ensureDatabase, searchJobs } from "@/lib/data";
 import { env } from "cloudflare:workers";
-import { ensureDatabase, searchJobs } from "@/lib/data";
 import { countryMark } from "@/lib/job-normalization";
-import { parseJobSearch, type JobSearchInput } from "@/lib/job-search";
+import { JobSearchError, parseJobSearch, type JobSearchInput } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { stageWithYear } from "@/lib/stage-label";
 import { placeOptions } from "@/lib/places";
+import { lastGood } from "./last-good";
 import { providerLabel } from "./company-page";
 import { isPostingsSort, windowStartIso, type CompanyOption, type PostingRow, type PostingsFacets, type PostingsPage } from "./postings-shared";
 
@@ -41,9 +42,10 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   const parsed = parseJobSearch(search, { allowPage: true });
   const understood = q ? readAs(parsed, search) : null;
   // A page past the end is an empty page, not an error.
-  const probe = await searchJobs({ ...parsed, offset: 0, limit: 1 });
-  if (parsed.offset >= probe.total) return { rows: [], total: probe.total, page, limit, nextPage: null, understood };
-  const result = await searchJobs(parsed);
+  const result = await searchJobs(parsed).catch(async (error) => {
+    if (!(error instanceof JobSearchError)) throw error;
+    return { total: await countJobs(parsed), jobs: [], nextOffset: null };
+  });
   const rows: PostingRow[] = result.jobs.map((job) => ({
     id: job.id,
     title: job.title,
@@ -86,8 +88,7 @@ function readAs(parsed: JobSearchInput, asked: URLSearchParams) {
   return [...parts, parsed.q ? `with the words “${parsed.q}”` : null].filter(Boolean).join(", ");
 }
 
-/** Choices for the place, company and category filters, with open-job counts. */
-export async function getPostingsFacets(): Promise<PostingsFacets> {
+async function readPostingsFacets(): Promise<PostingsFacets> {
   await ensureDatabase();
   const [locations, companies] = await Promise.all([
     env.DB.prepare(`SELECT location, COUNT(*) AS open FROM jobs WHERE status='verified_open' GROUP BY location`)
@@ -106,3 +107,6 @@ export async function getPostingsFacets(): Promise<PostingsFacets> {
       .sort((a, b) => Number(a.sector === "Other") - Number(b.sector === "Other") || b.open - a.open),
   };
 }
+
+/** Choices for the place, company and category filters, with open-job counts; up to 5 minutes old. */
+export const getPostingsFacets = lastGood(readPostingsFacets, 5 * 60_000);

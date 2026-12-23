@@ -49,7 +49,7 @@ import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoute
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { openRunLedger } from "./ledger";
-import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
+import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain, ashbyWebsiteForName } from "../../lib/radar/domain-resolve";
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
@@ -935,7 +935,15 @@ async function runResolveDomains() {
     let evidence: string[] = [];
     try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
     evidence = [...new Set([raise.sourceUrl, ...evidence].filter(Boolean))];
-    const outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
+    let outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
+    if (!outcome.domain && env.RADAR_ASHBY_NAME !== "off") {
+      // Second free path: the company's own Ashby board may give its website.
+      const website = await ashbyWebsiteForName(raise.companyName, fetcher);
+      if (website) {
+        const viaBoard = await resolveRaiseDomain({ companyName: raise.companyName, evidence: [website] }, fetcher, { maxCandidates: 1 });
+        outcome = viaBoard.domain ? viaBoard : { ...outcome, tried: [...outcome.tried, ...viaBoard.tried.map((item) => ({ ...item, reason: `ashby_board:${item.reason}` }))] };
+      }
+    }
     const tried = outcome.tried.map((item) => `${item.domain}:${item.reason}`).join(", ");
     note("domains", Boolean(outcome.domain), `DOMAIN ${outcome.domain ? `FOUND ${outcome.domain} [${outcome.method}]` : "miss"} ${raise.companyName} :: ${tried}`);
     if (!outcome.domain || !outcome.websiteUrl) { misses.push(raise.companyName); continue; }

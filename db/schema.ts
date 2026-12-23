@@ -75,6 +75,10 @@ export const jobs = sqliteTable("jobs", {
 }, (table) => [
   index("jobs_company_idx").on(table.companyId, table.status),
   index("jobs_source_status_idx").on(table.provider, table.sourceId, table.status),
+  // Holds every column that a search filters or sorts on (JOBS_SEARCH_INDEX in lib/job-search.ts).
+  index("jobs_search_idx").on(table.status, table.publishedAt, table.id, table.companyId, table.title, table.roleFamily,
+    table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
+    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion),
   uniqueIndex("jobs_provider_identity_idx")
     .on(table.provider, table.sourceId, table.externalId),
   check(

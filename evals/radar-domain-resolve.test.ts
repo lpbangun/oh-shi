@@ -184,3 +184,20 @@ test("raisesWithDomainToQueue keeps recent US/Canada raises with a domain, one p
   ], { now });
   assert.deepEqual(picked.map((raise) => raise.companyDomain), ["acme.com"]);
 });
+
+test("Ashby board website is a second path for a raise domain, only when the board names the company", async () => {
+  const { ashbyNameSlugs, ashbyWebsiteForName } = await import("../lib/radar/domain-resolve");
+  assert.deepEqual(ashbyNameSlugs("Acme Robotics, Inc."), ["acmerobotics", "acme-robotics"]);
+  assert.deepEqual(ashbyNameSlugs("Notion Labs Inc"), ["notionlabs", "notion-labs", "notion"]);
+  const orgs: Record<string, { name: string; website: string } | null> = {
+    notionlabs: null,
+    "notion-labs": null,
+    notion: { name: "Notion", website: "https://www.notion.so" },
+  };
+  const lookup = async (slug: string) => orgs[slug] ?? null;
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, lookup), "https://www.notion.so/");
+  const other = async () => ({ name: "Totally Different Co", website: "https://different.com" });
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, other), null);
+  const platform = async () => ({ name: "Notion", website: "https://www.linkedin.com/company/notion" });
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, platform), null);
+});

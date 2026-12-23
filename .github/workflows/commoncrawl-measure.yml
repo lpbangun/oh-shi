@@ -1,0 +1,73 @@
+name: Common Crawl board list measure
+
+# Free and read-only: lists Ashby, Greenhouse and Lever board names from the
+# public Common Crawl URL index and checks a random sample of boards for US and
+# Canada jobs. Writes nothing to the site.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "scripts/sources/commoncrawl-boards.ts"
+      - "scripts/sources/import-board-index.ts"
+      - "lib/board-index.ts"
+      - ".github/workflows/commoncrawl-measure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commoncrawl-measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    # The index is often busy (HTTP 503), so listing gets its own long job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: List board names
+        env:
+          CC_LIST_ONLY: "1"
+        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts | tee list.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: commoncrawl-list
+          path: commoncrawl-boards.json
+
+  dry-run:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: commoncrawl-list
+      - name: Import dry run on a random 120 boards (sort startups from the rest)
+        run: set -o pipefail; pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: board-index-dry-run
+          path: |
+            dry-run.txt
+            board-index-results.json
+          if-no-files-found: ignore
