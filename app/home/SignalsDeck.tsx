@@ -9,22 +9,7 @@ export type DeckItem = {
   person: string; title: string; handle: string; date: string; iso: string; words: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
-type Deal = { slots: number[]; queue: number[]; turn: number; step: number };
-const SLOTS = 5;
-
-const deal = (count: number): Deal => {
-  const all = Array.from({ length: count }, (_, index) => index);
-  return { slots: all.slice(0, SLOTS), queue: all.slice(SLOTS), turn: 1, step: 0 };
-};
-/** A small card moves to the large place, and the next signal takes the small place. A card that a person reads stays. */
-function forward({ slots, queue, turn, step }: Deal, busy: number | null): Deal {
-  if (slots.length < 2) return { slots, queue, turn, step };
-  const from = turn === busy ? (turn % (slots.length - 1)) + 1 : turn;
-  const next = [...queue, slots[0]], up = [...slots];
-  up[0] = slots[from];
-  up[from] = next.shift()!;
-  return { slots: up, queue: next, turn: (from % (slots.length - 1)) + 1, step: step + 1 };
-}
+const SIZE = 5;
 
 function Network({ name }: { name: DeckItem["network"] }) {
   return name === "X"
@@ -78,16 +63,19 @@ function Slot({ item, active, onActive }: { item: DeckItem; active: boolean; onA
   );
 }
 
+/** The signals of one page. The last page starts again with the first signals, so five cards always turn. */
+const pageOf = (page: number, count: number) => Array.from({ length: Math.min(SIZE, count) }, (_, place) => (page * SIZE + place) % count);
+
 export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; summary: string; removeUrl: string }) {
-  const [state, setState] = useState(() => deal(items.length));
-  const [past, setPast] = useState<Deal[]>([]);
+  const [page, setPage] = useState(0);
+  const [turns, setTurns] = useState(0);
   const [paused, setPaused] = useState(false);
   const [seen, setSeen] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const all = useRef<HTMLDialogElement>(null);
   const idle = useRef(0);
-  const more = items.length > 1;
+  const pages = Math.ceil(items.length / SIZE), more = pages > 1;
 
   useEffect(() => {
     const watch = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { threshold: 0.4 });
@@ -96,8 +84,8 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
   }, []);
   // The next pictures load before their turn, so a flap never shows an empty place.
   useEffect(() => {
-    for (const index of state.queue.slice(0, 2)) if (items[index].shot) new Image().src = items[index].shot!;
-  }, [state.queue, items]);
+    for (const index of pageOf((page + 1) % pages, items.length)) if (items[index].shot) new Image().src = items[index].shot!;
+  }, [page, pages, items]);
 
   /** A pointer that rests for 15 seconds does not stop the board. */
   function touch(slot: number, on: boolean) {
@@ -105,9 +93,9 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
     setActive((now) => (on ? slot : now === slot ? null : now));
     if (on) idle.current = window.setTimeout(() => setActive(null), 15_000);
   }
-  const next = () => { setPast((list) => [...list.slice(-40), state]); setState(forward(state, active)); };
-  const back = () => { const last = past.at(-1); if (last) { setState(last); setPast(past.slice(0, -1)); } };
-  const still = paused || !seen || active === 0;
+  const go = (step: number) => { setPage((page + step + pages) % pages); setTurns(turns + 1); };
+  const still = paused || !seen || active !== null;
+  const first = page * SIZE + 1, last = Math.min(items.length, first + SIZE - 1);
 
   return (
     <div className="sg" ref={box}>
@@ -116,18 +104,18 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
         <p>{summary}</p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
-            <button type="button" onClick={back} disabled={!past.length} aria-label="Previous signal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-            <span>{(state.step % items.length) + 1} of {items.length}</span>
-            <button type="button" onClick={next} aria-label="Next signal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            <button type="button" onClick={() => go(-1)} aria-label="Previous five signals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <span>{first === last ? first : `${first}–${last}`} of {items.length}</span>
+            <button type="button" onClick={() => go(1)} aria-label="Next five signals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
             <button type="button" className="sg-pause" onClick={() => setPaused(!paused)} aria-pressed={paused} aria-label={paused ? "Start the changes" : "Stop the changes"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={paused ? "M8 5l11 7-11 7z" : "M8 5v14M16 5v14"} /></svg></button>
             <button type="button" className="sg-all" onClick={() => all.current?.showModal()}>See all {items.length}</button>
           </div>
         ) : null}
       </header>
-      <ul className={`sg-grid sg-${state.slots.length}`}>
-        {state.slots.map((index, slot) => <Slot key={slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} />)}
+      <ul className={`sg-grid sg-${Math.min(SIZE, items.length)}`}>
+        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} />)}
       </ul>
-      {more ? <i className="sg-time" key={state.step} data-hold={still || undefined} onAnimationEnd={next} aria-hidden="true" /> : null}
+      {more ? <i className="sg-time" key={turns} data-hold={still || undefined} onAnimationEnd={() => go(1)} aria-hidden="true" /> : null}
       <dialog className="sg-list" ref={all} aria-label="All early signals" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
         <div>
           <header><h3>All {items.length} early signals</h3><button type="button" className="a-btn" onClick={() => all.current?.close()}>Close</button></header>

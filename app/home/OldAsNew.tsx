@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { shortDate } from "@/lib/home/long-open";
 import { oldAsNew, type OldAsNew, type OldAsNewRow } from "@/lib/home/old-as-new";
+import { singleRoleSql } from "@/lib/posting-kind";
 import { HeroLogo } from "./HeroLogo";
 import "./oldnew.css";
 
@@ -13,7 +14,7 @@ async function load(): Promise<OldAsNew | null> {
     await ensureDatabase();
     const { results } = await env.DB.prepare(`SELECT j.id, j.title, j.location, c.name AS company, c.slug, c.domain,
         j.published_at AS published, j.first_seen_at AS seen, j.source_updated_at AS updated
-      FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'verified_open'`).all<OldAsNewRow>();
+      FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.status = 'verified_open' AND ${singleRoleSql("j")}`).all<OldAsNewRow>();
     return oldAsNew(results);
   } catch (error) {
     console.error("old as new failed", error);

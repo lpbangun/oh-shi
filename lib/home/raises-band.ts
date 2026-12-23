@@ -4,6 +4,7 @@
  * verified-open jobs. Never throws; callers get null when there is no data.
  */
 import { ensureDatabase } from "../data";
+import { singleRoleSql } from "../posting-kind";
 import { ensureRadarSchema } from "../radar/store";
 import { ROUND_LABELS } from "../raises-view";
 
@@ -65,7 +66,7 @@ export async function getRaisesBand(db: D1Database, now = new Date()): Promise<R
     const rows = await db.prepare(`SELECT r.id, r.company_name, r.company_domain, r.round_type, r.amount_usd, r.announced_on,
         (SELECT slug FROM companies WHERE domain = r.company_domain LIMIT 1) AS c_slug,
         (SELECT COUNT(*) FROM jobs j JOIN companies c ON c.id = j.company_id
-          WHERE c.domain = r.company_domain AND j.status = 'verified_open') AS open_roles
+          WHERE c.domain = r.company_domain AND j.status = 'verified_open' AND ${singleRoleSql("j")}) AS open_roles
       FROM raises r WHERE r.announced_on >= ? AND r.announced_on <= ? AND ${SCOPE}
       ORDER BY r.announced_on DESC, r.amount_usd DESC, r.company_name, r.id LIMIT 500`)
       .bind(day(windowDays), iso(now)).all<Row>();

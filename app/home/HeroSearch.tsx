@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { parseNaturalLanguageJobSearch } from "@/lib/natural-language-job-search";
 import "./search.css";
 
-const EXAMPLES = ["GTM roles in New York posted this week", "Remote design jobs", "Engineering at Series A companies"];
+const EXAMPLES = ["Sales jobs in New York over $120K, posted this week", "Chief of staff at an early startup in San Francisco", "Remote design jobs"];
 
 /** What the search understands of the sentence, in short parts; empty while it reads plain words only. */
 function understood(text: string) {
@@ -59,7 +59,7 @@ export function HeroSearch() {
             <button type="button" className="qs-close" onClick={() => dialog.current?.close()}>Close</button>
           </div>
           <div className="qs-field">
-            <input ref={field} type="text" inputMode="search" name="q" placeholder="Role, place, stage, date" aria-labelledby="qs-title" autoComplete="off" enterKeyHint="search" value={text} onChange={(event) => setText(event.target.value)} />
+            <input ref={field} type="text" inputMode="search" name="q" placeholder="For example: sales jobs in New York over $120K" aria-labelledby="qs-title" autoComplete="off" enterKeyHint="search" value={text} onChange={(event) => setText(event.target.value)} />
             <button type="submit">Search</button>
           </div>
           <div className="qs-under" aria-live="polite">
