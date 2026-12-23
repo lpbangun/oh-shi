@@ -62,7 +62,9 @@ const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
 for (const board of boards) {
   const key = `${board.provider}:${board.boardId}`;
-  const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}` : `https://job-boards.greenhouse.io/${board.boardId}`;
+  const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}`
+    : board.provider === "lever" ? `https://jobs.lever.co/${board.boardId}`
+      : `https://job-boards.greenhouse.io/${board.boardId}`;
   let jobs = 0;
   let northAmerica = 0;
   let name = board.boardId;
@@ -78,9 +80,11 @@ for (const board of boards) {
         if (organization?.website) {
           try { domain = registrableDomain(new URL(/^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`).hostname) || null; } catch { domain = null; }
         }
-      } else {
+      } else if (board.provider === "greenhouse") {
         name = (await greenhouseBoardName(board.boardId, fetcher)) || board.boardId;
       }
+      // Lever gives no company name or website: the homepage check below must
+      // name the company from the board name alone.
       if (!domain) {
         // The company's own homepage must name it (same check as raise domains).
         const outcome = await resolveRaiseDomain({ companyName: name, evidence: [] }, fetcher, { maxCandidates: 4 });
