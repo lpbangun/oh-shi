@@ -38,5 +38,5 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST || 'deepseek/deepseek-v4.1-flash-1214' }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: low
-          LLM_REASONING_MAX_TOKENS: "1200"
+          LLM_REASONING_MAX_TOKENS: "5000"
         run: pnpm exec tsx scripts/radar/after-raise-test.ts

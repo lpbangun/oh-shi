@@ -9,10 +9,10 @@ import { completeJson, llmConfigFromEnv, memoryLlmCache } from "../../lib/radar/
 import { NEXT_ROLES } from "../../lib/radar/next-roles";
 import { openRunLedger } from "./ledger";
 
-const MAX_USD = 0.25;
-/** More than the largest possible cost of one call: about 1,800 output tokens. */
-const CALL_RESERVE_USD = 0.003;
-const PARALLEL = 5;
+const MAX_USD = 0.249; // $0.25 approved, and the stopped first run used $0.0006
+/** More than the largest possible cost of one call: 5,600 output tokens at list price. */
+const CALL_RESERVE_USD = 0.007;
+const PARALLEL = 6;
 
 type Answer = { top: Record<string, number>; why: string };
 const roles = [...NEXT_ROLES];
@@ -54,7 +54,7 @@ async function main() {
     for (let at = 0; at < facts.length; at += PARALLEL) {
       if (spent + PARALLEL * CALL_RESERVE_USD > MAX_USD) { console.log(`stopped at the run limit after ${calls} calls`); break; }
       await Promise.all(facts.slice(at, at + PARALLEL).map(ask));
-      if (at === 0 && valid < 4) { console.log("stopped: the first 5 calls did not work"); break; }
+      if (at === 0 && valid < 5) { console.log("stopped: the first 6 calls did not work"); break; }
     }
   } finally {
     await ledger.save();
