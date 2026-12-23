@@ -23,6 +23,8 @@ export const WATCHED_WORKFLOWS = [
   { file: "headless-detect.yml", name: "Headless board detection", maxHours: 30 },
   { file: "funding-stage.yml", name: "Funding stage", maxHours: 30 },
   { file: "board-list.yml", name: "Board list", maxHours: 30 },
+  { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
+  { file: "board-import.yml", name: "Board import", maxHours: 30 },
 ];
 
 /** Limits on the live numbers. */
@@ -73,7 +75,8 @@ async function main() {
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  if (problems.length) process.exit(1);
+  // On a pull request this is a test of the script: report, do not fail.
+  if (problems.length && process.env.WATCH_REPORT_ONLY !== "1") process.exit(1);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

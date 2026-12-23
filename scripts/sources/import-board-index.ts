@@ -76,7 +76,24 @@ const listKeys = await boardKeys(file);
 const keys = keysFileIndex >= 0
   ? (await readFile(args[keysFileIndex + 1], "utf8")).split("\n").map((line) => line.trim()).filter(Boolean)
   : listKeys;
-const boards = (random ? [...keys].sort(() => Math.random() - 0.5) : keys).slice(0, limit).map((key) => {
+// --skip <file>: boards imported before (one provider:board per line).
+// --skip-tracked: also skip boards the live site already tracks.
+const skipIndex = args.indexOf("--skip");
+const skipped = new Set<string>();
+if (skipIndex >= 0) {
+  try {
+    for (const line of (await readFile(args[skipIndex + 1], "utf8")).split("\n")) if (line.trim()) skipped.add(line.trim().toLowerCase());
+  } catch { /* no file yet */ }
+}
+if (args.includes("--skip-tracked")) {
+  const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
+  const response = await fetch(`${site}/api/v1/boards`, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`Tracked boards: HTTP ${response.status}`);
+  for (const item of ((await response.json()) as { data: { boards: Array<{ provider: string; boardId: string }> } }).data.boards) skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
+}
+const freshKeys = keys.filter((key) => !skipped.has(key.toLowerCase()));
+if (skipped.size) console.log(`Skipped ${keys.length - freshKeys.length} boards imported or tracked before; ${freshKeys.length} left.`);
+const boards = (random ? [...freshKeys].sort(() => Math.random() - 0.5) : freshKeys).slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
 });
@@ -99,9 +116,35 @@ async function listedDomains() {
   }
 }
 
-const [listed, yc] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => [])]);
+/**
+ * Website domains of US and Canada companies with a recent raise, from our own
+ * public raise list. A raise is proof that the company is a startup. Only a
+ * stored domain counts, never a matching name.
+ */
+async function raisedDomains() {
+  const base = (process.env.OH_SHI_BASE_URL?.trim() || "https://ohshi.lpbangun.workers.dev").replace(/\/+$/, "");
+  const out = new Set<string>();
+  try {
+    for (let offset: number | null = 0; offset !== null;) {
+      const response: Response = await fetch(`${base}/api/v1/raises?days=365&limit=100&offset=${offset}`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { data } = await response.json() as { data: { raises: Array<{ company_domain: string | null; country: string | null }>; next_offset: number | null } };
+      for (const raise of data.raises) if (raise.company_domain && (raise.country === "US" || raise.country === "CA")) out.add(registrableDomain(raise.company_domain));
+      offset = data.next_offset;
+      if (offset !== null) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  } catch (error) {
+    // Without the list the rules stay as strict as before.
+    console.log(`raise list failed: ${(error as Error).message}`);
+  }
+  out.delete("");
+  return out;
+}
+
+const [listed, yc, raised] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains()]);
 const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; boards to check ${boards.length}`);
+const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
+console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
@@ -144,14 +187,14 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: domain ? ycDomains.has(domain) : false });
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain) });
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
 }
 
 // Second pass: what Wikidata says about each kept company (listed, founded,
 // parent company, employees). One query per 30 companies.
-const kept = results.filter((item) => item.class === "startup" && item.domain && !ycDomains.has(item.domain));
+const kept = results.filter((item) => item.class === "startup" && item.domain && !isKnownStartup(item.domain));
 const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
@@ -170,7 +213,22 @@ const counts = results.reduce<Record<string, { boards: number; jobs: number }>>(
 console.log(`Classes: ${JSON.stringify(counts)}`);
 await writeFile("board-index-results.json", JSON.stringify(results, null, 1));
 
-const startups = results.filter((item) => item.class === "startup" && item.domain);
+let startups = results.filter((item) => item.class === "startup" && item.domain);
+// --max-open-jobs N: keep the site under N open jobs (the jobs of these boards
+// go live after discovery, so the room is counted now, before the write).
+const maxOpenIndex = args.indexOf("--max-open-jobs");
+if (maxOpenIndex >= 0) {
+  const cap = Number(args[maxOpenIndex + 1]);
+  const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
+  const coverage = await (await fetch(`${site}/api/v1/coverage`, { signal: AbortSignal.timeout(60_000) })).json() as { data?: { verifiedOpenJobs?: number }; verifiedOpenJobs?: number };
+  const open = Number((coverage.data || coverage).verifiedOpenJobs);
+  if (!Number.isFinite(open) || !Number.isFinite(cap)) throw new Error("Cannot read open jobs for --max-open-jobs.");
+  let room = cap - open;
+  const fitting: typeof startups = [];
+  for (const item of startups) { if (item.northAmerica <= room) { fitting.push(item); room -= item.northAmerica; } }
+  console.log(`Open jobs ${open}, cap ${cap}: ${fitting.length} of ${startups.length} startups fit.`);
+  startups = fitting;
+}
 console.log(`Startups to import: ${startups.length} boards, ${startups.reduce((sum, item) => sum + item.northAmerica, 0)} US/Canada jobs.`);
 if (mode === "dry-run") process.exit(0);
 
@@ -191,4 +249,14 @@ for (let index = 0; index < records.length; index += 250) {
   const receipt = JSON.parse(body).receipt || {};
   console.log(`Batch ${index / 250 + 1}: ${receipt.accepted ?? "?"} accepted, ${receipt.rejectedRecords ?? 0} rejected.`);
   await new Promise((resolve) => setTimeout(resolve, 5_000));
+}
+
+// --record <file>: add every board checked in this run, so that the next daily
+// run takes new boards. Delete the file to check all boards again (after a
+// rule change).
+const recordIndex = args.indexOf("--record");
+if (recordIndex >= 0) {
+  const { appendFile } = await import("node:fs/promises");
+  await appendFile(args[recordIndex + 1], results.map((item) => item.board).join("\n") + "\n");
+  console.log(`Recorded ${results.length} checked boards in ${args[recordIndex + 1]}.`);
 }
