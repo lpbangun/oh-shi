@@ -847,11 +847,18 @@ async function prepareDatabase() {
   // replaces the hundreds of schema, backfill, and score-recalculation
   // statements that previously ran on every cold Worker. LIMIT 0 keeps the
   // schema checks read-only while SQLite still resolves every table and column.
+  // Every column or table that initializeDatabase adds must be named here:
+  // a missing one sends a live database through the idempotent bootstrap once,
+  // instead of failing the first query that reads it.
   try {
     const readiness = await env.DB.prepare(`SELECT
       EXISTS(SELECT 1 FROM companies LIMIT 1) as hasCompanies,
       EXISTS(SELECT sector FROM companies LIMIT 0) as companiesReady,
-      EXISTS(SELECT linkedin_presence_state, description FROM jobs LIMIT 0) as jobsReady,
+      EXISTS(SELECT linkedin_presence_state, description, visa_sponsorship, work_eligibility,
+        min_years, requirements_version FROM jobs LIMIT 0) as jobsReady,
+      EXISTS(SELECT job_id, source_key, vector FROM job_vectors LIMIT 0) as jobVectorsReady,
+      EXISTS(SELECT day, neurons FROM ai_free_usage LIMIT 0) as aiUsageReady,
+      EXISTS(SELECT old_id FROM old_job_links LIMIT 0) as oldLinksReady,
       EXISTS(SELECT normalized_canonical_url, description FROM job_observations LIMIT 0) as observationsReady,
       EXISTS(SELECT promoted_job_id FROM hiring_signals LIMIT 0) as signalsReady,
       EXISTS(SELECT run_id FROM hiring_signal_promotions LIMIT 0) as promotionsReady,
@@ -1424,6 +1431,36 @@ export async function jobExportVersion() {
     "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
   ).first<{ n: number; seen: string | null; closed: string | null }>();
   return `${row?.n || 0}:${row?.seen || ""}:${row?.closed || ""}`;
+}
+
+/** Job columns without description and summary text, for reads of every job. */
+const jobColumnsWithoutText = jobColumns.replace(
+  "jobs.description, jobs.summary",
+  "NULL as description, '' as summary",
+);
+
+/**
+ * Every job with its company, but without the posting text. A full-table read
+ * with descriptions passed D1's result size limit at about 7,400 jobs; the
+ * intelligence views only count and group jobs, so they do not need the text.
+ */
+export async function listJobsWithoutText(includeClosed = false): Promise<Job[]> {
+  await ensureDatabase();
+  const where = includeClosed ? "" : "WHERE status = 'verified_open'";
+  const [stored, companies] = await Promise.all([
+    env.DB.prepare(`SELECT ${jobColumnsWithoutText} FROM jobs ${where} ORDER BY first_seen_at DESC`)
+      .all<Job>(),
+    listCompanies(),
+  ]);
+  const jobs = stored.results.map((job) => ({
+    ...job,
+    description: null,
+    descriptionAvailable: false,
+    descriptionUrl: job.canonicalUrl,
+    market: jobMarket(job),
+    summaryTruncated: true,
+  }));
+  return attachCompaniesToJobs(jobs, companies);
 }
 
 export async function listJobs(includeClosed = false): Promise<Job[]> {

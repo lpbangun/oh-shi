@@ -46,10 +46,12 @@ const checks = [
   }],
   ["Find chief of staff jobs.", async () => {
     const result = await tool("search_jobs", { q: "chief of staff", limit: 5 });
-    const jobs = result.jobs || [];
+    // Jobs found by meaning (matched_by "meaning") are related extras, labelled as such;
+    // only the jobs that match the words must carry the title.
+    const jobs = (result.jobs || []).filter((job) => job.matched_by !== "meaning");
     const good = jobs.filter((job) => /chief of staff/i.test(job.title));
     const bytes = JSON.stringify(result).length;
-    return [jobs.length > 0 && good.length === jobs.length && bytes < 10_000, `${good.length}/${jobs.length} titles match, ${bytes} bytes`];
+    return [jobs.length > 0 && good.length === jobs.length && bytes < 10_000, `${good.length}/${jobs.length} word matches have the title, ${bytes} bytes`];
   }],
   ["Is the data fresh right now?", async () => {
     const health = await tool("get_pipeline_health");
