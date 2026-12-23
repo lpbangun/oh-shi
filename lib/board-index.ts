@@ -149,17 +149,21 @@ export async function wikidataCompanyFacts(candidates: Array<{ name: string; dom
   OPTIONAL { ?item wdt:P749 ?parent }
   OPTIONAL { ?item wdt:P1128 ?emp }
 }`;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
-        const url = new URL("https://query.wikidata.org/sparql");
-        url.searchParams.set("query", query);
-        const response = await fetcher(url, { headers: { Accept: "application/sparql-results+json", "User-Agent": userAgent }, signal: AbortSignal.timeout(60_000) });
+        // POST: the query is too long for a URL (HTTP 414/431 with GET).
+        const response = await fetcher("https://query.wikidata.org/sparql", {
+          method: "POST",
+          headers: { Accept: "application/sparql-results+json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": userAgent },
+          body: new URLSearchParams({ query }).toString(),
+          signal: AbortSignal.timeout(60_000),
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         rows.push(...((await response.json()) as { results: { bindings: FactRow[] } }).results.bindings);
         break;
       } catch (error) {
-        if (attempt === 2) console.warn(`Wikidata facts batch ${index / 30 + 1} failed: ${String(error)}`);
-        await new Promise((resolve) => setTimeout(resolve, 3_000 * (attempt + 1)));
+        if (attempt === 3) console.warn(`Wikidata facts batch ${index / 30 + 1} failed: ${String(error)}`);
+        await new Promise((resolve) => setTimeout(resolve, 5_000 * (attempt + 1)));
       }
     }
   }
