@@ -19,9 +19,11 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   const [understood, setUnderstood] = useState(initial.understood || null);
   const [nextPage, setNextPage] = useState<number | null>(initial.nextPage);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(Boolean(initial.failed));
   const [showFilters, setShowFilters] = useState(false);
-  const loaded = useRef(postingsHref(initialFilters));
+  const loaded = useRef(initial.failed ? "" : postingsHref(initialFilters));
+  // A page that came without its list asks once more after a short wait.
+  const firstWait = useRef(initial.failed ? 3000 : 0);
   const typing = useRef(false);
   const loading = useRef(false);
   const gen = useRef(0);
@@ -75,7 +77,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   useEffect(() => {
     if (href === loaded.current && !loading.current) return;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => { void load(filters, 1, ctrl); }, typing.current ? 250 : 0);
+    const wait = typing.current ? 250 : firstWait.current;
+    const timer = setTimeout(() => { firstWait.current = 0; void load(filters, 1, ctrl); }, wait);
     return () => { clearTimeout(timer); ctrl.abort(); };
     // href holds every filter value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,7 +143,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       </div>
       <div className="po-bar">
         <span className="po-count" aria-live="polite" data-testid="postings-total">
-          <b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{total === 1 ? "posting" : "postings"}
+          {error ? "The number of postings did not load"
+            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{total === 1 ? "posting" : "postings"}</>}
         </span>
         {active || filters.q ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort })}>Clear all</button> : null}
         <label className="po-sort">Sort
@@ -152,7 +156,10 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       </div>
       {understood && filters.q.trim() ? <p className="po-read" data-testid="postings-understood">We read “{filters.q.trim()}” as: {understood}.</p> : null}
       <div className="po-list" aria-busy={busy}>
-        {error ? <p className="po-empty-list">Could not load postings. Try again in a moment.</p>
+        {error ? (
+          <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}
+            <button type="button" className="a-link po-reset" onClick={() => void load(filters, 1)}>Try again</button></p>
+        )
           : rows.length === 0 && !busy ? <p className="po-empty-list">No postings match those filters.</p>
           : <PostingRows rows={rows} detail />}
       </div>

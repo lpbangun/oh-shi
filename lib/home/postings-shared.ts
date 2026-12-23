@@ -32,6 +32,8 @@ export type PostingRow = {
 };
 
 export type PostingsPage = {
+  /** The database did not answer. An empty list must not read as "0 jobs". */
+  failed?: boolean;
   /** How the search words were read, when more than plain words. */
   understood?: string | null;
   rows: PostingRow[];

@@ -2,13 +2,13 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { ensureRadarSchema } from "@/lib/radar/store";
 import { roundLabel } from "@/lib/raises-view";
+import { lastGood } from "./last-good";
 import { amountFromLabel, countJobs, NEW_DAYS, type CompanyRow } from "./companies-table";
 
 type StoredCompany = { id: string; slug: string; name: string; domain: string; sector: string; stage: string; label: string; date: string | null };
 type StoredRaise = { domain: string; roundType: string; inferred: number; amountUsd: number | null; announcedOn: string };
 
-/** Every company we follow, with its open jobs and latest raise. */
-export async function listCompanyRows(now = new Date()): Promise<CompanyRow[]> {
+async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
   await ensureDatabase();
   await ensureRadarSchema(env.DB);
   const [companies, jobs, raises] = await Promise.all([
@@ -46,3 +46,6 @@ export async function listCompanyRows(now = new Date()): Promise<CompanyRow[]> {
     };
   });
 }
+
+/** Every company we follow, with its open jobs and latest raise; up to 5 minutes old. */
+export const listCompanyRows = lastGood(() => readCompanyRows(), 5 * 60_000);

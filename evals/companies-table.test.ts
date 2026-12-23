@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { amountFromLabel, companiesHref, countJobs, readCompaniesQuery, selectCompanies, type CompanyRow } from "../lib/home/companies-table";
+import { lastGood } from "../lib/home/last-good";
 import { postingsHref, readPostingsFilters } from "../lib/home/postings-shared";
 import { buildJobSearchSql, parseJobSearch } from "../lib/job-search";
 import { findPlace, placeOptions } from "../lib/places";
@@ -70,4 +71,31 @@ test("the postings address keeps every filter, and reads the names of the old si
   assert.equal(postingsHref(readPostingsFilters(new URLSearchParams(href.split("?")[1]))), href);
   const old = readPostingsFilters(new URLSearchParams("role_family=GTM&status=verified_closed&new=1&sort=signal&sector=nope"));
   assert.deepEqual([old.family, old.status, old.posted, old.sort, old.sector], ["GTM", "closed", "1", "posted", ""]);
+});
+
+test("a failed read gives the last good copy, and an error only when there is none", async () => {
+  let clock = 0;
+  let reads = 0;
+  let broken = true;
+  const read = lastGood(async () => {
+    reads += 1;
+    if (broken) throw new Error("D1 DB is overloaded");
+    return reads;
+  }, 100, () => clock);
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(read(), /overloaded/);
+    broken = false;
+    assert.equal(await read(), 2);
+    clock = 50;
+    assert.equal(await read(), 2);
+    clock = 200;
+    broken = true;
+    assert.equal(await read(), 2);
+    broken = false;
+    assert.equal(await read(), 4);
+  } finally {
+    console.error = quiet;
+  }
 });
