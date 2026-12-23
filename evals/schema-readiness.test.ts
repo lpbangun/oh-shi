@@ -36,3 +36,10 @@ test("intelligence views read every job without the posting text", async () => {
   const source = await readFile(path.join(process.cwd(), "lib/data.ts"), "utf8");
   assert.match(source, /NULL as description, '' as summary/);
 });
+
+test("an alias slug from the first word of a name does not confirm a different board", async () => {
+  const { boardNameIsCompany } = await import("../lib/ats-slug-probe");
+  assert.equal(boardNameIsCompany("Supreme", "Supreme Fencing Lakewood"), false);
+  assert.equal(boardNameIsCompany("Acme Robotics, Inc.", "Acme Robotics"), true);
+  assert.equal(boardNameIsCompany("Acme Robotics", "Acme Robotics Inc"), true);
+});

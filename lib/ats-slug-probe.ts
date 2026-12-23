@@ -93,6 +93,16 @@ export function boardNameMatches(boardName: string, companyName: string, slug: s
   return board === company || board.startsWith(company) || company.startsWith(board);
 }
 
+/** Strict: the board name is the company's whole name (legal suffixes aside), not just its first word. */
+export function boardNameIsCompany(boardName: string, companyName: string) {
+  const simplify = (value: string) => value.toLowerCase()
+    .replace(/\b(?:inc|llc|ltd|corp|corporation|co|company|pbc)\b\.?/g, " ")
+    .replace(/[^a-z0-9]+/g, "");
+  const board = simplify(boardName);
+  const company = simplify(companyName);
+  return board.length >= 3 && (board === company || board.startsWith(company));
+}
+
 async function fetchJson(url: string, fetcher: typeof fetch) {
   const response = await fetcher(url, {
     headers: { Accept: "application/json", "User-Agent": PROBE_USER_AGENT },
@@ -283,7 +293,10 @@ export async function probeAtsBySlug(
             matches.push({ provider, boardId, careersUrl, confirmedBy, strength, jobs });
           if (provider === "greenhouse") {
             const boardName = await greenhouseBoardName(slug, guardedFetcher);
-            if (!boardNameMatches(boardName, companyName, slug)) continue;
+            // An alias slug came from the company name, so checking the board
+            // name against it proves nothing: "Supreme Fencing" -> slug
+            // "supreme" -> a board named "Supreme". Require the full name.
+            if (alias ? !boardNameIsCompany(boardName, companyName) : !boardNameMatches(boardName, companyName, slug)) continue;
             add(payloadMentionsDomain(payload, domain) ? "postings_domain" : "board_name",
               payloadMentionsDomain(payload, domain) ? 3 : 2);
             continue;

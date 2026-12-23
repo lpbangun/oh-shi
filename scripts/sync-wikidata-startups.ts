@@ -25,6 +25,8 @@ export function wikidataQuery(type: string, country: string) {
   FILTER(?inception >= "2012-01-01T00:00:00Z"^^xsd:dateTime)
   FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
   FILTER NOT EXISTS { ?item wdt:P414 ?exchange }
+  FILTER NOT EXISTS { ?item wdt:P249 ?ticker }
+  FILTER NOT EXISTS { ?item wdt:P946 ?isin }
   OPTIONAL { ?item wdt:P1128 ?employees }
   OPTIONAL { ?item wdt:P749 ?parent }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
