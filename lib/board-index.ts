@@ -36,7 +36,7 @@ export type BoardFacts = {
 };
 
 /** Domain endings that startups use much more than older firms. */
-const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|vc|energy|space|run|sh|gg|new|computer|ml)$/i;
+const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|energy|space|run|sh|gg|new|computer|ml)$/i;
 
 /**
  * A Greenhouse or Lever board on a .com site is as often a clinic, a builder or
@@ -56,7 +56,7 @@ export const OLDEST_STARTUP_YEAR = 2008;
 
 const GOV_EDU_TLD = /\.(?:gov|edu|mil|org|k12\.[a-z]{2}\.us)$/i;
 const GOV_EDU_NAME = /\b(?:county|city of|state of|department|university|college|school|academy|hospital|health system|medical center|clinic|church|ministr(?:y|ies)|foundation|association|society|institute|museum|library|council|authority|district|nonprofit|non-profit)\b/i;
-const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|advisors|advisory|companies|management|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
+const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|advisors|advisory|companies|management|agency|workforce|investments?|capital|ventures|vc|growth partners|money transfer|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
 
 export function classifyBoard(facts: BoardFacts): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";

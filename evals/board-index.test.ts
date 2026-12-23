@@ -54,3 +54,10 @@ test("a Greenhouse or Lever board on a .com site needs startup evidence", () => 
   assert.equal(classifyBoard({ provider: "ashby", name: "Gorgias", domain: "gorgias.com", northAmericaJobs: 8 }), "startup");
   assert.equal(classifyBoard({ provider: "ashby", name: "Fresno Summit Advisors", domain: "fresnosummit.com", northAmericaJobs: 9 }), "agency");
 });
+
+test("agencies, investors and workforce firms on Ashby are not startups", () => {
+  for (const name of ["United Talent Agency", "GreenLight Workforce Solutions Inc", "TriEdge Investments", "Embedding VC", "Ria Money Transfer", "Strategic Growth Partners"]) {
+    assert.equal(classifyBoard({ provider: "ashby", name, domain: "example.com", northAmericaJobs: 10 }), "agency", name);
+  }
+  assert.equal(classifyBoard({ provider: "ashby", name: "Form Energy, Inc", domain: "formenergy.com", northAmericaJobs: 169 }), "startup");
+});
