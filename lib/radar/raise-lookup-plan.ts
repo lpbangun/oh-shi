@@ -8,8 +8,12 @@ export type LookupRaise = {
 export type LookupMark = { at: string; tries: number; outcome: string };
 export type LookupState = Record<string, LookupMark>;
 
-/** The owner's rule: "early stage" is Seed and Series A, not pre-seed. Headcount is not a test. */
+/**
+ * The owner's rule: "early stage" is Seed and Series A, not pre-seed, so these
+ * go first. Later rounds follow, because the raises page shows them too.
+ */
 export const EARLY_ROUNDS = new Set(["seed", "series_a"]);
+const priority = (raise: LookupRaise) => EARLY_ROUNDS.has(raise.round_type) ? 0 : raise.round_type === "pre_seed" ? -1 : 1;
 /** A company often publishes its first roles some weeks after the raise, so look again. */
 export const RETRY_DAYS = 14;
 export const MAX_TRIES = 5;
@@ -17,9 +21,12 @@ export const MAX_TRIES = 5;
 export function raisesToLookUp(raises: LookupRaise[], liveDomains: Set<string>, state: LookupState, limit: number, now = new Date()) {
   const seen = new Set<string>();
   return [...raises]
-    .sort((a, b) => b.announced_on.localeCompare(a.announced_on))
+    .sort((a, b) => priority(a) - priority(b) || b.announced_on.localeCompare(a.announced_on))
     .filter((raise) => {
-      if (!EARLY_ROUNDS.has(raise.round_type) || (raise.country !== "US" && raise.country !== "CA")) return false;
+      if (priority(raise) < 0) return false;
+      // The public list holds US and Canada raises, and some with no stated country (Earendil).
+      // Those stay in: the Worker publishes a company only when it has a US or Canada job.
+      if (raise.country && raise.country !== "US" && raise.country !== "CA") return false;
       const domain = raise.company_domain ? registrableDomain(raise.company_domain) : "";
       if (domain && liveDomains.has(domain)) return false;
       const key = domain || raise.company_name.toLowerCase().replace(/[^a-z0-9]+/g, "");

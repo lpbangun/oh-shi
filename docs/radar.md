@@ -85,7 +85,7 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
 
 ## From a raise to open roles
 
-`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) looks up Seed and Series A raises in the US and Canada. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
+`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) looks up raises in the US and Canada, or with no stated country: Seed and Series A first, then later rounds, no pre-seed. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
 
 1. **Website** (`lib/radar/company-site.ts`). A name match is not proof. The site must name the company, and a fact from the raise must agree with it: the funding story links the site, the Form D phone or a named person is on it, the site reports the round, or two weaker facts agree (place, business, unusual name). Two equal candidates give no answer.
 2. **Job board or careers page.** The free finders in `lib/sources` look for a known job system. If there is none, `lib/careers-page-roles.ts` reads the roles on the plain careers page. A role needs a title and its own apply link.

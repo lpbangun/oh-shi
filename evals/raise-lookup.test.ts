@@ -100,19 +100,19 @@ test("the live reader takes a plain role only with its own page, a US or Canada 
   assert.deepEqual(jobs.map((job) => [job.title, job.location, job.canonicalUrl]), [["Founding Engineer", "San Francisco, CA", "https://acme.ai/careers/founding-engineer"]]);
 });
 
-test("the daily run takes new Seed and Series A raises in the US and Canada that are not on the site", () => {
+test("the daily run takes Seed and Series A first, then later rounds, and skips pre-seed, other countries and companies on the site", () => {
   const row = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
   const now = new Date("2026-12-23T00:00:00Z");
   const due = raisesToLookUp([
     row("old", { announced_on: "2026-11-01" }), row("new", { round_type: "series_a", country: "CA" }),
-    row("pre", { round_type: "pre_seed" }), row("later", { round_type: "series_b" }), row("abroad", { country: null }),
+    row("pre", { round_type: "pre_seed" }), row("later", { round_type: "series_b" }), row("abroad", { country: "GB" }), row("unstated", { country: null, announced_on: "2026-11-15" }),
     row("live", { company_domain: "www.live.com" }), row("recent"), row("retry", { announced_on: "2026-10-01" }), row("done", { announced_on: "2026-10-01" }),
   ], new Set(["live.com"]), {
     recent: { at: "2026-12-20T00:00:00Z", tries: 1, outcome: "no_website" },
     retry: { at: "2026-12-01T00:00:00Z", tries: 1, outcome: "no_roles_found" },
     done: { at: "2026-10-01T00:00:00Z", tries: 5, outcome: "no_website" },
   }, 10, now);
-  assert.deepEqual(due.map((item) => item.id), ["new", "old", "retry"]);
+  assert.deepEqual(due.map((item) => item.id), ["new", "unstated", "old", "retry", "later"]);
 });
 
 test("a website that a raise already has is never replaced", () => {
