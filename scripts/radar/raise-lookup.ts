@@ -88,6 +88,9 @@ async function readCareers(websiteUrl: string, driver: RobotsGuardedDriver): Pro
   return out;
 }
 
+/** The part of a careers page that talks about open roles, for the report. */
+const excerpt = (text: string) => { const at = text.search(/open (?:roles?|positions?)|current openings|opportunit|we(?:'|’)re hiring|vacanc/i); return text.replace(/\s+/g, " ").slice(Math.max(0, at - 100), Math.max(0, at - 100) + 900); };
+
 async function main() {
   const file = flag("sample");
   if (!file) throw new Error("Pass --sample <file.json>.");
@@ -109,7 +112,7 @@ async function main() {
     const contact = await contactFor(raise).catch(() => null);
     const facts: RaiseFacts = { companyName: raise.company_name, evidence: raise.evidence, sourceKind: raise.source_kind, roundType: raise.round_type, amountUsd: raise.amount_usd, contact };
     const hits: SearchHit[] = [];
-    const site = await findCompanySite(facts, { fetcher, search: async (query) => { const found = await search(query); hits.push(...found); return found; } });
+    const site = await findCompanySite(facts, { fetcher, render: (url) => driver.get(url), search: async (query) => { const found = await search(query); hits.push(...found); return found; } });
     let result: ResolveResult | null = null;
     let careers: CareersRead | null = null;
     if (site.domain && site.websiteUrl) {
@@ -127,7 +130,7 @@ async function main() {
       candidates: site.candidates.map((item) => `${item.domain}[${item.from}] ${item.reject || item.proofs.join("+") || "no proof"} "${item.title.slice(0, 70)}"`),
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
       boardNotes: result && !result.board ? result.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ").slice(0, 300) : undefined,
-      careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), careersText: careers?.url && !careers.roles.length ? careers.text.slice(0, 500) : undefined, careersError: careers?.error || undefined,
+      searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined,
       hits: hits.slice(0, 40).map((hit) => `${hit.url.slice(0, 90)} | ${hit.title.slice(0, 80)}`).slice(0, 8),
     };
     rows.push(row);

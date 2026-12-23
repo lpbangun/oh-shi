@@ -13,7 +13,7 @@
  * fetcher and search function from the caller.
  */
 import { registrableDomain } from "../domain-registry";
-import { boundedText, discardResponseBody, PublicWebSession } from "../public-web";
+import { discardResponseBody, PublicWebSession } from "../public-web";
 import {
   candidateDomains, distinctiveName, homepageSiteName, homepageTitle, isParkedPage, nameTokens, NOT_COMPANY_HOST,
   RESOLVER_USER_AGENT, textNamesCompany,
@@ -110,6 +110,34 @@ export function sharedBusinessWords(a: Set<string>, b: Set<string>) {
   return [...a].filter((word) => b.has(word));
 }
 
+/** Databases that copy filings and match websites by name: a lead, not a news story. */
+const DATABASE_PATH = /\/(?:company|companies|startups?|raises?|deals?|filings?|fundings?|funded|profile|data|directory|private-raises|c|org|organization)\//i;
+export const isDatabasePage = (url: string) => { try { return DATABASE_PATH.test(new URL(url).pathname) || PROFILE_HOST.test(hostOf(url)); } catch { return true; } };
+
+/** Pure: outside links on a story page that carry the company's name in the link text or in the address. */
+export function siteLinksOnStory(html: string, storyUrl: string, companyName: string) {
+  const own = registrableDomain(hostOf(storyUrl));
+  const { core } = distinctiveName(companyName);
+  const out = new Set<string>();
+  for (const match of html.matchAll(/<a\b[^>]*?href\s*=\s*["'](https?:[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const domain = registrableDomain(hostOf(match[1].replace(/&amp;/g, "&")));
+    if (!domain || domain === own || isOther(domain)) continue;
+    const linkText = htmlToText(match[2]);
+    const label = flat(domain.split(".")[0]);
+    const nameInLink = linkText.length <= 60 && textNamesCompany(linkText, companyName) && !mentionsFunding(linkText);
+    const deep = new URL(match[1].replace(/&amp;/g, "&")).pathname.length > 12;
+    if (core.join("").length >= 3 && label.includes(core.join("")) || nameInLink && !deep) out.add(domain);
+  }
+  return [...out];
+}
+
+/** The words that stories about this raise use most: "Marc" + "apartment owners billing". */
+export function storyKeywords(stories: SearchHit[], companyName: string, limit = 3) {
+  const counts = new Map<string, number>();
+  for (const story of stories) for (const word of businessWords(`${story.title} ${story.snippet}`, companyName)) counts.set(word, (counts.get(word) || 0) + 1);
+  return [...counts].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([word]) => word);
+}
+
 export type SiteFacts = { domain: string; html: string; text: string; from: SiteCandidate["from"] };
 
 /** Pure: which facts of the raise agree with this site? */
@@ -176,9 +204,29 @@ export function chooseSite(candidates: SiteCandidate[]): Pick<SiteOutcome, "doma
 export type SiteDeps = {
   fetcher: typeof fetch;
   search: (query: string) => Promise<SearchHit[]>;
+  /** Browser read, for pages that are empty without JavaScript or refuse plain requests. Optional. */
+  render?: (url: string) => Promise<{ status: number; html: string; text: string; finalUrl: string }>;
   userAgent?: string;
   maxCandidates?: number;
 };
+
+const MAX_PAGE_BYTES = 1_500_000;
+/** The first part of a page is enough here, so a very large page is cut, not refused. */
+async function firstPart(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let out = "";
+  let bytes = 0;
+  while (bytes < MAX_PAGE_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) return out + decoder.decode();
+    bytes += value.byteLength;
+    out += decoder.decode(value, { stream: true });
+  }
+  await reader.cancel();
+  return out;
+}
 
 export function siteQueries(raise: RaiseFacts) {
   const name = shortName(raise.companyName);
@@ -194,50 +242,71 @@ const ABOUT = /(?:^|\/)(?:about(?:-us)?|team|company|our-team|leadership)\/?$/i;
 export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promise<SiteOutcome> {
   const hits: SearchHit[] = [];
   let searches = 0;
-  for (const query of siteQueries(raise)) {
-    searches += 1;
-    hits.push(...await deps.search(query));
-  }
-  const stories = hits.filter((hit) => isRaiseStory(hit, raise.companyName));
-  const from = new Map<string, SiteCandidate["from"]>();
-  const add = (domain: string, source: SiteCandidate["from"]) => { if (domain && !isOther(domain) && !from.has(domain)) from.set(domain, source); };
-  for (const story of stories) for (const domain of domainsInStory(story, raise.companyName)) add(domain, "story");
-  for (const hit of hits) {
-    const domain = registrableDomain(hostOf(hit.url));
-    const label = flat(domain.split(".")[0]);
-    const core = distinctiveName(raise.companyName).core.join("");
-    if (core.length >= 3 && (label.includes(core) || textNamesCompany(hit.title.split(/[|–—:-]/)[0], raise.companyName) && !mentionsFunding(hit.title))) add(domain, "search");
-  }
-  for (const domain of candidateDomains(raise.companyName, raise.evidence)) add(domain, "guess");
+  const runSearch = async (query: string) => { searches += 1; const found = await deps.search(query); hits.push(...found); return found; };
+  for (const query of siteQueries(raise)) await runSearch(query);
 
   const session = new PublicWebSession(deps.fetcher, deps.userAgent || RESOLVER_USER_AGENT);
   const read = async (url: string) => {
     const response = await session.fetch(url, 3);
     if (!response.ok || !/html/i.test(response.headers.get("content-type") || "html")) { await discardResponseBody(response); return { status: response.status, html: "", finalUrl: response.url || url }; }
-    return { status: response.status, html: await boundedText(response, 1_500_000), finalUrl: response.url || url };
+    return { status: response.status, html: await firstPart(response), finalUrl: response.url || url };
   };
+  const coreName = distinctiveName(raise.companyName).core.join("");
+  const linkedByStory = new Set<string>();
+  const from = new Map<string, SiteCandidate["from"]>();
+  const add = (domain: string, source: SiteCandidate["from"]) => { if (domain && !isOther(domain) && (!from.has(domain) || source === "story")) from.set(domain, source); };
+  const addHits = (found: SearchHit[]) => {
+    for (const hit of found) {
+      if (isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url)) for (const domain of domainsInStory(hit, raise.companyName)) { linkedByStory.add(domain); add(domain, "story"); }
+      const domain = registrableDomain(hostOf(hit.url));
+      const label = flat(domain.split(".")[0]);
+      // A company's own site is found at its home page; a database page is deep in someone else's site.
+      const shallow = (() => { try { return new URL(hit.url).pathname.split("/").filter(Boolean).length <= 1; } catch { return false; } })();
+      if (coreName.length >= 3 && (label.includes(coreName) || shallow && textNamesCompany(hit.title.split(/[|–—:-]/)[0], raise.companyName) && !mentionsFunding(hit.title))) add(domain, "search");
+    }
+  };
+  addHits(hits);
+  for (const domain of candidateDomains(raise.companyName, raise.evidence)) add(domain, "guess");
+
   const candidates: SiteCandidate[] = [];
+  const tried = new Set<string>();
   const seen = new Set<string>();
-  for (const [domain, source] of [...from].slice(0, deps.maxCandidates ?? 9)) {
+  const stories = () => hits.filter((hit) => isRaiseStory(hit, raise.companyName) && !isDatabasePage(hit.url));
+  const prove = (domain: string, html: string, text: string, source: SiteCandidate["from"]) => {
+    const proofs = siteProofs(raise, { domain, html, text, from: source }, stories(), hits);
+    if (linkedByStory.has(domain) && !proofs.includes("story_links_site")) proofs.unshift("story_links_site");
+    return proofs;
+  };
+  const check = async (domain: string, source: SiteCandidate["from"]) => {
     const candidate: SiteCandidate = { domain, from: source, websiteUrl: `https://${domain}/`, title: "", proofs: [], reject: null };
     candidates.push(candidate);
+    const nameInDomain = coreName.length >= 3 && flat(domain.split(".")[0]).includes(coreName);
     try {
-      const page = await read(`https://${domain}/`);
-      if (!page.html) { candidate.reject = `http_${page.status}`; continue; }
+      let page = await read(`https://${domain}/`);
+      let text = `${homepageTitle(page.html)} ${htmlToText(page.html)}`;
+      if (deps.render && (nameInDomain || source === "story") && (text.length < 200 && page.status < 400 || [401, 403, 429].includes(page.status))) {
+        const rendered = await deps.render(`https://${domain}/`).catch(() => null);
+        if (rendered && rendered.status < 400 && rendered.text.length > text.length) { page = rendered; text = `${homepageTitle(rendered.html)} ${rendered.text}`; }
+      }
+      if (!page.html) {
+        // The site refuses our reader, but a news story links it under the company's name.
+        if (linkedByStory.has(domain) && nameInDomain && [401, 403, 429, 503].includes(page.status)) { candidate.proofs = ["story_links_site"]; seen.add(domain); return; }
+        candidate.reject = `http_${page.status}`; return;
+      }
       const finalDomain = registrableDomain(hostOf(page.finalUrl));
-      if (!finalDomain || isOther(finalDomain)) { candidate.reject = "redirects_to_platform"; continue; }
+      if (!finalDomain || isOther(finalDomain)) { candidate.reject = "redirects_to_platform"; return; }
+      if (linkedByStory.has(domain)) linkedByStory.add(finalDomain);
       candidate.domain = finalDomain;
       candidate.websiteUrl = `https://${new URL(page.finalUrl).hostname}/`;
-      if (seen.has(finalDomain)) { candidate.reject = "same_as_earlier"; continue; }
+      if (seen.has(finalDomain)) { candidate.reject = "same_as_earlier"; return; }
       seen.add(finalDomain);
       candidate.title = homepageTitle(page.html).slice(0, 120);
-      if (isParkedPage(page.html)) { candidate.reject = "parked_or_for_sale"; continue; }
-      let text = `${candidate.title} ${htmlToText(page.html)}`;
+      if (isParkedPage(page.html) || /\bfor sale\b/i.test(candidate.title)) { candidate.reject = "parked_or_for_sale"; return; }
       const named = textNamesCompany(candidate.title, raise.companyName) || textNamesCompany(homepageSiteName(page.html), raise.companyName) ||
-        textNamesCompany(text.slice(0, 3_000), raise.companyName) || source === "story" && flat(domain).includes(distinctiveName(raise.companyName).core.join(""));
-      if (!named) { candidate.reject = "site_does_not_name_company"; continue; }
+        textNamesCompany(text.slice(0, 3_000), raise.companyName) || linkedByStory.has(finalDomain) && flat(finalDomain).includes(coreName);
+      if (!named) { candidate.reject = "site_does_not_name_company"; return; }
       let html = page.html;
-      candidate.proofs = siteProofs(raise, { domain: finalDomain, html, text, from: source }, stories, hits);
+      candidate.proofs = prove(finalDomain, html, text, source);
       if (raise.contact && !candidate.proofs.some((proof) => STRONG.has(proof))) {
         // People and addresses are mostly on the about or team page.
         const about = [...page.html.matchAll(/href\s*=\s*["']([^"'#]+)["']/gi)].map((match) => { try { return new URL(match[1], page.finalUrl); } catch { return null; } })
@@ -245,11 +314,43 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
         for (const url of [...new Set(about)].slice(0, 2)) {
           try { const extra = await read(url); html += extra.html; text += ` ${htmlToText(extra.html)}`; } catch { /* optional page */ }
         }
-        candidate.proofs = siteProofs(raise, { domain: finalDomain, html, text, from: source }, stories, hits);
+        candidate.proofs = prove(finalDomain, html, text, source);
       }
     } catch (error) {
       candidate.reject = ((error as Error).message || "fetch_failed").slice(0, 80);
     }
+  };
+  const checkNew = async (limit: number) => {
+    const order = { story: 0, raise: 1, search: 2, guess: 3 };
+    const next = [...from].filter(([domain]) => !tried.has(domain)).sort((a, b) => order[a[1]] - order[b[1]]).slice(0, limit);
+    for (const [domain, source] of next) { tried.add(domain); await check(domain, source); }
+  };
+  await checkNew(deps.maxCandidates ?? 9);
+  let choice = chooseSite(candidates);
+  if (!choice.domain || !choice.proofs.some((proof) => STRONG.has(proof))) {
+    // Second look: open the stories themselves and follow their link to the company.
+    const pages = [...new Set([...stories().map((hit) => hit.url), ...raise.evidence.filter((url) => !/sec\.gov|news\.google\./.test(url) && !isDatabasePage(url))])].slice(0, 4);
+    for (const url of pages) {
+      try {
+        const page = await read(url);
+        if (!textNamesCompany(htmlToText(page.html), raise.companyName)) continue;
+        for (const domain of siteLinksOnStory(page.html, page.finalUrl, raise.companyName)) {
+          linkedByStory.add(domain); add(domain, "story");
+          const known = candidates.find((item) => item.domain === domain && !item.reject);
+          if (known && !known.proofs.includes("story_links_site")) known.proofs.unshift("story_links_site");
+          // A story link lets us trust a site that did not name the company before.
+          else if (!known) tried.delete(domain);
+        }
+      } catch { /* the next story may answer */ }
+    }
+    if (!chooseSite(candidates).domain) {
+      const words = storyKeywords(stories(), raise.companyName);
+      if (words.length >= 2) addHits(await runSearch(`${shortName(raise.companyName)} ${words.join(" ")}`));
+    }
+    for (const item of candidates) if (item.reject && linkedByStory.has(item.domain)) seen.delete(item.domain);
+    await checkNew(6);
+    for (const item of candidates) if (!item.reject && item.proofs.length && !item.proofs.some((proof) => STRONG.has(proof)) && linkedByStory.has(item.domain)) item.proofs.unshift("story_links_site");
+    choice = chooseSite(candidates);
   }
-  return { ...chooseSite(candidates), candidates, searches };
+  return { ...choice, candidates, searches };
 }

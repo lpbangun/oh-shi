@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { looksLikeRoleTitle, rolesFromCareersPage } from "../lib/careers-page-roles";
-import { chooseSite, domainsInStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+import { chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
 <relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
@@ -65,4 +65,14 @@ test("roles need a title and a way to apply, on a careers page", () => {
   assert.deepEqual(rolesFromCareersPage(html, "https://acme.ai/team"), []);
   assert.equal(looksLikeRoleTitle("We are looking for an engineer who cares."), false);
   assert.equal(looksLikeRoleTitle("Senior Mechanical Engineer"), true);
+});
+
+test("a story page gives the link on the company's name, not the investor's", () => {
+  const html = `<p><a href="https://www.usemarc.com/">Marc</a> raised $5M led by <a href="https://work-bench.com/">Work-Bench</a>. <a href="https://twitter.com/marc">Marc</a> <a href="https://othernews.com/2026/10/marc-raises-5m">Marc raises $5M</a></p>`;
+  assert.deepEqual(siteLinksOnStory(html, "https://thefnn.com/p/x", "Marc"), ["usemarc.com"]);
+});
+
+test("a filing database is a lead, not a story", () => {
+  assert.equal(isDatabasePage("https://streetzero.com/deals/altius-orthopedics-inc-3fa9f7"), true);
+  assert.equal(isDatabasePage("https://thefnn.com/p/exclusive-marc-raises-5m"), false);
 });
