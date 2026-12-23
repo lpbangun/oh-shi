@@ -63,3 +63,4 @@ import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";
 import "./raise-lookup.test";
+import "./posting-kind.test";

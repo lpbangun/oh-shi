@@ -35,7 +35,7 @@ import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
-import { freezeForecast, scoreForecasts, type FrozenForecast } from "../../lib/radar/next-roles";
+import { freezeForecast, scoreByModel, type FrozenForecast } from "../../lib/radar/next-roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
 import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
@@ -53,7 +53,7 @@ import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDoma
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
-type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null };
+type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null; boardReadAt?: string | null };
 
 const env = process.env;
 const args = process.argv.slice(2);
@@ -804,14 +804,18 @@ async function runHeadcount(companies: Company[], treg: TregDeps) {
   return { provider, companies: targets.length, snapshots: rows.length, stored: await write("headcount", rows) };
 }
 
-/** Saves this week's forecasts before the outcome is known, and scores those whose 30 days are over. */
+/** Saves this week's forecasts before the outcome is known, and scores the older ones after 7, 14 and 30 days. */
 async function freezeAndScoreNextRoles(companies: Company[], jobs: ContextJob[]) {
   try {
     const byCompany = new Map<string, ContextJob[]>();
     for (const job of jobs) byCompany.set(job.companyDomain, [...(byCompany.get(job.companyDomain) || []), job]);
     const frozen = companies.flatMap((company) => freezeForecast(company.domain, byCompany.get(company.domain) || [], company.sector, now) || []);
     const due = await context<FrozenForecast>("next-role-forecasts");
-    return { frozen: await write("next_role_forecasts", frozen), score: due.length ? scoreForecasts(due, byCompany, now) : "no forecast is 30 days old yet" };
+    const read = companies.flatMap((company) => company.boardReadAt ? [[company.domain, company.boardReadAt] as const] : []);
+    const scores = scoreByModel(due, byCompany, now, read.length ? new Map(read) : undefined);
+    const saved = await write("next_role_forecasts", frozen);
+    if (scores.length) await write("next_role_scores", scores);
+    return { frozen: saved, scores: scores.length ? scores : "no forecast is 7 days old yet" };
   } catch (error) {
     // The site may still run a version without this table. The trackers must not fail for that.
     return { skipped: (error as Error).message.slice(0, 160) };

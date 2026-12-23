@@ -3,8 +3,8 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
-import type { FrozenForecast, NextRolesForecast } from "./next-roles";
-import { NEXT_ROLE_SCHEMA_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
+import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
+import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
@@ -16,7 +16,7 @@ const ready = new WeakSet<object>();
 
 export async function ensureRadarSchema(db: D1Database) {
   if (ready.has(db)) return;
-  await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT].map((statement) => db.prepare(statement)));
+  await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT].map((statement) => db.prepare(statement)));
   for (const table of new Set(RADAR_UPGRADE_COLUMNS.map((item) => item.table))) {
     const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
     const have = new Set(info.results.map((row) => row.name));
@@ -226,6 +226,23 @@ export async function persistNextRoleForecasts(db: D1Database, rows: FrozenForec
   let stored = 0;
   for (const group of chunks(statements, 50)) stored += (await db.batch(group)).reduce((sum, result) => sum + (result.meta.changes || 0), 0);
   return stored;
+}
+
+/** One row a day for each method and check. A second run on the same day replaces it. */
+export async function persistNextRoleScores(db: D1Database, rows: ModelScore[], now = new Date().toISOString()) {
+  await ensureRadarSchema(db);
+  const statements = rows.map((row) => db.prepare(`INSERT OR REPLACE INTO next_role_scores (scored_on, model_version, check_days, score_json)
+    VALUES (?, ?, ?, ?)`).bind(now.slice(0, 10), row.modelVersion, row.score.days, JSON.stringify(row.score)));
+  for (const group of chunks(statements, 50)) await db.batch(group);
+  return statements.length;
+}
+
+/** The newest scores of each method, longest check first. */
+export async function latestNextRoleScores(db: D1Database): Promise<Array<ModelScore & { scoredOn: string }>> {
+  await ensureRadarSchema(db);
+  const rows = await db.prepare(`SELECT scored_on AS scoredOn, model_version AS modelVersion, score_json AS scoreJson FROM next_role_scores
+    WHERE scored_on = (SELECT MAX(scored_on) FROM next_role_scores) ORDER BY check_days DESC, model_version DESC`).all<{ scoredOn: string; modelVersion: string; scoreJson: string }>();
+  return rows.results.map(({ scoreJson, ...row }) => ({ ...row, score: JSON.parse(scoreJson) as ForecastScore }));
 }
 
 type TrackerRow = {

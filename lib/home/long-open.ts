@@ -54,6 +54,8 @@ WITH base AS (
   SELECT j.id, j.company_id, j.title, j.provider, j.source_id, j.source_updated_at,
     COALESCE(NULLIF(j.published_at, ''), j.first_seen_at) AS ts
   FROM jobs j WHERE j.status = 'verified_open'
+    -- "General application" and talent pools stay open on purpose: they are not a long-open role.
+    AND COALESCE(j.posting_kind, 'role') = 'role'
 ), dated AS (
   SELECT *, date(ts) AS d, julianday('now') - julianday(ts) AS age FROM base
 ), board_totals AS (
