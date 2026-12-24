@@ -49,6 +49,24 @@ async function lastRuns(file) {
   return (await response.json()).workflow_runs || [];
 }
 
+// When the workflow reached main (a job that never succeeded is late once
+// it has been on main longer than its limit).
+async function onMainSince(file) {
+  const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}`, {
+    headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  return response.ok ? (await response.json()).created_at : undefined;
+}
+
+// Hours since the last success; with no success, hours since the workflow
+// reached main. A scheduled job that never ran (GitHub skipped its slot)
+// must show red too, not only one that failed.
+export function lateHours(lastSuccessAt, onMainAt, now = Date.now()) {
+  const since = lastSuccessAt || onMainAt;
+  const time = since ? Date.parse(since) : NaN;
+  return Number.isFinite(time) ? (now - time) / 3_600_000 : Infinity;
+}
+
 async function main() {
   const lines = ["## Pipeline watch", ""];
   const problems = [];
@@ -67,9 +85,13 @@ async function main() {
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
     const done = runs.filter((run) => run.status === "completed");
     const success = done.find((run) => run.conclusion === "success");
-    const gap = hours(success?.run_started_at);
+    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file));
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
-    if (gap > workflow.maxHours) problems.push(`${workflow.name}: no successful run for more than ${workflow.maxHours} h.`);
+    if (gap > workflow.maxHours) {
+      problems.push(success
+        ? `${workflow.name}: no successful run for more than ${workflow.maxHours} h.`
+        : `${workflow.name}: on main for more than ${workflow.maxHours} h and never succeeded (${runs.length} runs; 0 means GitHub never started its schedule).`);
+    }
   }
   lines.push("", problems.length ? "### Problems" : "No problems.", ...problems.map((problem) => `- ${problem}`));
   const text = lines.join("\n");
