@@ -16,6 +16,10 @@ on:
         type: boolean
         default: false
 
+  # A change of the job is tried on a few sites, and stores nothing.
+  pull_request:
+    paths: ["scripts/site-shots/**", ".github/workflows/site-shots.yml"]
+
 permissions:
   contents: read
 
@@ -40,12 +44,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      - name: Try the job on a few sites
+        if: github.event_name == 'pull_request'
+        env:
+          DOMAINS: linear.app ramp.com gusto.com rogo.ai cyera.com docker.com clickhouse.com stepful.com abridge.com cognition.ai harvey.ai notion.so
+        run: node scripts/site-shots/capture.mjs
       - name: Take the pictures
+        if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           SHOTS_LIMIT: ${{ inputs.limit || '40' }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: node scripts/site-shots/check.mjs

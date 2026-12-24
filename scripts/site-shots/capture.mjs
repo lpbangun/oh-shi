@@ -1,15 +1,16 @@
 /**
  * Takes pictures of company home pages for the site. Free: a browser on GitHub Actions, no paid service.
- * The site says which companies need one. A site that refuses the browser is recorded and left alone for 21 days.
+ * The site says which companies need one; DOMAINS="a.com b.com" tries these and stores nothing. A site that refuses the browser is recorded and left alone for 21 days.
  */
 import { chromium } from "@playwright/test";
-import { api, send } from "./send.mjs";
 
-const LIMIT = Number(process.env.SHOTS_LIMIT) || 40, dry = process.env.DRY_RUN === "true";
+const LIMIT = Number(process.env.SHOTS_LIMIT) || 40, named = (process.env.DOMAINS || "").split(/\s+/).filter(Boolean);
+const dry = named.length > 0 || process.env.DRY_RUN === "true";
 const REFUSED = /just a moment|attention required|access denied|verify (?:that )?you are (?:a )?human|are you a robot|checking your browser|request blocked|403 forbidden|404 not found|page not found|domain (?:is |may be )?for sale|buy this domain|site can.t be reached/i;
 const BANNERS = '[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], #onetrust-consent-sdk, #usercentrics-root { display: none !important; }';
 
-const { domains } = await api(`?limit=${LIMIT}`);
+const store = named.length ? null : await import("./send.mjs");
+const domains = named.length ? named : (await store.api(`?limit=${LIMIT}`)).domains;
 console.log(`${domains.length} companies need a picture`);
 const browser = await chromium.launch();
 const encoder = await browser.newPage();
@@ -52,9 +53,9 @@ await Promise.all([0, 1, 2].map(async () => {
     const { image, why } = await take(domain);
     console.log(image ? `ok   ${domain} ${Math.round(image.length * 0.75 / 1024)}K` : `none ${domain}: ${why}`);
     if (image) taken += 1;
-    if (!dry) await send(domain, image ?? null).catch((error) => { console.error(`not stored ${domain}: ${error.message}`); process.exitCode = 1; });
+    if (!dry) await store.send(domain, image ?? null).catch((error) => { console.error(`not stored ${domain}: ${error.message}`); process.exitCode = 1; });
   }
 }));
 await browser.close();
 console.log(`${taken} of ${domains.length} pictures taken${dry ? " (dry run, nothing stored)" : ""}`);
-if (domains.length >= 10 && !taken) process.exitCode = 1;
+if (domains.length >= 5 && !taken) process.exitCode = 1;
