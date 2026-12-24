@@ -3,7 +3,7 @@ import { iconCandidates, isPublicHost } from "@/lib/site-icon";
 
 export const dynamic = "force-dynamic";
 
-const MONTH = 30 * 86_400, DAY = 86_400, MAX_BYTES = 300_000;
+const MONTH = 30 * 86_400, DAY = 86_400, HOUR = 3_600, MAX_BYTES = 300_000;
 type Icon = { bytes: ArrayBuffer; type: string };
 
 /** Cloudflare keeps each answer, so one company costs about one outside call a month. */
@@ -43,7 +43,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ dom
   const icon = isPublicHost(domain)
     ? await fromService(domain) || (domain.startsWith("www.") ? null : await fromService(`www.${domain}`)) || await fromSite(domain)
     : null;
-  if (!icon) return new Response(null, { status: 404, headers: { "Cache-Control": `public, max-age=${DAY}` } });
+  if (!icon) return new Response(null, { status: 404, headers: { "Cache-Control": `public, max-age=${HOUR}` } });
   return new Response(icon.bytes, { headers: {
     "Content-Type": icon.type, "Cache-Control": `public, max-age=${MONTH}`, "X-Content-Type-Options": "nosniff",
     // An SVG that someone opens on its own must not run code here.

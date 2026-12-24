@@ -68,6 +68,7 @@
   .hero-pop .hero-input { padding: 0 104px 0 18px; font-size: 17px; }
   .hero-pop .hero-go { padding: 0 15px; font-size: 16px; }
   .hero-pop .hero-chips .a-chip { padding: 0 9px; font-size: 14px; }
+  .hero-pop .hero-chips .a-mono { display: none; }
   .hero-pop .hero-chips { gap: 6px; margin-top: 14px; }
   .hero-pop .hero-drift { position: relative; inset: auto; display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
   .hero-pop .hero-agent { order: 3; margin: 24px 18px 34px; padding: 16px 16px 18px; }
