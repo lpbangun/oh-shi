@@ -19,7 +19,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
-import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
+import { ashbyOrganization } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
 import { openRolesLinks, rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
@@ -80,11 +80,10 @@ async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
 }
 
 /** Only for boards found by guessing the address; other finders follow a link from the company. */
-async function guessedBoardFits(raise: LookupRaise, domain: string, websiteUrl: string, board: NonNullable<ResolveResult["board"]>, fetcher: typeof fetch, driver: RobotsGuardedDriver) {
-  const [home, jobs] = await Promise.all([driver.get(websiteUrl), fetchCanonicalBoard(board.provider, board.boardId, fetcher)]);
+async function guessedBoardFits(domain: string, board: NonNullable<ResolveResult["board"]>, fetcher: typeof fetch) {
+  const jobs = await fetchCanonicalBoard(board.provider, board.boardId, fetcher);
   const organization = board.provider === "ashby" ? await ashbyOrganization(board.boardId, fetcher) : null;
-  const boardName = organization?.name || (board.provider === "greenhouse" ? await greenhouseBoardName(board.boardId, fetcher) : "") || "";
-  return guessedBoardIsCompany({ companyName: raise.company_name, siteDomain: domain, siteText: home.text, boardName, boardWebsite: organization?.website || null, jobTexts: jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`) });
+  return guessedBoardIsCompany({ siteDomain: domain, boardWebsite: organization?.website || null, jobTexts: jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`) });
 }
 
 type CareersRead = { url: string | null; roles: PageRole[]; text: string; error: string | null; listLinks: string[] };
@@ -226,7 +225,7 @@ async function main() {
     let refusedBoard: string | undefined;
     if (site.domain && site.websiteUrl) {
       result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
-      if (result.board && result.foundBy === "ats-slug" && !(await guessedBoardFits(raise, site.domain, site.websiteUrl, result.board, fetcher, driver).catch(() => false))) {
+      if (result.board && result.foundBy === "ats-slug" && !(await guessedBoardFits(site.domain, result.board, fetcher).catch(() => false))) {
         refusedBoard = `${result.board.provider}:${result.board.boardId}`;
         result.board = null;
       }

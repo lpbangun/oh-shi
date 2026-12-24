@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage } from "../lib/careers-page-roles";
-import { guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+import { onMainTopic, guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
@@ -142,11 +142,15 @@ test("the website a news raise already has wins over a namesake with weak proof"
   assert.equal(chooseSite([item("snag.app", ["story_links_site", "exact_domain"]), stored]).domain, "snag.app");
 });
 
-test("a guessed job board must point back to the company", () => {
-  const base = { companyName: "Newton Research, Inc.", siteDomain: "newton.ai", siteText: "Newton Research builds AI agents for marketing analytics", boardWebsite: null };
-  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", jobTexts: ["Newton, powered by Affle, is a platform for iOS app growth and marketing"] }), false);
-  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", jobTexts: ["Read more at https://newton.ai/about"] }), true);
-  assert.equal(guessedBoardIsCompany({ ...base, boardName: "Newton", boardWebsite: "https://www.newton.ai", jobTexts: [""] }), true);
+test("a guessed job board must name the company's own website", () => {
+  const fits = (siteDomain: string, jobText: string, boardWebsite: string | null = null) => guessedBoardIsCompany({ siteDomain, boardWebsite, jobTexts: [jobText] });
+  assert.equal(fits("newton.ai", "Newton, powered by Affle, is a platform for iOS app growth and marketing"), false);
+  assert.equal(fits("newton.ai", "Read more at https://newton.ai/about"), true);
+  assert.equal(fits("newton.ai", "", "https://www.newton.ai"), true);
+  // Same name and same kind of business, but another company: Manifest Cyber, Ora Clinical.
+  assert.equal(fits("manifest.sh", "Manifest is on a mission to secure the global software and AI supply chain. Our platform automates analysis"), false);
+  assert.equal(fits("ora.ai", "Ora guides clients. See www.oraclinical.com"), false);
+  assert.equal(fits("intelligems.ai", "Write to jobs@intelligems.io"), true);
 });
 
 test("product words inside a title do not hide a role", () => {
@@ -184,8 +188,9 @@ test("Earendil's page: roles with only a place and an email link, and only the U
   assert.deepEqual(jobs.map((job) => [job.title, job.location]), [["Developer Relations", "San Francisco"], ["Member of the Technical Staff", "Vienna, San Francisco, London"], ["MTS, Infrastructure", "Vienna, San Francisco"]]);
 });
 
-test("a guessed board with a longer name is another company", () => {
-  const words = "design strategy brands consumer packaging identity research growth creative teams";
-  assert.equal(guessedBoardIsCompany({ companyName: "Sterling", siteDomain: "sterlinglabs.co", siteText: words, boardName: "Sterling Brands", boardWebsite: null, jobTexts: [words] }), false);
-  assert.equal(guessedBoardIsCompany({ companyName: "Sterling, Inc.", siteDomain: "sterlinglabs.co", siteText: words, boardName: "Sterling", boardWebsite: null, jobTexts: [words] }), true);
+test("a one-word name needs the main topic of the stories, not only common software words", () => {
+  const stories = [{ title: "Nanos raises $8.6M to change medicine delivery for animals", url: "https://a.com", snippet: "Veterinary medicine for animals without injections, for customers and agents" },
+    { title: "Nanos: animals, medicine", url: "https://b.com", snippet: "A veterinary company for animals" }];
+  assert.equal(onMainTopic(stories, "Nanos", new Set(["agent", "customer", "personal", "software"])), false);
+  assert.equal(onMainTopic(stories, "Nanos", new Set(["animal", "medicine", "injection"])), true);
 });

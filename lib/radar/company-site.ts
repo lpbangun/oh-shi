@@ -155,6 +155,16 @@ export function storyKeywords(stories: SearchHit[], companyName: string, limit =
   return [...counts].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([word]) => word);
 }
 
+/**
+ * Two software companies always share six words ("agents", "customers"). For a
+ * one-word name the site must also use the words that the stories repeat: a site
+ * about AI agents is not the Nanos that makes "animal" and "medicine" products.
+ */
+export function onMainTopic(stories: SearchHit[], companyName: string, siteWords: Set<string>) {
+  const topic = storyKeywords(stories, companyName, 6);
+  return topic.filter((word) => siteWords.has(word)).length * 2 >= topic.length;
+}
+
 export type SiteFacts = { domain: string; html: string; text: string; from: SiteCandidate["from"] };
 
 /** The whole name ("trunk technologies"), not only its short form ("trunk"), appears in the text. */
@@ -197,7 +207,8 @@ export function siteProofs(raise: RaiseFacts, site: SiteFacts, stories: SearchHi
   const outside = stories.filter((story) => registrableDomain(hostOf(story.url)) !== site.domain).map((story) => `${story.title} ${story.snippet}`).join(" ");
   // A one-word name needs a closer match: every "Marc" and "Virt" is some company's name.
   const enough = base.length >= 2 ? 4 : 6;
-  if (outside && sharedBusinessWords(businessWords(outside, raise.companyName), businessWords(site.text.slice(0, 12_000), raise.companyName)).length >= enough) proofs.push("same_business");
+  const siteWords = businessWords(site.text.slice(0, 12_000), raise.companyName);
+  if (outside && sharedBusinessWords(businessWords(outside, raise.companyName), siteWords).length >= enough && (base.length >= 2 || onMainTopic(stories, raise.companyName, siteWords))) proofs.push("same_business");
   const whole = fullNameInText(site.text, raise.companyName) || label.includes(base.join(""));
   if (whole && base.length >= 2 && base.join("").length >= 10 && !isShortOrCommonName(raise.companyName)) proofs.push("unusual_name");
   if (label === base.join("")) proofs.push("exact_domain");
@@ -397,17 +408,16 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
 
 /**
  * A board found by guessing its address ("greenhouse:newton" for Newton
- * Research) can belong to another company with that name. The jobs must point
- * back: they name the company's website, or carry the same whole name and describe
- * the same business as the website.
+ * Research) can belong to another company with that name, also in the same field:
+ * greenhouse:manifest is Manifest Cyber, not the Manifest that raised. So the board
+ * or its jobs must name the company's website, or the same long name on another
+ * ending (intelligems.io for intelligems.ai).
  */
-export function guessedBoardIsCompany(input: { companyName: string; siteDomain: string; siteText: string; boardName: string; boardWebsite: string | null; jobTexts: string[] }) {
+export function guessedBoardIsCompany(input: { siteDomain: string; boardWebsite: string | null; jobTexts: string[] }) {
   const website = input.boardWebsite ? registrableDomain(hostOf(/^https?:/i.test(input.boardWebsite) ? input.boardWebsite : `https://${input.boardWebsite}`)) : "";
   if (website) return website === registrableDomain(input.siteDomain);
-  const jobs = input.jobTexts.join(" ");
-  if (jobs.toLowerCase().includes(input.siteDomain)) return true;
-  // "Sterling Brands" is not Sterling. A board with no public name must write the whole name in its jobs.
-  const plain = (value: string) => flat(shortName(value));
-  if (input.boardName ? plain(input.boardName) !== plain(input.companyName) : !fullNameInText(jobs, input.companyName)) return false;
-  return sharedBusinessWords(businessWords(jobs, input.companyName), businessWords(input.siteText, input.companyName)).length >= 6;
+  const jobs = input.jobTexts.join(" ").toLowerCase();
+  if (jobs.includes(input.siteDomain)) return true;
+  const label = input.siteDomain.split(".")[0];
+  return label.length >= 10 && new RegExp(`(?:^|[^a-z0-9-])${escape(label)}\\.[a-z]{2,}`).test(jobs);
 }
