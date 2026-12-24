@@ -1,10 +1,14 @@
-import { ensureDatabase, searchJobs } from "@/lib/data";
+import { ensureDatabase } from "@/lib/data";
+import { findFullJobs } from "@/lib/agent-answer";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
 import { parseJobSearch } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { stageWithYear } from "@/lib/stage-label";
-import { windowStartIso, type PostingRow, type PostingsPage } from "./postings-shared";
+import { placeOptions } from "@/lib/places";
+import { lastGood } from "./last-good";
+import { providerLabel } from "./company-page";
+import { isPostingsSort, windowStartIso, type CompanyOption, type PostingRow, type PostingsFacets, type PostingsPage } from "./postings-shared";
 
 /**
  * "New" means first_seen_at, the same column behind jobsAddedLast24Hours and
@@ -17,12 +21,12 @@ export async function getPostingsOverview(now = new Date()) {
   const nowIso = now.toISOString();
   const [families, companies, week, checked] = await Promise.all([
     env.DB.prepare(`SELECT role_family AS family, COUNT(*) AS n FROM jobs
-      WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?
+      WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?
       GROUP BY role_family ORDER BY n DESC, role_family ASC`).bind(since48, nowIso).all<{ family: string; n: number }>(),
     env.DB.prepare(`SELECT companies.name AS name, COUNT(*) AS n FROM jobs JOIN companies ON companies.id=jobs.company_id
-      WHERE jobs.status='verified_open' AND jobs.first_seen_at >= ? AND jobs.first_seen_at <= ?
+      WHERE jobs.status='verified_open' AND jobs.posting_kind='role' AND jobs.first_seen_at >= ? AND jobs.first_seen_at <= ?
       GROUP BY companies.id ORDER BY n DESC, companies.name ASC LIMIT 3`).bind(since48, nowIso).all<{ name: string; n: number }>(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?`)
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?`)
       .bind(since7, nowIso).first<{ n: number }>(),
     env.DB.prepare(`SELECT COALESCE(MAX(last_successful_at), (SELECT MAX(last_verified_at) FROM jobs)) AS at FROM company_sources WHERE enabled=1 AND discovery_status='active'`)
       .first<{ at: string | null }>(),
@@ -50,8 +54,20 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   if (params.get("pay") === "1") search.set("has_pay", "true");
-  const sort = params.get("sort") === "listed_oldest" ? "listed_oldest" : "listed";
-  search.set("sort", sort);
+  for (const name of ["location", "company", "sector", "stage", "min_pay"]) {
+    const value = params.get(name)?.trim();
+    if (value) search.set(name, value);
+  }
+  // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
+  // the open applications and role pools that the normal list leaves out.
+  search.set("posting_kind", params.get("kind") === "pitch" ? "pitch" : "role");
+  const status = params.get("status");
+  if (status === "closed") search.set("status", "verified_closed");
+  else if (status === "all") search.set("status", "all");
+  const posted = Number(params.get("posted"));
+  if (posted >= 1 && posted <= 3650) search.set("posted_since", windowStartIso(posted));
+  const sort = params.get("sort") || "";
+  search.set("sort", sort === "best" || (q && !sort) ? "newest_match" : isPostingsSort(sort) ? sort : "listed");
   const days = params.get("days") ? Math.min(3650, Math.max(1, Number(params.get("days")) || 0)) : defaults.days;
   if (days) search.set("new_since", windowStartIso(days));
   const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || defaults.limit));
@@ -59,11 +75,8 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   const page = Math.max(1, Number(params.get("page")) || 1);
   search.set("page", String(page));
   const parsed = parseJobSearch(search, { allowPage: true });
-  // A page past the end is an empty page, not an error.
-  const probe = await searchJobs({ ...parsed, offset: 0, limit: 1 });
-  if (parsed.offset >= probe.total) return { rows: [], total: probe.total, page, limit, nextPage: null };
-  const result = await searchJobs(parsed);
-  const rows: PostingRow[] = result.jobs.map((job) => ({
+  const found = await findFullJobs(parsed, { sentence: q || null, addCloseMeaning: false });
+  const rows: PostingRow[] = found.jobs.map(({ job, whyClose }) => ({
     id: job.id,
     title: job.title,
     company: job.company?.name || "",
@@ -74,6 +87,46 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     family: job.roleFamily,
     pay: job.compensation === PAY_UNKNOWN ? "" : job.compensation,
     firstSeenAt: job.firstSeenAt,
+    companySlug: job.company?.slug || "",
+    postedAt: job.publishedAt || null,
+    closedAt: job.status === "verified_closed" ? job.closedAt || job.lastSeenAt : null,
+    sourceUrl: job.canonicalUrl,
+    ...(whyClose ? { whyClose } : {}),
+    sourceName: job.provider === "structured" ? "Careers page" : providerLabel(job.provider || job.source),
   }));
-  return { rows, total: result.total, page, limit, nextPage: result.nextOffset === null ? null : page + 1 };
+  // What the reader set by hand is on the page already.
+  const read = q ? found.read.filter(({ name }) => !params.get(name)) : [];
+  const facts = [
+    found.noMatch || (read.length && read.map(({ label }) => label).join(", ")) || null,
+    ...found.warnings,
+    found.withoutPay ? found.withoutPay === 1 ? "1 more job fits but states no pay." : `${found.withoutPay.toLocaleString("en-US")} more jobs fit but state no pay.` : null,
+  ].filter(Boolean);
+  return {
+    rows, total: found.total, page, limit, nextPage: page * limit < found.reachable ? page + 1 : null,
+    understood: facts.length ? facts.map((fact) => fact!.replace(/\.$/, "")).join(". ") + (found.noMatch ? "." : "") : null,
+    read, noMatch: found.noMatch, withoutPay: found.withoutPay,
+  };
 }
+
+async function readPostingsFacets(): Promise<PostingsFacets> {
+  await ensureDatabase();
+  const [locations, companies] = await Promise.all([
+    env.DB.prepare(`SELECT location, COUNT(*) AS open FROM jobs WHERE status='verified_open' GROUP BY location`)
+      .all<{ location: string; open: number }>(),
+    env.DB.prepare(`SELECT c.slug, c.name, c.domain, c.sector, SUM(j.status='verified_open') AS open
+      FROM jobs j JOIN companies c ON c.id=j.company_id GROUP BY c.id ORDER BY open DESC, c.name COLLATE NOCASE ASC`)
+      .all<CompanyOption & { sector: string }>(),
+  ]);
+  const sectors = new Map<string, number>();
+  for (const row of companies.results) sectors.set(row.sector, (sectors.get(row.sector) || 0) + Number(row.open));
+  return {
+    places: placeOptions(locations.results),
+    companies: companies.results.map(({ slug, name, domain, open }) => ({ slug, name, domain, open: Number(open) })),
+    sectors: [...sectors].map(([sector, open]) => ({ sector, open })).filter((row) => row.open > 0)
+      // The unknown group goes last, whatever its size.
+      .sort((a, b) => Number(a.sector === "Other") - Number(b.sector === "Other") || b.open - a.open),
+  };
+}
+
+/** Choices for the place, company and category filters, with open-job counts; up to 5 minutes old. */
+export const getPostingsFacets = lastGood(readPostingsFacets, 5 * 60_000);

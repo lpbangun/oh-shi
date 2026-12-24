@@ -39,7 +39,14 @@ export type NormalizedJob = {
   employmentType: string;
   compensation: string;
   canonicalUrl: string;
+  /** When the employer first published the posting (earliest date the provider gives). */
   publishedAt: string | null;
+  /**
+   * When the provider last changed or re-sent the posting. Only set when the
+   * provider gives it apart from the publish date (Greenhouse updated_at).
+   * Job sites such as LinkedIn copy this date, so an old listing looks new.
+   */
+  updatedAt?: string | null;
   description: string;
   summary: string;
 };
@@ -243,7 +250,7 @@ export function detectAtsCandidatesFromHtml(html: string, baseUrl: string) {
 function normalized(input: {
   externalId: unknown; title: unknown; department?: unknown; location?: unknown;
   remote?: boolean | null; workplace?: unknown; employmentType?: unknown;
-  compensation?: unknown; url: unknown; publishedAt?: unknown; description?: unknown;
+  compensation?: unknown; url: unknown; publishedAt?: unknown; updatedAt?: unknown; description?: unknown;
   /** Posting text that states pay but is not part of the stored description. */
   payText?: unknown;
   country?: string;
@@ -274,6 +281,7 @@ function normalized(input: {
     ),
     canonicalUrl,
     publishedAt: iso(input.publishedAt),
+    ...(input.updatedAt !== undefined ? { updatedAt: iso(input.updatedAt) } : {}),
     description: normalizeCanonicalJobDescription(jobInput),
     summary: summarizeCanonicalJob(jobInput),
   };
@@ -357,7 +365,10 @@ export function normalizeGreenhouse(payload: unknown): NormalizedJob[] {
       // Many boards add a custom field such as "Workplace Type" or "Location Type".
       workplace: greenhouseWorkplace(metadata),
       compensation: text(object(job.pay_input_ranges).formatted_pay_range),
-      url: job.absolute_url, publishedAt: job.updated_at, description: job.content,
+      // first_published is the real first post date; updated_at moves on every
+      // edit or re-sync, and job sites show it as the "posted" date.
+      url: job.absolute_url, publishedAt: job.first_published || job.updated_at,
+      updatedAt: job.updated_at, description: job.content,
     });
     return result ? [result] : [];
   }));

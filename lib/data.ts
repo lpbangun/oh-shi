@@ -1,3 +1,7 @@
+import { POSTING_KIND_VERSION, postingKind } from "./posting-kind";
+import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedInAnchor, type LinkedInCard } from "./linkedin-dates";
+import { retryWhenOverloaded } from "./d1-retry";
+import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
@@ -18,7 +22,8 @@ import { fundingLeadEvidenceInput } from "./funding-discovery";
 import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
-import { buildJobSearchSql, JobSearchError, type JobSearchInput } from "./job-search";
+import { findPlaces } from "./places";
+import { buildJobSearchSql, JOBS_SEARCH_INDEX, JOBS_SEARCH_INDEX_NAME, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -65,7 +70,13 @@ const jobColumns = `
   jobs.snapshot_run_id as snapshotRunId,
   jobs.linkedin_presence_state as linkedInPresenceState,
   jobs.linkedin_evidence_url as linkedInEvidenceUrl,
-  jobs.linkedin_checked_at as linkedInCheckedAt, jobs.description, jobs.summary
+  jobs.linkedin_checked_at as linkedInCheckedAt, jobs.description, jobs.summary,
+  CASE WHEN jobs.requirements_version = 0 THEN 'not_checked'
+    ELSE COALESCE(jobs.visa_sponsorship, 'not_stated') END as visaSponsorship,
+  CASE WHEN jobs.requirements_version = 0 THEN 'not_checked'
+    ELSE COALESCE(jobs.work_eligibility, 'not_stated') END as workEligibility,
+  jobs.min_years as minYearsExperience,
+  jobs.posting_kind as postingKind
 `;
 
 /** Just what hiring scores read: no descriptions, so full-table reads stay small. */
@@ -515,6 +526,18 @@ async function initializeDatabase() {
     ["linkedin_evidence_url", "ALTER TABLE jobs ADD COLUMN linkedin_evidence_url TEXT"],
     ["linkedin_checked_at", "ALTER TABLE jobs ADD COLUMN linkedin_checked_at TEXT"],
     ["description", "ALTER TABLE jobs ADD COLUMN description TEXT"],
+    ["visa_sponsorship", "ALTER TABLE jobs ADD COLUMN visa_sponsorship TEXT"],
+    ["work_eligibility", "ALTER TABLE jobs ADD COLUMN work_eligibility TEXT"],
+    ["min_years", "ALTER TABLE jobs ADD COLUMN min_years REAL"],
+    [
+      "requirements_version",
+      "ALTER TABLE jobs ADD COLUMN requirements_version INTEGER NOT NULL DEFAULT 0",
+    ],
+    ["posting_kind", "ALTER TABLE jobs ADD COLUMN posting_kind TEXT NOT NULL DEFAULT 'role'"],
+    [
+      "posting_kind_version",
+      "ALTER TABLE jobs ADD COLUMN posting_kind_version INTEGER NOT NULL DEFAULT 0",
+    ],
     [
       "linkedin_presence_state",
       `ALTER TABLE jobs ADD COLUMN linkedin_presence_state TEXT NOT NULL DEFAULT 'unknown'
@@ -526,6 +549,11 @@ async function initializeDatabase() {
   for (const [column, statement] of jobProvenanceColumns) {
     if (!jobColumnNames.has(column)) await env.DB.prepare(statement).run();
   }
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS job_vectors (job_id TEXT PRIMARY KEY NOT NULL, source_key TEXT NOT NULL, vector TEXT NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_free_usage (day TEXT PRIMARY KEY NOT NULL, neurons REAL NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS old_job_links (old_id TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL, source_id TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, company_name TEXT NOT NULL, company_domain TEXT NOT NULL, url TEXT NOT NULL)"),
+  ]);
   const observationInfo = await env.DB.prepare("PRAGMA table_info(job_observations)")
     .all<{ name: string }>();
   if (!observationInfo.results.some((column) => column.name === "description")) {
@@ -827,11 +855,18 @@ async function prepareDatabase() {
   // replaces the hundreds of schema, backfill, and score-recalculation
   // statements that previously ran on every cold Worker. LIMIT 0 keeps the
   // schema checks read-only while SQLite still resolves every table and column.
+  // Every column or table that initializeDatabase adds must be named here:
+  // a missing one sends a live database through the idempotent bootstrap once,
+  // instead of failing the first query that reads it.
   try {
     const readiness = await env.DB.prepare(`SELECT
       EXISTS(SELECT 1 FROM companies LIMIT 1) as hasCompanies,
       EXISTS(SELECT sector FROM companies LIMIT 0) as companiesReady,
-      EXISTS(SELECT linkedin_presence_state, description FROM jobs LIMIT 0) as jobsReady,
+      EXISTS(SELECT linkedin_presence_state, description, visa_sponsorship, work_eligibility,
+        min_years, requirements_version, posting_kind, posting_kind_version FROM jobs LIMIT 0) as jobsReady,
+      EXISTS(SELECT job_id, source_key, vector FROM job_vectors LIMIT 0) as jobVectorsReady,
+      EXISTS(SELECT day, neurons FROM ai_free_usage LIMIT 0) as aiUsageReady,
+      EXISTS(SELECT old_id FROM old_job_links LIMIT 0) as oldLinksReady,
       EXISTS(SELECT normalized_canonical_url, description FROM job_observations LIMIT 0) as observationsReady,
       EXISTS(SELECT promoted_job_id FROM hiring_signals LIMIT 0) as signalsReady,
       EXISTS(SELECT run_id FROM hiring_signal_promotions LIMIT 0) as promotionsReady,
@@ -863,7 +898,9 @@ async function prepareDatabase() {
       // corrections when a new classifier is deployed (once per version, not
       // on every cold Worker, which read the whole companies table each time).
       await ensureRefreshScheduleSchema();
+      await ensureJobsSearchIndex();
       await backfillCompanySectorsOnce();
+      await backfillPostingKindsOnce();
       return;
     }
   } catch (error) {
@@ -874,6 +911,51 @@ async function prepareDatabase() {
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
   await ensureRefreshScheduleSchema();
+  await ensureJobsSearchIndex();
+  await backfillPostingKindsOnce();
+}
+
+// The older index without posting_kind (jobs_search_idx) is replaced, not kept
+// beside it: it is dropped whenever it is found, also if an older Worker made it
+// again after the new one was built. This code never creates it.
+async function ensureJobsSearchIndex() {
+  const found = new Set((await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type='index' AND name IN (?, 'jobs_search_idx')"
+  ).bind(JOBS_SEARCH_INDEX_NAME).all<{ name: string }>()).results.map((row) => row.name));
+  if (!found.has(JOBS_SEARCH_INDEX_NAME)) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  if (found.has("jobs_search_idx")) await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
+}
+
+/**
+ * Classify stored jobs once per POSTING_KIND_VERSION (lib/posting-kind.ts).
+ * Reads id and title only; writes only the rows that are not one real role,
+ * then one statement marks the rest. New and changed jobs are classified when
+ * the refresh stores them.
+ */
+async function backfillPostingKindsOnce() {
+  const key = "posting_kind_backfill";
+  let stored: string | null = null;
+  try {
+    stored = (await env.DB.prepare("SELECT value FROM app_meta WHERE key=?").bind(key)
+      .first<{ value: string }>())?.value ?? null;
+  } catch (error) {
+    if (!isMissingDatabaseSchema(error)) throw error;
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  }
+  if (stored === String(POSTING_KIND_VERSION)) return;
+  const rows = (await env.DB.prepare("SELECT id, title, posting_kind AS kind FROM jobs WHERE posting_kind_version < ?")
+    .bind(POSTING_KIND_VERSION).all<{ id: string; title: string; kind: string }>()).results;
+  const updates = rows.flatMap((row) => {
+    const kind = postingKind(row.title);
+    return kind === row.kind ? [] : [env.DB.prepare("UPDATE jobs SET posting_kind=? WHERE id=?").bind(kind, row.id)];
+  });
+  for (let index = 0; index < updates.length; index += 50) await env.DB.batch(updates.slice(index, index + 50));
+  await env.DB.batch([
+    env.DB.prepare("UPDATE jobs SET posting_kind_version=? WHERE posting_kind_version < ?")
+      .bind(POSTING_KIND_VERSION, POSTING_KIND_VERSION),
+    env.DB.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key, String(POSTING_KIND_VERSION)),
+  ]);
 }
 
 // Bump when normalizeSector changes so existing rows are reclassified once.
@@ -1195,27 +1277,43 @@ export async function completeRefreshRun<T>(
   }
 }
 
-export async function listCompanies(): Promise<Company[]> {
+/** All companies, or only those with these ids. */
+export async function listCompanies(ids?: string[]): Promise<Company[]> {
   await ensureDatabase();
+  const read = <T>(sql: (only: (column: string) => string) => string) => {
+    const statement = env.DB.prepare(sql((column) => ids ? `${column} IN (SELECT value FROM json_each(?))` : "1"));
+    return (ids ? statement.bind(JSON.stringify(ids)) : statement).all<T>();
+  };
   const [result, investors, providers, discovered, boardStatus] = await Promise.all([
-    env.DB.prepare(
-    `SELECT ${companyColumns} FROM companies ORDER BY hiring_score DESC, name ASC`
-    ).all<Company>(),
-    env.DB.prepare(`SELECT ci.company_id as companyId, i.name
+    read<Company>((only) => `SELECT ${companyColumns} FROM companies WHERE ${only("id")} ORDER BY hiring_score DESC, name ASC`),
+    read<{ companyId: string; name: string }>((only) => `SELECT ci.company_id as companyId, i.name
       FROM company_investors ci JOIN investor_sources i ON i.id=ci.investor_source_id
-      ORDER BY i.name`).all<{ companyId: string; name: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, provider FROM company_sources
-      WHERE enabled=1 ORDER BY provider`).all<{ companyId: string; provider: string }>(),
-    env.DB.prepare(`SELECT company_id as companyId, MIN(first_discovered_at) as firstDiscoveredAt
-      FROM company_sources GROUP BY company_id`).all<{ companyId: string; firstDiscoveredAt: string }>(),
-    companyDiscoveryStatuses(env.DB),
+      WHERE ${only("ci.company_id")} ORDER BY i.name`),
+    read<{ companyId: string; provider: string }>((only) => `SELECT company_id as companyId, provider FROM company_sources
+      WHERE enabled=1 AND ${only("company_id")} ORDER BY provider`),
+    read<{ companyId: string; firstDiscoveredAt: string }>((only) => `SELECT company_id as companyId,
+      MIN(first_discovered_at) as firstDiscoveredAt FROM company_sources WHERE ${only("company_id")} GROUP BY company_id`),
+    companyDiscoveryStatuses(env.DB, ids),
   ]);
+  // One pass over each list: a search per company took too long with thousands of companies.
+  const namesOf = (rows: Array<{ companyId: string; name: string }>) => {
+    const byCompany = new Map<string, string[]>();
+    for (const row of rows) {
+      const names = byCompany.get(row.companyId);
+      if (names) names.push(row.name);
+      else byCompany.set(row.companyId, [row.name]);
+    }
+    return byCompany;
+  };
+  const investorsOf = namesOf(investors.results);
+  const providersOf = namesOf(providers.results.map((row) => ({ companyId: row.companyId, name: row.provider })));
+  const discoveredAt = new Map(discovered.results.map((row) => [row.companyId, row.firstDiscoveredAt]));
   return result.results.map((company) => ({
     ...company,
     discoveryStatus: deriveDiscoveryStatus(boardStatus.byCompany.get(company.id) || []),
-    investors: investors.results.filter((item) => item.companyId === company.id).map((item) => item.name),
-    providers: providers.results.filter((item) => item.companyId === company.id).map((item) => item.provider),
-    firstDiscoveredAt: discovered.results.find((item) => item.companyId === company.id)?.firstDiscoveredAt || null,
+    investors: investorsOf.get(company.id) || [],
+    providers: providersOf.get(company.id) || [],
+    firstDiscoveredAt: discoveredAt.get(company.id) || null,
   }));
 }
 
@@ -1246,32 +1344,62 @@ export type JobSearchResult = {
   offset: number;
   limit: number;
   nextOffset: number | null;
+  /** Names in exclude_companies that match no company here. */
+  unknownExcludedCompanies: string[];
 };
 
 /** Execute the public browser/API job contract in D1, including the full count. */
-async function locationsInCountry(country: CountryFilter) {
+async function distinctLocations() {
   const rows = await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>();
-  return rows.results.map((row) => row.location)
-    .filter((location) => matchesCountryFilter(location, country));
+  return rows.results.map((row) => row.location);
+}
+
+async function readJobSearchPlan(input: JobSearchInput, columns: string) {
+  const country = input.country;
+  const places = findPlaces(input.location);
+  const [locations, companies] = await Promise.all([
+    country || places ? distinctLocations() : [],
+    input.excludeCompanies.length
+      ? env.DB.prepare("SELECT id, name, slug, domain FROM companies").all<Pick<Company, "id" | "name" | "slug" | "domain">>().then((rows) => rows.results)
+      : [],
+  ]);
+  const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
+  const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
+  const placeLocations = places ? locations.filter((location) => places.some((place) => place.pattern.test(location))) : null;
+  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids, placeLocations), excluded };
+}
+
+/** The SQL for a job search, with its country and excluded companies looked up. */
+export async function planJobSearch(input: JobSearchInput, columns: string) {
+  await ensureDatabase();
+  return readJobSearchPlan(input, columns);
+}
+
+/** How many jobs match, without reading any of them. */
+export async function countJobs(input: JobSearchInput) {
+  await ensureDatabase();
+  const plan = await readJobSearchPlan(input, "jobs.id");
+  return Number(await env.DB.prepare(plan.countSql).bind(...plan.bindings).first<number>("total") || 0);
 }
 
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
-  const plan = buildJobSearchSql(
-    input,
-    jobColumns,
-    input.country ? await locationsInCountry(input.country) : []
-  );
-  const [count, rows, companies] = await Promise.all([
-    env.DB.prepare(plan.countSql).bind(...plan.bindings).first<{ total: number }>(),
-    env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset).all<Job>(),
-    listCompanies(),
-  ]);
-  const total = Number(count?.total || 0);
+  const { excluded, ...plan } = await readJobSearchPlan(input, "jobs.id, COUNT(*) OVER () AS total");
+  const page = (await env.DB.prepare(plan.dataSql).bind(...plan.bindings, input.limit, input.offset)
+    .all<{ id: string; total: number }>()).results;
+  const total = page.length || !input.offset ? Number(page[0]?.total || 0) : await countJobs(input);
   if (input.offset > total && total > 0) {
     throw new JobSearchError("Requested job page is beyond the matching results.");
   }
-  const attached = attachCompaniesToJobs(rows.results, companies);
+  let attached: Job[] = [];
+  if (page.length) {
+    // Only the jobs of this page and their companies are read in full.
+    const rows = await env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(page.map((job) => job.id))).all<Job>();
+    const companies = await listCompanies([...new Set(rows.results.map((job) => job.companyId))]);
+    const byId = new Map(rows.results.map((job) => [job.id, job]));
+    attached = attachCompaniesToJobs(page.flatMap(({ id }) => byId.get(id) || []), companies);
+  }
   return {
     jobs: attached,
     total,
@@ -1279,6 +1407,7 @@ export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult
     offset: input.offset,
     limit: input.limit,
     nextOffset: input.offset + attached.length < total ? input.offset + attached.length : null,
+    unknownExcludedCompanies: excluded.unknown,
   };
 }
 
@@ -1314,7 +1443,7 @@ async function getHomepageCoverageMetrics(now: Date): Promise<HomepageCoverageMe
     (SELECT COUNT(DISTINCT company_id) FROM jobs WHERE status='verified_open') as activeCompanies,
     (SELECT COUNT(DISTINCT company_id) FROM company_sources
       WHERE discovery_status='active' AND first_discovered_at >= ?) as companiesAddedLast7Days,
-    (SELECT COUNT(*) FROM jobs WHERE status='verified_open'
+    (SELECT COUNT(*) FROM jobs WHERE status='verified_open' AND posting_kind='role'
       AND first_seen_at >= ? AND first_seen_at <= ?) as jobsAddedLast24Hours,
     (SELECT COUNT(*) FROM investor_sources WHERE enabled=1) as investorSourceCount,
     (SELECT COUNT(DISTINCT provider) FROM company_sources
@@ -1353,6 +1482,100 @@ function withDescriptionContract(job: Job): Job {
     market: jobMarket(job),
     summaryTruncated: description === null || job.summary.length < description.length,
   };
+}
+
+/**
+ * Bulk export, page by page: one D1 read of `pageSize` jobs at a time (keyset
+ * on id), each written out before the next is read. Building the whole file
+ * in memory (all jobs with descriptions, open and closed) exceeded the Worker
+ * resource limit (Cloudflare 1102) once the site passed ~10k stored jobs.
+ */
+export async function* exportJobPages(includeClosed = true, pageSize = 400) {
+  await ensureDatabase();
+  const companies = await listCompanies();
+  const companiesById = new Map(companies.map((company) => [company.id, company]));
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const statement = env.DB.prepare(
+      `SELECT ${jobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, pageSize);
+    const result = await retryWhenOverloaded(() => statement.all<Job>());
+    const rows = result.results;
+    if (!rows.length) return;
+    yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
+    if (rows.length < pageSize) return;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+/** Cheap validator for the export: changes when any job row changes. */
+export async function jobExportVersion() {
+  const { version } = await jobExportStats();
+  return version;
+}
+
+/** Row count and validator for the export, from one small read. */
+export async function jobExportStats() {
+  await ensureDatabase();
+  const row = await retryWhenOverloaded(() => env.DB.prepare(
+    "SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen, MAX(COALESCE(closed_at, '')) AS closed FROM jobs"
+  ).first<{ n: number; seen: string | null; closed: string | null }>());
+  const count = Number(row?.n || 0);
+  return { count, version: `${count}:${row?.seen || ""}:${row?.closed || ""}` };
+}
+
+/**
+ * The few job columns the intelligence views count and group by. A full read
+ * of every job with all columns was about 1.3 KB a row in D1 (69 MB at 51,000
+ * jobs on a local copy), above D1's result limit; these columns are about a
+ * quarter of that, and the read is split into keyset pages.
+ */
+const intelligenceJobColumns = `
+  jobs.id, jobs.company_id as companyId, jobs.provider, jobs.source, jobs.status, jobs.title,
+  jobs.role_family as roleFamily, jobs.location, jobs.remote_status as remoteStatus,
+  jobs.employment_type as employmentType, jobs.canonical_url as canonicalUrl,
+  jobs.first_seen_at as firstSeenAt, jobs.last_verified_at as lastVerifiedAt,
+  jobs.published_at as publishedAt, jobs.closed_at as closedAt
+`;
+const INTELLIGENCE_PAGE = 5_000;
+
+/**
+ * Every job with its company, without posting text and with only the columns
+ * the intelligence views use. Other Job fields are empty defaults.
+ */
+export async function listJobsWithoutText(includeClosed = false): Promise<Job[]> {
+  await ensureDatabase();
+  const companies = await listCompanies();
+  const rows: Job[] = [];
+  let after = "";
+  for (;;) {
+    const where = `WHERE jobs.id > ?${includeClosed ? "" : " AND jobs.status = 'verified_open'"}`;
+    const statement = env.DB.prepare(
+      `SELECT ${intelligenceJobColumns} FROM jobs ${where} ORDER BY jobs.id ASC LIMIT ?`
+    ).bind(after, INTELLIGENCE_PAGE);
+    const page = (await retryWhenOverloaded(() => statement.all<Job>())).results;
+    rows.push(...page);
+    if (page.length < INTELLIGENCE_PAGE) break;
+    after = page[page.length - 1].id;
+  }
+  rows.sort((left, right) => String(right.firstSeenAt).localeCompare(String(left.firstSeenAt)));
+  const defaults = {
+    externalId: "", sourceId: "", compensation: "", sourceUpdatedAt: null, rawUrl: "",
+    discoveryChannel: "", evidenceUrl: "", parserVersion: "", snapshotRunId: "",
+    linkedInPresenceState: "unknown", linkedInEvidenceUrl: null, linkedInCheckedAt: null,
+    summary: "", visaSponsorship: "not_checked", workEligibility: "not_checked", minYearsExperience: null,
+  };
+  const jobs = rows.map((job) => ({
+    ...defaults,
+    ...job,
+    description: null,
+    descriptionAvailable: false,
+    descriptionUrl: job.canonicalUrl,
+    market: jobMarket(job),
+    summaryTruncated: true,
+  })) as Job[];
+  return attachCompaniesToJobs(jobs, companies);
 }
 
 export async function listJobs(includeClosed = false): Promise<Job[]> {
@@ -1500,7 +1723,7 @@ export async function getCompanyById(id: string): Promise<Company | null> {
     .bind(id)
     .first<Company>();
   if (!company) return null;
-  const { byCompany } = await companyDiscoveryStatuses(env.DB);
+  const { byCompany } = await companyDiscoveryStatuses(env.DB, [company.id]);
   const boards = byCompany.get(company.id) || [];
   return { ...company, discoveryStatus: deriveDiscoveryStatus(boards), boards };
 }
@@ -1532,6 +1755,36 @@ export async function getJobById(id: string): Promise<Job | null> {
   return contracted;
 }
 
+/**
+ * Listing dates for one job, from data we already store: careers-page dates
+ * plus the matched LinkedIn card (weekly crawl). No paid call here.
+ */
+export async function getJobListingDates(job: Job) {
+  let linkedin: { postedOn: string | null; listedBy: string | null; url: string } | null = null;
+  const domain = job.company?.domain;
+  if (domain) {
+    try {
+      const cards = (await env.DB.prepare(`SELECT job_id AS jobId, title, location,
+        posted_on AS postedOn, url FROM linkedin_postings WHERE company_domain = ?
+        ORDER BY last_seen_at DESC LIMIT 200`).bind(domain).all<LinkedInCard>()).results || [];
+      const card = matchLinkedInCard(job, cards);
+      if (card) {
+        const anchors = (await env.DB.prepare(`SELECT job_id AS jobId, MIN(posted_on) AS postedOn
+          FROM linkedin_postings WHERE posted_on IS NOT NULL AND CAST(job_id AS INTEGER) >= CAST(? AS INTEGER)
+          GROUP BY job_id ORDER BY postedOn LIMIT 1`).bind(card.jobId).all<LinkedInAnchor>()).results || [];
+        linkedin = {
+          postedOn: card.postedOn,
+          listedBy: linkedInListedBy(card.jobId, [...LINKEDIN_ID_ANCHORS, ...anchors]),
+          url: card.url,
+        };
+      }
+    } catch {
+      // linkedin_postings exists only after the first radar run; dates then come from the careers page.
+    }
+  }
+  return listingDates({ ...job, linkedin });
+}
+
 export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {
   return {
     schema_version: "1.0",
@@ -1542,7 +1795,26 @@ export function apiEnvelope<T>(data: T, cursor = new Date().toISOString()) {
   };
 }
 
-export async function getCoverageMetrics(now = new Date()): Promise<CoverageMetrics> {
+// Coverage runs about 20 counting queries (some read ~36k rows each) and many
+// pages and agent tools ask for it. D1 statistics on 2026-12-23 showed these
+// counts run over 1,000 times a day and add to D1 overloads. One result per
+// Worker instance is shared for a minute; the numbers move only with refreshes.
+const COVERAGE_TTL_MS = 60_000;
+let coverageCache: { at: number; load: Promise<CoverageMetrics> } | null = null;
+
+export async function getCoverageMetrics(now?: Date): Promise<CoverageMetrics> {
+  if (now) return computeCoverageMetrics(now);
+  const at = Date.now();
+  if (coverageCache && at - coverageCache.at < COVERAGE_TTL_MS) return coverageCache.load;
+  const entry = { at, load: computeCoverageMetrics(new Date(at)) };
+  coverageCache = entry;
+  entry.load.catch(() => {
+    if (coverageCache === entry) coverageCache = null;
+  });
+  return entry.load;
+}
+
+async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
   await ensureDatabase();
   const nowIso = now.toISOString();
   const dayAgo = new Date(now.valueOf() - 86_400_000).toISOString();
@@ -1576,7 +1848,7 @@ export async function getCoverageMetrics(now = new Date()): Promise<CoverageMetr
       env.DB.prepare(`SELECT COUNT(DISTINCT company_id) as count FROM company_sources
         WHERE discovery_status='active' AND first_discovered_at >= ?`).bind(dayAgo).first<{ count: number }>(),
       env.DB.prepare(`SELECT COUNT(*) as count FROM jobs
-        WHERE status='verified_open' AND first_seen_at >= ? AND first_seen_at <= ?`)
+        WHERE status='verified_open' AND posting_kind='role' AND first_seen_at >= ? AND first_seen_at <= ?`)
         .bind(dayAgo, nowIso).first<{ count: number }>(),
       env.DB.prepare(`SELECT i.name, COUNT(DISTINCT ci.company_id) as count
         FROM investor_sources i LEFT JOIN company_investors ci ON ci.investor_source_id=i.id

@@ -1,0 +1,67 @@
+name: Raise lookup
+
+# Daily and free: for new Seed and Series A raises, finds the website with proof,
+# then the job board or careers page. It sends results to the site only when the
+# repository variable RAISE_LOOKUP_WRITE is "on"; without it, the run is a report.
+# The hour avoids the news search runs, which use the same free search key.
+on:
+  schedule:
+    - cron: "20 10 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Raises to look up (1-250; about 16 seconds each)
+        required: false
+        default: "100"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raise-lookup-daily
+  cancel-in-progress: false
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore the list of raises already looked up
+        uses: actions/cache/restore@v4
+        with:
+          path: .radar-cache/raise-lookup.json
+          key: raise-lookup-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: raise-lookup-
+      - name: Look up new raises
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
+          HEADLESS_CHANNEL: chrome
+          RAISE_LOOKUP_WRITE: ${{ vars.RAISE_LOOKUP_WRITE }}
+          LOOKUP_LIMIT: ${{ inputs.limit || '100' }}
+          LOOKUP_DEADLINE_MIN: "75"
+        run: pnpm exec tsx scripts/radar/raise-lookup.ts --daily
+      - name: Save the list of raises already looked up
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .radar-cache/raise-lookup.json
+          key: raise-lookup-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: raise-lookup
+          path: artifacts/raise-lookup/
+          if-no-files-found: ignore

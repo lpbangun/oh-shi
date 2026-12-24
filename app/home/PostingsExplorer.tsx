@@ -1,45 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { COUNTRY_OPTIONS, FAMILY_LABELS, postingsSearchParams, type PostingRow, type PostingsApiBody, type PostingsPage, type PostingsQuery } from "@/lib/home/postings-shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FilterCombo } from "@/app/components/FilterCombo";
+import {
+  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
+  type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
+} from "@/lib/home/postings-shared";
+import { PostingLogo } from "./PostingLogo";
 import { PostingRows } from "./PostingsRows";
 
 const LIMIT = 40;
+const NONE = readPostingsFilters(new URLSearchParams());
 
-export function PostingsExplorer({ initial, initialQuery }: { initial: PostingsPage; initialQuery: Omit<PostingsQuery, "page"> }) {
-  const [q, setQ] = useState(initialQuery.q);
-  const [family, setFamily] = useState(initialQuery.family);
-  const [country, setCountry] = useState(initialQuery.country);
-  const [remote, setRemote] = useState(initialQuery.remote);
-  const [pay, setPay] = useState(initialQuery.pay);
-  const [sort, setSort] = useState<PostingsQuery["sort"]>(initialQuery.sort);
+export function PostingsExplorer({ initial, initialFilters, facets }: { initial: PostingsPage; initialFilters: PostingsFilters; facets: PostingsFacets }) {
+  const [filters, setFilters] = useState(initialFilters);
   const [rows, setRows] = useState<PostingRow[]>(initial.rows);
   const [total, setTotal] = useState(initial.total);
+  const [understood, setUnderstood] = useState(initial.understood || null);
+  const [noMatch, setNoMatch] = useState(initial.noMatch || null);
   const [nextPage, setNextPage] = useState<number | null>(initial.nextPage);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const first = useRef(true);
+  const [error, setError] = useState(Boolean(initial.failed));
+  const [showFilters, setShowFilters] = useState(false);
+  const loaded = useRef(initial.failed ? "" : postingsHref(initialFilters));
+  // A page that came without its list asks once more after a short wait.
+  const firstWait = useRef(initial.failed ? 3000 : 0);
+  const typing = useRef(false);
   const loading = useRef(false);
   const gen = useRef(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
-  const state = useRef({ q, family, country, remote, pay, sort, nextPage });
-  useEffect(() => { state.current = { q, family, country, remote, pay, sort, nextPage }; });
+  const href = postingsHref(filters);
 
-  const load = useCallback(async (page: number, replace: boolean, ctrl?: AbortController) => {
-    const s = state.current;
+  const load = useCallback(async (wanted: PostingsFilters, page: number, ctrl?: AbortController) => {
     const g = ++gen.current;
     loading.current = true;
     setBusy(true);
     setError(false);
     try {
-      const params = postingsSearchParams({ q: s.q.trim(), family: s.family, country: s.country, remote: s.remote, pay: s.pay, sort: s.sort, page }, { limit: String(LIMIT) });
+      const params = postingsSearchParams({ ...wanted, q: wanted.q.trim(), page }, { limit: String(LIMIT) });
       const res = await fetch(`/api/v1/dashboard/postings?${params}`, { signal: ctrl?.signal });
       if (!res.ok) throw new Error(String(res.status));
       const body = (await res.json()) as PostingsApiBody;
       if (g !== gen.current) return;
-      setRows((prev) => (replace ? body.data : [...prev, ...body.data]));
+      setRows((prev) => (page === 1 ? body.data : [...prev, ...body.data]));
       setTotal(body.page.total);
+      setUnderstood(body.understood || null);
+      setNoMatch(body.no_match || null);
       setNextPage(body.page.next_page);
+      if (page === 1) loaded.current = postingsHref(wanted);
     } catch (e) {
       if ((e as Error).name === "AbortError" || g !== gen.current) return;
       setError(true);
@@ -48,72 +56,125 @@ export function PostingsExplorer({ initial, initialQuery }: { initial: PostingsP
     }
   }, []);
 
-  // Refetch on filter change and keep the URL in sync.
+  /** Each filter is a step for the Back button; the letters of one search are one step. */
+  const change = (patch: Partial<PostingsFilters>) => {
+    const next = { ...filters, ...patch };
+    // The first letter of a search changes the default order to "Best match", unless the reader chose one.
+    if ("q" in patch && filters.sort === defaultSort(filters.q)) next.sort = defaultSort(next.q);
+    const isTyping = "q" in patch;
+    const target = postingsHref(next);
+    if (target !== href) window.history[isTyping && typing.current ? "replaceState" : "pushState"](null, "", target);
+    typing.current = isTyping;
+    setFilters(next);
+  };
+
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    const u = new URLSearchParams();
-    if (q.trim()) u.set("q", q.trim());
-    if (family) u.set("family", family);
-    if (country) u.set("country", country);
-    if (remote) u.set("remote", "1");
-    if (pay) u.set("pay", "1");
-    if (sort !== "listed") u.set("sort", sort);
-    const qs = u.toString();
-    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+    const back = () => {
+      if (window.location.pathname !== "/postings") return;
+      typing.current = false;
+      setFilters(readPostingsFilters(new URLSearchParams(window.location.search)));
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  useEffect(() => {
+    if (href === loaded.current && !loading.current) return;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => { void load(1, true, ctrl); }, q ? 250 : 0);
+    const wait = typing.current ? 250 : firstWait.current;
+    const timer = setTimeout(() => { firstWait.current = 0; void load(filters, 1, ctrl); }, wait);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [q, family, country, remote, pay, sort, load]);
+    // href holds every filter value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [href, load]);
 
   // Infinite scroll; the Load more button below is the fallback.
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el || !nextPage || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver((entries) => {
-      const np = state.current.nextPage;
-      if (entries[0]?.isIntersecting && np && !loading.current) void load(np, false);
+      if (entries[0]?.isIntersecting && !loading.current && href === loaded.current) void load(filters, nextPage);
     }, { rootMargin: "400px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [load, nextPage, rows.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, nextPage, rows.length, href]);
+
+  const places = useMemo(() => facets.places.map((p) => ({ value: p.label, label: p.label, count: p.open })), [facets]);
+  const companies = useMemo(() => facets.companies.map((c) => ({
+    value: c.slug, label: c.name, count: c.open, icon: <PostingLogo domain={c.domain} name={c.name} />,
+  })), [facets]);
+  const sectors = useMemo(() => facets.sectors.map((s) => ({ value: s.sector, label: sectorLabel(s.sector), count: s.open })), [facets]);
+  const active = (["family", "location", "company", "sector", "country", "posted", "stage", "minPay", "status", "remote", "pay", "pitch"] as const).filter((name) => filters[name]).length;
+  const closed = filters.status === "closed";
 
   return (
     <div className="a-card po-card">
-      <div className="po-controls">
-        <input className="a-input po-search" type="search" placeholder="Role, company or city" aria-label="Search postings by role, company or city"
-          value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="po-top">
+        <input className="a-input" type="search" placeholder="Role, company or city" aria-label="Search postings by role, company or city"
+          value={filters.q} onChange={(e) => change({ q: e.target.value })} />
+        <button type="button" className="a-chip po-filter-toggle" aria-expanded={showFilters} aria-controls="po-filters" onClick={() => setShowFilters(!showFilters)}>
+          Filters{active ? ` (${active})` : ""}
+        </button>
+      </div>
+      <div id="po-filters" className={showFilters ? "po-filters is-open" : "po-filters"}>
+        <div className="po-fields">
+          <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
+          <FilterCombo label="Company" placeholder="Any company" value={filters.company} options={companies} onChange={(company) => change({ company })} />
+          <FilterCombo label="Company category" placeholder="Any category" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
+          <select className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} aria-label="Date posted" value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
+            {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select className={filters.status ? "a-input po-select is-set" : "a-input po-select"} aria-label="Open or closed" value={filters.status} onChange={(e) => change({ status: e.target.value })}>
+            {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
         <div className="po-chips" role="group" aria-label="Role family">
           {["", ...FAMILY_LABELS].map((f) => (
-            <button key={f || "all"} type="button" className="a-chip" aria-pressed={family === f} onClick={() => setFamily(f)}>{f || "All"}</button>
+            <button key={f || "all"} type="button" className="a-chip" aria-pressed={filters.family === f} onClick={() => change({ family: f })}>{f || "All roles"}</button>
           ))}
         </div>
-      </div>
-      <div className="po-controls">
-        <div className="po-chips" role="group" aria-label="Country">
-          {COUNTRY_OPTIONS.map(([value, label]) => (
-            <button key={value || "all"} type="button" className="a-chip" aria-pressed={country === value} onClick={() => setCountry(value)}>{label}</button>
-          ))}
+        <div className="po-controls">
+          <div className="po-chips" role="group" aria-label="Country">
+            {COUNTRY_OPTIONS.map(([value, label]) => (
+              <button key={value || "all"} type="button" className="a-chip" aria-pressed={filters.country === value} onClick={() => change({ country: value })}>{label}</button>
+            ))}
+          </div>
+          <span className="po-sep" aria-hidden="true" />
+          <button type="button" className="a-chip" aria-pressed={filters.remote} onClick={() => change({ remote: !filters.remote })}>Remote only</button>
+          <button type="button" className="a-chip" aria-pressed={filters.pay} onClick={() => change({ pay: !filters.pay })}>Shows pay</button>
+          <button type="button" className="a-chip" aria-pressed={filters.pitch} onClick={() => change({ pitch: !filters.pitch })}
+            title="Posts such as “General application” or “Create your own role”: no one role, you tell them what you want to do">Open to pitches</button>
         </div>
       </div>
-      <div className="po-controls">
-        <button type="button" className="a-chip" aria-pressed={remote} onClick={() => setRemote(!remote)}>Remote only</button>
-        <button type="button" className="a-chip" aria-pressed={pay} onClick={() => setPay(!pay)}>Shows pay</button>
-        <span className="a-mono a-muted" style={{ marginLeft: 6 }}>Sort</span>
-        <button type="button" className="a-chip" aria-pressed={sort === "listed"} onClick={() => setSort("listed")}>Newest listed</button>
-        <button type="button" className="a-chip" aria-pressed={sort === "listed_oldest"} onClick={() => setSort("listed_oldest")}>Oldest listed</button>
-        <span className="a-mono po-note" style={{ marginLeft: "auto", flex: "none", minWidth: 0 }} aria-live="polite" data-testid="postings-total">
-          {total.toLocaleString("en-US")} {total === 1 ? "posting" : "postings"}
+      <div className="po-bar">
+        <span className="po-count" aria-live="polite" data-testid="postings-total">
+          {error ? "The number of postings did not load"
+            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{filters.pitch
+              ? (total === 1 ? "open application" : "open applications")
+              : (total === 1 ? "posting" : "postings")}</>}
         </span>
+        {active || filters.q ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort === "best" ? NONE.sort : filters.sort })}>Clear all</button> : null}
+        <label className="po-sort">Sort
+          <select className="a-input po-select" value={filters.sort} onChange={(e) => change({ sort: e.target.value as PostingsSort })}>
+            {SORT_OPTIONS.filter(([value]) => value !== "best" || filters.q.trim()).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {filters.sort === "listed_oldest" ? <option value="listed_oldest">First on OH SHI</option> : null}
+          </select>
+        </label>
       </div>
+      {understood && filters.q.trim() ? <p className="po-read" data-testid="postings-understood">{noMatch ? understood : `We read “${filters.q.trim()}” as: ${understood}.`}</p> : null}
       <div className="po-list" aria-busy={busy}>
-        {error ? <p className="po-empty-list">Could not load postings. Try again in a moment.</p>
+        {error ? (
+          <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}
+            <button type="button" className="a-link po-reset" onClick={() => void load(filters, 1)}>Try again</button></p>
+        )
           : rows.length === 0 && !busy ? <p className="po-empty-list">No postings match those filters.</p>
-          : <PostingRows rows={rows} />}
+          : <PostingRows rows={rows} detail />}
       </div>
       <div className="po-sentinel" ref={sentinel} />
       {nextPage ? (
         <div className="po-more">
-          <button type="button" className="a-btn a-btn-ghost" disabled={busy} onClick={() => void load(nextPage, false)}>{busy ? "Loading" : "Load more"}</button>
+          <button type="button" className="a-btn a-btn-ghost" disabled={busy} onClick={() => void load(filters, nextPage)}>{busy ? "Loading" : "Load more"}</button>
         </div>
       ) : null}
     </div>

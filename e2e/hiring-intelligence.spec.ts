@@ -106,6 +106,17 @@ test.describe("design A home", () => {
   });
 });
 
+/** Phones keep the filters behind one button. */
+async function openFilters(page: Page) {
+  const toggle = page.getByRole("button", { name: /^Filters/ });
+  if (!(await toggle.isVisible())) return;
+  // Retried: a click that lands before hydration is a no-op.
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+}
+
 test.describe("postings", () => {
   test("search, family filter and the total agree with the API", async ({ page, request }) => {
     await page.goto("/postings");
@@ -116,6 +127,7 @@ test.describe("postings", () => {
     const api = await request.get("/api/v1/dashboard/postings?limit=1");
     expect(api.ok()).toBeTruthy();
 
+    await openFilters(page);
     const families = page.getByRole("group", { name: "Role family" });
     const chip = families.getByRole("button").nth(1);
     await expect(async () => {
@@ -123,7 +135,7 @@ test.describe("postings", () => {
       await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
     }).toPass();
     await expect(page).toHaveURL(/family=/);
-    await families.getByRole("button", { name: "All" }).click();
+    await families.getByRole("button", { name: "All roles" }).click();
 
     const search = page.getByLabel("Search postings by role, company or city");
     await search.fill("zzzz-no-such-role");
@@ -133,6 +145,7 @@ test.describe("postings", () => {
 
   test("the country filter matches the API total and marks each row", async ({ page, request }) => {
     await page.goto("/postings");
+    await openFilters(page);
     const countries = page.getByRole("group", { name: "Country" });
     for (const [label, value, mark] of [["Canada", "ca", /Canada/], ["US", "us", /US/]] as const) {
       const chip = countries.getByRole("button", { name: label, exact: true });
@@ -151,6 +164,7 @@ test.describe("postings", () => {
 
   test("the pay filter matches the API total and every row states pay", async ({ page, request }) => {
     await page.goto("/postings");
+    await openFilters(page);
     const chip = page.getByRole("button", { name: "Shows pay", exact: true });
     await expect(async () => {
       if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
@@ -160,6 +174,48 @@ test.describe("postings", () => {
     const body = await (await request.get("/api/v1/dashboard/postings?limit=40&pay=1")).json();
     expect(body.data.every((row: { pay: string }) => row.pay !== "")).toBe(true);
     await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+  });
+
+  test("place, company, date and closed filters agree with the API, and Back undoes them", async ({ page, request }) => {
+    const total = page.getByTestId("postings-total");
+    const expectTotal = async (query: string) => {
+      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&${query}`)).json();
+      await expect(total).toContainText(body.page.total.toLocaleString("en-US"));
+    };
+    await page.goto("/postings");
+    await openFilters(page);
+    const company = page.getByRole("combobox", { name: "Company", exact: true });
+    await expect(async () => {
+      await company.click();
+      await expect(company).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+    }).toPass();
+    await page.getByRole("listbox", { name: "Company", exact: true }).getByRole("option").first().click();
+    await expect(page).toHaveURL(/company=/);
+    const slug = new URL(page.url()).searchParams.get("company")!;
+    await expectTotal(`company=${slug}`);
+
+    await page.getByLabel("Open or closed").selectOption("closed");
+    await expect(page).toHaveURL(/status=closed/);
+    await expectTotal(`company=${slug}&status=closed`);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/status=closed/);
+    await expectTotal(`company=${slug}`);
+    await expect(page.getByLabel("Open or closed")).toHaveValue("");
+
+    await page.getByRole("button", { name: "Clear all" }).click();
+    await expect(page).toHaveURL(/\/postings$/);
+    const place = page.getByRole("combobox", { name: "Place" });
+    await place.fill("Toronto");
+    await place.press("Enter");
+    await page.getByLabel("Date posted").selectOption("30");
+    await expect(page).toHaveURL(/location=Toronto&posted=30/);
+    await expectTotal("location=Toronto&posted=30");
+  });
+
+  test("the page says how it read the search words", async ({ page }) => {
+    await page.goto("/postings?q=engineer+in+Toronto");
+    // The test data can hold no such job; then the page says that instead.
+    await expect(page.getByTestId("postings-understood")).toContainText(/engineer jobs, in Toronto|No match in Toronto for: engineer jobs/i);
   });
 
   test("a posting row opens its job page", async ({ page }) => {
@@ -186,5 +242,40 @@ test.describe("postings", () => {
     await companyLink.click();
     await expect(page).toHaveURL(/\/company\//);
     await expectNoHorizontalOverflow(page);
+  });
+});
+
+test.describe("companies", () => {
+  const openCounts = (page: Page) => page.locator(".ct-row .ct-open").evaluateAll((cells) =>
+    cells.map((cell) => Number(cell.textContent!.replace(/,/g, ""))));
+
+  test("the table sorts, filters and links to the jobs of a company", async ({ page }, testInfo) => {
+    await page.goto("/companies");
+    await expect(page.getByRole("heading", { level: 1, name: "Companies" })).toBeVisible();
+    const counts = await openCounts(page);
+    expect(counts.length).toBeGreaterThan(0);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
+
+    if (!isMobile(testInfo.project.name)) {
+      const header = page.getByRole("columnheader", { name: "Company" });
+      await header.getByRole("link").click();
+      await expect(page).toHaveURL(/sort=name/);
+      await expect(header).toHaveAttribute("aria-sort", "ascending");
+      const names = await page.locator(".ct-name").allTextContents();
+      expect(names).toEqual([...names].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)));
+    }
+
+    await page.goto("/companies?hiring=1");
+    const jobs = page.locator(".ct-open a").first();
+    const count = (await jobs.textContent())!;
+    await jobs.click();
+    await expect(page).toHaveURL(/\/postings\?company=/);
+    await expect(page.getByTestId("postings-total")).toContainText(count);
+  });
+
+  test("the page is accessible and fits the screen", async ({ page }) => {
+    await page.goto("/companies");
+    await expectNoHorizontalOverflow(page);
+    await expectNoSeriousAxeViolations(page);
   });
 });

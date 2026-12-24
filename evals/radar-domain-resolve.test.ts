@@ -162,3 +162,57 @@ test("attaching a domain updates the raise once and queues it idempotently", asy
   // The id matches lib/discovery.ts hashId("candidate", domain): FNV-1a over the domain.
   assert.match(discoveryCandidateId("acmerobotics.ai"), /^candidate_[0-9a-z]+$/);
 });
+
+test("homepage evidence: only with the switch on and only when the source has no reuse terms", async () => {
+  const { homepageEvidenceAllowed } = await import("../lib/radar/domain-resolve");
+  assert.equal(homepageEvidenceAllowed("news", "https://finsmes.com/x", undefined), false);
+  assert.equal(homepageEvidenceAllowed("news", "https://finsmes.com/x", "on"), true);
+  assert.equal(homepageEvidenceAllowed("news", "https://techcrunch.com/x", "on"), false);
+  assert.equal(homepageEvidenceAllowed("form_d", "https://www.sec.gov/x", "on"), false);
+});
+
+test("raisesWithDomainToQueue keeps recent US/Canada raises with a domain, one per domain", async () => {
+  const { raisesWithDomainToQueue } = await import("../lib/radar/domain-resolve");
+  const now = Date.parse("2026-12-22T00:00:00Z");
+  const base = { country: "US" as const, confidence: 90 };
+  const picked = raisesWithDomainToQueue([
+    { ...base, companyName: "Acme", companyDomain: "acme.com", announcedOn: "2026-12-20" },
+    { ...base, companyName: "Acme Inc", companyDomain: "acme.com", announcedOn: "2026-12-01" },
+    { ...base, companyName: "Old", companyDomain: "old.com", announcedOn: "2026-06-01" },
+    { ...base, companyName: "None", companyDomain: null, announcedOn: "2026-12-21" },
+    { ...base, companyName: "Low", companyDomain: "low.com", announcedOn: "2026-12-21", confidence: 40 },
+  ], { now });
+  assert.deepEqual(picked.map((raise) => raise.companyDomain), ["acme.com"]);
+});
+
+test("Ashby board website is a second path for a raise domain, only when the board names the company", async () => {
+  const { ashbyNameSlugs, ashbyWebsiteForName } = await import("../lib/radar/domain-resolve");
+  assert.deepEqual(ashbyNameSlugs("Acme Robotics, Inc."), ["acmerobotics", "acme-robotics"]);
+  assert.deepEqual(ashbyNameSlugs("Notion Labs Inc"), ["notionlabs", "notion-labs", "notion"]);
+  const orgs: Record<string, { name: string; website: string } | null> = {
+    notionlabs: null,
+    "notion-labs": null,
+    notion: { name: "Notion", website: "https://www.notion.so" },
+  };
+  const lookup = async (slug: string) => orgs[slug] ?? null;
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, lookup), "https://www.notion.so/");
+  const other = async () => ({ name: "Totally Different Co", website: "https://different.com" });
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, other), null);
+  const platform = async () => ({ name: "Notion", website: "https://www.linkedin.com/company/notion" });
+  assert.equal(await ashbyWebsiteForName("Notion Labs Inc", fetch, platform), null);
+});
+
+test("a one-word raise name gets no guessed domain, only an evidence domain", async () => {
+  const { resolveRaiseDomain } = await import("../lib/radar/domain-resolve");
+  const page = '<html><head><title>Sterling</title></head><body>Sterling</body></html>';
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return new Response(page, { status: 200, headers: { "content-type": "text/html" } });
+  }) as typeof fetch;
+  const guessed = await resolveRaiseDomain({ companyName: "Sterling Inc." }, fetcher);
+  assert.equal(guessed.domain, null);
+  assert.ok(guessed.tried.every((item) => item.reason === "one_word_name_needs_evidence"));
+  const evidenced = await resolveRaiseDomain({ companyName: "Sterling Inc.", evidence: ["https://www.sterlingbio.com/news"] }, fetcher);
+  assert.equal(evidenced.domain, "sterlingbio.com");
+});

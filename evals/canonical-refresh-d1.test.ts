@@ -86,6 +86,9 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
       linkedin_presence_state TEXT NOT NULL,
       linkedin_evidence_url TEXT,
       linkedin_checked_at TEXT,
+      visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
+      requirements_version INTEGER NOT NULL DEFAULT 0,
+      posting_kind TEXT NOT NULL DEFAULT 'role', posting_kind_version INTEGER NOT NULL DEFAULT 0,
       description TEXT,
       summary TEXT NOT NULL,
       CHECK(linkedin_presence_state='unknown' OR (
@@ -695,6 +698,9 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       parser_version TEXT NOT NULL, snapshot_run_id TEXT NOT NULL,
       linkedin_presence_state TEXT NOT NULL DEFAULT 'unknown',
       linkedin_evidence_url TEXT, linkedin_checked_at TEXT,
+      visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL,
+      requirements_version INTEGER NOT NULL DEFAULT 0,
+      posting_kind TEXT NOT NULL DEFAULT 'role', posting_kind_version INTEGER NOT NULL DEFAULT 0,
       description TEXT, summary TEXT NOT NULL
     )`),
     database.prepare(`CREATE TABLE changes (
@@ -745,7 +751,10 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
     "https://jobs.ashbyhq.com/integration-board", "2026-07-01T00:00:00.000Z"
   ).run();
 
-  const first = job("role-1");
+  const first = {
+    ...job("role-1"),
+    description: "We sponsor visas. Must be a U.S. person. 3+ years of engineering experience.",
+  };
   await persistCanonicalSource(
     database,
     source,
@@ -772,6 +781,11 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
     { description: first.description, summary: first.summary }
   );
   assert.deepEqual(
+    await database.prepare(`SELECT visa_sponsorship AS visa, work_eligibility AS eligibility,
+      min_years AS years, requirements_version AS version FROM jobs WHERE external_id='role-1'`).first(),
+    { visa: "offered", eligibility: "us_persons_only", years: 3, version: 1 }
+  );
+  assert.deepEqual(
     await database.prepare(
       `SELECT description, summary FROM job_observations WHERE external_id='role-1'`
     ).first(),
@@ -782,6 +796,27 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       `SELECT COUNT(*) AS count FROM changes WHERE change_type='job_updated'`
     ).first<{ count: number }>())?.count),
     0
+  );
+
+  // Listing dates: published_at keeps the earliest publish date we are given,
+  // source_updated_at keeps the latest update (what job sites show as "posted").
+  await persistCanonicalSource(database, source,
+    [{ ...first, publishedAt: "2026-03-01T00:00:00.000Z", updatedAt: "2026-09-15T00:00:00.000Z" }],
+    "2026-09-17T02:20:00.000Z", "listing-dates-earlier-publish");
+  await persistCanonicalSource(database, source,
+    [{ ...first, publishedAt: "2026-09-16T00:00:00.000Z" }],
+    "2026-09-17T02:40:00.000Z", "listing-dates-reset-publish");
+  assert.deepEqual(
+    await database.prepare(`SELECT published_at, source_updated_at FROM jobs WHERE external_id='role-1'`).first(),
+    { published_at: "2026-03-01T00:00:00.000Z", source_updated_at: "2026-09-16T00:00:00.000Z" }
+  );
+  assert.deepEqual(
+    await database.prepare(`SELECT published_at FROM job_observations WHERE external_id='role-1'`).first(),
+    { published_at: "2026-03-01T00:00:00.000Z" }
+  );
+  assert.deepEqual(
+    await database.prepare(`SELECT posting_kind AS kind, posting_kind_version AS version FROM jobs WHERE external_id='role-1'`).first(),
+    { kind: "role", version: 1 }
   );
 
   const secondarySource: CanonicalCompanySource = {

@@ -3,7 +3,7 @@ import {
   fetchCanonicalBoard,
   type AtsDetection,
 } from "./ats-adapters";
-import { activateDiscoveredCandidate, type Candidate } from "./discovery";
+import { activateDiscoveredCandidate, boardOwnedByOtherCompany, type Candidate } from "./discovery";
 import { discoveryPermissionSql } from "./discovery-policy";
 import { ensureDatabase } from "./data";
 import { HEADLESS_SCHEMA_STATEMENTS } from "./headless-schema-sql";
@@ -68,7 +68,7 @@ export type HeadlessResultInput = {
 type Outcome =
   | "no_candidate" | "no_board_found" | "ambiguous" | "activated"
   | "board_has_no_us_jobs" | "board_verification_failed"
-  | "structured_unverified" | "error";
+  | "structured_unverified" | "board_owned_elsewhere" | "error";
 
 const httpsUrls = (value: unknown, max: number) =>
   (Array.isArray(value) ? value : [])
@@ -148,6 +148,11 @@ export async function applyHeadlessResult(
         review_notes='Headless render found a canonical board with no US-eligible open roles.' WHERE id=?`)
         .bind(candidate.id).run();
       return "board_has_no_us_jobs";
+    }
+    const owner = await boardOwnedByOtherCompany(db, input.domain, found);
+    if (owner) {
+      await record(db, input.domain, now, "board_owned_elsewhere", { ...detail, detection: found, owner });
+      return "board_owned_elsewhere";
     }
     await activateDiscoveredCandidate(candidate, found, now);
     await record(db, input.domain, now, "activated", { ...detail, detection: found, jobs: board.jobs.length });

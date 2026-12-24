@@ -14,6 +14,8 @@
  * while not growing". LinkedIn counts lag by 1–3 months and net out
  * attrition, so growth understates hires; verdicts are signals with receipts.
  */
+import { isSingleRole } from "../posting-kind";
+
 
 const DAY = 86_400_000;
 
@@ -114,7 +116,9 @@ export function repostKey(title: string) {
 const isOpen = (status: string) => status === "open" || status === "verified_open";
 const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
 
-export function findReposts(jobs: RepostJob[], events: JobEvent[], now: Date, options: RepostOptions = {}) {
+export function findReposts(allJobs: RepostJob[], events: JobEvent[], now: Date, options: RepostOptions = {}) {
+  // "General application" and talent pools are reposted on purpose: never a repost finding.
+  const jobs = allJobs.filter((job) => isSingleRole(job.title));
   const windowDays = options.windowDays ?? 180;
   const maxGapDays = options.maxGapDays ?? 45;
   const blipDays = options.blipDays ?? 2;
@@ -196,7 +200,8 @@ const placeKey = (location: string | null | undefined) => (location || "").toLow
  *   it is still listed. Each earlier id pairs with at most one later id.
  * LinkedIn is crawled every few weeks, so "last seen" is coarse.
  */
-export function findLinkedInReposts(rows: LinkedInRepostRow[], now: Date, options: RepostOptions = {}): LinkedInRepost[] {
+export function findLinkedInReposts(allRows: LinkedInRepostRow[], now: Date, options: RepostOptions = {}): LinkedInRepost[] {
+  const rows = allRows.filter((row) => isSingleRole(row.title));
   const windowDays = options.windowDays ?? 180;
   const maxGapDays = options.maxGapDays ?? 45;
   const since = now.getTime() - windowDays * DAY;
@@ -244,7 +249,7 @@ export function checkCompany(input: {
   linkedinReposts?: LinkedInRepost[];
   now: Date;
 }): CompanyRepostCheck {
-  const open = input.jobs.filter((job) => isOpen(job.status));
+  const open = input.jobs.filter((job) => isOpen(job.status) && isSingleRole(job.title));
   const distinctOpenRoles = new Set(open.map((job) => repostKey(job.title))).size;
   const reposts = input.findings.length;
   const totalReposts = reposts + (input.linkedinReposts?.length || 0);

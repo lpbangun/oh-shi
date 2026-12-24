@@ -11,6 +11,7 @@
 import { registrableDomain } from "../domain-registry";
 import { boundedText, discardResponseBody, PublicWebSession } from "../public-web";
 import { inUsCanada, type RaiseRecord } from "./raises";
+import { ashbyOrganization } from "../ats-slug-probe";
 
 export const RESOLVER_USER_AGENT = "OH-SHI/1.0 radar-domain-resolver (+https://ohshi.work/about)";
 export const RESOLVE_TIMEOUT_MS = 8_000;
@@ -28,7 +29,7 @@ const GENERIC_WORDS = new Set([
 ]);
 
 /** Hosts that are never a startup's own site. */
-const NOT_COMPANY_HOST = /(?:^|\.)(?:sec\.gov|techcrunch\.com|crunchbase\.com|globenewswire\.com|prnewswire\.com|businesswire\.com|betakit\.com|finsmes\.com|alleywatch\.com|axios\.com|bloomberg\.com|reuters\.com|forbes\.com|venturebeat\.com|yahoo\.com|google\.com|linkedin\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|youtube\.com|medium\.com|substack\.com|wikipedia\.org|github\.com|apple\.com|godaddy\.com|wix\.com|squarespace\.com|t\.co|bit\.ly)$/i;
+export const NOT_COMPANY_HOST = /(?:^|\.)(?:sec\.gov|techcrunch\.com|crunchbase\.com|globenewswire\.com|prnewswire\.com|businesswire\.com|betakit\.com|finsmes\.com|alleywatch\.com|axios\.com|bloomberg\.com|reuters\.com|forbes\.com|venturebeat\.com|yahoo\.com|google\.com|linkedin\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|youtube\.com|medium\.com|substack\.com|wikipedia\.org|github\.com|apple\.com|godaddy\.com|wix\.com|squarespace\.com|t\.co|bit\.ly)$/i;
 
 /** Common parking / for-sale / placeholder page strings. */
 const PARKED_PATTERNS: RegExp[] = [
@@ -216,7 +217,14 @@ export async function resolveRaiseDomain(
   const candidates = candidateDomains(raise.companyName, raise.evidence || []).slice(0, options.maxCandidates ?? MAX_CANDIDATES);
   const tried: ResolveOutcome["tried"] = [];
   const session = new PublicWebSession(fetcher, options.userAgent || RESOLVER_USER_AGENT);
+  // A one-word name ("Sterling") matches many unrelated sites at <word>.com,
+  // so a guessed domain is not proof. Only evidence domains count for it.
+  const oneWord = nameTokens(raise.companyName).length === 1;
   for (const candidate of candidates) {
+    if (oneWord && !evidenceDomains.includes(candidate)) {
+      tried.push({ domain: candidate, reason: "one_word_name_needs_evidence" });
+      continue;
+    }
     let response: Response | null = null;
     try {
       response = await session.fetch(`https://${candidate}/`, 3);
@@ -236,6 +244,40 @@ export async function resolveRaiseDomain(
     }
   }
   return { domain: null, websiteUrl: null, method: null, tried };
+}
+
+/** Pure: the Ashby board slugs a company name most often uses ("Acme Robotics" -> acmerobotics, acme-robotics, acme). */
+export function ashbyNameSlugs(companyName: string) {
+  const { base, core } = distinctiveName(companyName);
+  const out = [base.join(""), base.join("-"), core.join("")].filter((slug) => slug.length >= 3 && slug.length <= 40);
+  return [...new Set(out)].slice(0, 3);
+}
+
+/**
+ * When no guessed domain works (notion.so, a .xyz, a renamed brand), the
+ * company's own Ashby board may name its website. Accepted only when the
+ * organization's name names the company; the caller still verifies the
+ * homepage. At most three small public requests, no cost.
+ */
+export async function ashbyWebsiteForName(
+  companyName: string,
+  fetcher: typeof fetch,
+  lookup: typeof ashbyOrganization = ashbyOrganization,
+): Promise<string | null> {
+  for (const slug of ashbyNameSlugs(companyName)) {
+    const organization = await lookup(slug, fetcher);
+    if (!organization?.website || !organization.name) continue;
+    if (!textNamesCompany(organization.name, companyName)) continue;
+    const website = /^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`;
+    try {
+      const host = new URL(website).hostname;
+      if (!host || NOT_COMPANY_HOST.test(host)) continue;
+      return `https://${host}/`;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /** Raises worth a lookup: no domain, US/Canada, confidence >= 70, newest first, one per company. */
@@ -271,4 +313,30 @@ export function discoveryCandidateId(domain: string) {
     hash = Math.imul(hash, 16777619);
   }
   return `candidate_${(hash >>> 0).toString(36)}`;
+}
+
+/**
+ * Raises that already carry a domain, worth (re)sending to discovery: US/Canada,
+ * confidence >= 70, announced within `days`, newest first, one per domain.
+ * The queue insert is idempotent, so a domain already queued is left as it is.
+ */
+export function raisesWithDomainToQueue<T extends Pick<RaiseRecord, "companyName" | "companyDomain" | "country" | "confidence" | "announcedOn">>(raises: T[], options: { limit?: number; minConfidence?: number; days?: number; now?: number } = {}) {
+  const { limit = 100, minConfidence = 70, days = 90, now = Date.now() } = options;
+  const since = new Date(now - days * 86_400_000).toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  return raises
+    .filter((raise) => Boolean(raise.companyDomain) && inUsCanada(raise) && Number(raise.confidence) >= minConfidence && raise.announcedOn >= since)
+    .sort((a, b) => b.announcedOn.localeCompare(a.announcedOn))
+    .filter((raise) => {
+      const key = String(raise.companyDomain).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit);
+}
+
+/** Pure: may this raise's domain go to discovery on homepage evidence alone? */
+export function homepageEvidenceAllowed(sourceKind: string, evidenceUrl: string, switchValue: string | undefined) {
+  return (switchValue || "").trim().toLowerCase() === "on" && !evidenceTerms(sourceKind, evidenceUrl);
 }

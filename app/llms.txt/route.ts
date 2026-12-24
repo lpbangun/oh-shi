@@ -6,6 +6,22 @@ export async function GET(request: Request) {
 
 OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a public source of startup hiring facts for humans and AI agents.
 
+## Connect an agent
+MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
+Claude: Customize > Connectors > Add custom connector, then paste that address.
+ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
+Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentication question)
+Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
+No MCP? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
+and change q. format=short gives 10 short records from the last 14 days, best match first; add
+posted_within_days=0 for any age, and offset=10 for the next ones. q takes a plain sentence ("sales
+jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how
+q was read. When no_match is present no job fits: say so to the person first; the jobs are then only
+the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds the full posting text.
+OH SHI does not know the person. It gives facts and links; it does not apply or contact people. Match jobs to them with what you know: search once per
+target role (or ask one question if you know nothing about them), and send their visa, citizenship, experience and
+excluded-company rules as filters (see "Visa, citizenship and experience" below).
+
 ## Freshness, sectors, and scoring
 Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
 Industry labels remain as sourced and are also normalized into a stable public sector
@@ -39,6 +55,8 @@ last 30 days; no events in that window is reported as flat.
 - Recent US/Canada raises (human page): ${origin}/raises
 - Recent raises (JSON, days/limit/offset): ${origin}/api/v1/raises
 - Hiring outlook trackers: ${origin}/api/v1/trackers?view=expected and ?company=<domain>
+  next_roles holds the 3 most probable types of role for new posts in 30 days, with tested percentages.
+  early_signal is a type with no open job, and it is weak evidence.
 
 Call the capabilities URL first. It lists every supported filter. Unknown filters,
 invalid values, and malformed cursors return HTTP 400 rather than silently returning
@@ -49,10 +67,12 @@ round-robin order across the browser, preferred API, and compatibility API.
 Job queries default to status=verified_open, execute in D1, and return page.total
 for the complete matching dataset. Supported job sorts are signal, title,
 title_desc, company, company_desc, sector, dept, loc, comp_low, comp_high,
-recent, and oldest; every order has a stable job-id tie-breaker.
+recent, oldest, listed, listed_oldest, posted_oldest, newest_match (best match, then newest), and posted (newest employer posting date first); every order has a stable job-id tie-breaker.
 The q parameter also accepts deterministic natural-language job requests. It can
-resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
-phrases, locations, and relative date phrases such as "this week". Resolved values
+match job titles ("or" separates them), resolve role aliases, remote/hybrid/on-site arrangements, employment types, company
+phrases, company stage, locations, and relative date phrases such as "posted in the last 7 days".
+posted_since filters on the employer's posting date; new_since filters on the day OH SHI first
+saw the job, which is later for a newly added board. Resolved values
 are returned in applied_filters. Explicit filters override values inferred from q.
 Canonical employment_type values are Full time, Part time, Contract, Temporary, and
 Internship; common aliases such as full-time, contractor, temp, and intern are accepted.
@@ -64,8 +84,28 @@ Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
 remote (no country given), or other. Filter with country=us, country=ca, or
 country=not_stated; a job open in both countries matches us and ca.
 Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
-never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
+never estimated; "See posting" means the posting states none). Each job has postingKind: role (one
+real opening), open_application ("General application", "Create your own role": no role named, the
+person pitches what they want to do) or role_pool (a standing pool for one role or team, such as
+"Software Engineer - Future Openings"). Filter with posting_kind=role, open_application, role_pool or
+pitch (both of the last two). Long-open, repost and new-job counts use real roles only.
+Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
+
+## Visa, citizenship and experience
+Simple rules read these facts from the posting text. Each job has visaSponsorship (offered,
+limited, not_offered, not_stated), workEligibility (us_citizens_only, us_persons_only,
+us_persons_or_licence, not_stated) and minYearsExperience (null = not stated). not_checked
+means the text was not read yet. Most postings say nothing about visas: not_stated is not
+a "no". These filters keep not-stated jobs: hide_no_sponsorship=true, hide_us_persons_only=true
+and max_years=3. visa=offered keeps only postings that promise sponsorship. Send
+exclude_companies=acme,example.com with each request to leave companies out; the list is not
+stored, and names that match no company come back in unknown_excluded_companies.
+Read the posting before you apply: the rules can miss an unusual sentence.
+MCP and format=short answers also give company_past_h1b, from US Labor Department and immigration
+agency records: how many H-1B petitions were approved for the company (new and renewed) and the
+latest US fiscal year (it ends on 30 September). It is about the company, not the job, and it is
+no promise. "no record found" is not a "no": a company can be new, or use another legal name.
 
 Alarm testing: /api/v1/pipeline lists canary boards checked every run and a
 deliberately broken test canary (greenhouse:ohshi-test-canary-broken). An operator

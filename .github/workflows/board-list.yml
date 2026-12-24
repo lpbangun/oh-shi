@@ -1,0 +1,61 @@
+name: Board list
+
+# Keeps the OH SHI board list up to date: which public company job boards
+# exist, who named them, and what each one answered when we asked it. Free: it
+# reads open lists and the public JSON feeds of Ashby, Greenhouse and Lever.
+# It writes no data to the site. The result is one commit on the branch
+# "board-list-data", replaced on each run so that the repository stays small.
+on:
+  schedule:
+    - cron: "10 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: board-list
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Get the last board list
+        run: |
+          mkdir -p out
+          if git ls-remote --exit-code origin refs/heads/board-list-data; then
+            git fetch --depth 1 origin board-list-data
+            git archive FETCH_HEAD | tar -x -C out
+          else
+            cp data/board-index/* out/
+          fi
+      - name: Get the open lists
+        run: |
+          mkdir -p lists
+          git clone --quiet --depth 1 https://github.com/storesignalhq/ats-job-boards lists/storesignal
+          git clone --quiet --depth 1 https://github.com/veresk06/open-ats-feed lists/open-ats-feed
+          git clone --quiet --depth 1 https://github.com/kalil0321/ats-scrapers lists/stapply
+          git clone --quiet --depth 1 https://github.com/mrvishal2k2/ats-job-hunter lists/ats-job-hunter
+          git clone --quiet --depth 1 https://github.com/yc-oss/api lists/yc
+      - name: Check the boards that are due
+        run: pnpm exec tsx scripts/sources/board-list.ts out --lists lists --startups lists/yc/companies/all.json --old-links data/old-job-links.jsonl.gz --live "${{ vars.OH_SHI_BASE_URL }}"
+      - name: Save the list
+        working-directory: out
+        run: |
+          git init --quiet --initial-branch board-list-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit --quiet -m "Board list $(date -u +%F)"
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" board-list-data

@@ -19,7 +19,7 @@ with cron.
 | `profiles` | Reads company homepages for X and LinkedIn links | daily 12:15 (`all-free`) | none |
 | `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
 | `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
-| `trackers` | Expected window, predicted roles, ghost score | daily 12:15 | LLM for unmatched job titles, cached |
+| `trackers` | Expected window, next roles, ghost score; freezes and scores the next-role forecasts | daily 12:15 | none |
 | `free-check` | Free raise confirmation (SEC Form D, Google News, company site) and public LinkedIn headcount, with a reliability ledger | daily 14:30 | none; paid Aviato / Blitz per item only if their switches are on (see "Free checks first") |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
@@ -45,6 +45,7 @@ commit them or paste them into chat.
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
 | `PAID_MONTHLY_CAP_USD` | variable | Optional, default 5. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
 | `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount and HQ lookup), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
+| `LINKEDIN_DATES` | variable | `off` stops the weekly LinkedIn search for Ashby companies (listing dates: "first listed" and "shown as new"). Default on, up to `LINKEDIN_DATES_PER_RUN` (15) companies a week, about $0.03 a month, inside the `linkedin-jobs` cap of $0.45 |
 | `TREG_MONTHLY_CAP_USD` | variable | Optional, default 2; `0` stops Treg |
 | `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
@@ -82,6 +83,18 @@ Feeds fail one at a time. A broken or empty feed is a warning on the run page (a
 
 Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmation stops when the cap is reached. Its own cap is $1 a month.
 
+## From a raise to open roles
+
+`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) looks up raises in the US and Canada, or with no stated country: Seed and Series A first, then later rounds, no pre-seed. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
+
+1. **Website** (`lib/radar/company-site.ts`). A name match is not proof. The site must name the company, and a fact from the raise must agree with it: the funding story links the site, the Form D phone or a named person is on it, the site reports the round, or two weaker facts agree (place, business, unusual name). Two equal candidates give no answer.
+2. **Job board or careers page.** The free finders in `lib/sources` look for a known job system. If there is none, `lib/careers-page-roles.ts` reads the roles on the plain careers page. A role needs a title and its own apply link.
+3. **Send.** `RAISE_LOOKUP_WRITE=on` (repository variable, off by default) sends the website to `raise-domains` and the board or page to `headless-results`. The Worker reads the board or page again before it publishes. A role from a plain page needs a stated US or Canada place and a description.
+
+The run never replaces a website that a raise already has. It prints a `CHECK` line when the proof points to a different site. A raise with no result is read again after 14 days, five times at most.
+
+`raise-lookup-measure.yml` runs the same code on saved samples (`data/raise-lookup/`, set names in `set.txt`; `none` reads nothing) and prints each result with its proof. It writes nothing. Search has a limit of 500 an hour, shared with news search: run one lookup at a time.
+
 ## Trackers
 
 
@@ -92,8 +105,14 @@ Spend goes through the same Treg ledger and `TREG_MONTHLY_CAP_USD`, so confirmat
   accumulates). Output: start, likely and end dates (p25, median, p75), the
   basis, sample size and confidence. Status is `hiring`, `expected`, `quiet`
   (window passed, no posting) or `no_recent_raise`.
-- **Predicted roles.** Role mix opened in the 120 days after comparable
-  raises, at the most specific level with at least 10 observations.
+- **Next roles.** The 3 roles with the highest chance of a new post in 30 days,
+  plus `early_signal`: the most probable role with no open job (weak evidence).
+  A logistic regression over the company's own board (`lib/radar/next-roles.ts`),
+  for Ashby boards only. `scripts/radar/next-role-fit.ts` tests it on past
+  periods, then writes the parameters with `--write`. It is free. The test of
+  22 December 2026 gave 66% for one of 3 correct, against 63% for the 3 most
+  common roles. The first run of each week stores all probabilities in
+  `next_role_forecasts`. Rows never change, and the job scores them after 30 days.
 - **Ghost.** Neutral posting-health score from 0 (fresh) to 100, with receipts:
   share open over 60 and 90 days, reposts within 30 days (board reposts plus LinkedIn reposts, with job ids, urls and dates), days since the last
   new role, and openings against headcount growth. Needs 3 or more open roles.

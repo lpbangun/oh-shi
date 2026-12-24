@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { companyMeta } from "@/lib/page-meta";
 import { env } from "cloudflare:workers";
 import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyOutlook } from "@/lib/raises-view";
 import "../../home/raises.css";
@@ -8,7 +10,10 @@ import { countryMark } from "@/lib/job-normalization";
 import { companyScoreReceipts } from "@/lib/hiring-score";
 import { stageWithYear } from "@/lib/stage-label";
 import { isBoardTracked } from "@/lib/tracked-boards";
+import { afterRaise } from "@/lib/radar/after-raise";
+import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
+import { postingKind } from "@/lib/posting-kind";
 import "../../home/longopen.css";
 import { LongOpenLogo } from "../../home/LongOpenLogo";
 import { ageSplit, getCompanySource, providerLabel } from "@/lib/home/company-page";
@@ -18,6 +23,11 @@ import { shortDate } from "@/lib/home/long-open";
 export const dynamic = "force-dynamic";
 
 const nf = new Intl.NumberFormat("en-US");
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const company = await getCompanyBySlug((await params).slug).catch(() => null);
+  return company ? companyMeta(company) : { title: "Company | OH SHI", robots: { index: false } };
+}
 
 export default async function CompanyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -29,15 +39,19 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
     getCompanySource(company.id).catch(() => null),
   ]);
   const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
+  // "General application" and talent pools are not one opening: they get their own section.
+  const kindOf = (job: (typeof jobs)[number]) => job.postingKind ?? postingKind(job.title);
+  const pitches = jobs.filter((job) => job.status === "verified_open" && kindOf(job) !== "role");
+  const roleJobs = jobs.filter((job) => kindOf(job) === "role");
   const receipts = companyScoreReceipts(
     company,
-    jobs,
+    roleJobs,
     changes,
     new Date().toISOString(),
     isBoardTracked(company.id)
   );
-  const openJobs = jobs.filter((job) => job.status === "verified_open");
-  const closedJobs = jobs.filter((job) => job.status !== "verified_open");
+  const openJobs = roleJobs.filter((job) => job.status === "verified_open");
+  const closedJobs = roleJobs.filter((job) => job.status !== "verified_open");
   const split = ageSplit(openJobs);
   // The round on a Form D raise is only estimated from its amount, so it never
   // replaces a round that a source states.
@@ -59,7 +73,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   return (
     <main className="a-company">
       <div className="a-wrap co-wrap">
-        <Link href="/" className="a-link co-back">Back to all companies</Link>
+        <Link href="/companies" className="a-link co-back">Back to all companies</Link>
         <header className="co-head" aria-labelledby="company-name">
           <LongOpenLogo domain={company.domain} name={company.name} size={64} />
           <div className="co-head-copy">
@@ -109,6 +123,16 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             ) : null}
             {openJobs.length === 0 && <p className="a-small">No U.S.-eligible jobs are currently verified open. This company remains on signal watch.</p>}
           </div>
+          {pitches.length ? (
+            <>
+              <h3 className="co-closed-h a-mono a-muted">Open to pitches ({pitches.length})</h3>
+              <p className="a-small">
+                {company.name} invites people to apply without a listed role. Tell them what you want to do.
+                These posts are not counted as open roles, and their age is not counted as a long-open role.
+              </p>
+              <div className="co-list">{pitches.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
+            </>
+          ) : null}
           {closedJobs.length ? (
             <>
               <h3 className="co-closed-h a-mono a-muted">Closed ({closedJobs.length})</h3>
@@ -185,12 +209,51 @@ const POSTING_SUMMARY: Record<string, string> = {
 };
 const CONFIDENCE_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High" };
 
+const longDate = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+const compared = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function NextRoles({ forecast }: { forecast: NextRolesForecast }) {
+  const early = forecast.early_signal;
+  return (
+    <div className="a-card rb-ocard is-wide nr">
+      <div className="nr-head">
+        <h3 className="a-h3">Most probable next types of role</h3>
+        <span className="a-mono a-muted">new posts by {longDate(forecast.period!.to)}</span>
+      </div>
+      <ol className="nr-list">
+        {forecast.roles.map((item) => (
+          <li key={item.role} className="nr-row">
+            <span className="a-num nr-pct">{item.percent}</span>
+            <div>
+              <b className="nr-role">{item.role}</b>
+              {item.examples ? <p className="a-small">For example: {item.examples}</p> : null}
+              <p>{item.reason}</p>
+            </div>
+            <span className="nr-typical">{compared(item.compared_with_typical)}</span>
+          </li>
+        ))}
+      </ol>
+      {early ? (
+        <div className="nr-early">
+          <span className="a-pill">Early signal, weak evidence</span>
+          {forecast.roles.some((item) => item.role === early.role)
+            ? <p><b>{early.role}</b>, in the list above, has no open job at this company yet.</p>
+            : <p><b>{early.role}</b>: {early.percent}. {early.reason} {compared(early.compared_with_typical)}.</p>}
+        </div>
+      ) : null}
+      <p className="a-small">{forecast.note} <Link href="/how-it-works#next-roles">How we test this</Link></p>
+    </div>
+  );
+}
+
 function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
-  const { raise, expected, roles, posting } = outlook;
+  const { raise, expected, nextRoles, posting } = outlook;
   const window = expected?.window;
   const hasExpected = Boolean(expected && expected.status !== "no_recent_raise" && (window || expected.status === "hiring"));
   const hasPosting = Boolean(posting && posting.receipts?.length);
-  if (!raise && !hasExpected && !roles && !hasPosting) return null;
+  const hasForecast = nextRoles?.status === "forecast";
+  const similar = afterRaise(raise, new Date());
+  if (!raise && !hasExpected && !hasForecast && !hasPosting) return null;
   return (
     <section className="rb-outlook" aria-labelledby="hiring-outlook-heading">
       <div className="rb-outlook-head">
@@ -198,6 +261,7 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
         {outlook.computedAt ? <span className="a-mono a-muted">Computed {outlook.computedAt.slice(0, 10)}</span> : null}
       </div>
       <div className="rb-outlook-grid">
+        {hasForecast ? <NextRoles forecast={nextRoles!} /> : null}
         {raise ? (
           <div className="a-card rb-ocard">
             <span className="a-mono rb-k">{raise.roundInferred ? "Latest SEC filing" : "Latest raise"}</span>
@@ -207,6 +271,15 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
               {raise.confirmed ? " · confirmed" : ""}
               {" "}<a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
             </p>
+          </div>
+        ) : null}
+        {raise && similar ? (
+          <div className="a-card rb-ocard">
+            <span className="a-mono rb-k">Usual after a {roundLabel(raise.roundType)} raise</span>
+            <ul>
+              {similar.posted.map(([role, companies]) => <li key={role}><b>{role}</b>: {companies} of {similar.companies} companies</li>)}
+            </ul>
+            <p className="a-small">Types of role that other startups posted in the 30 days after this round. Small sample. This is not a forecast for this company.</p>
           </div>
         ) : null}
         {hasExpected && expected ? (
@@ -220,15 +293,6 @@ function HiringOutlook({ outlook }: { outlook: CompanyOutlook }) {
                   : `Likely posts between ${window?.start} and ${window?.end}.`}
             </p>
             <p className="a-small">Basis: {expected.basis || "n/a"} (n={expected.sampleSize}) · Confidence {CONFIDENCE_LABEL[expected.confidence] || expected.confidence}</p>
-          </div>
-        ) : null}
-        {roles ? (
-          <div className="a-card rb-ocard">
-            <span className="a-mono rb-k">Predicted top roles</span>
-            <ul className="rb-chips">
-              {roles.roles.map((item) => <li key={item.role} className="a-pill">{item.role} ({Math.round(item.share * 100)}%)</li>)}
-            </ul>
-            <p className="a-small">Basis: {roles.basis} (n={roles.sampleSize})</p>
           </div>
         ) : null}
         {hasPosting && posting ? (

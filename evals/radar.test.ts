@@ -10,8 +10,7 @@ import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJs
 import { memorySpendLedger, totalCapFromEnv } from "../lib/radar/spend";
 import { openRunLedger } from "../scripts/radar/ledger";
 import { TregBudgetExceeded, tregCall, tregConfigFromEnv } from "../lib/radar/treg";
-import { buildTimingModel, expectedTracker, ghostTracker, predictRoles } from "../lib/radar/trackers";
-import { classifyTitles, roleFromTitle } from "../lib/radar/roles";
+import { buildTimingModel, expectedTracker, ghostTracker } from "../lib/radar/trackers";
 import { RADAR_SCHEMA_STATEMENTS } from "../lib/radar/schema-sql";
 import { listRecentRaises, monthSpend, persistRaises, persistTrackers, readTracker, recordSpend, listTrackers } from "../lib/radar/store";
 
@@ -259,24 +258,6 @@ test("Expected tracker shrinks sparse groups toward round priors and labels its 
   const hiring = expectedTracker({ raise: { announcedOn: "2026-12-01", roundType: "seed" }, industry: "x", firstPostingAfterRaise: "2026-12-05", now, model: empty });
   assert.equal(hiring.status, "hiring");
   assert.equal(expectedTracker({ raise: null, industry: "x", firstPostingAfterRaise: null, now, model: empty }).status, "no_recent_raise");
-});
-
-test("role prediction uses the most specific group with enough data", async () => {
-  assert.equal(roleFromTitle("Founding Engineer (Full-stack)"), "Founding engineer");
-  assert.equal(roleFromTitle("Senior Account Executive"), "Account executive");
-  assert.equal(roleFromTitle("Head of Vibes"), null);
-  const rows = [
-    ...Array.from({ length: 6 }, () => ({ industry: "Fintech", roundType: "seed" as const, role: "Founding engineer" as const })),
-    ...Array.from({ length: 4 }, () => ({ industry: "Fintech", roundType: "seed" as const, role: "Product designer" as const })),
-    ...Array.from({ length: 20 }, () => ({ industry: "Health", roundType: "series_b" as const, role: "Account executive" as const })),
-  ];
-  const fintech = predictRoles(rows, "Fintech", "seed");
-  assert.equal(fintech.basis, "industry+round");
-  assert.deepEqual(fintech.roles.map((item) => item.role), ["Founding engineer", "Product designer"]);
-  assert.equal(predictRoles(rows, "Climate", "pre_seed").basis, "all");
-  const titles = await classifyTitles(["Head of Vibes", "Backend Engineer"], { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
-  assert.equal(titles.get("Head of Vibes"), "Other");
-  assert.equal(titles.get("Backend Engineer"), "Backend engineer");
 });
 
 test("ghost tracker scores staleness with receipts and needs enough roles", () => {

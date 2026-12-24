@@ -1,22 +1,30 @@
-import type { Metadata } from "next";
+import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import {
   PAGE_SIZE, formatAmount, hiringStatusText, listRaisesView, roundLabel, sourceLabel,
   type RaiseStage, type RaiseView,
 } from "@/lib/raises-view";
+import { lastGood } from "@/lib/home/last-good";
 import { RaiseLogo } from "../home/RaisesAccordion";
 import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Recent raises — OH SHI",
+export const metadata = pageMeta({
+  title: "Recent raises",
   description: "US and Canada startup funding rounds from the last 30 days, with receipts and the hiring status of each company.",
-};
+  path: "/raises",
+});
 
 const DAY_OPTIONS = [7, 30, 90];
 const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (pre-seed, seed, A)"], ["late", "Late (B and later)"]];
+
+/** First page of each time window and round type; up to 5 minutes old. Searches and later pages are always read. */
+const firstPages = new Map(DAY_OPTIONS.flatMap((days) => STAGES.map(([stage]) => [
+  `${days} ${stage}`,
+  lastGood(() => listRaisesView(env.DB, { days, stage, q: "", offset: 0 }), 5 * 60_000),
+] as const)));
 
 type Params = { days?: string; stage?: string; q?: string; offset?: string };
 
@@ -56,8 +64,13 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const q = (params.q || "").trim().slice(0, 80);
   const offset = Math.max(0, Math.floor(Number(params.offset)) || 0);
 
-  const { raises, hasMore } = await listRaisesView(env.DB, { days, stage, q, offset });
   const state = { days, stage, q, offset };
+  const firstPage = !q && offset === 0 ? firstPages.get(`${days} ${stage}`) : undefined;
+  const found = await (firstPage ? firstPage() : listRaisesView(env.DB, state)).catch((error) => {
+    console.error("Raises could not load.", error);
+    return null;
+  });
+  const { raises, hasMore } = found ?? { raises: [], hasMore: false };
 
   return (
     <main className="a-wrap rb-page">
@@ -93,7 +106,9 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
         </nav>
       </div>
 
-      {raises.length === 0 ? (
+      {!found ? (
+        <p className="rb-empty">The raises did not load. The site is busy for a moment. <a className="a-link" href={href(state)}>Try again</a></p>
+      ) : raises.length === 0 ? (
         <p className="rb-empty">{offset > 0 ? "No more raises." : "No raises match these filters yet."}</p>
       ) : (
         <div className="rb-table" role="table" aria-label="Recent raises">
@@ -121,7 +136,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
       )}
 
       <div className="rb-pager">
-        <span className="a-mono a-muted">Showing {raises.length ? offset + 1 : 0}–{offset + raises.length}</span>
+        {found ? <span className="a-mono a-muted">Showing {raises.length ? offset + 1 : 0}–{offset + raises.length}</span> : <span />}
         <div className="rb-pager-buttons">
           {offset > 0 ? <Link className="a-btn a-btn-ghost" href={href({ ...state, offset: Math.max(0, offset - PAGE_SIZE) })}>← Previous</Link> : null}
           {hasMore ? <Link className="a-btn" href={href({ ...state, offset: offset + PAGE_SIZE })}>Next →</Link> : null}

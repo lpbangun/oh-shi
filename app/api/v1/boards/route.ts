@@ -15,9 +15,14 @@ export async function GET(request: Request) {
   const now = new Date().toISOString();
   const overdue = boards.filter((board) => board.enabled && board.scheduled &&
     board.nextCheckAt !== null && board.nextCheckAt < now).length;
+  // New boards have no next check yet and are due at once; count them apart.
+  const neverChecked = boards.filter((board) => board.enabled && board.scheduled &&
+    board.nextCheckAt === null).length;
   return Response.json(apiEnvelope({
     total: boards.length,
     overdue,
+    neverChecked,
+    due: overdue + neverChecked,
     ...(company ? { discoveryStatus: deriveDiscoveryStatus(boards) } : {}),
     boards,
   }), { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } });

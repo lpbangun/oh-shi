@@ -24,9 +24,10 @@ import {
   validateParameters,
   type IntelligenceView,
 } from "@/lib/intelligence-query";
-import { getCoverageMetrics, listChanges, listCompanies, listJobs, searchJobs } from "@/lib/data";
+import { getCoverageMetrics, listChanges, listCompanies, listJobsWithoutText, searchJobs } from "@/lib/data";
+import { answerJobSearch } from "@/lib/agent-answer";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
-import { JobSearchError, parseJobSearch } from "@/lib/job-search";
+import { JobSearchError, parseJobSearch, VISA_FILTERS } from "@/lib/job-search";
 import { COUNTRY_FILTERS, ROLE_FAMILIES, ROLE_FAMILY_ALIASES } from "@/lib/job-normalization";
 import { EMPLOYMENT_TYPES } from "@/lib/natural-language-job-search";
 import { isBoardTracked } from "@/lib/tracked-boards";
@@ -61,6 +62,18 @@ const capabilities = {
         "provider",
         "investor",
         "new_since",
+        "posted_since",
+        "posted_within_days",
+        "format",
+        "offset",
+        "stage",
+        "visa",
+        "hide_no_sponsorship",
+        "hide_us_persons_only",
+        "max_years",
+        "min_pay",
+        "entry_level",
+        "exclude_companies",
         "sort",
         "limit",
         "cursor",
@@ -70,6 +83,8 @@ const capabilities = {
       },
       filter_values: {
         country: { canonical: COUNTRY_FILTERS },
+        visa: { canonical: VISA_FILTERS },
+        format: { canonical: ["full", "short"] },
         role_family: {
           canonical: ROLE_FAMILIES,
           aliases: ROLE_FAMILY_ALIASES,
@@ -123,6 +138,30 @@ const capabilities = {
 const lower = (value: string | null | undefined) => value?.trim().toLowerCase() || "";
 const contains = (value: string | null | undefined, query: string | null) =>
   !query || lower(value).includes(lower(query));
+
+// The companies, movements and sectors views read every company, job and change.
+// One copy per Worker instance, shared by requests for two minutes (and by
+// requests that arrive while it loads), keeps a burst of agents from sending
+// that full read to D1 again and again. Data changes at most every few hours.
+const INTELLIGENCE_DATA_TTL_MS = 120_000;
+let intelligenceData: { at: number; load: Promise<[Company[], Job[], ChangeEvent[], Awaited<ReturnType<typeof getCoverageMetrics>>]> } | null = null;
+
+function loadIntelligenceData() {
+  const now = Date.now();
+  if (intelligenceData && now - intelligenceData.at < INTELLIGENCE_DATA_TTL_MS) return intelligenceData.load;
+  const load = Promise.all([
+    listCompanies(),
+    listJobsWithoutText(true),
+    listChanges(),
+    getCoverageMetrics(),
+  ]);
+  const entry = { at: now, load };
+  intelligenceData = entry;
+  load.catch(() => {
+    if (intelligenceData === entry) intelligenceData = null;
+  });
+  return load;
+}
 
 function latestTimestamp(companies: Company[], jobs: Job[], changes: ChangeEvent[]) {
   const timestamps = [
@@ -256,8 +295,16 @@ export async function GET(request: Request) {
     }
 
     if (view === "jobs") {
+      const format = enumFilter(url.searchParams, "format", ["full", "short"]);
+      if (format === "short") {
+        const answer = await answerJobSearch(url.searchParams);
+        return conditionalJsonResponse(request, answer, {
+          cacheControl: "public, max-age=180, s-maxage=600",
+          validator: JSON.stringify(answer),
+        });
+      }
       const changeFeedStart = new Date().toISOString();
-      const query = parseJobSearch(url.searchParams, { defaultLimit: 25 });
+      const query = parseJobSearch(url.searchParams, { defaultLimit: 25, allowOffset: true });
       const [result, coverage] = await Promise.all([searchJobs(query), getCoverageMetrics()]);
       const dataAsOf = coverage.lastCanonicalRefresh || latestTimestamp([], result.jobs, []);
       const payload = {
@@ -275,6 +322,15 @@ export async function GET(request: Request) {
           provider: query.provider,
           investor: query.investor,
           new_since: query.newSince,
+          posted_since: query.postedSince,
+          visa: query.visa,
+          hide_no_sponsorship: query.hideNoSponsorship ? "true" : null,
+          hide_us_persons_only: query.hideUsPersonsOnly ? "true" : null,
+          max_years: query.maxYears === null ? null : String(query.maxYears),
+          min_pay: query.minPay ? String(query.minPay) : null,
+          entry_level: query.entryLevel ? "true" : null,
+          exclude_companies: query.excludeCompanies.join(",") || null,
+          stage: query.stage,
           sort: query.sort,
           limit: query.limit,
         }, result.jobs, {
@@ -283,6 +339,8 @@ export async function GET(request: Request) {
           next_cursor: result.nextOffset === null ? null : `v2.jobs.${result.nextOffset}`,
           total: result.total,
         }),
+        ...(query.warnings.length ? { warnings: query.warnings } : {}),
+        ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
         coverage,
         incremental: {
           after: changeFeedStart,
@@ -296,12 +354,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [companies, jobs, changes, coverage] = await Promise.all([
-      listCompanies(),
-      listJobs(true),
-      listChanges(),
-      getCoverageMetrics(),
-    ]);
+    const [companies, jobs, changes, coverage] = await loadIntelligenceData();
     const dataAsOf = latestTimestamp(companies, jobs, changes);
     const calculationTime = new Date().toISOString();
     const q = stringFilter(url.searchParams, "q");
@@ -341,7 +394,7 @@ export async function GET(request: Request) {
           if (minConfidence !== null && company.evidenceConfidence < minConfidence) return false;
           if (investor && !company.investors?.some((value) => lower(value) === lower(investor))) return false;
           if (provider && !company.providers?.some((value) => lower(value) === lower(provider))) return false;
-          return !q || [company.name, company.sector, company.industry, company.stage]
+          return !q || [company.name, company.domain, company.sector, company.industry, company.stage]
             .some((value) => contains(value, q));
         })
         .sort((a, b) => b.hiringScore - a.hiringScore || a.id.localeCompare(b.id));

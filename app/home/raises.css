@@ -153,3 +153,20 @@
   .rb-ocard-big { font-size: 32px; }
 }
 .rb-round { white-space: nowrap; }
+
+/* Next roles on a company page */
+.nr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.rb-ocard .nr-head h3 { margin: 0; }
+.nr-list { list-style: none; margin: 0; padding: 0; }
+.nr-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 230px; gap: 20px; align-items: center; padding: 18px 0; }
+.nr-row + .nr-row { border-top: 1px solid var(--line); }
+.nr-pct { font-size: 28px; letter-spacing: -0.03em; }
+.nr-role { font-size: 17px; }
+.nr-typical { font-size: 14px; color: var(--ink2); text-align: right; }
+.nr-early { background: var(--bg2); border-radius: 14px; padding: 16px; margin-top: 6px; display: flex; align-items: center; gap: 14px; }
+.nr-early .a-pill { flex: none; background: var(--panel); }
+@media (max-width: 760px) {
+  .nr-row { grid-template-columns: 1fr; gap: 6px; }
+  .nr-typical { text-align: left; }
+  .nr-early { flex-direction: column; align-items: flex-start; }
+}

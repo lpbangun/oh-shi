@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  real,
   primaryKey,
   sqliteTable,
   text,
@@ -65,9 +66,24 @@ export const jobs = sqliteTable("jobs", {
   linkedInCheckedAt: text("linkedin_checked_at"),
   description: text("description"),
   summary: text("summary").notNull(),
+  /** Read from the description by lib/job-requirements.ts; NULL = not stated. */
+  visaSponsorship: text("visa_sponsorship"),
+  workEligibility: text("work_eligibility"),
+  minYears: real("min_years"),
+  /** 0 = the text was not read yet. */
+  requirementsVersion: integer("requirements_version").notNull().default(0),
+  /** lib/posting-kind.ts: role | open_application | role_pool. */
+  postingKind: text("posting_kind").notNull().default("role"),
+  /** POSTING_KIND_VERSION that set posting_kind; 0 = not classified yet. */
+  postingKindVersion: integer("posting_kind_version").notNull().default(0),
 }, (table) => [
   index("jobs_company_idx").on(table.companyId, table.status),
   index("jobs_source_status_idx").on(table.provider, table.sourceId, table.status),
+  // Holds every column that a search filters or sorts on (JOBS_SEARCH_INDEX in lib/job-search.ts).
+  index("jobs_search_v2_idx").on(table.status, table.publishedAt, table.id, table.companyId, table.title, table.roleFamily,
+    table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
+    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
+    table.postingKind),
   uniqueIndex("jobs_provider_identity_idx")
     .on(table.provider, table.sourceId, table.externalId),
   check(
@@ -570,3 +586,46 @@ export const changes = sqliteTable("changes", {
   index("changes_occurred_idx").on(sql`${table.occurredAt} DESC`),
   index("changes_entity_idx").on(table.entityId, table.occurredAt),
 ]);
+
+/** One set of numbers per open job, for search by meaning (lib/meaning-search.ts). */
+export const jobVectors = sqliteTable("job_vectors", {
+  jobId: text("job_id").primaryKey(),
+  sourceKey: text("source_key").notNull(),
+  vector: text("vector").notNull(),
+});
+
+/** Free Workers AI allowance booked per UTC day. */
+export const aiFreeUsage = sqliteTable("ai_free_usage", {
+  day: text("day").primaryKey(),
+  neurons: real("neurons").notNull(),
+});
+
+/** Job ids of the first ohshi.work site (lib/old-links.ts). */
+export const oldJobLinks = sqliteTable("old_job_links", {
+  oldId: text("old_id").primaryKey(),
+  provider: text("provider").notNull(),
+  sourceId: text("source_id").notNull(),
+  externalId: text("external_id").notNull(),
+  title: text("title").notNull(),
+  companyName: text("company_name").notNull(),
+  companyDomain: text("company_domain").notNull(),
+  url: text("url").notNull(),
+});
+
+/** Listing dates that the first ohshi.work site saw earlier (lib/old-history.ts). */
+export const historyDates = sqliteTable("history_dates", {
+  jobId: text("job_id").primaryKey(),
+  firstSeenAt: text("first_seen_at").notNull(),
+  previousFirstSeenAt: text("previous_first_seen_at").notNull(),
+});
+
+/** Past H-1B sponsorship by company domain, from US government records (lib/h1b.ts). */
+export const h1bSponsors = sqliteTable("h1b_sponsors", {
+  domain: text("domain").primaryKey(),
+  employer: text("employer").notNull(),
+  requests: integer("requests").notNull(),
+  lastRequest: text("last_request").notNull(),
+  approved: integer("approved").notNull(),
+  lastApprovedYear: integer("last_approved_year"),
+  run: text("run").notNull(),
+});

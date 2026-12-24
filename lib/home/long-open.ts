@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
+import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
 
 /**
  * Long-open numbers for the home page. Neutral facts only: age of a role is
@@ -15,8 +16,7 @@ import { ensureDatabase } from "@/lib/data";
  *    real listing dates.
  */
 export const MAX_AGE_DAYS = 1826;
-export const BOARD_SAME_DATE_SHARE = 0.6;
-export const BOARD_MIN_ROLES = 10;
+export { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE };
 export const CONCENTRATION_MIN_ROLES = 20;
 
 export type LongestRole = {
@@ -54,6 +54,8 @@ WITH base AS (
   SELECT j.id, j.company_id, j.title, j.provider, j.source_id, j.source_updated_at,
     COALESCE(NULLIF(j.published_at, ''), j.first_seen_at) AS ts
   FROM jobs j WHERE j.status = 'verified_open'
+    -- "General application" and talent pools stay open on purpose: they are not a long-open role.
+    AND COALESCE(j.posting_kind, 'role') = 'role'
 ), dated AS (
   SELECT *, date(ts) AS d, julianday('now') - julianday(ts) AS age FROM base
 ), board_totals AS (

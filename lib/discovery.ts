@@ -21,6 +21,8 @@ import {
 } from "./refresh-contract";
 import { linksFromHtml, permittedFetch } from "./public-web";
 import { normalizeDomain, sourceKey } from "./source-registry";
+import { boardOwnedByOtherCompany } from "./board-owner";
+export { boardOwnedByOtherCompany };
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import {
   discoveryPromotionOrderSql,
@@ -352,6 +354,20 @@ async function processCandidate(
     attemptCount,
   });
   if (attempt.activatedEligible && allowActivation && attempt.detection) {
+    const owner = await boardOwnedByOtherCompany(env.DB, candidate.normalizedDomain, attempt.detection);
+    if (owner) {
+      // Same-name companies (rivet.design and rivet.dev) share a board slug.
+      // The board already belongs to the other company, so this one must not
+      // take it, or it shows that company's careers page and zero jobs.
+      await env.DB.prepare(`UPDATE discovery_queue SET status='needs_review',
+        discovery_version=?, last_outcome='board_owned_elsewhere', next_attempt_at=NULL,
+        last_error='board_owned_by_other_company', review_notes=? WHERE id=?`).bind(
+        DISCOVERY_PIPELINE_VERSION,
+        `The detected board ${sourceKey(attempt.detection.provider, attempt.detection.boardId)} already belongs to ${owner}.`,
+        candidate.id,
+      ).run();
+      return { activated: false, boardDetected: true };
+    }
     await activateDiscoveredCandidate(candidate, attempt.detection, now);
     return { activated: true, boardDetected: true };
   }

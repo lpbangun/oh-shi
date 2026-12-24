@@ -94,15 +94,18 @@ export type PublicBoard = {
   scheduled: boolean;
 };
 
-export async function listPublicBoards(database: D1Database): Promise<PublicBoard[]> {
+/** All boards, or only those of these companies. */
+export async function listPublicBoards(database: D1Database, companyIds?: string[]): Promise<PublicBoard[]> {
   const scheduled = new Set<string>(SCHEDULED_PROVIDERS);
-  const rows = await database.prepare(`SELECT id AS sourceId, company_id AS companyId,
+  const statement = database.prepare(`SELECT id AS sourceId, company_id AS companyId,
     provider, board_id AS boardId, enabled, discovery_status AS status,
     check_tier AS checkTier, last_attempted_at AS lastCheckedAt,
     last_successful_at AS lastSuccessfulAt, last_changed_at AS lastChangedAt,
     next_check_at AS nextCheckAt, consecutive_failures AS consecutiveFailures,
     last_error AS lastError
-    FROM company_sources ORDER BY company_id, id`).all<Omit<PublicBoard, "enabled" | "scheduled"> & {
+    FROM company_sources${companyIds ? " WHERE company_id IN (SELECT value FROM json_each(?))" : ""}
+    ORDER BY company_id, id`);
+  const rows = await (companyIds ? statement.bind(JSON.stringify(companyIds)) : statement).all<Omit<PublicBoard, "enabled" | "scheduled"> & {
       enabled: number;
     }>();
   return rows.results.map((row) => ({
@@ -133,8 +136,8 @@ export function deriveDiscoveryStatus(boards: PublicBoard[]): CompanyDiscoverySt
   return "board_pending";
 }
 
-export async function companyDiscoveryStatuses(database: D1Database) {
-  const boards = await listPublicBoards(database);
+export async function companyDiscoveryStatuses(database: D1Database, companyIds?: string[]) {
+  const boards = await listPublicBoards(database, companyIds);
   const byCompany = new Map<string, PublicBoard[]>();
   for (const board of boards) {
     byCompany.set(board.companyId, [...(byCompany.get(board.companyId) || []), board]);
