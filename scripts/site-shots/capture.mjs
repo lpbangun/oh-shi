@@ -47,15 +47,17 @@ async function take(domain) {
 }
 
 let taken = 0;
+const refused = [];
 const queue = [...domains];
 await Promise.all([0, 1, 2].map(async () => {
   for (let domain = queue.shift(); domain; domain = queue.shift()) {
     const { image, why } = await take(domain);
     console.log(image ? `ok   ${domain} ${Math.round(image.length * 0.75 / 1024)}K` : `none ${domain}: ${why}`);
-    if (image) taken += 1;
+    if (image) taken += 1; else refused.push(`${domain} (${why})`);
     if (!dry) await store.send(domain, image ?? null).catch((error) => { console.error(`not stored ${domain}: ${error.message}`); process.exitCode = 1; });
   }
 }));
 await browser.close();
-console.log(`${taken} of ${domains.length} pictures taken${dry ? " (dry run, nothing stored)" : ""}`);
+const result = `${taken} of ${domains.length} pictures taken${dry ? ", nothing stored" : ""}. ${refused.length ? `None for: ${refused.join(", ")}` : ""}`;
+console.log(process.env.GITHUB_ACTIONS ? `::notice title=Site pictures::${result}` : result);
 if (domains.length >= 5 && !taken) process.exitCode = 1;
