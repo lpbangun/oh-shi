@@ -74,5 +74,4 @@
 .nj .nj-all:hover { background: #2b49ec; text-decoration: none; }
 .nj-all:hover svg { translate: 6px 0; }
 .nj-all:focus-visible { outline: 3px solid #2b49ec; outline-offset: 3px; }
-[data-light="glass"] .nj-all { border-radius: 10px; }
 @media (max-width: 760px) { .nj-nav .nj-all { flex: 1 0 100%; justify-content: space-between; margin: 6px 0 0; } }

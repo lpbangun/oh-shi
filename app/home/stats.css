@@ -1,4 +1,4 @@
-/* Lists and bars that both looks use in the market figures. */
+/* Lists and bars  in the market figures. */
 .st-family, .st-top { list-style: none; }
 .st-family a { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .st-family i { grid-column: 1 / -1; height: 10px; background: currentColor; }

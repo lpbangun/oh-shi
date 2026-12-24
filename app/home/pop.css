@@ -1,4 +1,4 @@
-/* The "pop" look: straight blocks with one gradient each, company sites on top. */
+/* The hero: straight blocks with one gradient each, company sites on top. */
 .hero-pop { display: flex; justify-content: center; align-items: center; min-height: max(700px, 100svh); border: 0; background: var(--pop-black); color: #fff; }
 .pop-blocks { position: absolute; z-index: 0; inset: 0; display: grid; grid-template-columns: 27.5% 45% 27.5%; }
 .pop-blocks i { position: relative; overflow: hidden; }

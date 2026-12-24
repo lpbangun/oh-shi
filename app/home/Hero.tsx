@@ -7,11 +7,8 @@ import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
 import { HeroSearch } from "./HeroSearch";
-import { SwapTiles } from "./SwapTiles";
-import type { Look } from "@/lib/look";
 import "./hero.css";
 import "./hero-looks.css";
-import "./light.css";
 import "./pop.css";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -75,7 +72,7 @@ function SearchBox({ s }: { s: OverviewStats | null }) {
   );
 }
 
-export async function HeroSection({ look }: { look: Look }) {
+export async function HeroSection() {
   let s: OverviewStats | null = null;
   try {
     s = await getOverviewStats(env.DB);
@@ -85,14 +82,12 @@ export async function HeroSection({ look }: { look: Look }) {
   const checked = s ? formatEt(s.checkedAt) : null;
   const tiles = s?.tiles ?? [];
   const shown = tiles.filter((tile) => siteShot(tile.domain)).slice(0, 18);
-  const fresh = s ? GROUP_ORDER.map((group) => s.fresh[group]) : [];
+  const fresh = s ? GROUP_ORDER.reduce((sum, group) => sum + s.fresh[group], 0) : 0;
 
   return (
-    <section className={`hero hero-${look}`} data-screen="Search">
-      {look === "pop" ? (
-        <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} onBlue /> : null}</i><i /><i>{s ? <WeekBars weeks={s.weeks} /> : null}</i></div>
-      ) : null}
-      <div className={look === "glass" ? "hero-inner glass" : "hero-inner"}>
+    <section className={"hero hero-pop"} data-screen="Search">
+      <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} /> : null}</i><i /><i>{s ? <WeekBars weeks={s.weeks} /> : null}</i></div>
+      <div className="hero-inner">
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
         <p className="hero-sub">
           Every role is read from its company&rsquo;s careers page.
@@ -111,14 +106,8 @@ export async function HeroSection({ look }: { look: Look }) {
           </div>
         </div>
       </div>
-      {shown.length && look === "pop" ? <Drift tiles={shown} /> : null}
-      {shown.length && look === "paint" ? <SwapTiles places={1}>{shown.map((tile) => <Tile key={tile.company} tile={tile} />)}</SwapTiles> : null}
-      {s && look === "paint" ? (
-        <div className="hero-strip" aria-label="Companies with the most open roles" role="group">
-          <ul>{s.top.map((c) => <li key={c.slug}><Link href={`/company/${c.slug}`}><span>{c.name}</span><span>{n(c.count)} open</span><HeroLogo domain={c.domain} name={c.name} size={34} /></Link></li>)}</ul>
-        </div>
-      ) : null}
-      {s && look === "pop" ? <p className="hero-key">Left: each square is one open role, and the {n(fresh.reduce((a, b) => a + b, 0))} white ones were posted in the last 7 days. Right: each bar is one week of new roles.</p> : null}
+      {shown.length ? <Drift tiles={shown} /> : null}
+      {s ? <p className="hero-key">Left: each square is one open role, and the {n(fresh)} white ones were posted in the last 7 days. Right: each bar is one week of new roles.</p> : null}
     </section>
   );
 }

@@ -12,8 +12,6 @@
 .ff-clear { height: 46px; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font-size: 16px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ff-sort { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--ink2); }
 .ff-none { padding: 34px 0; font-size: 18px; }
-[data-light="glass"] .ff :is(select, .ff-toggle) { border: 1px solid #d9d5d0; border-radius: 10px; }
-[data-light="glass"] .ff :is(select, button):hover { border-color: var(--ink); }
 .nj-pages > span { display: inline-flex; align-items: center; }
 .nj-pages i { padding: 0 4px; font-style: normal; }
 @media (max-width: 760px) {
