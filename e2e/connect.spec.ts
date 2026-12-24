@@ -5,10 +5,12 @@ import { AGENT_INSTRUCTION, MCP_URL, SHORT_INSTRUCTION } from "../lib/connect-ag
 test("a person can copy the instruction, the link and a command for their agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  // Phones keep the links in a menu.
-  const menu = page.getByRole("banner").locator("summary");
-  if (await menu.isVisible()) await menu.click();
-  await page.getByRole("banner").getByRole("link", { name: "Connect your agent" }).filter({ visible: true }).first().click();
+  // Phones keep the link in a menu. Before the styles load, both forms show, so wait until one is left.
+  const link = page.getByRole("banner").getByRole("link", { name: "Connect your agent" }).filter({ visible: true });
+  const menu = page.getByRole("banner").locator("summary").filter({ visible: true });
+  await expect(link.or(menu)).toHaveCount(1);
+  if (await menu.count()) await menu.click();
+  await link.click();
   await expect(page).toHaveURL(/\/connect$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your agent to OH SHI");
 
