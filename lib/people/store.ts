@@ -36,7 +36,7 @@ export async function ensurePeopleSchema(db: D1Database) {
 }
 
 /** An X handle, or "in/name" for a person on LinkedIn, so the two never mix. */
-const HANDLE = /^(?:[A-Za-z0-9_]{1,15}|in\/[\w%-]{3,100})$/;
+export const HANDLE = /^(?:[A-Za-z0-9_]{1,15}|in\/[\w%-]{3,100})$/;
 const DOMAIN = /^[a-z0-9.-]+\.[a-z]{2,}$/;
 const CONTACTS = new Set(["dm", "email", "form", "comment"]);
 const STATUSES = new Set(["posted", "unposted", "unknown"]);
@@ -124,9 +124,14 @@ export async function persistPool(db: D1Database, people: PoolPerson[], now = ne
  * Upsert statements. Once a role is found on the board it stays "posted": a
  * role that later leaves the board was filled or closed, it is not unposted.
  * A check that could not read the board never replaces an earlier answer.
+ * `hold` keeps statements that are new off the site until reviewStatements approves them.
  */
-export async function persistStatements(db: D1Database, rows: HiringStatement[], now = new Date().toISOString()) {
+export async function persistStatements(db: D1Database, rows: HiringStatement[], now = new Date().toISOString(), hold = false) {
   await ensurePeopleSchema(db);
+  // First, so a new statement is never visible between the two writes.
+  if (hold) await inBatches(db, await Promise.all(rows.map(async (row) => db.prepare(`INSERT INTO hiring_review (statement_id, held_at)
+    SELECT ?, ? ${NOT_REMOVED} AND NOT EXISTS (SELECT 1 FROM hiring_statements WHERE id = ?) ON CONFLICT(statement_id) DO NOTHING`)
+    .bind(row.id, now, await handleHash(row.personHandle), row.id))));
   const takeNew = "(excluded.board_status <> 'unknown' AND hiring_statements.board_status <> 'posted')";
   const stored = await inBatches(db, await Promise.all(rows.map(async (row) => db.prepare(`INSERT INTO hiring_statements (
       id, url, person_name, person_handle, person_title, company_name, company_domain, roles_json, unposted_roles_json,
@@ -151,6 +156,13 @@ export async function persistStatements(db: D1Database, rows: HiringStatement[],
   return stored;
 }
 
+/** Approve held statements for the site, or refuse them. A refused statement stays hidden, so a later scan cannot bring it back. */
+export async function reviewStatements(db: D1Database, approve: string[], reject: string[], now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  await inBatches(db, reject.map((id) => db.prepare("UPDATE hiring_statements SET hidden=1, updated_at=? WHERE id=?").bind(now, id)));
+  await inBatches(db, [...approve, ...reject].map((id) => db.prepare("DELETE FROM hiring_review WHERE statement_id=?").bind(id)));
+}
+
 /** Take a person off the page and stop reading their posts, but keep the records. Use deletePerson to remove them. */
 export async function hidePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
@@ -169,8 +181,9 @@ export async function hidePerson(db: D1Database, handle: string, now = new Date(
 export async function deletePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
   const key = handleKey(handle);
-  const [, statements, pool] = await db.batch([
+  const [, , statements, pool] = await db.batch([
     db.prepare("INSERT INTO people_removed (handle_hash, removed_at) VALUES (?, ?) ON CONFLICT(handle_hash) DO NOTHING").bind(await handleHash(key), now),
+    db.prepare("DELETE FROM hiring_review WHERE statement_id IN (SELECT id FROM hiring_statements WHERE person_handle=?)").bind(key),
     db.prepare("DELETE FROM hiring_statements WHERE person_handle=?").bind(key),
     db.prepare("DELETE FROM people_pool WHERE handle=?").bind(key),
     db.prepare("DELETE FROM hiring_post_text WHERE person_handle=?").bind(key),
@@ -190,14 +203,14 @@ type StatementRow = {
   board_role_count: number | null; board_checked_at: string | null; excerpt: string | null;
 };
 
-/** Visible statements from the last `days` days, never older. */
-export async function readStatements(db: D1Database, days: number, now = new Date()): Promise<HiringStatement[]> {
+/** Statements from the last `days` days, never older: the visible ones, or the ones that wait for review. */
+export async function readStatements(db: D1Database, days: number, now = new Date(), held = false): Promise<HiringStatement[]> {
   await ensurePeopleSchema(db);
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const rows = await db.prepare(`SELECT s.*, t.excerpt FROM hiring_statements s
     LEFT JOIN hiring_post_text t ON t.statement_id = s.id
     LEFT JOIN people_pool p ON p.handle = s.person_handle
-    WHERE s.hidden=0 AND COALESCE(p.hidden, 0)=0 AND s.posted_at >= ? AND s.posted_at <= ?
+    WHERE s.hidden=0 AND COALESCE(p.hidden, 0)=0 AND ${held ? "" : "NOT "}EXISTS (SELECT 1 FROM hiring_review r WHERE r.statement_id = s.id) AND s.posted_at >= ? AND s.posted_at <= ?
     ORDER BY s.posted_at DESC, s.id DESC LIMIT 300`).bind(since, now.toISOString()).all<StatementRow>();
   return rows.results.map((row) => ({
     id: row.id, url: row.url, personName: row.person_name, personHandle: row.person_handle, personTitle: row.person_title,

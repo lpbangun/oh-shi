@@ -1,8 +1,10 @@
 name: People hiring
 
-# Finds people who said they are hiring. X searches use only Treg's free daily
-# allowance (about 75 of 200 calls). The LLM costs a few cents a week, so the
-# daily run stays OFF until the repository variable PEOPLE_SCAN is "on".
+# Finds people who said they are hiring. X every day, LinkedIn every
+# second day. Searches use only Treg's free daily allowances (about 75 of 200 for
+# X, 24 of 200 for LinkedIn). The LLM costs a few cents a week, so the scheduled
+# run stays OFF until the repository variable PEOPLE_SCAN is "on". New statements
+# wait for review until the variable PEOPLE_PUBLISH names their network.
 on:
   schedule:
     - cron: "20 16 * * *"   # after the radar jobs, DeepSeek's off-peak hours
@@ -11,6 +13,9 @@ on:
       days:
         description: "How many days back to read"
         default: "2"
+      network:
+        description: "x, linkedin, x,linkedin or due"
+        default: "due"
       dry_run:
         description: "Print the result, write nothing"
         type: boolean
@@ -60,11 +65,14 @@ jobs:
           RADAR_CACHE_DIR: .people-cache
           DAYS: ${{ inputs.days || '2' }}
           DRY: ${{ inputs.dry_run }}
+          NETWORK: ${{ inputs.network || 'due' }}
+          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH }}
         run: |
           [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "bad days"; exit 1; }
+          [[ "$NETWORK" =~ ^(x|linkedin|x,linkedin|due)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" $extra
+          pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()
         uses: actions/cache/save@v4
