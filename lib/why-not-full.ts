@@ -8,7 +8,7 @@ type JobFacts = {
 };
 
 /** The rules of the request that this job breaks, from the facts of the job itself. */
-export function whyNotFull(job: JobFacts, query: JobSearchInput, now = Date.now()) {
+export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: string, now = Date.now()) {
   const reasons: string[] = [];
   const place = findPlaces(query.location);
   if (query.location && !(place ? place.some(({ pattern }) => pattern.test(job.location)) : job.location.toLowerCase().includes(query.location.toLowerCase()))) {
@@ -32,6 +32,7 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, now = Date.now(
   const most = query.maxYears ?? (query.entryLevel ? 2 : null);
   if (most !== null && typeof years === "number" && years > most) reasons.push(`asks for ${years} years of experience`);
   if (query.remoteStatus && !job.remoteStatus.toLowerCase().startsWith(query.remoteStatus.toLowerCase())) reasons.push(`not marked as ${query.remoteStatus}`);
+  if (unsureField) reasons.push(`the company may not work in ${unsureField}`);
   if (!reasons.length) reasons.push(query.entryLevel ? "a more senior title" : "another type of job");
   return reasons.join("; ");
 }
