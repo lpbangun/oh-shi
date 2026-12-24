@@ -9,7 +9,7 @@ const statement = (id: string, handle: string, name: string, over = {}) => ({
   boardUrl: "https://jobs.ashbyhq.com/example", boardRoleCount: 12, boardCheckedAt: daysAgo(0), ...over,
 });
 
-test("search leads the home page; today's jobs and the people who said they are hiring sit below it", async ({ page, request }) => {
+test("search leads the home page; the people who said they are hiring and the new jobs sit below it", async ({ page, request }) => {
   const denied = await request.post("/api/internal/people", { data: { kind: "statements", records: [] } });
   expect(denied.status()).toBe(401);
   const stored = await request.post("/api/internal/people", {
@@ -26,19 +26,19 @@ test("search leads the home page; today's jobs and the people who said they are 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/Search .*open roles at/);
   const jobs = page.locator("#postings");
   await expect(jobs.getByRole("heading", { level: 2 })).toContainText(/^New jobs/);
-  await expect(jobs.getByRole("link", { name: "See all open jobs" })).toHaveAttribute("href", "/postings");
+  await expect(jobs.getByRole("link", { name: /^See all .*open jobs/ })).toHaveAttribute("href", "/postings");
 
-  const signals = page.getByRole("complementary", { name: "Signals" });
-  await expect(signals).toContainText(/\d+ (person|people) said they are hiring in the last 14 days/);
-  const unposted = signals.getByRole("region", { name: "Not on the job board" });
-  await expect(unposted).toContainText("Uma Unposted");
-  await expect(unposted).not.toContainText("Pia Posted");
-  await expect(unposted.getByRole("link", { name: "Open the post by Uma Unposted at Uma Unposted Labs" })).toHaveAttribute("href", "https://x.com/e2e_unposted/status/900000000000000002");
-  await expect(signals).toContainText("Pia Posted");
+  // A role that no job board shows comes first, and the card says so.
+  const signals = page.getByRole("region", { name: "Early signals" });
+  await expect(signals).toContainText(/\d+ compan(y|ies) where a person wrote on/);
+  const cards = signals.locator(".sg-card");
+  await expect(cards.first()).toContainText("Uma Unposted");
+  await expect(cards.first()).toContainText("Not on the job board");
+  await expect(cards.first().getByRole("link", { name: "Hiring: Product engineer" })).toHaveAttribute("href", "https://x.com/e2e_unposted/status/900000000000000002");
+  const pia = cards.filter({ hasText: "Pia Posted" });
+  await expect(pia).toHaveCount(1);
+  await expect(pia).not.toContainText("Not on the job board");
   await expect(signals).not.toContainText("Otto Old");
-  const [left, right] = [await jobs.boundingBox(), await signals.boundingBox()];
-  if (test.info().project.name.startsWith("desktop")) expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  else expect(right!.y).toBeGreaterThan(left!.y + left!.height);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);

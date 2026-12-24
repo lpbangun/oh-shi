@@ -4,6 +4,7 @@
  * not exist yet in older databases.
  */
 import { ensureDatabase } from "./data";
+import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
 
@@ -32,6 +33,7 @@ export type RaiseView = {
   receiptUrl: string;
   confirmed: boolean;
   hiring: HiringStatus;
+  jobs: OpenJobs;
 };
 
 type Row = {
@@ -75,11 +77,12 @@ function toView(row: Row): RaiseView {
     receiptUrl: evidence[0] || row.source_url,
     confirmed: row.confirm_status === "confirmed",
     hiring: hiringStatusFrom(row.t_expected, row.c_open),
+    jobs: { count: 0, newest: [] },
   };
 }
 
 export async function listRaisesView(db: D1Database, options: {
-  days: number; stage: RaiseStage; q: string; offset: number; limit?: number; now?: Date;
+  days: number; stage: RaiseStage; q: string; offset: number; limit?: number; now?: Date; withJobs?: boolean;
 }) {
   await ensureDatabase();
   await ensureRadarSchema(db);
@@ -97,10 +100,18 @@ export async function listRaisesView(db: D1Database, options: {
     where.push("(r.company_name LIKE ? ESCAPE '\\' OR r.company_domain LIKE ? ESCAPE '\\')");
     binds.push(`%${q}%`, `%${q}%`);
   }
-  const rows = await db.prepare(`${SQL_BASE} WHERE ${where.join(" AND ")}
+  if (options.withJobs) where.push(HAS_JOBS);
+  const filter = `WHERE ${where.join(" AND ")}`;
+  const [rows, counts] = await Promise.all([
+    db.prepare(`${SQL_BASE} ${filter}
     ORDER BY r.announced_on DESC, r.company_name, r.id LIMIT ? OFFSET ?`)
-    .bind(...binds, limit + 1, options.offset).all<Row>();
-  return { raises: rows.results.slice(0, limit).map(toView), hasMore: rows.results.length > limit };
+    .bind(...binds, limit + 1, options.offset).all<Row>(),
+    db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...binds).first<{ total: number; with_jobs: number }>(),
+  ]);
+  return {
+    raises: await addOpenJobs(db, rows.results.slice(0, limit).map(toView)), hasMore: rows.results.length > limit,
+    total: Number(counts?.total || 0), withJobs: Number(counts?.with_jobs || 0),
+  };
 }
 
 /** Latest raises for the home strip; empty when the radar has no data or tables. */

@@ -30,7 +30,7 @@ export const getPeopleHiring = cache(async (db: D1Database): Promise<PeopleHirin
   const shown = picked.slice(0, MAX_PEOPLE);
   let raises: BandRaise[] = [];
   if (shown.length < FILL_TO) {
-    const band = await getRaisesBand(db, now);
+    const band = await getRaisesBand(db);
     const named = new Set(shown.map((row) => row.companyName.toLowerCase()));
     if (band?.windowDays === 30) raises = band.hiring.filter((raise) => !named.has(raise.name.toLowerCase())).slice(0, FILL_TO - shown.length);
   }

@@ -10,12 +10,15 @@ OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a publi
 MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
 Claude: Customize > Connectors > Add custom connector, then paste that address.
 ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
+Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentication question)
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
 No MCP? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
 and change q. format=short gives 10 short records from the last 14 days, best match first; add
-posted_within_days=0 for any age, and offset=10 for the next ones. q takes job titles, separated
-by "or", with a place. Without format=short each job holds the full posting text.
-OH SHI does not know the person. Match jobs to them with what you know: search once per
+posted_within_days=0 for any age, and offset=10 for the next ones. q takes a plain sentence ("sales
+jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how
+q was read. When no_match is present no job fits: say so to the person first; the jobs are then only
+the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds the full posting text.
+OH SHI does not know the person. It gives facts and links; it does not apply or contact people. Match jobs to them with what you know: search once per
 target role (or ask one question if you know nothing about them), and send their visa, citizenship, experience and
 excluded-company rules as filters (see "Visa, citizenship and experience" below).
 
@@ -52,8 +55,8 @@ last 30 days; no events in that window is reported as flat.
 - Recent US/Canada raises (human page): ${origin}/raises
 - Recent raises (JSON, days/limit/offset): ${origin}/api/v1/raises
 - Hiring outlook trackers: ${origin}/api/v1/trackers?view=expected and ?company=<domain>
-  next_roles holds the 3 most probable roles for new posts in 30 days, with tested percentages.
-  early_signal is a role with no open job, and it is weak evidence.
+  next_roles holds the 3 most probable types of role for new posts in 30 days, with tested percentages.
+  early_signal is a type with no open job, and it is weak evidence.
 
 Call the capabilities URL first. It lists every supported filter. Unknown filters,
 invalid values, and malformed cursors return HTTP 400 rather than silently returning
@@ -81,7 +84,12 @@ Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
 remote (no country given), or other. Filter with country=us, country=ca, or
 country=not_stated; a job open in both countries matches us and ca.
 Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
-never estimated; "See posting" means the posting states none). Companies carry a discoveryStatus:
+never estimated; "See posting" means the posting states none). Each job has postingKind: role (one
+real opening), open_application ("General application", "Create your own role": no role named, the
+person pitches what they want to do) or role_pool (a standing pool for one role or team, such as
+"Software Engineer - Future Openings"). Filter with posting_kind=role, open_application, role_pool or
+pitch (both of the last two). Long-open, repost and new-job counts use real roles only.
+Companies carry a discoveryStatus:
 board_active, board_failing, board_quarantined, board_pending, or no_board.
 
 ## Visa, citizenship and experience

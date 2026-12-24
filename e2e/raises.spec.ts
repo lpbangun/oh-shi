@@ -28,7 +28,7 @@ test.describe("raise radar pages", () => {
     expect((await post(request, "raises", [
       raise({}),
       raise({ companyName: "Late Stage Labs", companyDomain: "latestage.example.com", roundType: "series_c", amountUsd: 90_000_000, announcedOn: daysAgo(3) }),
-      raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10), roundInferred: true }),
+      raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10) }),
       raise({ companyName: "Old Money Inc", companyDomain: "oldmoney.example.com", announcedOn: daysAgo(60) }),
     ])).status()).toBe(202);
     expect((await post(request, "trackers", [{
@@ -43,20 +43,21 @@ test.describe("raise radar pages", () => {
   });
 
   test("lists recent raises with filters and links tracked companies", async ({ page }) => {
+    const list = page.getByLabel("Recent raises");
     await page.goto("/raises");
     await expect(page.getByRole("heading", { name: /Who raised/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cognition" })).toHaveAttribute("href", "/company/cognition");
-    await expect(page.getByText("Radar Seed Co")).toBeVisible();
-    await expect(page.getByText("Old Money Inc")).toHaveCount(0);
-    await expect(page.getByRole("row", { name: /Cognition/ })).toContainText("Likely posts between");
+    await expect(list.getByRole("link", { name: /Cognition/ })).toHaveAttribute("href", "/company/cognition");
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toBeVisible();
+    await expect(list.getByRole("row", { name: "Old Money Inc" })).toHaveCount(0);
+    await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/open jobs?|Raised/);
 
     await page.getByRole("link", { name: "Late (B and later)" }).click();
     await expect(page).toHaveURL(/stage=late/);
-    await expect(page.getByText("Late Stage Labs")).toBeVisible();
-    await expect(page.getByText("Radar Seed Co")).toHaveCount(0);
+    await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
 
     await page.goto("/raises?days=90&q=old+money");
-    await expect(page.getByText("Old Money Inc")).toBeVisible();
+    await expect(list.getByRole("row", { name: "Old Money Inc" })).toBeVisible();
   });
 
   test("company page shows hiring outlook with receipts", async ({ page }) => {
@@ -64,10 +65,11 @@ test.describe("raise radar pages", () => {
     const outlook = page.getByRole("region", { name: "Hiring outlook" });
     await expect(outlook).toBeVisible();
     await expect(outlook).toContainText("Posting health");
+    await expect(outlook).toContainText("Usual after a Series A raise");
     await expect(outlook).toContainText("Open more than 90 days");
-    await expect(outlook.getByRole("heading", { name: "Most probable next roles" })).toBeVisible();
+    await expect(outlook.getByRole("heading", { name: "Most probable next types of role" })).toBeVisible();
     await expect(outlook.locator(".nr-row")).toHaveCount(3);
-    await expect(outlook.locator(".nr-row").first()).toContainText("Account executive / sales");
+    await expect(outlook.locator(".nr-row").first()).toContainText("Sales");
     await expect(outlook.locator(".nr-early")).toContainText("weak evidence");
     const mcp = await page.request.post("/api/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_trackers", arguments: { company: "cognition.ai" } } } });
     const tracker = JSON.parse((await mcp.json()).result.content[0].text);

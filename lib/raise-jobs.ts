@@ -1,0 +1,27 @@
+/** Open jobs of the companies that raised, for the raises list. */
+import { singleRoleSql } from "./posting-kind";
+
+/** How many open jobs the company has, and the newest three. */
+export type OpenJobs = { count: number; newest: Array<{ id: string; title: string; location: string | null }> };
+
+/** A match on the domain only: about 1 in 10 matches by name is a different company. */
+export const HAS_JOBS = `r.company_domain IN (SELECT c.domain FROM companies c JOIN jobs j ON j.company_id = c.id
+    WHERE j.status = 'verified_open' AND ${singleRoleSql("j")})`;
+
+export async function addOpenJobs<T extends { companyDomain: string | null }>(db: D1Database, raises: T[]): Promise<Array<T & { jobs: OpenJobs }>> {
+  const none = raises.map((raise) => ({ ...raise, jobs: { count: 0, newest: [] } }));
+  const domains = [...new Set(raises.map((raise) => raise.companyDomain).filter((domain): domain is string => Boolean(domain)))];
+  // D1 takes 100 values in one query. The long list of the home page does not show job titles.
+  if (!domains.length || domains.length > 90) return none;
+  const { results } = await db.prepare(`SELECT * FROM (SELECT c.domain, j.id, j.title, j.location,
+      ROW_NUMBER() OVER (PARTITION BY c.domain ORDER BY COALESCE(j.published_at, j.first_seen_at) DESC, j.id) AS place,
+      COUNT(*) OVER (PARTITION BY c.domain) AS total
+    FROM companies c JOIN jobs j ON j.company_id = c.id
+    WHERE c.domain IN (${domains.map(() => "?").join(",")}) AND j.status = 'verified_open' AND ${singleRoleSql("j")}) WHERE place <= 3 ORDER BY place`)
+    .bind(...domains).all<{ domain: string; id: string; title: string; location: string | null; total: number }>();
+  const byDomain = Map.groupBy(results, (row) => row.domain);
+  return raises.map((raise) => {
+    const rows = byDomain.get(raise.companyDomain || "") || [];
+    return { ...raise, jobs: { count: Number(rows[0]?.total || 0), newest: rows.map(({ id, title, location }) => ({ id, title, location })) } };
+  });
+}

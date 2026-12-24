@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { Miniflare } from "miniflare";
+import { findJobs, type FindContext } from "../lib/find-jobs";
+import { buildJobSearchSql, parseJobSearch, type JobSearchInput } from "../lib/job-search";
+import type { MeaningModel } from "../lib/meaning-search";
+import { parseNaturalLanguageJobSearch } from "../lib/natural-language-job-search";
+import { findPlaces, takePlaces } from "../lib/places";
+import guide from "../lib/search-guide.json";
+import packed from "../lib/search-guide-vectors.json";
+import { DIMENSIONS, unpackVectors } from "../lib/vectors";
+import { whyNotFull } from "../lib/why-not-full";
+
+const NOW = new Date("2026-12-23T22:00:00.000Z");
+const read = (sentence: string) => {
+  const { filters, topic } = parseNaturalLanguageJobSearch(sentence, NOW);
+  const set = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+  return topic ? { ...set, topic } : set;
+};
+
+test("one sentence gives the role, the place, the pay, the stage and the company field", () => {
+  assert.deepEqual(read("GTM engineer New York City"), { q: "GTM engineer", location: "New York" });
+  assert.deepEqual(read("GTM Associate at a marketing startup"), { q: "GTM Associate", topic: "marketing" });
+  assert.deepEqual(read("Sales jobs in New York over $120K, posted this week"),
+    { role_family: "GTM", location: "New York", min_pay: 120, posted_since: "2026-12-21T00:00:00.000Z" });
+  assert.deepEqual(read("I want a chief of staff job at an early startup in San Francisco"), { q: "chief of staff", location: "San Francisco", stage: "early" });
+  assert.deepEqual(read("find me something in healthcare operations"), { role_family: "Operations", topic: "healthcare" });
+  assert.deepEqual(read("entry level sales job in NYC"), { role_family: "GTM", location: "New York", entry_level: true });
+  assert.deepEqual(read("cold calling job, first job after college"), { q: "cold calling", entry_level: true });
+  assert.deepEqual(read("founding engineer at a seed stage healthcare startup"), { q: "founding", role_family: "Engineering", stage: "Seed", topic: "healthcare" });
+  assert.deepEqual(read("sales job at a company that makes AI for lawyers"), { role_family: "GTM", topic: "makes AI for lawyers" });
+  assert.deepEqual(read("designer paying $50 an hour"), { q: "designer", min_pay: 104 });
+  assert.deepEqual(read("data analyst with 2 years of experience in fintech"), { q: "data analyst", max_years: 2, topic: "fintech" });
+  assert.deepEqual(read("jobs in marketing"), { role_family: "GTM" });
+  assert.deepEqual(read("best jobs"), {});
+  // Words that are no rule stay words.
+  assert.equal(read("I like talking to clients all day").status, undefined);
+  assert.equal(read("work with my hands").company, undefined);
+  assert.equal(read("engineer at Boston Dynamics").company, "Boston Dynamics");
+  assert.equal(read("engineer at boston dynamics").location, undefined);
+  assert.equal(read("head of sales, New York or remote").location, "New York or Remote");
+});
+
+test("places are found with and without \"in\", and states hold their cities", () => {
+  assert.deepEqual(takePlaces("designer in la"), { location: "Los Angeles", text: "designer" });
+  assert.deepEqual(takePlaces("a la carte cook"), { location: null, text: "a la carte cook" });
+  assert.deepEqual(takePlaces("nurse near Austin, TX or Dallas"), { location: "Austin or Dallas", text: "nurse near".slice(0, 5) });
+  const fits = (place: string, location: string) => findPlaces(place)!.some(({ pattern }) => pattern.test(location));
+  assert.ok(fits("California", "San Mateo, CA") && fits("California", "San Francisco") && !fits("California", "Toronto, CA"));
+  assert.ok(fits("New York or San Francisco", "SF Office") && !fits("New York or San Francisco", "Boston"));
+  assert.equal(findPlaces("New York or Atlantis"), null);
+});
+
+type Row = [id: string, title: string, company: string, location: string, remote: string, pay: string, daysAgo: number, years: number | null];
+const ROWS: Row[] = [
+  ["gtm-ny-old", "GTM Engineer", "acme", "New York, NY", "On-site", "$140K–$180K", 25, 3],
+  ["gtm-sf", "GTM Engineer", "beta", "San Francisco", "On-site", "$150K–$190K", 2, 3],
+  ["ae-ny", "Account Executive", "acme", "New York", "On-site", "$90K–$130K", 3, 3],
+  ["ae-ny-low", "Account Executive", "beta", "New York", "Hybrid", "$60K–$80K", 3, 1],
+  ["ae-ny-no-pay", "Sales Manager", "beta", "New York", "Hybrid", "See posting", 3, 6],
+  ["salesforce", "Salesforce Administrator", "beta", "New York", "Hybrid", "$130K–$150K", 3, 2],
+  ["nurse-remote", "Registered Nurse", "beta", "Remote, United States", "Remote", "See posting", 5, null],
+  ["cos", "Chief of Staff", "beta", "San Francisco", "On-site", "See posting", 5, null],
+  ["support", "Customer Support Specialist", "acme", "Boston", "On-site", "See posting", 5, 1],
+];
+
+async function site(t: { after(fn: () => unknown): void }, model: MeaningModel | null = null) {
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "find" } });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB") as unknown as D1Database;
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  await database.batch([
+    database.prepare("CREATE TABLE ai_free_usage (day TEXT PRIMARY KEY, neurons REAL)"),
+    database.prepare("CREATE TABLE job_vectors (job_id TEXT PRIMARY KEY, source_key TEXT, vector TEXT)"),
+    database.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
+    database.prepare("INSERT INTO companies VALUES ('acme','Acme','acme','Other','','Series A',50), ('beta','Beta','beta','Other','','Not published',50)"),
+    database.prepare(`CREATE TABLE jobs (id TEXT, title TEXT, company_id TEXT, location TEXT, remote_status TEXT, compensation TEXT, published_at TEXT,
+      min_years INT, role_family TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT)`),
+    ...ROWS.map(([id, title, company, location, remote, pay, days, years]) => database.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,'Full-time','verified_open',?)")
+      .bind(id, title, company, location, remote, pay, daysAgo(days), years, /sales|account|gtm/i.test(title) ? "GTM" : "Other", daysAgo(1))),
+    ...ROWS.map(([id]) => database.prepare("INSERT INTO job_vectors VALUES (?, '1', ?)").bind(id, packed.topics[0])),
+  ]);
+  const plan = async (query: JobSearchInput, columns: string) => {
+    const places = findPlaces(query.location);
+    return buildJobSearchSql(query, columns, [], [], places && ROWS.map((row) => row[3]).filter((location) => places.some(({ pattern }) => pattern.test(location))));
+  };
+  const context: FindContext = { database, model, cache: {}, plan, count: async (query) => {
+    const { countSql, bindings } = await plan(query, "jobs.id");
+    return Number(await database.prepare(countSql).bind(...bindings).first<number>("total"));
+  } };
+  return (q: string, more: Record<string, string> = {}) => findJobs(context,
+    parseJobSearch(new URLSearchParams({ q, ...more }), { defaultSort: "newest_match", defaultPostedDays: 14 }), { sentence: q, addCloseMeaning: false, widerPeriodDays: 30 });
+}
+
+test("no match in 14 days: look back 30 days, then say so and give the closest jobs", async (t) => {
+  const find = await site(t);
+  const ids = (found: Awaited<ReturnType<typeof find>>) => found.jobs.map(({ id }) => id);
+
+  const older = await find("GTM engineer New York City");
+  assert.deepEqual([ids(older), older.total, older.widenedToDays, older.noMatch], [["gtm-ny-old"], 1, 30, null]);
+
+  const none = await find("nurse in Montreal");
+  assert.equal(none.total, 0);
+  assert.match(none.noMatch!, /^No match in Montreal in the last 30 days for: nurse\. These jobs are the closest\.$/);
+  assert.deepEqual(ids(none), ["nurse-remote"]);
+
+  // A place that is not on our list is still a place.
+  assert.match((await find("nurse in Tulsa")).noMatch!, /^No match in Tulsa/);
+  assert.match((await find("Notion")).noMatch || "", /^No match/);
+
+  // Titles that only resemble the one asked are not sold as that title.
+  const loose = await find("specialist customer in Boston");
+  assert.deepEqual([ids(loose), loose.total, loose.sameTitle], [["support"], 1, []]);
+  const elsewhere = await find("sales manager or administrator salesforce in New York", { posted_within_days: "" });
+  assert.equal(elsewhere.sameTitle, null, "one of the titles is there");
+
+  const early = await find("chief of staff at an early startup in San Francisco");
+  assert.match(early.noMatch!, /Seed or Series A/);
+  assert.deepEqual(ids(early), ["cos"]);
+});
+
+test("\"sales\" is not Salesforce, and a pay limit says how many jobs it hides", async (t) => {
+  const find = await site(t);
+  const paid = await find("sales jobs in New York over $120K");
+  assert.deepEqual(paid.jobs.map(({ id }) => id), ["ae-ny"]);
+  assert.equal(paid.withoutPay, 1);
+  assert.deepEqual(paid.read.map(({ name, label }) => `${name}: ${label}`), ["role: sales jobs", "location: in New York", "min_pay: $120K or more a year"]);
+  assert.deepEqual((await find("entry level sales jobs in New York")).jobs.map(({ id }) => id), ["ae-ny-low"]);
+  // A company without a known stage is shown too, after the sure ones and marked.
+  const early = await find("sales jobs", { stage: "early" });
+  assert.deepEqual([early.total, early.withoutStage, early.jobs[0].id, early.jobs[0].unknownStage], [1, 2, "ae-ny", undefined]);
+  assert.deepEqual(early.jobs.slice(1).map((job) => [job.id, job.unknownStage]).sort(), [["ae-ny-low", true], ["ae-ny-no-pay", true]]);
+});
+
+test("a sentence that no title holds becomes job titles, and the free allowance is not needed for plain titles", async (t) => {
+  const roles = unpackVectors(packed.roles);
+  const support = guide.roles.findIndex(({ titles }) => titles.includes("customer support"));
+  let calls = 0;
+  const find = await site(t, { async run(_model, { text }) {
+    calls += 1;
+    return { data: text.map(() => Array.from(roles.subarray(support * DIMENSIONS, (support + 1) * DIMENSIONS), (value) => value / 127)) };
+  } });
+  assert.equal((await find("account executive")).total, 2);
+  assert.equal(calls, 0);
+  const found = await find("I like talking to clients all day and fixing their issues");
+  assert.equal(found.jobs[0].id, "support");
+  assert.match(found.read[0].label, /^customer support, support specialist/);
+  await find("I like talking to clients all day and fixing their issues");
+  assert.equal(calls, 1, "the same sentence is read once");
+});
+
+test("a close job says which rules it breaks", () => {
+  const query = parseJobSearch(new URLSearchParams({ location: "New York", stage: "early", min_pay: "120", max_years: "3", posted_within_days: "14" }));
+  const now = Date.now();
+  const job = { location: "Boston", remoteStatus: "On-site", compensation: "$80K–$90K", publishedAt: new Date(now - 40 * 86_400_000).toISOString(), minYearsExperience: 7,
+    company: { stage: "Series C" } };
+  assert.equal(whyNotFull(job, query, now), "in Boston, not in New York; posted 40 days ago; the company is at Series C; the pay is $80K–$90K; asks for 7 years of experience");
+});
+
+test("the numbers of the search guide belong to its text", () => {
+  // Fails after a change of search-guide.json without scripts/search-guide/build.py.
+  assert.equal(packed.guide, createHash("sha256").update(readFileSync("lib/search-guide.json")).digest("hex"));
+  assert.deepEqual([packed.roles.length, packed.topics.length], [guide.roles.length, guide.topics.length]);
+});

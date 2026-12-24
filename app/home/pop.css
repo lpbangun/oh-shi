@@ -20,7 +20,13 @@
 .hero-pop .a-chip { border-color: #4a4745; border-radius: 6px; background: transparent; color: #fff; }
 .hero-pop .a-chip:hover { border-color: #fff; }
 .hero-pop .a-chip .a-mono, .hero-pop .hero-agent-head a { color: #cfccc5; }
-.hero-pop .hero-agent-line { border: 0; border-radius: 8px; background: #272524; }
+.hero-pop .hero-agent { padding: 16px 20px 18px; border-radius: 8px; background: #272524; }
+.hero-pop .hero-agent-head { padding: 0; }
+.hero-pop .hero-agent-title { font-size: 19px; letter-spacing: -.01em; }
+.hero-pop .hero-agent-line a { color: #cfccc5; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.hero-pop .hero-agent-how { margin: 2px 0 0; color: #cfccc5; font-size: 15px; line-height: 1.4; }
+.hero-pop .hero-agent-line { flex-wrap: wrap; gap: 14px 20px; margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.hero-pop .hero-agent-line p { flex: 0 0 100%; padding-left: 12px; border-left: 2px solid #6f7dff; font-size: 15px; }
 .hero-pop .hero-agent-line .a-btn { background: #fff; color: #141313; border-radius: 5px; }
 .hero-pop a:focus-visible, .hero-pop button:focus-visible, .hero-pop input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .hero-pop .hero-key { position: absolute; left: calc(27.5% + clamp(20px, 2.6vw, 52px)); bottom: 26px; max-width: 41%; padding: 0; border-radius: 0; background: transparent; color: #cfccc5; text-align: left; }
@@ -37,19 +43,45 @@
 .hero-col:last-child .hero-card { margin-left: 5%; }
 
 @media (max-width: 1240px) { .hero-pop .hero-h1 { font-size: clamp(38px, 4.7vw, 60px); } }
-@media (max-width: 900px) {
-  .hero-pop { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
-  .pop-blocks { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 252px; }
-  .pop-blocks i:nth-child(1) { grid-area: 2 / 1; }
-  .pop-blocks i:nth-child(2) { grid-area: 1 / 1 / 2 / 3; }
-  .pop-blocks i:nth-child(3) { grid-area: 2 / 2; }
-  .hero-pop .hero-inner { width: auto; max-width: 720px; margin: 0; padding: calc(var(--bar-h) + 40px) 18px 24px; }
-  .hero-pop .hero-h1 { font-size: clamp(42px, 9vw, 72px); }
-  .hero-pop .hero-key { position: relative; left: 0; bottom: 0; max-width: 720px; width: 100%; margin: 0; padding: 0 18px 22px; }
-  .hero-drift { order: 3; position: relative; inset: auto; height: 252px; grid-template-columns: 1fr 1fr; }
-  .hero-col { mask-image: none; }
-  .hero-col .hero-track { width: min(41vw, 250px); padding-top: 24px; animation: none; }
+/* The company cards stay beside the search in every window that is wider than a phone. */
+@media (max-width: 1000px) {
+  .pop-blocks { grid-template-columns: 22% 56% 22%; }
+  .hero-drift { grid-template-columns: 22% 22%; }
+  .hero-pop .hero-inner { width: 56%; padding-inline: clamp(18px, 3vw, 30px); }
+  .hero-pop .hero-h1 { font-size: clamp(38px, 5.6vw, 56px); }
+  .hero-pop .hero-input { height: 66px; padding-right: 112px; font-size: 18px; }
+  .hero-pop .hero-go { top: 8px; right: 8px; height: 50px; padding: 0 18px; }
+  .hero-pop .hero-key { left: calc(22% + clamp(18px, 3vw, 30px)); max-width: 50%; }
+  .hero-col .hero-track { width: 82%; }
+  .hero-col .hero-tile { padding-bottom: 34px; }
+  .hero-col .hero-card { width: 94%; margin: -22px 0 0 6%; padding: 12px; }
+  .hero-col:last-child .hero-card { margin-left: 0; }
 }
+/* A phone: the two groups of cards become two rows that run past each other, under the search. */
+@media (max-width: 720px) {
+  .hero-pop { flex-direction: column; align-items: stretch; min-height: 0; padding: calc(var(--bar-h) + 26px) 0 0; }
+  .pop-blocks, .hero-pop .hero-key { display: none; }
+  .hero-pop .hero-inner { display: contents; }
+  .hero-pop .hero-inner > * { margin-inline: 18px; }
+  .hero-pop .hero-h1 { font-size: clamp(39px, 11.4vw, 60px); }
+  .hero-pop .hero-search { margin-top: 24px; }
+  .hero-pop .hero-input { padding: 0 104px 0 18px; font-size: 17px; }
+  .hero-pop .hero-go { padding: 0 15px; font-size: 16px; }
+  .hero-pop .hero-chips .a-chip { padding: 0 9px; font-size: 14px; }
+  .hero-pop .hero-chips .a-mono { display: none; }
+  .hero-pop .hero-chips { gap: 6px; margin-top: 14px; }
+  .hero-pop .hero-drift { position: relative; inset: auto; display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
+  .hero-pop .hero-agent { order: 3; margin: 24px 18px 34px; padding: 16px 16px 18px; }
+  .hero-pop .hero-agent-line p { padding-left: 10px; font-size: 14px; }
+  .hero-col { padding: 20px 0; background: var(--pop-blue); mask-image: none; }
+  .hero-col:last-child { background: var(--pop-side); }
+  .hero-col .hero-track { display: flex; width: max-content; margin: 0; animation-name: drift-row; }
+  .hero-col .hero-track > div { display: flex; gap: 14px; padding-right: 14px; }
+  .hero-col .hero-tile { width: 228px; padding: 0; }
+  .hero-col .hero-card { width: 90%; margin: -26px 0 0 10%; }
+}
+@keyframes drift-row { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .hero-drift { overflow-x: auto; } }
 @media (prefers-reduced-motion: reduce) { .hero-track { animation: none !important; } }
 
 /* Each section after the figures starts with a block of its own colour: jobs, companies, long-open. */
@@ -59,6 +91,7 @@
 [data-look="pop"] .sec-companies { background: var(--pop-red); color: #141313; }
 [data-look="pop"] .sec-long { background: var(--pop-black); }
 [data-look="pop"] .sec-head + .a-wrap { padding-top: 28px; padding-bottom: 110px; }
+@media (max-width: 720px) { [data-look="pop"] .sec-head + .a-wrap { padding-bottom: 64px; } }
 [data-look="pop"] :is(.nj-list, .cl-list) { border-top: 0; }
 [data-look="pop"] .hero-tile-go { color: var(--pop-link); }
 .hero-col .hero-tile-go { display: none; }

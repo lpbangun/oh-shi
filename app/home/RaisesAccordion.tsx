@@ -1,5 +1,6 @@
 "use client";
 
+import { logoUrl } from "@/lib/site-icon";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { siteShot } from "@/lib/home/site-shots";
@@ -17,7 +18,7 @@ export function RaiseLogo({ domain, name, large = false }: { domain: string | nu
     <span className={large ? "a-logo rb-logo-lg" : "a-logo"} aria-hidden="true">
       {domain && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${large ? 128 : 64}`}
+        <img src={logoUrl(domain)}
           alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
       ) : mono}
     </span>

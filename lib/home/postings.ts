@@ -1,7 +1,8 @@
-import { countJobs, ensureDatabase, searchJobs } from "@/lib/data";
+import { ensureDatabase } from "@/lib/data";
+import { findFullJobs } from "@/lib/agent-answer";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
-import { JobSearchError, parseJobSearch, type JobSearchInput } from "@/lib/job-search";
+import { parseJobSearch } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { stageWithYear } from "@/lib/stage-label";
 import { placeOptions } from "@/lib/places";
@@ -22,17 +23,20 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   if (params.get("pay") === "1") search.set("has_pay", "true");
-  for (const name of ["location", "company", "sector"]) {
+  for (const name of ["location", "company", "sector", "stage", "min_pay"]) {
     const value = params.get(name)?.trim();
     if (value) search.set(name, value);
   }
+  // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
+  // the open applications and role pools that the normal list leaves out.
+  search.set("posting_kind", params.get("kind") === "pitch" ? "pitch" : "role");
   const status = params.get("status");
   if (status === "closed") search.set("status", "verified_closed");
   else if (status === "all") search.set("status", "all");
   const posted = Number(params.get("posted"));
   if (posted >= 1 && posted <= 3650) search.set("posted_since", windowStartIso(posted));
   const sort = params.get("sort") || "";
-  search.set("sort", isPostingsSort(sort) ? sort : "listed");
+  search.set("sort", sort === "best" || (q && !sort) ? "newest_match" : isPostingsSort(sort) ? sort : "listed");
   const days = params.get("days") ? Math.min(3650, Math.max(1, Number(params.get("days")) || 0)) : defaults.days;
   if (days) search.set("new_since", windowStartIso(days));
   const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || defaults.limit));
@@ -40,13 +44,8 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   const page = Math.max(1, Number(params.get("page")) || 1);
   search.set("page", String(page));
   const parsed = parseJobSearch(search, { allowPage: true });
-  const understood = q ? readAs(parsed, search) : null;
-  // A page past the end is an empty page, not an error.
-  const result = await searchJobs(parsed).catch(async (error) => {
-    if (!(error instanceof JobSearchError)) throw error;
-    return { total: await countJobs(parsed), jobs: [], nextOffset: null };
-  });
-  const rows: PostingRow[] = result.jobs.map((job) => ({
+  const found = await findFullJobs(parsed, { sentence: q || null, addCloseMeaning: false });
+  const rows: PostingRow[] = found.jobs.map(({ job, whyClose }) => ({
     id: job.id,
     title: job.title,
     company: job.company?.name || "",
@@ -61,31 +60,22 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     postedAt: job.publishedAt || null,
     closedAt: job.status === "verified_closed" ? job.closedAt || job.lastSeenAt : null,
     sourceUrl: job.canonicalUrl,
+    ...(whyClose ? { whyClose } : {}),
     sourceName: job.provider === "structured" ? "Careers page" : providerLabel(job.provider || job.source),
   }));
-  return { rows, total: result.total, page, limit, nextPage: result.nextOffset === null ? null : page + 1, understood };
-}
-
-/**
- * What the search words became, so a reader can see a wrong reading. Null when
- * they stayed plain words. Filters the reader set by hand are left out.
- */
-function readAs(parsed: JobSearchInput, asked: URLSearchParams) {
-  const countries: Record<string, string> = { us: "in the US", ca: "in Canada" };
-  const parts = [
-    parsed.status === "verified_closed" && !asked.has("status") ? "closed jobs" : null,
-    parsed.roleFamily && !asked.has("role_family") ? `${parsed.roleFamily} jobs` : null,
-    parsed.employmentType,
-    parsed.remoteStatus && !asked.has("remote_status") ? parsed.remoteStatus : null,
-    parsed.location && !asked.has("location") ? `in ${parsed.location}` : null,
-    parsed.country && !asked.has("country") ? countries[parsed.country] : null,
-    parsed.company && !asked.has("company") ? `at ${parsed.company}` : null,
-    parsed.stage ? `${parsed.stage} companies` : null,
-    parsed.postedSince && !asked.has("posted_since") ? `posted since ${parsed.postedSince.slice(0, 10)}` : null,
-    parsed.visa ? "with visa sponsorship" : null,
+  // What the reader set by hand is on the page already.
+  const read = q ? found.read.filter(({ name }) => !params.get(name)) : [];
+  const facts = [
+    found.noMatch || (read.length && read.map(({ label }) => label).join(", ")) || null,
+    ...found.warnings,
+    found.withoutPay ? found.withoutPay === 1 ? "1 more job fits but states no pay." : `${found.withoutPay.toLocaleString("en-US")} more jobs fit but state no pay.` : null,
+    found.withoutStage ? found.withoutStage === 1 ? "1 more job fits, but the stage of the company is not known." : `${found.withoutStage.toLocaleString("en-US")} more jobs fit, but the stage of the company is not known.` : null,
   ].filter(Boolean);
-  if (!parts.length) return null;
-  return [...parts, parsed.q ? `with the words “${parsed.q}”` : null].filter(Boolean).join(", ");
+  return {
+    rows, total: found.total, page, limit, nextPage: page * limit < found.reachable ? page + 1 : null,
+    understood: facts.length ? facts.map((fact) => fact!.replace(/\.$/, "")).join(". ") + (found.noMatch ? "." : "") : null,
+    read, noMatch: found.noMatch, withoutPay: found.withoutPay,
+  };
 }
 
 async function readPostingsFacets(): Promise<PostingsFacets> {

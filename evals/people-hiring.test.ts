@@ -136,7 +136,7 @@ test("new jobs: one group per company, offices merged, and the shortest window w
 });
 
 test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {
-  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0029_hiring_post_text", "0031_hiring_review"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
+  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0032_hiring_post_text", "0031_hiring_review"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
   for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
   try {

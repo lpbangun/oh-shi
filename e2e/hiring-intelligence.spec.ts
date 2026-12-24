@@ -31,13 +31,11 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("the repository link is visible and keyboard accessible", async ({ page }, testInfo) => {
-  test.skip(isMobile(testInfo.project.name), "The header keeps only the main links on phones");
-  await openHome(page);
-  const repositoryLink = page.getByRole("link", { name: "OH SHI on GitHub" });
+test("the repository link is visible and keyboard accessible", async ({ page }) => {
+  await page.goto("/how-it-works");
+  const repositoryLink = page.getByRole("link", { name: "Source code on GitHub" });
   await expect(repositoryLink).toBeVisible();
   await expect(repositoryLink).toHaveAttribute("href", "https://github.com/lpbangun/oh-shi");
-  await expect(repositoryLink).toHaveAttribute("target", "_blank");
   await repositoryLink.focus();
   await expect(repositoryLink).toBeFocused();
 });
@@ -49,7 +47,7 @@ test.describe("design A home", () => {
 
   test("sections follow the agreed order", async ({ page }) => {
     const tops: number[] = [];
-    for (const id of ["postings", "companies", "raises", "long-open", "how-it-works"]) {
+    for (const id of ["postings", "companies", "long-open"]) {
       const section = page.locator(`#${id}`);
       await expect(section).toHaveCount(1);
       tops.push(await section.evaluate((node) => node.getBoundingClientRect().top + window.scrollY));
@@ -57,19 +55,24 @@ test.describe("design A home", () => {
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
   });
 
-  test("headline numbers agree with the public coverage API", async ({ page, request }) => {
-    const response = await request.get("/api/v1/jobs?limit=1");
-    expect(response.ok()).toBeTruthy();
-    await expect(page.getByLabel("Search roles")).toBeVisible();
-    await expect(page.locator(".hero-hint")).toContainText(/Search [\d,]+ roles/);
+  test("the headline number is the total of the postings page", async ({ page, request }) => {
+    const body = await (await request.get("/api/v1/dashboard/postings?limit=1")).json();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(`Search ${body.page.total.toLocaleString("en-US")} open roles`);
   });
 
-  test("hero search opens postings with the query applied", async ({ page }) => {
-    const search = page.getByLabel("Search roles");
-    await search.fill("engineer");
-    await search.press("Enter");
-    await expect(page).toHaveURL(/\/postings\?q=engineer/);
-    await expect(page.getByLabel("Search postings by role, company or city")).toHaveValue("engineer");
+  test("hero search opens a larger field and then the postings with the words applied", async ({ page }) => {
+    const dialog = page.getByRole("dialog", { name: "Describe the job you want" });
+    // Retried: a click that lands before hydration is a no-op.
+    await expect(async () => {
+      await page.getByRole("searchbox", { name: "Describe the job you want" }).click();
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    const field = dialog.getByRole("textbox", { name: "Describe the job you want" });
+    await field.fill("remote sales jobs over $120K");
+    await expect(dialog).toContainText("$120K");
+    await field.press("Enter");
+    await expect(page).toHaveURL(/\/postings\?q=remote/);
+    await expect(page.getByTestId("postings-understood")).toContainText("$120K or more a year");
   });
 
   test("weekly chart switches between week and role family views", async ({ page }) => {
@@ -121,7 +124,7 @@ async function openFilters(page: Page) {
 test.describe("postings", () => {
   test("search, family filter and the total agree with the API", async ({ page, request }) => {
     await page.goto("/postings");
-    await expect(page.getByRole("heading", { level: 1, name: "Postings" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Open jobs" })).toBeVisible();
     const total = page.getByTestId("postings-total");
     await expect(total).toContainText(/\d/);
 
@@ -158,7 +161,7 @@ test.describe("postings", () => {
       const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&country=${value}`)).json();
       await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
       if (body.page.total > 0) {
-        await expect(page.locator("a[href^='/job/'] .a-country").first()).toHaveText(mark);
+        await expect(page.locator("main a[href^='/job/'] .a-country").first()).toHaveText(mark);
       }
     }
   });
@@ -213,14 +216,28 @@ test.describe("postings", () => {
     await expectTotal("location=Toronto&posted=30");
   });
 
+  test("the stage and pay menus agree with the API", async ({ page, request }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    for (const [label, value, query] of [["Company stage", "early", "stage=early"], ["Pay for one year", "150", "stage=early&min_pay=150"]]) {
+      await expect(async () => {
+        await page.getByLabel(label).selectOption(value);
+        await expect(page).toHaveURL(new RegExp(query), { timeout: 1000 });
+      }).toPass();
+      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&${query}`)).json();
+      await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+    }
+  });
+
   test("the page says how it read the search words", async ({ page }) => {
     await page.goto("/postings?q=engineer+in+Toronto");
-    await expect(page.getByTestId("postings-understood")).toContainText(/Engineering jobs, in Toronto/i);
+    // The test data can hold no such job; then the page says that instead.
+    await expect(page.getByTestId("postings-understood")).toContainText(/engineer jobs, in Toronto|No match in Toronto for: engineer jobs/i);
   });
 
   test("a posting row opens its job page", async ({ page }) => {
     await page.goto("/postings");
-    const row = page.locator("a[href^='/job/']").first();
+    const row = page.locator("main a[href^='/job/']").first();
     test.skip((await row.count()) === 0, "No open roles in this dataset");
     await row.click();
     await expect(page).toHaveURL(/\/job\//);
@@ -232,12 +249,12 @@ test.describe("postings", () => {
     await page.goto("/postings");
     await expectNoHorizontalOverflow(page);
     await expectNoSeriousAxeViolations(page);
-    const row = page.locator("a[href^='/job/']").first();
+    const row = page.locator("main a[href^='/job/']").first();
     if ((await row.count()) === 0) return;
     await row.click();
     await expect(page).toHaveURL(/\/job\//);
     await expectNoHorizontalOverflow(page);
-    const companyLink = page.locator("a[href^='/company/']").first();
+    const companyLink = page.locator("main a[href^='/company/']").first();
     if ((await companyLink.count()) === 0) return;
     await companyLink.click();
     await expect(page).toHaveURL(/\/company\//);

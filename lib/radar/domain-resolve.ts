@@ -29,7 +29,7 @@ const GENERIC_WORDS = new Set([
 ]);
 
 /** Hosts that are never a startup's own site. */
-const NOT_COMPANY_HOST = /(?:^|\.)(?:sec\.gov|techcrunch\.com|crunchbase\.com|globenewswire\.com|prnewswire\.com|businesswire\.com|betakit\.com|finsmes\.com|alleywatch\.com|axios\.com|bloomberg\.com|reuters\.com|forbes\.com|venturebeat\.com|yahoo\.com|google\.com|linkedin\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|youtube\.com|medium\.com|substack\.com|wikipedia\.org|github\.com|apple\.com|godaddy\.com|wix\.com|squarespace\.com|t\.co|bit\.ly)$/i;
+export const NOT_COMPANY_HOST = /(?:^|\.)(?:sec\.gov|techcrunch\.com|crunchbase\.com|globenewswire\.com|prnewswire\.com|businesswire\.com|betakit\.com|finsmes\.com|alleywatch\.com|axios\.com|bloomberg\.com|reuters\.com|forbes\.com|venturebeat\.com|yahoo\.com|google\.com|linkedin\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|youtube\.com|medium\.com|substack\.com|wikipedia\.org|github\.com|apple\.com|godaddy\.com|wix\.com|squarespace\.com|t\.co|bit\.ly)$/i;
 
 /** Common parking / for-sale / placeholder page strings. */
 const PARKED_PATTERNS: RegExp[] = [
@@ -217,7 +217,14 @@ export async function resolveRaiseDomain(
   const candidates = candidateDomains(raise.companyName, raise.evidence || []).slice(0, options.maxCandidates ?? MAX_CANDIDATES);
   const tried: ResolveOutcome["tried"] = [];
   const session = new PublicWebSession(fetcher, options.userAgent || RESOLVER_USER_AGENT);
+  // A one-word name ("Sterling") matches many unrelated sites at <word>.com,
+  // so a guessed domain is not proof. Only evidence domains count for it.
+  const oneWord = nameTokens(raise.companyName).length === 1;
   for (const candidate of candidates) {
+    if (oneWord && !evidenceDomains.includes(candidate)) {
+      tried.push({ domain: candidate, reason: "one_word_name_needs_evidence" });
+      continue;
+    }
     let response: Response | null = null;
     try {
       response = await session.fetch(`https://${candidate}/`, 3);

@@ -10,6 +10,7 @@ on:
       - "scripts/sources/commoncrawl-boards.ts"
       - "scripts/sources/import-board-index.ts"
       - "lib/board-index.ts"
+      - "data/board-index/**"
       - ".github/workflows/commoncrawl-measure.yml"
   workflow_dispatch:
 
@@ -38,7 +39,11 @@ jobs:
       - name: List board names
         env:
           CC_LIST_ONLY: "1"
-        run: set -o pipefail; pnpm exec tsx scripts/sources/commoncrawl-boards.ts | tee list.txt
+        run: |
+          set -o pipefail
+          # The saved board index (several public lists) replaces the busy live listing.
+          if [ -f data/board-index/boards.json ]; then cp data/board-index/boards.json commoncrawl-boards.json; echo "Using data/board-index/boards.json"; exit 0; fi
+          pnpm exec tsx scripts/sources/commoncrawl-boards.ts | tee list.txt
       - uses: actions/upload-artifact@v7
         with:
           name: commoncrawl-list
@@ -62,7 +67,20 @@ jobs:
         with:
           name: commoncrawl-list
       - name: Import dry run on a random 120 boards (sort startups from the rest)
-        run: set -o pipefail; pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
+        run: |
+          set -o pipefail
+          # Prefer the saved board index (several public lists) when it is in the repo.
+          if [ -f data/board-index/boards.csv ]; then
+            # Same selection as the stage-1 import: boards with a US/CA job in 7 days.
+            pnpm exec tsx scripts/sources/import-board-index.ts data/board-index/boards.csv --recent --dry-run --limit 120 --random | tee dry-run.txt
+            # The boards run 4 kept (eye-checked 23 Dec), to count what tighter rules drop.
+            if [ -f data/board-index/samples/kept-2026-12-23-eyecheck.txt ]; then
+              echo "=== RECHECK previous kept boards ===" | tee -a dry-run.txt
+              pnpm exec tsx scripts/sources/import-board-index.ts data/board-index/boards.csv --keys data/board-index/samples/kept-2026-12-23-eyecheck.txt --dry-run | tee -a dry-run.txt
+            fi
+          else
+            pnpm exec tsx scripts/sources/import-board-index.ts commoncrawl-boards.json --dry-run --limit 120 --random | tee dry-run.txt
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

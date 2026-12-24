@@ -20,6 +20,8 @@ export const JOB_SORTS = [
 ] as const;
 
 export const VISA_FILTERS = ["offered", "limited", "not_offered", "not_stated"] as const;
+export const POSTING_KIND_FILTERS = ["role", "open_application", "role_pool", "pitch"] as const;
+export type PostingKindFilter = (typeof POSTING_KIND_FILTERS)[number];
 export type VisaFilter = (typeof VISA_FILTERS)[number];
 const MAX_EXCLUDED_COMPANIES = 200;
 
@@ -56,8 +58,29 @@ export type JobSearchInput = {
   maxYears: number | null;
   /** Names, slugs or domains that the caller does not want to see. */
   excludeCompanies: string[];
+  /**
+   * Only this kind of posting (lib/posting-kind.ts). "pitch" = open
+   * applications and role pools together. Unset = every kind.
+   */
+  postingKind?: PostingKindFilter | null;
   /** Set by the server only: search inside these job ids. */
   jobIds?: string[];
+  /** Lowest yearly pay in thousands. Jobs that state no pay do not match. */
+  minPay?: number | null;
+  /** Leaves out senior titles and postings that ask for more than 2 years. */
+  entryLevel?: boolean;
+  /** Where the words of q must be. Default "all": also the work field, the place and the industry. */
+  wordsIn?: "all" | "title" | "title_and_company";
+  /** What the company does, from the sentence. Used to rank, not to filter. */
+  topic?: string | null;
+  /** The sentence without its filters, in the person's own words. */
+  wish?: string | null;
+  /** The place was read from "in ..." but is not a listed place, so it can be wrong. */
+  guessedLocation?: boolean;
+  /** The company was read from "at ...", so it can be wrong. */
+  guessedCompany?: boolean;
+  /** The work field was read from a word such as "sales". */
+  familyFromWords?: boolean;
   /** Title words used to rank; also set when they became a role family. */
   rankText: string | null;
   /** What q was understood to mean, for the caller to check. */
@@ -101,7 +124,7 @@ function boundedInteger(
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "posted_within_days", "stage", "sort",
-  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies",
+  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "entry_level", "exclude_companies", "posting_kind",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
 
@@ -199,6 +222,7 @@ export function parseJobSearch(
       `employment_type must be one of: ${EMPLOYMENT_TYPES.join(", ")}.`
     );
   }
+  const locationAsked = one(params, "location");
   const countryRaw = one(params, "country");
   if (countryRaw && !(COUNTRY_FILTERS as readonly string[]).includes(countryRaw)) {
     throw new JobSearchError(`country must be one of: ${COUNTRY_FILTERS.join(", ")}.`);
@@ -220,6 +244,10 @@ export function parseJobSearch(
     throw new JobSearchError(`visa must be one of: ${VISA_FILTERS.join(", ")}.`);
   }
   const visa = (visaRaw as VisaFilter | null) || (visaInQuery ? "offered" : null);
+  const postingKindRaw = one(params, "posting_kind");
+  if (postingKindRaw && !(POSTING_KIND_FILTERS as readonly string[]).includes(postingKindRaw)) {
+    throw new JobSearchError(`posting_kind must be one of: ${POSTING_KIND_FILTERS.join(", ")}.`);
+  }
   const excludeCompanies = [...new Set((one(params, "exclude_companies") || "")
     .split(/[,;\n]/).map((name) => name.trim()).filter(Boolean))];
   if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
@@ -231,7 +259,7 @@ export function parseJobSearch(
     company: one(params, "company") || natural?.filters.company || null,
     sector: one(params, "sector"),
     roleFamily,
-    location: placeName(one(params, "location") || naturalLocation || null),
+    location: placeName(locationAsked || naturalLocation || null),
     country: (countryRaw as CountryFilter | null) || naturalCountry,
     remoteStatus: one(params, "remote_status") || natural?.filters.remote_status || null,
     hasPay,
@@ -245,8 +273,16 @@ export function parseJobSearch(
     visa,
     hideNoSponsorship: flag("hide_no_sponsorship"),
     hideUsPersonsOnly: flag("hide_us_persons_only"),
-    maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : null,
+    maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : natural?.filters.max_years ?? null,
+    minPay: params.has("min_pay") ? boundedInteger(params, "min_pay", 0, 0, 5000) || null : natural?.filters.min_pay ?? null,
+    entryLevel: params.has("entry_level") ? flag("entry_level") : natural?.filters.entry_level || false,
+    topic: natural?.topic || null,
+    wish: natural?.wish || null,
+    guessedCompany: !params.has("company") && Boolean(natural?.filters.company),
+    familyFromWords: !params.has("role_family") && Boolean(natural?.filters.role_family),
+    guessedLocation: !locationAsked && !naturalCountry && Boolean(natural?.guessedLocation),
     excludeCompanies,
+    postingKind: (postingKindRaw as PostingKindFilter | null) || null,
     rankText: natural?.rankText || null,
     interpretation: natural?.interpretation || null,
     warnings: [
@@ -283,9 +319,11 @@ function annualPaySql(end: "low" | "high") {
 }
 
 /** Every jobs column that a search filters or sorts on. Add a new one here and in a new index name. */
-export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_idx ON jobs(status, published_at, id,
+export const JOBS_SEARCH_INDEX_NAME = "jobs_search_v2_idx";
+export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_v2_idx ON jobs(status, published_at, id,
   company_id, title, role_family, location, remote_status, employment_type, compensation, first_seen_at,
-  last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version)`;
+  last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version,
+  posting_kind)`;
 
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
@@ -312,6 +350,14 @@ const ORDER_BY: Record<JobSort, string> = {
 
 const SEARCH_TEXT = `jobs.title || ' ' || companies.name || ' ' || jobs.role_family || ' ' ||
   jobs.location || ' ' || jobs.employment_type || ' ' || companies.sector || ' ' || companies.industry`;
+
+const TEXT_FOR = { all: SEARCH_TEXT, title: "jobs.title", title_and_company: "jobs.title || ' ' || companies.name" } as const;
+
+/** What an early startup is on this site: Seed and Series A. */
+const EARLY_STAGES = ["seed", "series a"];
+/** Titles that already lead people or a field, so not for the first years of work. */
+const SENIOR_TITLE_WORDS = ["senior", "sr", "staff", "principal", "director", "head", "vp", "vice president", "chief", "lead", "manager", "founding"];
+const ENTRY_LEVEL_YEARS = 2;
 
 const companyKey = (value: string) => value.toLowerCase()
   .replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "")
@@ -363,7 +409,7 @@ export function buildJobSearchSql(
   }
   if (input.q) {
     const alternatives = parseQueryMatch(input.q);
-    if (alternatives.length) where.push(matchSql(SEARCH_TEXT, alternatives));
+    if (alternatives.length) where.push(matchSql(TEXT_FOR[input.wordsIn || "all"], alternatives));
   }
   if (input.company) {
     where.push("(LOWER(companies.id)=LOWER(?) OR LOWER(companies.slug)=LOWER(?) OR LOWER(companies.name)=LOWER(?))");
@@ -422,7 +468,18 @@ export function buildJobSearchSql(
     where.push("jobs.published_at >= ?");
     bindings.push(input.postedSince);
   }
-  equalInsensitive("companies.stage", input.stage);
+  if (/^early$/i.test(input.stage || "")) where.push(`LOWER(companies.stage) IN (${EARLY_STAGES.map((stage) => `'${stage}'`).join(", ")})`);
+  else if (/^unknown$/i.test(input.stage || "")) where.push("LOWER(COALESCE(companies.stage, '')) IN ('', 'not published', 'unknown')");
+  else equalInsensitive("companies.stage", input.stage);
+  if (input.minPay) {
+    where.push(`${annualPaySql("high")} >= ?`);
+    bindings.push(input.minPay);
+  }
+  if (input.entryLevel) {
+    where.push(`(jobs.min_years IS NULL OR jobs.min_years <= ${ENTRY_LEVEL_YEARS})`);
+    where.push(`NOT EXISTS (SELECT 1 FROM (SELECT ${normalizedSql("jobs.title")} AS words LIMIT 1) WHERE ${SENIOR_TITLE_WORDS
+      .map((word) => `instr(words, ' ${word} ') > 0`).join(" OR ")})`);
+  }
   if (input.visa === "not_stated") {
     where.push("jobs.requirements_version > 0 AND jobs.visa_sponsorship IS NULL");
   } else if (input.visa) {
@@ -437,6 +494,12 @@ export function buildJobSearchSql(
     where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
     bindings.push(input.maxYears);
   }
+  if (input.postingKind === "pitch") {
+    where.push("jobs.posting_kind IN ('open_application', 'role_pool')");
+  } else if (input.postingKind) {
+    where.push("jobs.posting_kind = ?");
+    bindings.push(input.postingKind);
+  }
   if (input.jobIds) {
     where.push("jobs.id IN (SELECT value FROM json_each(?))");
     bindings.push(JSON.stringify(input.jobIds));
@@ -446,7 +509,7 @@ export function buildJobSearchSql(
     bindings.push(JSON.stringify(excludedCompanyIds));
   }
   const predicate = where.length ? ` WHERE ${where.join(" AND ")}` : "";
-  // CROSS JOIN makes SQLite start at jobs, where jobs_search_idx holds every
+  // CROSS JOIN makes SQLite start at jobs, where jobs_search_v2_idx holds every
   // column above. A search must not read the job rows: the posting text is in
   // them, and a few searches in a row then overload the database.
   const from = " FROM jobs CROSS JOIN companies ON companies.id=jobs.company_id";

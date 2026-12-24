@@ -1,5 +1,6 @@
 "use client";
 
+import { logoUrl } from "@/lib/site-icon";
 import { useState } from "react";
 
 /**
@@ -17,7 +18,7 @@ export function CompanyLogo({ domain, name }: { domain: string; name: string }) 
     <span className="logo" aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`}
+        src={logoUrl(domain)}
         alt=""
         loading="lazy"
         decoding="async"

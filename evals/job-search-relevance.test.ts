@@ -73,7 +73,8 @@ test("natural-language search reads titles, stages, places and posting dates", (
   assert.equal(parse("chief of staff").role_family, null);
   assert.equal(parse("sales development representative").role_family, null);
   assert.equal(parse("sales jobs").role_family, "GTM");
-  assert.equal(parse("GTM associate New York").q, "GTM associate New York");
+  assert.equal(parse("GTM associate New York").q, "GTM associate");
+  assert.equal(parse("GTM associate New York").location, "New York");
   const week = parse("best startup jobs posted in the last 7 days");
   assert.equal(week.q, null);
   assert.equal(week.new_since, null);
@@ -81,7 +82,7 @@ test("natural-language search reads titles, stages, places and posting dates", (
   const stage = parse("remote founding engineer at seed fintech");
   assert.equal(stage.stage, "Seed");
   assert.equal(stage.company, null);
-  assert.equal(stage.q, "founding engineer fintech");
+  assert.deepEqual([stage.q, stage.role_family], ["founding", "Engineering"]);
   assert.equal(parse("engineer at Cognition").company, "Cognition");
 });
 

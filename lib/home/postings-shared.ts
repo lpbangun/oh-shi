@@ -29,6 +29,8 @@ export type PostingRow = {
   sourceUrl: string;
   /** "Ashby", "Greenhouse"... */
   sourceName: string;
+  /** Set on a job that does not fit everything that was asked: the reason. */
+  whyClose?: string;
 };
 
 export type PostingsPage = {
@@ -36,6 +38,12 @@ export type PostingsPage = {
   failed?: boolean;
   /** How the search words were read, when more than plain words. */
   understood?: string | null;
+  /** The same as separate parts, for example { name: "location", label: "in New York" }. */
+  read?: Array<{ name: string; label: string }>;
+  /** One sentence when no job fits; the rows are then the closest jobs and total is 0. */
+  noMatch?: string | null;
+  /** Jobs that fit but state no pay, so the pay filter hides them. */
+  withoutPay?: number | null;
   rows: PostingRow[];
   total: number;
   page: number;
@@ -76,6 +84,7 @@ export const POSTED_OPTIONS = [
 ] as const;
 export const STATUS_OPTIONS = [["", "Open jobs"], ["closed", "Closed jobs"], ["all", "Open and closed"]] as const;
 export const SORT_OPTIONS = [
+  ["best", "Best match"],
   ["posted", "Newest first"], ["posted_oldest", "Oldest first"], ["comp_high", "Highest pay"], ["comp_low", "Lowest pay"],
   ["company", "Company, A to Z"], ["title", "Job title, A to Z"], ["loc", "Place, A to Z"], ["listed", "New on OH SHI"], ["recent", "Last checked"],
 ] as const;
@@ -87,6 +96,13 @@ export const isPostingsSort = (value: string): value is PostingsSort =>
 /** Most companies publish no industry, so "Other" mostly means "we do not know". */
 export const sectorLabel = (sector: string) => (sector === "Other" ? "Not classified" : sector);
 
+export const STAGE_OPTIONS = [
+  ["", "Any stage"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
+  ["Series B", "Series B"], ["Series C", "Series C"], ["Series D", "Series D"],
+] as const;
+/** Yearly pay in thousands: the top of the stated range must reach it. */
+export const MIN_PAY_OPTIONS = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"], ["250", "$250K or more"]] as const;
+
 export type PostingsQuery = {
   q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
   /** A place from lib/places.ts, or any text that the location must contain. */
@@ -96,7 +112,12 @@ export type PostingsQuery = {
   sector?: string;
   /** Posted by the employer in the last N days. */
   posted?: string;
+  stage?: string;
+  /** Lowest yearly pay in thousands, as text. */
+  minPay?: string;
   status?: string;
+  /** Open applications and role pools ("Create your own role"), which the normal list leaves out. */
+  pitch?: boolean;
 };
 export type PostingsFilters = Required<Omit<PostingsQuery, "page">>;
 
@@ -106,6 +127,9 @@ export type PostingsFacets = {
   companies: CompanyOption[];
   sectors: Array<{ sector: string; open: number }>;
 };
+
+/** A search shows the best match first, a plain list the newest job. */
+export const defaultSort = (q: string | undefined): PostingsSort => (q?.trim() ? "best" : "posted");
 
 /** Reads the page address. Unknown values are dropped, not errors. Old ohshi.work names also work. */
 export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
@@ -124,23 +148,29 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
     sector: SECTOR_TAXONOMY.find((name) => name.toLowerCase() === sector) || "",
     country: option(COUNTRY_OPTIONS, get("country")),
     posted: option(POSTED_OPTIONS, get("posted")) || (get("new") === "1" ? "1" : ""),
+    stage: STAGE_OPTIONS.find(([id]) => id.toLowerCase() === get("stage").toLowerCase())?.[0] || "",
+    minPay: /^[1-9]\d{1,2}$/.test(get("min_pay")) ? get("min_pay") : "",
     status: option(STATUS_OPTIONS, status),
     remote: get("remote") === "1",
     pay: get("pay") === "1",
-    sort: isPostingsSort(sort) ? sort : "posted",
+    pitch: get("kind") === "pitch",
+    // Without words there is nothing to match, so "best" means the newest.
+    sort: isPostingsSort(sort) && (sort !== "best" || get("q")) ? sort : defaultSort(get("q")),
   };
 }
 
 /** The page address for a set of filters; default values are left out. */
 export function postingsHref(filters: Partial<PostingsFilters>) {
   const p = new URLSearchParams();
-  for (const name of ["q", "family", "location", "company", "sector", "country", "posted", "status"] as const) {
+  for (const name of ["q", "family", "location", "company", "sector", "country", "posted", "stage", "status"] as const) {
     const value = filters[name]?.trim();
     if (value) p.set(name, value);
   }
+  if (filters.minPay) p.set("min_pay", filters.minPay);
   if (filters.remote) p.set("remote", "1");
   if (filters.pay) p.set("pay", "1");
-  if (filters.sort && filters.sort !== "posted") p.set("sort", filters.sort);
+  if (filters.pitch) p.set("kind", "pitch");
+  if (filters.sort && filters.sort !== defaultSort(filters.q)) p.set("sort", filters.sort);
   const qs = p.toString();
   return qs ? `/postings?${qs}` : "/postings";
 }
@@ -150,9 +180,11 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.q) p.set("q", query.q);
   if (query.family) p.set("role_family", query.family);
   if (query.country) p.set("country", query.country);
+  if (query.minPay) p.set("min_pay", query.minPay);
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
-  for (const name of ["location", "company", "sector", "posted", "status"] as const) {
+  if (query.pitch) p.set("kind", "pitch");
+  for (const name of ["location", "company", "sector", "posted", "stage", "status"] as const) {
     if (query[name]) p.set(name, query[name]);
   }
   p.set("sort", query.sort);
@@ -164,5 +196,8 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
 export type PostingsApiBody = {
   data: PostingRow[];
   understood?: string | null;
+  read?: PostingsPage["read"];
+  no_match?: string | null;
+  without_pay?: number | null;
   page: { number: number; limit: number; total: number; next_page: number | null };
 };

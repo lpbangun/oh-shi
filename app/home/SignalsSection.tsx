@@ -35,7 +35,7 @@ const card = (item: SignalCompany): DeckItem => {
   };
 };
 
-/** One screen: five signals at a time, and one of them changes every 5 seconds. */
+/** One screen: five signals at a time, and all five change every 5 seconds. */
 export async function SignalsSection() {
   const { unposted, others } = await loadSignals();
   const items = deckOrder(unposted, others).map(card);
