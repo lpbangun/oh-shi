@@ -134,7 +134,13 @@ if (
   discoveryRun &&
   discoveryRun.preflight.deployed_sha !== canonicalRun.preflight.deployed_sha
 ) {
-  throw new Error("Deployment changed between discovery and canonical refresh phases.");
+  // A deploy during the drain is normal (deploys take ~1 min). The canonical
+  // call above already ran on the new code, so keep going: stopping here
+  // skipped every extra board call (00:27 UTC run, 24 Dec 2026).
+  console.warn(
+    `Deployment changed during this run (${discoveryRun.preflight.deployed_sha} -> ` +
+      `${canonicalRun.preflight.deployed_sha}); board checks go on with the new deployment.`
+  );
 }
 
 // Backlog loop: one canonical call checks at most the Worker's per-call cap of
@@ -142,7 +148,7 @@ if (
 // (new boards from discovery, or overdue ones), so call again under a new
 // idempotency key, up to OH_SHI_CANONICAL_CALLS calls in all (default 10: 10 x 40 x 6 runs
 // = 2,400 checks a day, above the ~1,800 that new and recently raised hot boards need).
-const canonicalCallLimit = Math.min(20, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
+const canonicalCallLimit = Math.min(40, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
 const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
 let lastCanonicalBoards = canonicalRun.result.canonical.boards;
 // A call can come back short of 40 when one provider's per-call cap is hit

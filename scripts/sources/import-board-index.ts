@@ -26,6 +26,22 @@ const args = process.argv.slice(2);
 const file = args[0];
 if (!file) throw new Error("Pass commoncrawl-boards.json.");
 const mode = args.includes("--import") ? "import" : "dry-run";
+// --max-overdue-boards N: board checks come first. When more than N tracked
+// boards are late (GET /api/v1/boards "overdue"), new boards would only make
+// every board later, so stop before any work.
+const maxOverdueIndex = args.indexOf("--max-overdue-boards");
+if (maxOverdueIndex >= 0) {
+  const limit = Number(args[maxOverdueIndex + 1]);
+  const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
+  const boards = await (await fetch(`${site}/api/v1/boards?limit=1`, { signal: AbortSignal.timeout(60_000) })).json() as { data?: { overdue?: number } };
+  const overdue = Number(boards.data?.overdue);
+  if (!Number.isFinite(overdue) || !Number.isFinite(limit)) throw new Error("Cannot read late boards for --max-overdue-boards.");
+  if (overdue > limit) {
+    console.log(`Skipped: ${overdue} tracked boards are late (limit ${limit}). The board checks must catch up first.`);
+    process.exit(0);
+  }
+  console.log(`Late boards ${overdue}, limit ${limit}: go on.`);
+}
 const limitIndex = args.indexOf("--limit");
 const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 const random = args.includes("--random");

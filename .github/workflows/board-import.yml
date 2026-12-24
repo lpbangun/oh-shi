@@ -62,7 +62,8 @@ jobs:
           [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random \
             --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
-            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '14000' }}" $mode | tee import.txt
+            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '14000' }}" \
+            --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt
       - name: Save the list of checked boards
         if: ${{ github.event_name == 'schedule' || inputs.write == 'on' }}
         working-directory: out
