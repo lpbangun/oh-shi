@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { decideStage, readStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
+import { decideStage, readStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, raisesToAdd, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
 import { stageWithYear } from "../lib/stage-label";
 import { persistCompanyFunding } from "../lib/funding-store";
 import { memoryLlmCache } from "../lib/radar/llm";
@@ -145,4 +145,24 @@ test("stage label: year of the same round only", () => {
   assert.equal(label("Series F", "$150M funding round", "2026-10-02"), "Series F");
   assert.equal(label("Accelerator", "Y Combinator W24", null), "Y Combinator W24");
   assert.equal(label("Not published", "Not published", null), "");
+});
+
+test("funding stage: rounds only the company page has go to the raises list once", () => {
+  const found = (companyName: string, companyDomain: string, title: string, announcedOn: string) => ({ companyName, companyDomain, title, announcedOn, sourceUrl: "https://techcrunch.com/x" });
+  const held = (companyName: string, companyDomain: string | null, amountUsd: number, announcedOn: string) => ({ companyName, companyDomain, roundType: "seed", roundInferred: false, amountUsd, announcedOn, sourceUrl: "https://finsmes.com/x", sourceKind: "news" });
+  const added = raisesToAdd([
+    found("Ramp", "ramp.com", "Ramp announced $3B funding round", "2026-12-16"),
+    found("LanceDB", "lancedb.com", "LanceDB announced $57.5M Series B Funding", "2026-12-17"),
+    found("AgentPhone", "agentphone.ai", "AgentPhone announced $4.5M Seed Round", "2026-12-10"),
+    found("Mural", "mural.co", "Mural announced $50M Series B", "2026-12-10"),
+    found("Seed Labs", "seedlabs.com", "Seed Labs announced a partnership", "2026-12-10"),
+    found("Absurd", "absurd.com", "Absurd announced $5.3M Seed", "2026-12-10"),
+    found("Absurd", "absurd.com", "Absurd announced $5M Seed", "2026-12-01"),
+  ], [
+    held("Ramp", "ramp.com", 1.85e9, "2026-10-12"), held("LanceDB", "lancedb.com", 57.5e6, "2026-11-19"),
+    held("AgentPhone", null, 4.5e6, "2026-12-10"), held("Mural", null, 5e6, "2026-12-01"),
+  ]);
+  assert.deepEqual(added.map((raise) => [raise.companyName, raise.roundType, raise.amountUsd, raise.companyDomain]), [
+    ["Ramp", "unknown", 3e9, "ramp.com"], ["AgentPhone", "seed", 4.5e6, "agentphone.ai"], ["Absurd", "seed", 5.3e6, "absurd.com"],
+  ]);
 });

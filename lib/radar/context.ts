@@ -56,6 +56,16 @@ export async function contextRaises(db: D1Database, offset: number, limit: numbe
   return rows.results;
 }
 
+/** Funding news of the last 100 days on tracked companies, with its source. The Raises page reads another table. */
+export async function contextCompanyRaises(db: D1Database, offset: number, limit: number) {
+  const rows = await db.prepare(`SELECT c.name AS companyName, c.domain AS companyDomain, changes.title,
+      substr(changes.occurred_at, 1, 10) AS announcedOn, changes.source_url AS sourceUrl
+    FROM changes JOIN companies c ON c.id = changes.entity_id
+    WHERE changes.occurred_at >= date('now', '-100 days') AND changes.entity_type = 'company' AND changes.change_type = 'funding_announced'
+    ORDER BY changes.id LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return rows.results;
+}
+
 export async function contextHeadcount(db: D1Database, offset: number, limit: number) {
   await ensureRadarSchema(db);
   const rows = await db.prepare(`SELECT company_domain AS companyDomain, observed_on AS observedOn,

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import {
-  CONTEXT_PAGE_LIMIT, contextCompanies, contextHeadcount, contextJobEvents, contextJobs,
+  CONTEXT_PAGE_LIMIT, contextCompanies, contextCompanyRaises, contextHeadcount, contextJobEvents, contextJobs,
   contextLinkedInDomains, contextLinkedInPostings, contextNextRoleForecasts, contextRaises,
 } from "@/lib/radar/context";
 import { freeCheckHistory, monthSpend } from "@/lib/radar/store";
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     jobs: () => contextJobs(db, offset, limit),
     "job-events": () => contextJobEvents(db, offset, limit),
     raises: () => contextRaises(db, offset, limit),
+    "company-raises": () => contextCompanyRaises(db, offset, limit),
     headcount: () => contextHeadcount(db, offset, limit),
     linkedin: () => contextLinkedInDomains(db),
     "next-role-forecasts": () => contextNextRoleForecasts(db, offset, limit),
