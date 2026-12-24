@@ -10,12 +10,15 @@ OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a publi
 MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
 Claude: Customize > Connectors > Add custom connector, then paste that address.
 ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
+Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentication question)
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
 No MCP? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
 and change q. format=short gives 10 short records from the last 14 days, best match first; add
-posted_within_days=0 for any age, and offset=10 for the next ones. q takes job titles, separated
-by "or", with a place. Without format=short each job holds the full posting text.
-OH SHI does not know the person. Match jobs to them with what you know: search once per
+posted_within_days=0 for any age, and offset=10 for the next ones. q takes a plain sentence ("sales
+jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how
+q was read. When no_match is present no job fits: say so to the person first; the jobs are then only
+the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds the full posting text.
+OH SHI does not know the person. It gives facts and links; it does not apply or contact people. Match jobs to them with what you know: search once per
 target role (or ask one question if you know nothing about them), and send their visa, citizenship, experience and
 excluded-company rules as filters (see "Visa, citizenship and experience" below).
 

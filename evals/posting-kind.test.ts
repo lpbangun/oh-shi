@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildJobSearchSql, parseJobSearch } from "../lib/job-search";
+import { buildJobSearchSql, JOB_SEARCH_PARAMETERS, parseJobSearch } from "../lib/job-search";
+import { radarTools, type McpHandlers } from "../lib/radar/mcp";
 import { postingKind } from "../lib/posting-kind";
 import { findReposts, type RepostJob } from "../lib/radar/reposts";
 import { nextRoleOf } from "../lib/radar/next-roles";
@@ -83,4 +84,23 @@ test("migration 0030 runs alone on the old jobs table and swaps the search index
   // The index in the file is the one the code checks for and plans on.
   const fileIndex = statements.find((sql) => sql.startsWith("CREATE INDEX"))!.replace(/[`\s;]/g, "");
   assert.equal(fileIndex, JOBS_SEARCH_INDEX.replace(/[`\s;]/g, ""));
+});
+
+// The jobs API routes refuse parameters that are not in JOB_SEARCH_PARAMETERS,
+// and the MCP tool copies only the keys it lists. Both must pass posting_kind.
+test("posting_kind reaches the jobs API, the dashboard API and the MCP search tool", async () => {
+  const { readFile } = await import("node:fs/promises");
+  assert.ok(JOB_SEARCH_PARAMETERS.has("posting_kind"));
+  let sent = "";
+  const tools = radarTools({ searchJobs: async (params: URLSearchParams) => { sent = params.toString(); return {}; } } as unknown as McpHandlers);
+  const search = tools.find((tool) => tool.name === "search_jobs")!;
+  await search.run({ posting_kind: "pitch" });
+  assert.match(sent, /(^|&)posting_kind=pitch(&|$)/);
+  assert.ok(JSON.stringify(search).includes("posting_kind"));
+  // No code path creates the old index again; data.ts only drops it.
+  for (const file of ["lib/data.ts", "lib/job-search.ts", "db/schema.ts"]) {
+    const source = await readFile(file, "utf8");
+    assert.doesNotMatch(source, /CREATE INDEX[^;`]*\bjobs_search_idx\b/, file);
+    assert.doesNotMatch(source, /index\("jobs_search_idx"\)/, file);
+  }
 });

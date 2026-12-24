@@ -22,7 +22,7 @@ import { fundingLeadEvidenceInput } from "./funding-discovery";
 import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
-import { findPlace } from "./places";
+import { findPlaces } from "./places";
 import { buildJobSearchSql, JOBS_SEARCH_INDEX, JOBS_SEARCH_INDEX_NAME, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
@@ -915,13 +915,15 @@ async function prepareDatabase() {
   await backfillPostingKindsOnce();
 }
 
+// The older index without posting_kind (jobs_search_idx) is replaced, not kept
+// beside it: it is dropped whenever it is found, also if an older Worker made it
+// again after the new one was built. This code never creates it.
 async function ensureJobsSearchIndex() {
-  const found = await env.DB.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='index' AND name=?")
-    .bind(JOBS_SEARCH_INDEX_NAME).first();
-  if (found) return;
-  await env.DB.prepare(JOBS_SEARCH_INDEX).run();
-  // The older index without posting_kind is replaced, not kept beside it.
-  await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
+  const found = new Set((await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type='index' AND name IN (?, 'jobs_search_idx')"
+  ).bind(JOBS_SEARCH_INDEX_NAME).all<{ name: string }>()).results.map((row) => row.name));
+  if (!found.has(JOBS_SEARCH_INDEX_NAME)) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  if (found.has("jobs_search_idx")) await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
 }
 
 /**
@@ -1354,16 +1356,16 @@ async function distinctLocations() {
 
 async function readJobSearchPlan(input: JobSearchInput, columns: string) {
   const country = input.country;
-  const place = findPlace(input.location);
+  const places = findPlaces(input.location);
   const [locations, companies] = await Promise.all([
-    country || place ? distinctLocations() : [],
+    country || places ? distinctLocations() : [],
     input.excludeCompanies.length
       ? env.DB.prepare("SELECT id, name, slug, domain FROM companies").all<Pick<Company, "id" | "name" | "slug" | "domain">>().then((rows) => rows.results)
       : [],
   ]);
   const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
   const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
-  const placeLocations = place ? locations.filter((location) => place.pattern.test(location)) : null;
+  const placeLocations = places ? locations.filter((location) => places.some((place) => place.pattern.test(location))) : null;
   return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids, placeLocations), excluded };
 }
 

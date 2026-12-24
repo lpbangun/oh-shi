@@ -1,0 +1,3649 @@
+{
+ "A": [
+  {
+   "id": "trunk:seed:460",
+   "company_name": "Trunk Technologies, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 2825940,
+   "announced_on": "2026-10-07",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1844217/000123191926001431/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "safeworld.ai:seed:460",
+   "company_name": "SafeWorld",
+   "company_domain": "safeworld.ai",
+   "round_type": "seed",
+   "amount_usd": 12200000,
+   "announced_on": "2026-10-05",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/safeworld-raises-12-2m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "specificbiologics:seed:462",
+   "company_name": "SPECIFIC BIOLOGICS INC",
+   "company_domain": "specificbiologics.com",
+   "round_type": "seed",
+   "amount_usd": 3749999,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2168693/000153949726003354/primary_doc.xml",
+    "https://www.specificbiologics.com/"
+   ]
+  },
+  {
+   "id": "tacticaledgesystems:seed:462",
+   "company_name": "TACTICAL EDGE SYSTEMS, INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1661366,
+   "announced_on": "2026-12-03",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2036405/000203640526000003/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "criticalresearch:series_a:461",
+   "company_name": "Critical AI Research, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 12040478,
+   "announced_on": "2026-12-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2165995/000216599526000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "apr:series_a:460",
+   "company_name": "APR Labs Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 22499989,
+   "announced_on": "2026-10-14",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2159866/000215986626000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "fenixspace:seed:460",
+   "company_name": "Fenix Space, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-09-23",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1968212/000196821226000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "polaritysurgical.com:seed:462",
+   "company_name": "Polarity Surgical",
+   "company_domain": "polaritysurgical.com",
+   "round_type": "seed",
+   "amount_usd": 10500000,
+   "announced_on": "2026-12-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/polarity-surgical-raises-10-5m-in-seed-funding.html",
+    "https://finsmes.com/2026/12/polarity-surgical-raises-10-5m-in-seed-funding-2.html",
+    "https://finance.yahoo.com/news/polarity-surgical-raises-10-5m-170226738.html"
+   ]
+  },
+  {
+   "id": "speakeasy:series_a:461",
+   "company_name": "Speakeasy",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 18800000,
+   "announced_on": "2026-11-25",
+   "source_kind": "news",
+   "evidence": [
+    "https://fairsonline.org/speakeasy-raises-188m-series-led-vmg-technology"
+   ]
+  },
+  {
+   "id": "marc:seed:461",
+   "company_name": "Marc",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-10-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.finsmes.com/2026/10/marc-raises-5m-in-seed-funding.html",
+    "https://commercialobserver.com/2026/10/marc-seed-round"
+   ]
+  },
+  {
+   "id": "corridian.com:seed:461",
+   "company_name": "Corridian",
+   "company_domain": "corridian.com",
+   "round_type": "seed",
+   "amount_usd": 38000000,
+   "announced_on": "2026-11-03",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/corridian-raises-38m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "soteris.ai:seed:460",
+   "company_name": "Soteris",
+   "company_domain": "soteris.ai",
+   "round_type": "seed",
+   "amount_usd": 8000000,
+   "announced_on": "2026-09-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/soteris-raises-8m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "kaliber:seed:461",
+   "company_name": "Kaliber Labs Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4257647,
+   "announced_on": "2026-11-23",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2120054/000212005426000008/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "altiusorthopedics:seed:460",
+   "company_name": "ALTIUS ORTHOPEDICS, INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 2100000,
+   "announced_on": "2026-10-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2158363/000215836326000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "westerndakotainfrastructure:seed:462",
+   "company_name": "Western Dakota Infrastructure Corp",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-12-10",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2167095/000216709526000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "pretxt.ai:seed:461",
+   "company_name": "Pretxt",
+   "company_domain": "pretxt.ai",
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-11-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/pretxt-raises-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "algox2.com:seed:460",
+   "company_name": "AlgoX2",
+   "company_domain": "algox2.com",
+   "round_type": "seed",
+   "amount_usd": 10000000,
+   "announced_on": "2026-10-01",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/algox2-raises-10m-in-seed-extension-funding.html"
+   ]
+  },
+  {
+   "id": "shackleton.ai:seed:461",
+   "company_name": "Shackleton AI",
+   "company_domain": "shackleton.ai",
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-11-04",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/shackleton-ai-raises-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "athletetoathlete.com:series_a:461",
+   "company_name": "Athlete To Athlete",
+   "company_domain": "athletetoathlete.com",
+   "round_type": "series_a",
+   "amount_usd": 8000000,
+   "announced_on": "2026-11-12",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/athlete-to-athlete-raises-8m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "maxinsights:seed:461",
+   "company_name": "Maxinsights",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 30000000,
+   "announced_on": "2026-10-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.finsmes.com/2026/10/maxinsights-raises-30m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "northbeam:series_a:461",
+   "company_name": "North Beam, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 14549972,
+   "announced_on": "2026-11-16",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1941323/000123191926001578/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "virt:series_a:462",
+   "company_name": "Virt Inc.",
+   "company_domain": "virt.com",
+   "round_type": "series_a",
+   "amount_usd": 6254995,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1972695/000197269526000001/primary_doc.xml",
+    "https://virt.com/"
+   ]
+  },
+  {
+   "id": "marlowecompute.ai:seed:461",
+   "company_name": "Marlowe",
+   "company_domain": "marlowecompute.ai",
+   "round_type": "seed",
+   "amount_usd": 277000000,
+   "announced_on": "2026-11-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/marlowe-raises-277m-in-seed-funding-at-1-15-billion-valuation.html",
+    "https://dealroom.co/news/175108-marlowe-raises-277m-seed-at-1-15b-to-run-ai-on-non-nvidia-chips",
+    "https://bloomberg.com/news/articles/2026-11-23/marlowe-raises-277-million-to-bolster-alternatives-to-nvidia-chips",
+    "https://thenextweb.com/news/marlowe-277m-seed-multi-silicon-ai-inference-factories",
+    "https://www.datacenterdynamics.com/en/news/ai-cloud-startup-marlowe-secures-277m-in-seed-funding/"
+   ]
+  },
+  {
+   "id": "dextr:seed:460",
+   "company_name": "Dextr AI",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 6700000,
+   "announced_on": "2026-09-28",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/dextr-ai-raises-usd6-7m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "cmotive:series_a:461",
+   "company_name": "C-Motive Technologies, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 6000000,
+   "announced_on": "2026-11-16",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1771472/000177147226000002/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "mapleprivacy:seed:461",
+   "company_name": "MAPLE PRIVACY LABS, INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5368887,
+   "announced_on": "2026-11-20",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2163334/000216333426000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "beltic:seed:460",
+   "company_name": "Beltic",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 7300000,
+   "announced_on": "2026-09-30",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/beltic-raises-7-3m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "reactor.inc:series_a:460",
+   "company_name": "Reactor",
+   "company_domain": "reactor.inc",
+   "round_type": "series_a",
+   "amount_usd": null,
+   "announced_on": "2026-10-06",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/reactor-closes-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "ennabl:seed:461",
+   "company_name": "Ennabl, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 2000000,
+   "announced_on": "2026-11-20",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1886670/000188667026000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "belenuspowergroup:seed:461",
+   "company_name": "Belenus Power Group, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 2689998,
+   "announced_on": "2026-10-23",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2040665/000204066526000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "determinatesystems:series_a:461",
+   "company_name": "Determinate Systems, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15329993,
+   "announced_on": "2026-11-10",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1929988/000123191926001554/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "chamelio.ai:series_a:460",
+   "company_name": "Chamelio",
+   "company_domain": "chamelio.ai",
+   "round_type": "series_a",
+   "amount_usd": 26000000,
+   "announced_on": "2026-09-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://prnewswire.com/news-releases/chamelio-raises-26m-series-a-to-replace-legacy-clm-with-ai-native-in-house-legal-operations-302886011.html"
+   ]
+  },
+  {
+   "id": "ventarissurgical:series_a:462",
+   "company_name": "Ventaris Surgical, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 17999997,
+   "announced_on": "2026-12-03",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2109704/000123191926001667/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "hireteammate:seed:462",
+   "company_name": "HireTeamMate, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5724801,
+   "announced_on": "2026-12-04",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1898627/000189862726000003/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "boldhue:seed:462",
+   "company_name": "BoldHue, Inc.",
+   "company_domain": "boldhue.com",
+   "round_type": "seed",
+   "amount_usd": 4329567,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1944740/000194474026000003/primary_doc.xml",
+    "https://legacy.boldhue.com/"
+   ]
+  },
+  {
+   "id": "blackletterfirm.com:seed:461",
+   "company_name": "Blackletter",
+   "company_domain": "blackletterfirm.com",
+   "round_type": "seed",
+   "amount_usd": 6000000,
+   "announced_on": "2026-11-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/blackletter-raises-6m-in-seed-funding.html",
+    "https://finance.yahoo.com/technology/ai/articles/blackletter-raises-6-million-seed-160000334.html",
+    "https://app.fundz.net/fundings/blackletter-funding-round-seed-20cc62"
+   ]
+  },
+  {
+   "id": "1921:seed:460",
+   "company_name": "1921 Technologies Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 3000000,
+   "announced_on": "2026-10-16",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2159256/000215925626000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "robigo:series_a:460",
+   "company_name": "Robigo",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": null,
+   "announced_on": "2026-10-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://agribusinesswire.com/articles/robigo-closes-series-a-led-by-leaps-by-bayer-for-crop-biologicals-6715f509"
+   ]
+  },
+  {
+   "id": "reinsec.io:series_a:460",
+   "company_name": "Rein Security",
+   "company_domain": "reinsec.io",
+   "round_type": "series_a",
+   "amount_usd": 25000000,
+   "announced_on": "2026-10-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/rein-security-raises-25m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "aperoreserve.com:series_a:460",
+   "company_name": "Apero",
+   "company_domain": "aperoreserve.com",
+   "round_type": "series_a",
+   "amount_usd": 5000000,
+   "announced_on": "2026-10-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/apero-raises-usd5m-in-series-a-funding.html",
+    "https://raising.fi/news/apero-series-a-october-2026"
+   ]
+  },
+  {
+   "id": "americanadvanced.com:seed:461",
+   "company_name": "American Advanced Materials",
+   "company_domain": "americanadvanced.com",
+   "round_type": "seed",
+   "amount_usd": 12500000,
+   "announced_on": "2026-10-28",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/american-advanced-materials-raises-12-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "sharewillow:seed:461",
+   "company_name": "ShareWillow",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 8500000,
+   "announced_on": "2026-11-03",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/sharewillow-raises-8-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "slingshotinsurance:series_b:461",
+   "company_name": "Slingshot Insurance, Inc.",
+   "company_domain": "slingshotinsurance.com",
+   "round_type": "seed",
+   "amount_usd": 26999969,
+   "announced_on": "2026-10-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2161354/000143774926033418/primary_doc.xml",
+    "https://finsmes.com/2026/10/slingshot-insurance-raises-27m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "testdynamics:series_a:461",
+   "company_name": "TestDynamics",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 9000000,
+   "announced_on": "2026-11-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/testdynamics-raises-9m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "linkcelltherapies:series_a:460",
+   "company_name": "Link Cell Therapies",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 30000000,
+   "announced_on": "2026-09-29",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/link-cell-therapies-raises-30m-upsizes-series-a-to-90m.html"
+   ]
+  },
+  {
+   "id": "metabolize.life:seed:460",
+   "company_name": "Metabolize",
+   "company_domain": "metabolize.life",
+   "round_type": "seed",
+   "amount_usd": 3200000,
+   "announced_on": "2026-10-15",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/metabolize-raises-3-2m-in-seed-funding.html",
+    "https://prnewswire.com/news-releases/metabolize-raises-3-2-million-seed-financing-to-accelerate-science-backed-solutions-for-metabolic-health-302909216.html"
+   ]
+  },
+  {
+   "id": "notey.co:seed:460",
+   "company_name": "Notey",
+   "company_domain": "notey.co",
+   "round_type": "seed",
+   "amount_usd": 3000000,
+   "announced_on": "2026-10-01",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/notey-raises-3m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "cadtherapeutics:seed:460",
+   "company_name": "CAD Therapeutics, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4000000,
+   "announced_on": "2026-10-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2157566/000215756626000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "uncovr:seed:461",
+   "company_name": "Uncovr, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5144983,
+   "announced_on": "2026-11-06",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2142358/000123191926001546/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "broccoliintelligence:series_a:461",
+   "company_name": "Broccoli Intelligence, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 23999989,
+   "announced_on": "2026-11-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2112989/000211298926000002/primary_doc.xml"
+   ]
+  }
+ ],
+ "B": [
+  {
+   "id": "nexotherapeutics:series_a:461",
+   "company_name": "Nexo Therapeutics, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 7800000,
+   "announced_on": "2026-12-01",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1955319/000195531926000003/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "vanta.com:series_a:462",
+   "company_name": "Vanta Inc.",
+   "company_domain": "vanta.com",
+   "round_type": "series_a",
+   "amount_usd": 13034466,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1934145/000193414526000002/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "axya.co:series_a:460",
+   "company_name": "Axya",
+   "company_domain": "axya.co",
+   "round_type": "series_a",
+   "amount_usd": 12240000,
+   "announced_on": "2026-09-24",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/axya-raises-17m-cad-seires-a-funding.html",
+    "https://dealroom.co/news/156088-axya-raises-12m-series-a-to-expand-ai-procurement-platform"
+   ]
+  },
+  {
+   "id": "geoforge:seed:461",
+   "company_name": "GeoForge, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1548050,
+   "announced_on": "2026-10-30",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2160997/000216099726000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "flax:series_a:461",
+   "company_name": "Flax Technologies, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 7894996,
+   "announced_on": "2026-11-06",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2162905/000216290526000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "cellsbin:series_a:460",
+   "company_name": "CellsBin",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": null,
+   "announced_on": "2026-09-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://prnewswire.com/news-releases/cellsbin-closes-series-a-financing-led-by-108-biocapital-to-advance-its-rare-cell-intelligence-platform-302885025.html"
+   ]
+  },
+  {
+   "id": "halluminate.ai:series_a:460",
+   "company_name": "Halluminate",
+   "company_domain": "halluminate.ai",
+   "round_type": "series_a",
+   "amount_usd": 30000000,
+   "announced_on": "2026-10-01",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/halluminate-raises-usd30m-in-series-a-funding.html",
+    "https://fortune.com/2026/10/01/halluminate-raises-30-million-series-a-oakhc-ft"
+   ]
+  },
+  {
+   "id": "birchhill:seed:461",
+   "company_name": "Birch Hill",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4000000,
+   "announced_on": "2026-10-28",
+   "source_kind": "news",
+   "evidence": [
+    "https://businesswire.com/news/home/20261028277814/en/Birch-Hill-Raises-%244-Million-Seed-Round-Led-by-Multicoin-Capital-to-Bring-U.S.-Credit-Onchain"
+   ]
+  },
+  {
+   "id": "rebelaudio.ai:series_a:460",
+   "company_name": "Rebel Audio",
+   "company_domain": "rebelaudio.ai",
+   "round_type": "series_a",
+   "amount_usd": 10000000,
+   "announced_on": "2026-10-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/rebel-audio-raises-10m-in-series-a-funding.html",
+    "https://dealroom.co/news/161012-ai-podcasting-startup-rebel-audio-raises-10m-series-a-at-50m-valuation/",
+    "https://bizjournals.com/nashville/news/2026/10/09/rebel-audio-closes-series-a-draftkings-backer.html"
+   ]
+  },
+  {
+   "id": "earthen.energy:seed:462",
+   "company_name": "EarthEn Energy",
+   "company_domain": "earthen.energy",
+   "round_type": "seed",
+   "amount_usd": 4200000,
+   "announced_on": "2026-12-14",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/earthen-energy-raises-4-2m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMikgFBVV95cUxOeVRxV2dERVdnSms1V1FUM2M2SjB1a0N2VDdpMmxrQVZNblNCNkhCUHhNZHJpTVlLWjlSbTdQelBpNWE4eGxxZ0FTM2poODNzbGVrTzF6QVA3eGlrQm5DVXM4SWhVSGlQZ0tQYTI3eUxDWS1tclhiV1dLWktPVkdoVWhkWHU1ZHhsSlhFOTd0WTd0QQ?oc=5"
+   ]
+  },
+  {
+   "id": "hone:any:460",
+   "company_name": "Hone",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 60000000,
+   "announced_on": "2026-10-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/hone-raises-60m-in-funding-at-285m-valuation.html",
+    "https://dealroom.co/news/161745-hone-raises-60m-seed-to-build-ai-that-owns-business-outcomes/"
+   ]
+  },
+  {
+   "id": "intelligems:series_a:462",
+   "company_name": "Intelligems, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15340962,
+   "announced_on": "2026-12-04",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1874412/000187441226000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "humyn:series_a:461",
+   "company_name": "Humyn Labs",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 47000000,
+   "announced_on": "2026-11-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://business-standard.com/companies/news/ai-startup-humyn-labs-raises-47-million-in-series-a-funding-round-126111800765_1.html",
+    "https://prnewswire.com/news-releases/humyn-labs-raises-usd-47m-in-series-a-to-scale-physical-ai-research-and-deployment-302944293.html"
+   ]
+  },
+  {
+   "id": "newtonresearch:series_a:461",
+   "company_name": "Newton Research, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 17899859,
+   "announced_on": "2026-11-09",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2006375/000200637526000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "mosaicintelligence.xyz:seed:461",
+   "company_name": "Mosaic Intelligence Labs",
+   "company_domain": "mosaicintelligence.xyz",
+   "round_type": "seed",
+   "amount_usd": 47000000,
+   "announced_on": "2026-11-11",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/mosaic-intelligence-labs-raises-47m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "getclark.com:seed:461",
+   "company_name": "Clark",
+   "company_domain": "getclark.com",
+   "round_type": "seed",
+   "amount_usd": 11000000,
+   "announced_on": "2026-11-03",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/clark-raises-11m-in-seed-funding.html",
+    "https://getclark.com/press/seed-funding"
+   ]
+  },
+  {
+   "id": "dropgenie.com:seed:461",
+   "company_name": "DropGenie",
+   "company_domain": "dropgenie.com",
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-10-26",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/dropgenie-raises-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "astrus:series_a:460",
+   "company_name": "Astrus",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 12000000,
+   "announced_on": "2026-09-24",
+   "source_kind": "news",
+   "evidence": [
+    "https://canadanewsmedia.ca/waterloo-ai-startup-astrus-raises-12m-for-chip-design"
+   ]
+  },
+  {
+   "id": "photon:seed:460",
+   "company_name": "Photon",
+   "company_domain": "photon.codes",
+   "round_type": "seed",
+   "amount_usd": 4500000,
+   "announced_on": "2026-10-02",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/photon-raises-usd4-5m-in-seed-funding.html",
+    "https://raising.fi/news/photon-seed-october-2026"
+   ]
+  },
+  {
+   "id": "upwellcosmetics:seed:461",
+   "company_name": "Upwell Cosmetics, PBC",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 5490596,
+   "announced_on": "2026-11-20",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2159576/000215957626000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "boltz:series_c:461",
+   "company_name": "Boltz, PBC",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 97359830,
+   "announced_on": "2026-10-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2161288/000216128826000001/primary_doc.xml",
+    "https://ventureherald.com/news/boltz-raises-110m-series-led"
+   ]
+  },
+  {
+   "id": "sant:series_a:460",
+   "company_name": "Santé",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15000000,
+   "announced_on": "2026-10-06",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/sante-raises-15m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "flappingairplanes.com:series_a:461",
+   "company_name": "Flapping Airplanes",
+   "company_domain": "flappingairplanes.com",
+   "round_type": "series_a",
+   "amount_usd": 1000000000,
+   "announced_on": "2026-10-26",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/flapping-airplanes-raises-1-billion-in-series-a-funding-at-6-billion-post-money-valuation.html"
+   ]
+  },
+  {
+   "id": "snagsublets.com:seed:460",
+   "company_name": "Snag",
+   "company_domain": "snagsublets.com",
+   "round_type": "seed",
+   "amount_usd": 4000000,
+   "announced_on": "2026-09-25",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/snag-raises-usd4m-in-seed-funding.html",
+    "https://dealroom.co/news/156452-snag-raises-4m-seed-to-build-a-marketplace-for-lease-takeovers/",
+    "https://alleywatch.com/2026/10/snag-sublets-nyc-lease-takeover-marketplace-flexible-rentals-selin-sonmez/"
+   ]
+  },
+  {
+   "id": "trajectory:series_a:461",
+   "company_name": "Trajectory",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 45000000,
+   "announced_on": "2026-11-02",
+   "source_kind": "news",
+   "evidence": [
+    "https://techcrunch.com/2026/11/02/trajectory-raises-45m-to-make-ai-model-training-accessible-to-nontechnical-experts"
+   ]
+  },
+  {
+   "id": "eightbyzero.com:seed:461",
+   "company_name": "Eight by Zero Technologies",
+   "company_domain": "eightbyzero.com",
+   "round_type": "seed",
+   "amount_usd": 3000000,
+   "announced_on": "2026-11-19",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/eight-by-zero-technologies-raises-3m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "alljoined:series_a:461",
+   "company_name": "Alljoined, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 16185000,
+   "announced_on": "2026-11-23",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2166029/000216602926000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "powerelements:seed:462",
+   "company_name": "Power Elements, Inc.",
+   "company_domain": "powerelements.com",
+   "round_type": "seed",
+   "amount_usd": 2000002,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2163246/000216324626000002/primary_doc.xml",
+    "https://powerelements.com/"
+   ]
+  },
+  {
+   "id": "electricplant.co:seed:461",
+   "company_name": "Electric Plant Company",
+   "company_domain": "electricplant.co",
+   "round_type": "seed",
+   "amount_usd": 11200000,
+   "announced_on": "2026-10-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/electric-plant-company-raises-11-2m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "terraferno:seed:462",
+   "company_name": "TerraFerno",
+   "company_domain": "terraferno.com",
+   "round_type": "seed",
+   "amount_usd": 15500000,
+   "announced_on": "2026-12-16",
+   "source_kind": "news",
+   "evidence": [
+    "https://betakit.com/terraferno-raises-15-5-million-seed-round-to-advance-geothermal-tech/",
+    "https://news.google.com/rss/articles/CBMi2wFBVV95cUxPZER4cXhubVZ3UmxMT0dGSlZmcHg1di05Q2dNaVZhRXdFTUhSSklzbl8wTEdlUzVVeVdGMHBSOENIQ0E1QjNwcGZzR2Z1OS1iaXZfUU9EcldNN21PVEVMaXNQbDBYVzZvNXRqYUlILUIxSmtIblVjLUlnX3NGN0lvYjBnNTczR0YxQ0c3Um5MZk1mdVZqN2RmREdyaVFxQVU3WW9HMnlfRUhUS2VTQ0g2WHNFTnBsb2c5dEM2VmMyODY3RjYzLVVfb1JsSnpLOF9xSDdtdzRUMDBocDQ?oc=5",
+    "https://terraferno.com/"
+   ]
+  },
+  {
+   "id": "biostack:seed:461",
+   "company_name": "BioStack",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 9500000,
+   "announced_on": "2026-10-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/biostack-raises-9-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "wallyhealth:series_a:460",
+   "company_name": "Wally Health",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 25000000,
+   "announced_on": "2026-10-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/wally-health-raises-25m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "rialto.network:seed:461",
+   "company_name": "Rialto",
+   "company_domain": "rialto.network",
+   "round_type": "seed",
+   "amount_usd": 5000000,
+   "announced_on": "2026-11-25",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/rialto-raises-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "tydal:seed:461",
+   "company_name": "TYDAL TECHNOLOGIES, INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1999999,
+   "announced_on": "2026-11-20",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2164404/000216440426000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "mochatrade.com:seed:461",
+   "company_name": "Mochatrade",
+   "company_domain": "mochatrade.com",
+   "round_type": "seed",
+   "amount_usd": 5500000,
+   "announced_on": "2026-10-29",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/mochatrade-raises-5-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "rapidflare:seed:462",
+   "company_name": "Rapidflare",
+   "company_domain": "rapidflare.ai",
+   "round_type": "seed",
+   "amount_usd": 5700000,
+   "announced_on": "2026-12-16",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/rapidflare-raises-5-7m-in-funding.html",
+    "https://news.google.com/rss/articles/CBMijgJBVV95cUxPN3NYQjRNbXdKTXlydk5DVGpVZkwzd1kyek0wWjBpQkluOXk5WkdDOWdoQ2ZiVWRLWlFJRUppVDZsRDh1Q0I1R0Z0ejBkRmc1UTJxMTA5Q05lNmg5NnNGLVl5a05EbHh1dkZnOGcyOVNZNGk2RC1UcWJ0Njk2WVBXY1Jzd3FxeUphN2tDWWVPQ2t4dV9VLUZkcjJXQTVqRTlTQmF0NjBMNkl2Vzg1QVBFMFJNeXh5VVNLdkJRYXctcFdSUG1jWEltVTMzRWNYOGNQeHhxOEZHQzBpM1JkYkZjSzBsTi12QV9jdWRBWEhxUFBLNDZwcXNVaE5EVkpOaUFMQUduRDRnVFNtRUNCa0E?oc=5",
+    "https://www.rapidflare.ai/"
+   ]
+  },
+  {
+   "id": "mural:series_a:461",
+   "company_name": "Mural",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15000000,
+   "announced_on": "2026-10-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/mural-raises-15m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "catalyst.app:series_a:460",
+   "company_name": "Catalyst",
+   "company_domain": "catalyst.app",
+   "round_type": "series_a",
+   "amount_usd": 30000000,
+   "announced_on": "2026-10-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/catalyst-raises-usd30m-in-series-a-funding.html"
+   ]
+  },
+  {
+   "id": "mercurybio:seed:461",
+   "company_name": "Mercury Bio, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1589992,
+   "announced_on": "2026-11-13",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1952927/000195292726000002/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "smartbarrel:seed:460",
+   "company_name": "SMART BARREL, INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 3999994,
+   "announced_on": "2026-09-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1766429/000114036126037313/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "polyphron.com:series_a:462",
+   "company_name": "Polyphron",
+   "company_domain": "polyphron.com",
+   "round_type": "series_a",
+   "amount_usd": 81500000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/polyphron-raises-81-5m-in-series-a-funding",
+    "https://news.google.com/rss/articles/CBMinAFBVV95cUxPRXpKVlpEdXhRcVVxbEloa1BEZi03N2hDelg3V3hGUGx0ems4a1hvRWo5a252XzdiMzVOVUZCZG5CelBUUVR4WGRFQnVIaVJVOG5xbUNrRDRXdUdkSVVFWmlwZ3FlUlZpTDZQbHhySGpGeGV6UEJkODlFVmpkZHNqNjNOMUgyalVOSXltel9sQ21KUU5tdUJjR1RCVWw?oc=5"
+   ]
+  },
+  {
+   "id": "nowcasting:seed:462",
+   "company_name": "Nowcasting.ai Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4500000,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2075652/000207565226000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "kunin:series_a:461",
+   "company_name": "Kunin Technologies Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15185542,
+   "announced_on": "2026-11-13",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2160820/000216082026000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "ultra:series_a:461",
+   "company_name": "Ultra",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 50000000,
+   "announced_on": "2026-10-27",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.alleywatch.com/2026/10/ultra-robotics-warehouse-robots-as-a-service-order-packing-logistics-ecommerce-fufillment-automation-jon-miller-schwartz/"
+   ]
+  },
+  {
+   "id": "dashdogfood:seed:460",
+   "company_name": "Dash Dog Food",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1500000,
+   "announced_on": "2026-09-25",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/dash-dog-food-raises-usd1-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "vidangelentertainment:series_a:461",
+   "company_name": "VidAngel Entertainment, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 9800000,
+   "announced_on": "2026-11-06",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2126454/000212645426000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "eradrive:series_a:461",
+   "company_name": "EraDrive, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 19016302,
+   "announced_on": "2026-12-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2167839/000216783926000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "beckleyclinicalpbc:seed:462",
+   "company_name": "Beckley Clinical, P.B.C.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1999999,
+   "announced_on": "2026-12-16",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2134887/000213488726000003/primary_doc.xml",
+    "https://www.sec.gov/Archives/edgar/data/2134887/000213488726000002/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "hardshell:seed:461",
+   "company_name": "Hardshell Inc",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4249998,
+   "announced_on": "2026-11-30",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2087718/000208771826000003/primary_doc.xml",
+    "https://finsmes.com/2026/12/hardshell-raises-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "obin:series_a:462",
+   "company_name": "Obin",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 28000000,
+   "announced_on": "2026-12-10",
+   "source_kind": "news",
+   "evidence": [
+    "https://thepaypers.com/payments/news/obin-raises-usd-28-mln-series-a-taking-total-funding-to-usd-35-mln",
+    "https://www.alleywatch.com/2026/12/obin-ai-ai-agents-for-banks-and-insurers-regulated-financial-services-apoorv-saxena/",
+    "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOZFBHaVpxaXlfSHVxa0V5eXBraDAtdVdvUGdLVVZrck5fR0I4RjJ1aUZZQVpJOUY5WWlLOFc5aHBfMzVDZnA4RlhhOGlKVTU0YWtTSEhlX0VGdVI5TTZhcVlCc0l0b0JsX2Nna2ZBVzNkR0RzTXM1dXFLNGZ3azFTNUpHRExidzlfeWVvWVdZd1drMEVZNWlYeHNOWlFfeXlTSHNTakg3NjNpMGc?oc=5"
+   ]
+  }
+ ],
+ "C": [
+  {
+   "id": "caladanbio:series_a:462",
+   "company_name": "Caladan Bio Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 11974913,
+   "announced_on": "2026-12-10",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2011857/000106299326006463/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NY",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "larridin:series_a:461",
+   "company_name": "Larridin",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 30000000,
+   "announced_on": "2026-11-02",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/larridin-raises-30m-in-series-a-funding.html",
+    "https://larridin.com/press-releases/larridin-raises-30-million-in-series-a-to-prove-ais-impact-across-the-human-and-agent-workforce",
+    "https://businessinsider.com/larridin-ai-spending-measurement-series-a-30-million-2026-11",
+    "https://angeled.com/news/larridin-raises-30-million-series-a-to-prove-ai-s-impact-on-work",
+    "https://dhrmap.com/news/larridin-raises-30m-series-a-the-saas-news-2"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "navigatormedicines:series_a:460",
+   "company_name": "Navigator Medicines, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 10000000,
+   "announced_on": "2026-09-25",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2035715/000203571526000005/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Biotechnology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "familiartx.com:seed:461",
+   "company_name": "Familiar Therapeutics",
+   "company_domain": "familiartx.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 5000000,
+   "announced_on": "2026-10-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/familiar-therapeutics-raises-5m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "gudea:seed:460",
+   "company_name": "Gudea",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 7000000,
+   "announced_on": "2026-10-12",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/gudea-raises-7m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "loopdata:seed:461",
+   "company_name": "Loop Data, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 3100000,
+   "announced_on": "2026-10-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1871285/000187128526000004/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "jointhehub.com:seed:461",
+   "company_name": "Global Kiwi Labs",
+   "company_domain": "jointhehub.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 4000000,
+   "announced_on": "2026-11-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/global-kiwi-labs-raises-4m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "airfieldbio.com:series_a:462",
+   "company_name": "Airfield Bio",
+   "company_domain": "airfieldbio.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 285000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/airfield-bio-raises-285m-in-series-a-funding.html",
+    "https://news.google.com/rss/articles/CBMipwFBVV95cUxQQWxxb20tZkRwczFnWVFHc2VpSUdxMXRRMHZ6alVhcGl2dWdkY2JNU2lVQWNaeU1BRnVpX18yWEtheTRuOEsxMDJJb0p3dV95clhBSjA5allxd3Q3X3YwWVdoTFFIbXowSUtNcHEyWndPU2VNeTdEcUxhUnVnUTNzV2k5RGxPN3hwc2k0TXNTWWZpUFBKMjkyY3lFdXp0d3VmeDMxTjVkdw?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "puppygraph.com:series_a:461",
+   "company_name": "PuppyGraph",
+   "company_domain": "puppygraph.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 10000000,
+   "announced_on": "2026-11-11",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/puppygraph-raises-10m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "notesfrequencies:seed:460",
+   "company_name": "Notes Frequencies, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5136107,
+   "announced_on": "2026-10-05",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2158706/000215870626000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NY",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "palermosolutions:seed:460",
+   "company_name": "Palermo Solutions, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2004000,
+   "announced_on": "2026-09-29",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2157616/000215761626000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "TX",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "mach9.ai:series_a:461",
+   "company_name": "Mach9",
+   "company_domain": "mach9.ai",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 34000000,
+   "announced_on": "2026-10-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/mach9-raises-34m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "changeagents:seed:462",
+   "company_name": "Change Agents Corporation.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4200000,
+   "announced_on": "2026-12-03",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1630212/000121390026126476/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NJ",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "aspisolutions:seed:462",
+   "company_name": "ASPi Solutions, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2900022,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1912590/000191259026000003/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "IA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "fission:series_a:460",
+   "company_name": "Fission",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 10000000,
+   "announced_on": "2026-10-15",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/fission-raises-10m-in-seires-a-funding.html",
+    "https://fortune.com/2026/10/15/pantera-capital-backed-startup-fission-10-million-investors-tokenized-funds-liquidity",
+    "https://roundos.ai/funding/deals/fission-series-a-2026-10-15"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "levven:series_a:462",
+   "company_name": "Levven",
+   "company_domain": "levven.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 6500000,
+   "announced_on": "2026-12-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://betakit.com/edmonton-housing-tech-company-raises-6-5-million-series-a/",
+    "https://canadanewsmedia.ca/edmonton-levven-series-a-wireless-switches",
+    "https://levven.com/",
+    "https://levven.com/blog"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "CA",
+   "confidence": 80,
+   "confirmed_by": "free:site",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "petual:series_a:461",
+   "company_name": "Petual",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 25000000,
+   "announced_on": "2026-12-01",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/petual-raises-25m-in-series-a-funding.html",
+    "https://petual.com/news/petual-raises-25m-series-a-led-by-iconiq",
+    "https://prnewswire.com/news-releases/petual-raises-25m-series-a-led-by-iconiq-to-scale-automated-control-testing-for-internal-audit-302953591.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "parasail:series_a:462",
+   "company_name": "Parasail",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 32000000,
+   "announced_on": "2026-12-15",
+   "source_kind": "news",
+   "evidence": [
+    "https://datacenterdynamics.com/en/news/ai-cloud-startup-parasail-raises-32m-in-series-a-funding-round"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "apricityrobotics.com:series_a:461",
+   "company_name": "Apricity Robotics",
+   "company_domain": "apricityrobotics.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 16100000,
+   "announced_on": "2026-11-24",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/apricity-robotics-raises-16-1m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "outersignal.com:series_a:460",
+   "company_name": "OuterSignal",
+   "company_domain": "outersignal.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 22000000,
+   "announced_on": "2026-09-30",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/outersignal-raises-22m-in-series-a-funding.html",
+    "https://prnewswire.com/news-releases/outersignal-raises-22m-series-a-to-bring-agentic-personalization-to-every-consumer-brand-302892586.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "suitestudios:series_a:460",
+   "company_name": "Suite Studios Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 12999986,
+   "announced_on": "2026-10-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1869145/000186914526000002/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CO",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "tristar:series_a:461",
+   "company_name": "Tristar AI",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 12400000,
+   "announced_on": "2026-11-12",
+   "source_kind": "news",
+   "evidence": [
+    "https://prnewswire.com/news-releases/tristar-ai-raises-12-4m-series-a-to-give-manufacturers-a-quality-inspector-that-never-blinks-302937353.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "mirendil:series_a:461",
+   "company_name": "Mirendil",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 1000000000,
+   "announced_on": "2026-11-12",
+   "source_kind": "news",
+   "evidence": [
+    "https://prnewswire.com/news-releases/mirendil-raises-1b-to-democratize-frontier-ai-rd-302937248.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "bekhealth:seed:461",
+   "company_name": "BEKHealth Corp",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5000000,
+   "announced_on": "2026-10-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1867910/000186791026000003/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NC",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "multiplier:seed:461",
+   "company_name": "Multiplier, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 3181990,
+   "announced_on": "2026-12-01",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2004462/000123191926001659/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Business Services",
+   "region": "NY",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "cococoders:seed:460",
+   "company_name": "Coco Coders Inc",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 1999999,
+   "announced_on": "2026-10-07",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2005162/000200516226000004/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NV",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "mogul:series_a:461",
+   "company_name": "mogul Technologies Inc.",
+   "company_domain": "mogul.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 15499969,
+   "announced_on": "2026-10-13",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2151460/000215146026000002/primary_doc.xml",
+    "https://venturecapital.com/news/funding-events/mogul-secures-155m-series-a-led-by-draper-associates-to-accelerate-aidriven-real-estate-platform-v1"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "DC",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "estuarybiotherapeutics:series_b:460",
+   "company_name": "Estuary Biotherapeutics, Inc.",
+   "company_domain": "estuarybio.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 40654685,
+   "announced_on": "2026-10-16",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2138862/000213886226000003/primary_doc.xml",
+    "https://finsmes.com/2026/10/estuary-biotherapeutics-raises-93m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": "Biotechnology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "herthametals.com:series_a:460",
+   "company_name": "Hertha Metals",
+   "company_domain": "herthametals.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 133650000,
+   "announced_on": "2026-09-29",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/09/hertha-metals-raises-133-65m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "crystil.com:seed:462",
+   "company_name": "Crystil",
+   "company_domain": "crystil.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6000000,
+   "announced_on": "2026-12-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/crystil-raises-6m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "northstar.security:seed:461",
+   "company_name": "Northstar Security",
+   "company_domain": "northstar.security",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 7000000,
+   "announced_on": "2026-10-28",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/northstar-security-raises-7m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "happycowfoods:series_a:461",
+   "company_name": "Happy Cow Foods Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 7099977,
+   "announced_on": "2026-11-09",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2163740/000216374026000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Retailing",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "qubic:seed:462",
+   "company_name": "Qubic",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 2500000,
+   "announced_on": "2026-12-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://datacenterdynamics.com/en/news/canadian-quantum-startup-qubic-raises-25m-to-support-development-of-its-cryogenic-amplifier-technology"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "CA",
+   "confidence": 70,
+   "confirmed_by": "free:none",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "not_found"
+  },
+  {
+   "id": "vitalize.care:series_a:460",
+   "company_name": "Vitalize",
+   "company_domain": "vitalize.care",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 31000000,
+   "announced_on": "2026-10-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/vitalize-raises-31m-in-series-a-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "adenocyte:seed:462",
+   "company_name": "ADENOCYTE INC.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5724000,
+   "announced_on": "2026-12-08",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2167600/000121465926015209/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Biotechnology",
+   "region": "NY",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:none",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "not_found"
+  },
+  {
+   "id": "northvectordynamics:series_a:461",
+   "company_name": "North Vector Dynamics",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 20000000,
+   "announced_on": "2026-10-26",
+   "source_kind": "news",
+   "evidence": [
+    "https://globenewswire.com/news-release/2026/10/26/3387903/0/en/north-vector-dynamics-closes-series-a-exceeding-usd-20-million-one-of-canada-s-largest-defence-technology-financings.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "CA",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "ablepayhealth.com:series_a:460",
+   "company_name": "AblePay Health",
+   "company_domain": "ablepayhealth.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 20000000,
+   "announced_on": "2026-10-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/ablepay-health-raises-20m-in-series-a-funding.html",
+    "https://prnewswire.com/news-releases/ablepay-health-raises-20-million-series-a-to-accelerate-growth-and-expand-healthcare-affordability-solutions-302901811.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "modelmedicines:seed:461",
+   "company_name": "Model Medicines, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5115268,
+   "announced_on": "2026-10-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1892786/000189278626000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "archaius:series_a:460",
+   "company_name": "Archaius Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 8463000,
+   "announced_on": "2026-10-09",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1934871/000193487126000003/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NC",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "mundanesystems:series_a:462",
+   "company_name": "Mundane Systems, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 11044996,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2171043/000217104326000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "formal.ai:series_a:462",
+   "company_name": "Formal",
+   "company_domain": "formal.ai",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 35000000,
+   "announced_on": "2026-12-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/formal-raises-35m-in-series-a-funding.html",
+    "https://prnewswire.com/news-releases/formal-raises-35-million-series-a-led-by-a16z-to-secure-ai-agents-access-to-enterprise-data-302960681.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "playoperatingsystems:seed:461",
+   "company_name": "Play Operating Systems, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4519621,
+   "announced_on": "2026-11-10",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2162864/000216286426000002/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NJ",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "qualitate:series_a:461",
+   "company_name": "Qualitate",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 25000000,
+   "announced_on": "2026-10-20",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/10/qualitate-raises-25m-in-series-a-funding.html",
+    "https://qualitate.io/news/qualitate-announces-25m-series-a"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "flexxbotics.com:seed:462",
+   "company_name": "Flexxbotics",
+   "company_domain": "flexxbotics.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6000000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/flexxbotics-raises-6m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMiogFBVV95cUxOV1VLY0Vla2dTNXVUNmlQVTM1WE5rX0hMSGxscGk4SDdnazNSNlpyLUZsN1d2X3RuY3QtT18xcWlwVHhERUx1a0Q4V25CZnJhX1VObV85MkFHRFRIYjFfM0w3dUVfUE5kQWQ5Sk5IQ0ptcy1uMjZhQ2tzSmhFVUdxMHlndk94Yk4yV2tCc0l5cmR1TUJ4ZmhlbzVUM3VTODVzMGc?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "metano:seed:461",
+   "company_name": "Metano",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 12000000,
+   "announced_on": "2026-11-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/metano-raises-12m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "recastsystems:series_a:462",
+   "company_name": "Recast Systems Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 18843383,
+   "announced_on": "2026-12-04",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2167671/000216767126000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "ghost:seed:460",
+   "company_name": "Ghost",
+   "company_domain": "ghost.ai",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 11000000,
+   "announced_on": "2026-10-05",
+   "source_kind": "news",
+   "evidence": [
+    "https://techcrunch.com/2026/10/05/at-19-ghost-founder-raises-11-million-to-build-a-3499-computer-for-your-personal-ai",
+    "https://raising.fi/news/ghost-seed-october-2026"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "optainhealth:series_a:460",
+   "company_name": "Optain Health, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 7468988,
+   "announced_on": "2026-10-13",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1977208/000197720826000002/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "NC",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "andtruth.com:seed:461",
+   "company_name": "&Truth",
+   "company_domain": "andtruth.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 70000000,
+   "announced_on": "2026-11-02",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/andtruth-raises-70m-in-seed-funding.html"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "aktoria.com:seed:462",
+   "company_name": "Aktoria Robotics",
+   "company_domain": "aktoria.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6000000,
+   "announced_on": "2026-12-15",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/aktoria-robotics-raises-6m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMi6AFBVV95cUxQU2p5UlRBeXFlaXhjOHRSbzRFNHZvVTNRU3dHZXNnLURHNjhUM0o3bjNCT3RlZm90aHBFUUNSX3k3NDRTLTdYdjNvQ09pZ05IRU1ITlQyUDl3RmE0eHlscTFacExwY2UyRV94ODBNUVJ5RkVsdmFxR1ZqNGhTbXE5bzFNRFVOMkNkNzA4Rkw5QXdRcTJ3V0JBaGViTHdWYlZNSEw3c0dsbnRDcmltaV9uOGc0YWljbmZqM0FCbmN0LXZqVnBZdGl5TlU0dVNfc0J0ZEYyUnJHVXQyZXJQNmVmc1NJY3ZHaTJ6?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  }
+ ],
+ "D": [
+  {
+   "id": "levven:series_a:462",
+   "company_name": "Levven",
+   "company_domain": "levven.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 6500000,
+   "announced_on": "2026-12-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://betakit.com/edmonton-housing-tech-company-raises-6-5-million-series-a/",
+    "https://canadanewsmedia.ca/edmonton-levven-series-a-wireless-switches",
+    "https://levven.com/",
+    "https://levven.com/blog"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "CA",
+   "confidence": 80,
+   "confirmed_by": "free:site",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "aspisolutions:seed:462",
+   "company_name": "ASPi Solutions, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2900022,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1912590/000191259026000003/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "IA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "bioskrybgenomics:series_a:462",
+   "company_name": "BioSkryb Genomics, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 18639394,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2170570/000217057026000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Biotechnology",
+   "region": "NC",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "clixie:seed:462",
+   "company_name": "Clixie AI",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 1000000,
+   "announced_on": "2026-12-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.prnewswire.com/news-releases/clixie-ai-completes-1-million-seed-round-led-by-cityside-ventures-and-birmingham-angels-302972897.html",
+    "https://news.google.com/rss/articles/CBMiwAFBVV95cUxOV3dpZzZmeXBPR29rbVJiTGpreUd3LUhDb0JPNUlSZm1hVEtscWdqUmRzSTdjaWhjeGd1MXBCcTFOemdGM3g0MVRBc1g2WEM3UVhLcXdSQXkzOHNTd2hqN0k4TzQzd0paVXo4NU91QjMzSTNFaGdZcFFmMTFrSXk1RXI0Umd3dDU2U0JMYWFWZkY1N0VaR3JtNDBCbUZFcVlaODAxei1QMXpUSGxBSEdJMnB5cUlWcUhEZHFsWk1ZVTQ?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "horne:seed:462",
+   "company_name": "Horne Technologies, Inc.",
+   "company_domain": "hornetechnologies.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 3042818,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1916162/000191616226000005/primary_doc.xml",
+    "https://www.hornetechnologies.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CO",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "membersmobile:seed:462",
+   "company_name": "Members Mobile Inc.",
+   "company_domain": "membersmobile.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2250000,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2013107/000201310726000002/primary_doc.xml",
+    "https://www.membersmobile.com/"
+   ],
+   "investors": [],
+   "industry": "Telecommunications",
+   "region": "CO",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "pickle:series_a:462",
+   "company_name": "Pickle",
+   "company_domain": "pickle.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 73000000,
+   "announced_on": "2026-12-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://gate.com/news/detail/ai-agent-startup-pickle-closes-73m-series-a-funding-round-26422810",
+    "https://pickle.com/",
+    "https://news.google.com/rss/articles/CBMirgFBVV95cUxNRkZiTklUVUY1cUg1c2hxUXpiYVlXeXlPQnR2a0hBV3ROMkRMc0twT1p5a2hxR3JobkdCMWdSWXJLVU1pTXdWNC1hMF8xUXJ5TWNicUcxcktpZUhFZWdzWkgtblJRamdiSzVrWDVIeEhlZHFGaHlpQWxpWW91U3E3eVNpVms3RnFrdVVkR1NwX2hFR2lpcEgtSjhuM0hmYU83clRvM1hIOExKeHNGT0E?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "socradarcyberintelligence:series_a:462",
+   "company_name": "SOCRadar Cyber Intelligence Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 10619891,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2023300/000095012726000142/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Computers",
+   "region": "DE",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "thrivehealthtech:series_b:462",
+   "company_name": "Thrive Health Tech, Inc.",
+   "company_domain": "thrivehealthtech.com",
+   "round_type": "series_b",
+   "round_inferred": true,
+   "amount_usd": 31468073,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2082802/000208280226000001/primary_doc.xml",
+    "https://www.thrivehealthtech.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "TN",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "wealthbuilding:seed:462",
+   "company_name": "Wealth Building Technologies, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4983500,
+   "announced_on": "2026-12-22",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2126993/000212699326000003/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "GA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "boldhue:seed:462",
+   "company_name": "BoldHue, Inc.",
+   "company_domain": "boldhue.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4329567,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1944740/000194474026000003/primary_doc.xml",
+    "https://legacy.boldhue.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "ID",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "codemetal:series_c:462",
+   "company_name": "Code Metal, Inc.",
+   "company_domain": "codemetal.ai",
+   "round_type": "series_c",
+   "round_inferred": true,
+   "amount_usd": 64700000,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2001452/000200145226000003/primary_doc.xml",
+    "https://www.codemetal.ai/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "MA",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "copley:seed:462",
+   "company_name": "Copley",
+   "company_domain": "copley.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 9800000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.bizjournals.com/boston/news/2026/12/21/copley-seed-round-boston-investors.html",
+    "https://news.google.com/rss/articles/CBMieEFVX3lxTE5RckViU1Brenllb3oyOWhhMkpVZVFXSWQ4WXdrWnc2dEtfWWtOTzU5VWF1dzhOczFPN2JCaDRodVNUS0kzbUNSRWRPeWxFZmZVMk1ISlExSm56VGhrMUJWWG5aSUMzY3pkV0pnaV96MURSV3RGR3dTUQ?oc=5",
+    "https://copley.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "dalpha:series_a:462",
+   "company_name": "DALPHA",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 35000000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://finance.yahoo.com/technology/ai/articles/dalpha-raises-35-million-series-130000041.html",
+    "https://news.google.com/rss/articles/CBMinwFBVV95cUxQb3ZSZzZzTVpsMTlnX1RjOERUVkJQQnFfYzU5cXBvdnpncXpGOW5lRVdjOUJ3SlNOdUNxZW1saWw5Vko4bFVmSUVXcG9MeFlfWjNNRU1zcE1ibEJRenZSTGdSWFZpYVVxWXFwX2tIZk04Q0poV2NnMDFmcFl5U3JTaFhhLUcwU1VXV05JM3VfTGE1RWxLUHVyVTFZaldvVHc?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "desertant:seed:462",
+   "company_name": "Desert Ant Labs",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": null,
+   "announced_on": "2026-12-21",
+   "source_kind": "x",
+   "evidence": [
+    "https://x.com/cmptrwizard/status/2134945513288175988",
+    "https://news.google.com/rss/articles/CBMi5AFBVV95cUxPMDVrVkZsVUtRQ3E5MlVqYXZzbkpFZTlrZzVhQ3ZsWGhhVGhhZWxSUkt1bVN0WDVlMWVrZmk4YXlzdmxROG5WTFNqQUk2QnljQ20xTEQzV2ROR0tzUldJeGE5SjVUalJwSG1hTElEc1ZDZWdRcVdzTnFsWEtSX1l1TXZsZkUtYm1rUDhFRzIxdTlmMGNmSENBMGlweC0zaUxpc3E4OElXZE1CcURmSEppT2RGdVNGaHl1cG1waWhZRGlraDAzODhEcS1UeFBSLS15bV96UTNORnNOSkd4TGdTUTBROXA?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 60,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "earendil:seed:462",
+   "company_name": "Earendil",
+   "company_domain": "earendil.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 25000000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://chipdispatch.com/articles/earendil-raises-25m-seed-and-launches-pi-roam-agentic-os",
+    "https://news.google.com/rss/articles/CBMidEFVX3lxTE5lcTl2OVoxQTFJOGFwUnhsTHA1Y1hJNkRZQWt2d0xsUlRjR2QxR0FtcmRMbTd4empiMGpBbkQ5TUI4bVJORDkyN0QwaVlGMUsyTVp0Vkp4WVZDLVN0OWFMeEZZVmJwa2I0dUNoRjdJb2hrelRR?oc=5",
+    "https://inforcapital.com/news/agent-harness-developer-earendil-raises-25m-in-seed-funding",
+    "https://earendil.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "hyfixspatialintelligence:series_b:462",
+   "company_name": "HYFIX SPATIAL INTELLIGENCE INC",
+   "company_domain": null,
+   "round_type": "series_b",
+   "round_inferred": true,
+   "amount_usd": 33399980,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2088360/000092963826004760/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "hokali:series_a:462",
+   "company_name": "Hokali, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 6230834,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2170717/000217071726000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "lenorahealth:any:462",
+   "company_name": "Lenora Health",
+   "company_domain": null,
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 7500000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.alleywatch.com/2026/12/lenora-health-mid-market-employer-health-plans-healthcare-costs-optimization-first-party-lorne-brown/",
+    "https://news.google.com/rss/articles/CBMirwFBVV95cUxPQlFzdDJQTWdLM2NMNHdXRHVHMzJWZ1lsWm9UdGpSV3lxeUhWU0F3RVpQWm9BQVhhYXJKampENjJXTU81dkdWU0poS3B0MC0yei1rZmZkMEFPTnloVENNWWI5bUZ2RXloM1Z0ckdTcUxfelRQLU9YcUhaRVB2SXVVMU1CLXpiYU5xVTVydzdnRWpxWEtScXJwNzJpajNQME1YeHJTMlp3V28xWFdiR3JJ?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "pillarhq.com:seed:462",
+   "company_name": "Pillar",
+   "company_domain": "pillarhq.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 20000000,
+   "announced_on": "2026-12-21",
+   "source_kind": "x",
+   "evidence": [
+    "https://x.com/harshavramesh/status/2135072844484935966",
+    "https://news.google.com/rss/articles/CBMiuAFBVV95cUxONVczTkJ3UGlTRWgydG0zZEdfUy00RHZ4Ml90T2pDZnU3SGhoNjI1bmk0U2podHhObFU3MnVOMzJ3R1BQeGNjbzdLd0dmekpLdFloV2RXZmJSZVlWNENJM0FoWEFCQ0ZNMVJTZUw2VGVLdkwtazFOWnlEdVJJLXhrNGRxejdWY3V2eThMNEp5alVhM3JVREMtQUdvSmNFNERtZ0lIdkZ1Z3A3b3ZJSkpuWGN3NzVKQmhH?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 60,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "conflicting"
+  },
+  {
+   "id": "plaud:series_a:462",
+   "company_name": "Plaud",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 73000000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://dealroom.co/news/183768-plaud-raises-73m-series-a-to-scale-its-ai-note-taking-hardware/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "quantivly:series_a:462",
+   "company_name": "Quantivly",
+   "company_domain": "quantivly.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 7500000,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://finance.yahoo.com/healthcare/articles/quantivly-raises-7-5-million-122700339.html",
+    "https://news.google.com/rss/articles/CBMikAFBVV95cUxNNUpNbmRDTzZEUTAxdThoNmJmN2plc3VOY2FHSDRORlVGVmJSTkxyd212Q2RuZDV2WFZOb3RsVVU1eWFBeW1rS0N3Z0xGUFl0R21sU05rLXVnVzlqNndhWDlHTzRmRUl0QllEWjNLbklQVDZkMHV6dGh6cG8yOGZfaHVBQ0Z6M2ZMeHNPTHNUQkE?oc=5",
+    "https://www.prnewswire.com/news-releases/quantivly-raises-7-5-million-series-a-to-increase-access-to-medical-imaging-302972744.html",
+    "https://quantivly.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "topsfoods:series_b:462",
+   "company_name": "Tops Foods Inc.",
+   "company_domain": null,
+   "round_type": "series_b",
+   "round_inferred": true,
+   "amount_usd": 38226251,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2169988/000216998826000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Retailing",
+   "region": "TX",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "tractian:series_d_plus:462",
+   "company_name": "Tractian",
+   "company_domain": "tractian.com",
+   "round_type": "series_d_plus",
+   "round_inferred": false,
+   "amount_usd": null,
+   "announced_on": "2026-12-21",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.prnewswire.com/news-releases/tractian-secures-additional-funding-from-qia-in-series-d-fundraise-302972275.html",
+    "https://tractian.com/",
+    "https://news.google.com/rss/articles/CBMiqwFBVV95cUxNZEZ2eFkwR0hDV1RyVk1aalFOaUNDX0hwRzlPWmwwZWNVTGd3R1RaVWNEdm1Sdmh4TFZzM3RObFI5NWVOdmVZdkpQMnlKYU5INFM4dTZfLWVwa01DcG9WZVlleklHb1RNYlpuMXBmTUhWTHJUdEU3SmJEQklLRlc1VGc1LXpzTWVyaGNyMlBFNXZVY2JYSFRQc3RGaFNmdjN1V3JaRkFSdi1VeFU?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "tutorintelligence:series_c:462",
+   "company_name": "Tutor Intelligence, Inc.",
+   "company_domain": "tutorintelligence.com",
+   "round_type": "series_c",
+   "round_inferred": true,
+   "amount_usd": 78999949,
+   "announced_on": "2026-12-21",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1893758/000189375826000002/primary_doc.xml",
+    "https://tutorintelligence.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "MA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-22",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "sterling:seed:462",
+   "company_name": "Sterling",
+   "company_domain": "sterling.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 30000000,
+   "announced_on": "2026-12-19",
+   "source_kind": "news",
+   "evidence": [
+    "https://dealroom.co/news/183519-sterling-raises-30m-seed-for-ai-stock-research-aimed-at-retail-investors/",
+    "https://raising.fi/news/sterling-seed-december-2026",
+    "https://thenextweb.com/news/sterling-30m-ai-investing-pods-lightspeed-ribbit",
+    "https://news.google.com/rss/articles/CBMiggFBVV95cUxQZE53LVlQVURnZ09SVlhqaGZPcllvc1FUVDdXYnFKeHh1dXVCOWs4X2ZHLUh3WlI1ZE5PcnNJcVZRLVZSbWtvNWROOEVtdGN3d05yZjltQ0R1c1dpRkZicHZmODZqSEJadzBRZTdxbVRHVDZLcUk5N0d5T0lxYmxLemN3?oc=5",
+    "https://sterling.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "acecam:seed:462",
+   "company_name": "Ace Cam, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5555000,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1944046/000194404626000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "airfieldbio.com:series_a:462",
+   "company_name": "Airfield Bio",
+   "company_domain": "airfieldbio.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 285000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/airfield-bio-raises-285m-in-series-a-funding.html",
+    "https://news.google.com/rss/articles/CBMipwFBVV95cUxQQWxxb20tZkRwczFnWVFHc2VpSUdxMXRRMHZ6alVhcGl2dWdkY2JNU2lVQWNaeU1BRnVpX18yWEtheTRuOEsxMDJJb0p3dV95clhBSjA5allxd3Q3X3YwWVdoTFFIbXowSUtNcHEyWndPU2VNeTdEcUxhUnVnUTNzV2k5RGxPN3hwc2k0TXNTWWZpUFBKMjkyY3lFdXp0d3VmeDMxTjVkdw?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "bravehealth:series_a:462",
+   "company_name": "Brave Health, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 6149219,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1951717/000149315226057372/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Health Care",
+   "region": "FL",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "crux:series_c:462",
+   "company_name": "Crux",
+   "company_domain": "crux.com",
+   "round_type": "series_c",
+   "round_inferred": false,
+   "amount_usd": 100000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/crux-raises-100m-in-series-c-funding.html",
+    "https://news.google.com/rss/articles/CBMipgFBVV95cUxOa25hbXUzZFY1bEhBVjlOSDhVVmVqS09YU3pCT2ZTSV80RkVPQ09XaFVjNWlmUF9uYWJOSEw4Yzg3OGhkN2lFdFI3bXktcHBudXZlbmszRENwelAzazhKNmQ4NmxKcDd2X2ZZRU5Jc1h1WXBmY1pCQU9MVHQySXlYdWdrUVpfd0FlWTMtNi1wTjZvM2ZPOTE0alY3OFoxT2FZeWV6bnR3?oc=5",
+    "https://www.crux.com/",
+    "https://www.alleywatch.com/2026/12/crux-clean-energy-capital-platform-energy-project-financing-transferable-tax-credits-debt-alfred-johnson/",
+    "https://alleywatch.com/2026/12/crux-clean-energy-capital-platform-energy-project-financing-transferable-tax-credits-debt-alfred-johnson"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "electroflow:series_b:462",
+   "company_name": "Electroflow Technologies, Inc.",
+   "company_domain": null,
+   "round_type": "series_b",
+   "round_inferred": true,
+   "amount_usd": 34499980,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2088806/000208880626000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "immortal:series_a:462",
+   "company_name": "Immortal Inc.",
+   "company_domain": "tryimmortal.com",
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 21693141,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2094266/000209426626000001/primary_doc.xml",
+    "https://tryimmortal.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "kime:seed:462",
+   "company_name": "KIME",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6200000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://thesaasnews.com/news/kime-raises-6-2m-seed",
+    "https://news.google.com/rss/articles/CBMiogFBVV95cUxOT3JOYW1YdmFkekRSSXIwSUVjcmJNS3dFM2x5eGNqNXZWcVFOay1Ubk5LX3VMTlhsdWJKQUliQzFlX1o4TEh5NUVTRXhhemFXbURDTlZ2a1h6dExTemx4cXlCS2IxUzY3SGsxaEpwcGpMckRPNlBQNzJWQ0R3T2tHZDlsZEpzUnllT05kcUtkRTRudTNoeXFvdmZGWnU1YlgtZ1E?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "mundanesystems:series_a:462",
+   "company_name": "Mundane Systems, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 11044996,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2171043/000217104326000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "pageport:series_a:462",
+   "company_name": "Pageport Inc.",
+   "company_domain": "pageport.com",
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 24067500,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2170416/000217041626000001/primary_doc.xml",
+    "https://pageport.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "UT",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "pi.website:any:462",
+   "company_name": "Physical Intelligence",
+   "company_domain": "pi.website",
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 1500000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/physical-intelligence-raises-more-than-1-5-billion-in-funding-at-a-20-6-billion-valuation.html",
+    "https://news.google.com/rss/articles/CBMixwFBVV95cUxQUU9CNnJqMXhya3haM1FqMnNhRGNBUERnWmFGbXc3Nm4yaXVpRWZ4cEwyeUI1WEFjVjdwT3pYaElBckViSUpUTTdZRWszUmM2U1VaVFhnN0dfLTFnVXljX0haODBGMkZQLWUwalRTcDN4ZEs1RC11QUtmMTBudDJWRkc3V1lzTERBNnNRSTZuWjNNM243YmwtOFR1OWc5RnNCUzlEOXVESmE0emt4cWthUk8tWEtENmhqSHBjOW5RblYtRHFJcTJr?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "polyphron.com:series_a:462",
+   "company_name": "Polyphron",
+   "company_domain": "polyphron.com",
+   "round_type": "series_a",
+   "round_inferred": false,
+   "amount_usd": 81500000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/polyphron-raises-81-5m-in-series-a-funding",
+    "https://news.google.com/rss/articles/CBMinAFBVV95cUxPRXpKVlpEdXhRcVVxbEloa1BEZi03N2hDelg3V3hGUGx0ems4a1hvRWo5a252XzdiMzVOVUZCZG5CelBUUVR4WGRFQnVIaVJVOG5xbUNrRDRXdUdkSVVFWmlwZ3FlUlZpTDZQbHhySGpGeGV6UEJkODlFVmpkZHNqNjNOMUgyalVOSXltel9sQ21KUU5tdUJjR1RCVWw?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "quralis:series_b:462",
+   "company_name": "QurAlis Corp",
+   "company_domain": "quralis.com",
+   "round_type": "series_b",
+   "round_inferred": true,
+   "amount_usd": 41014940,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1811817/000092963826004746/primary_doc.xml",
+    "https://www.quralis.com/"
+   ],
+   "investors": [],
+   "industry": "Pharmaceuticals",
+   "region": "MA",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "rythmhealth:series_c:462",
+   "company_name": "Rythm Health, Inc.",
+   "company_domain": null,
+   "round_type": "series_c",
+   "round_inferred": true,
+   "amount_usd": 61612372,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2069950/000112329226001703/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Health Care",
+   "region": "CA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "scaledown:any:462",
+   "company_name": "ScaleDown",
+   "company_domain": "scaledown.ai",
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 5000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.alleywatch.com/2026/12/scaledown-ai-inference-cost-specialized-constrained-decoding-models-task-specific-infrastructure-optimization-neal-patel-soham-chatterjee/",
+    "https://news.google.com/rss/articles/CBMilwFBVV95cUxQb0NZSm9ucGd6NHA3NkxST3hGWTc0OERCU0lIOGxjZFRVaHRfRFVhS3UyQ202UmVDM1A0ajl6eEhLenBLYkMxeVhVd25YVFhWT1VQX2VmZEhJZ2c0VkNVV3lOSWl0emx5SzJaSjhhcXlDYXNUMmhQX1pPQS1ZNXVCcXExT3RPd3FnWjdhdzJ3RlVEN2l3XzJJ?oc=5",
+    "https://scaledown.ai/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 90,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-20",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "smashkitchen:series_b:462",
+   "company_name": "Smash Kitchen",
+   "company_domain": "smashkitchen.com",
+   "round_type": "series_b",
+   "round_inferred": false,
+   "amount_usd": 38000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/smash-kitchen-raises-38m-in-series-b-funding.html",
+    "https://news.google.com/rss/articles/CBMipgFBVV95cUxPQ1VNNkhmRDV1eTd1QW4ydVl6R2x4bkktNTJ6U1IyWUlmbHUtaXZMNk1LdHZBUU1sVEh4UWpqWEVwcFdvZFZiSFBpSXZWcHFZWnFwbEtwbDg1Y2pja01RSjFDd0ZJV2QwVXoweVlYU3RVVVFtMWluSHA5eHgwS2NoRHBFTDQ4clAzM1dmNTFRYWR3WVJWRmd2MXNDRkxzalNQMldScGpR?oc=5",
+    "https://smashkitchen.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "teamworks:growth:462",
+   "company_name": "Teamworks",
+   "company_domain": null,
+   "round_type": "growth",
+   "round_inferred": false,
+   "amount_usd": 390000000,
+   "announced_on": "2026-12-18",
+   "source_kind": "news",
+   "evidence": [
+    "https://news.crunchbase.com/venture/biggest-funding-rounds-databricks-ramp-physical-intelligence/",
+    "https://news.google.com/rss/articles/CBMiggFBVV95cUxOU0RaWGhpdDJhU1RoSEY1dW9Oc2I4MU5iZGg0YUlXNGg4OHNCdFhPc1ZDN3VOcUhpMG5qOHE3TjlTMlZUMU9WeHdXSEJSdDQxc3RUeC1xMG54dlVNQ3NlSVE3Z1BfaUgwZ3dPVTJ3cFdIUjJaMXBZU1NDTS1pZi04VUJ3?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 65,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-23",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "virt:series_a:462",
+   "company_name": "Virt Inc.",
+   "company_domain": "virt.com",
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 6254995,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1972695/000197269526000001/primary_doc.xml",
+    "https://virt.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "IL",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "wheelhouseassociates:seed:462",
+   "company_name": "Wheelhouse Associates, Inc.",
+   "company_domain": "wheelhouseassociates.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2550000,
+   "announced_on": "2026-12-18",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2166089/000216608926000001/primary_doc.xml",
+    "https://www.wheelhouseassociates.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "PA",
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "artly:any:462",
+   "company_name": "Artly",
+   "company_domain": "artly.ai",
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 8800000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.prnewswire.com/news-releases/artly-closes-8-8-million-funding-round-bringing-total-investment-to-23-million-302970249.html",
+    "https://news.google.com/rss/articles/CBMitgFBVV95cUxQdjh5ZzVZR1lGTmNubXJPb3NuYXpIRnVRTlZnX25YOE5mMDhDdVFCaTJfaENVTTh0ODNsM21QYXF3ZDdoaEdFc3NJeDBPVDJKOTR3YWdQNXNwTjlOdy1BNkJoTXUxQ3ZRSHI0X2lSU1lQb1hIc1RfUnI4a2NZN2JZalk4ZFZqaHpJX0VsTk9mMXE5S1htTDN4ckllR0thMnBQS3drYWw3NXNYME4wc2Z4anNVdWhodw?oc=5",
+    "https://finsmes.com/2026/12/artly-raises-8-8m-in-funding-brings-total-to-23m.html",
+    "https://geekwire.com/2026/robotic-barista-maker-artly-raises-8-8m-to-sell-the-ai-that-trains-its-coffee-robots"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 100,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "bean:any:462",
+   "company_name": "Bean",
+   "company_domain": "bean.com",
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 15000000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.alleywatch.com/2026/12/bean-pediatric-obesity-care-childhood-treatment-virtual-insurance-weight-management-franca-ziervogel-anna-trepekli/",
+    "https://news.google.com/rss/articles/CBMikAFBVV95cUxNRmp3M0hoOEhEckRNbWQzTVdfbmdVdzVNRlFGZ29WQmZBLWpWbzBveHpGS2txSU5TWlVpdGFfUjg1RnJ0N2hwcEhRZVZSbHJUUE1TaGd1UnlWN1pUdUNzSWh5WFlZaHZwT0Z0dmxYamFNdkI1ZzYxWmZEWHREekR5NG5aLW5kOVd3ckxGTmJlN2c?oc=5",
+    "https://bean.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-20",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "dealercopilot:seed:462",
+   "company_name": "DealerCopilot.ai, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4999279,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2170244/000217024426000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "SC",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "epistemeprognostics:seed:462",
+   "company_name": "Episteme Prognostics",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 5400000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/episteme-prognostics-raises-5-4m-in-series-seed-3-funding.html",
+    "https://news.google.com/rss/articles/CBMiqwFBVV95cUxORGZZQzVZa2JBWDVCR0E5WklJS1R5QXMzRGdBd25aeGdZMFZGMThlYmN0VFV6QmpIUnB0Qm1td3AyM2hyUE9LRGViYkI1bE45RHQ3MEJ1aGJjNFRyQmlGekQ1RHdLYWg5M3JTMm9QTVl4ZlJVeTdyZUlnanV3Ulh2OWZLNGJCYURpQmZYU3V5VUYta3ZVZWlzd2tUaFVmQl9MbDB3eWlGR3dDVk0?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": null,
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "flexxbotics.com:seed:462",
+   "company_name": "Flexxbotics",
+   "company_domain": "flexxbotics.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6000000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/flexxbotics-raises-6m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMiogFBVV95cUxOV1VLY0Vla2dTNXVUNmlQVTM1WE5rX0hMSGxscGk4SDdnazNSNlpyLUZsN1d2X3RuY3QtT18xcWlwVHhERUx1a0Q4V25CZnJhX1VObV85MkFHRFRIYjFfM0w3dUVfUE5kQWQ5Sk5IQ0ptcy1uMjZhQ2tzSmhFVUdxMHlndk94Yk4yV2tCc0l5cmR1TUJ4ZmhlbzVUM3VTODVzMGc?oc=5"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "hellosoju:seed:462",
+   "company_name": "Hello Soju Inc.",
+   "company_domain": "hellosoju.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 5000000,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2041443/000119312526501066/primary_doc.xml",
+    "https://hellosoju.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "CA",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "nowcasting:seed:462",
+   "company_name": "Nowcasting.ai Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4500000,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2075652/000207565226000001/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Computers",
+   "region": "CA",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "policybook:any:462",
+   "company_name": "PolicyBook",
+   "company_domain": "policybook.com",
+   "round_type": "unknown",
+   "round_inferred": false,
+   "amount_usd": 3500000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://betakit.com/diagram-leads-3-5-million-investment-in-policybook-to-help-insurance-distributors-wrangle-data/",
+    "https://news.google.com/rss/articles/CBMiYkFVX3lxTE5aa3dVN2tBUk5VaVYzRGJkMWVic2tQZWpybWFwenBHZFNETXdmY1RiMmZ6RE5ZVHdUVzZiSXBDVG9wcS1fcFZzenJNeUFxTVFrUklzUm8ybmk1aElFWHRyR1ZB?oc=5",
+    "https://policybook.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "CA",
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "powerelements:seed:462",
+   "company_name": "Power Elements, Inc.",
+   "company_domain": "powerelements.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2000002,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2163246/000216324626000002/primary_doc.xml",
+    "https://powerelements.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "TX",
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "revyl:seed:462",
+   "company_name": "Revyl",
+   "company_domain": "revyl.com",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 9500000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.finsmes.com/2026/12/revyl-raises-9-5m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMiiwFBVV95cUxQQkUwdEFJaXduN196emRhaFpkb3hIZ05ISjRvUElHZThWajZsaXRMT3dFQy1PcHFuXzdxTXNVMGVCSE5JUjk2NzQxRmJ0YW9YbDBCVDJZZVJfWENoMzA4RmlGcG1FalZuZTVSUXJubXg5di16dXQyRHVfc2hkSGd2S216SjVjN0l1ME80?oc=5",
+    "https://revyl.com/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "specificbiologics:seed:462",
+   "company_name": "SPECIFIC BIOLOGICS INC",
+   "company_domain": "specificbiologics.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 3749999,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2168693/000153949726003354/primary_doc.xml",
+    "https://www.specificbiologics.com/"
+   ],
+   "investors": [],
+   "industry": "Biotechnology",
+   "region": "A6",
+   "country": "CA",
+   "confidence": 90,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-19",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "solid.tech:seed:462",
+   "company_name": "Solid",
+   "company_domain": "solid.tech",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 6000000,
+   "announced_on": "2026-12-17",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/solid-raises-6m-in-seed-funding.html",
+    "https://siliconangle.com/2026/12/17/business-automation-startup-solid-raises-6m-for-autonomous-ai-agents",
+    "https://news.google.com/rss/articles/CBMigwFBVV95cUxOVHRxbEQxb194ZWJIdEJ1ZE01cDQtNFZUczhHUURyYzRfUExaNEp6bjlSdi1tX3YtakhsZUQwSnZqSlpHS1RYMEtNUVJkelRWdHY5ZGd4b0VYQ1ZYcno5d0dMRVllMWhfWjVWMzRhNUo5U21CUWRWcVJhOXNYRzlKLWh3VQ?oc=5",
+    "https://globenewswire.com/news-release/2026/12/17/3423370/0/en/solid-raises-6m-seed-to-deliver-autonomous-business-operations.html?trk=public_post_comment-text"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 90,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "table:seed:462",
+   "company_name": "Table Labs Inc.",
+   "company_domain": "tablelabs.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 4874994,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2157174/000123191926001734/primary_doc.xml",
+    "https://www.sec.gov/Archives/edgar/data/2157174/000123191926001733/primary_doc.xml",
+    "https://www.tablelabs.com/"
+   ],
+   "investors": [],
+   "industry": "Other",
+   "region": "NY",
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": null,
+   "confirmed_at": null,
+   "confirm_status": null
+  },
+  {
+   "id": "trulogik:seed:462",
+   "company_name": "Trulogik Inc.",
+   "company_domain": "trulogik.com",
+   "round_type": "seed",
+   "round_inferred": true,
+   "amount_usd": 2250000,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2170440/000217044026000001/primary_doc.xml",
+    "https://www.trulogik.com/"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "MD",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "vanta.com:series_a:462",
+   "company_name": "Vanta Inc.",
+   "company_domain": "vanta.com",
+   "round_type": "series_a",
+   "round_inferred": true,
+   "amount_usd": 13034466,
+   "announced_on": "2026-12-17",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1934145/000193414526000002/primary_doc.xml"
+   ],
+   "investors": [],
+   "industry": "Other Technology",
+   "region": "CA",
+   "country": "US",
+   "confidence": 70,
+   "confirmed_by": "free:sec",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  },
+  {
+   "id": "acclaim:seed:462",
+   "company_name": "Acclaim",
+   "company_domain": "acclaim.ai",
+   "round_type": "seed",
+   "round_inferred": false,
+   "amount_usd": 7400000,
+   "announced_on": "2026-12-16",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/acclaim-raises-7-4m-in-seed-funding.html",
+    "https://businesswire.com/news/home/20261216525107/en/Acclaim-Announces-%247.4-Million-in-Funding-to-Build-the-Operating-System-Insurance-Payments-Need",
+    "https://news.google.com/rss/articles/CBMigwFBVV95cUxNVTJYQjAxblpuZF9UZ2t5NTUyTHp1cHMzODB6dXBuMk9GeEczOHpCc2JhX3pFMU5rUFFDVmh5UWI2emIzNTVrWHZUWk9NY1JJTU5DLS1Yck9vb3U0OExkak5Rd2ozTjNyWmNFQUcyZ2hkc1VFRXppV3d0UEhkTmVHSzRFbw?oc=5",
+    "https://www.acclaim.ai/"
+   ],
+   "investors": [],
+   "industry": null,
+   "region": null,
+   "country": "US",
+   "confidence": 80,
+   "confirmed_by": "free:news",
+   "confirmed_at": "2026-12-21",
+   "confirm_status": "confirmed"
+  }
+ ]
+}

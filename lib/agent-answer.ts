@@ -1,63 +1,42 @@
 import { env } from "cloudflare:workers";
 import { countJobs, planJobSearch, searchJobs } from "./data";
+import { findJobs, type FindContext, type FindOptions } from "./find-jobs";
 import { parseJobSearch, type JobSearchInput } from "./job-search";
-import { meaningModel, searchByMeaning, type VectorCache } from "./meaning-search";
+import { meaningModel, type VectorCache } from "./meaning-search";
 import { pastH1b } from "./h1b";
 import { compactJob } from "./radar/mcp";
+import { whyNotFull } from "./why-not-full";
 
 const vectorCache: VectorCache = {};
 
 /** How far back an agent's search looks when the request names no period. */
 export const AGENT_POSTED_DAYS = 14;
+/** When that period has no match, the search looks back this far before it says so. */
+export const AGENT_WIDER_DAYS = 30;
 
 const PARSE_OPTIONS = {
   defaultLimit: 10, allowOffset: true, defaultPostedDays: AGENT_POSTED_DAYS, defaultSort: "newest_match",
 } as const;
 
-/**
- * The exact limits of a request without its wish: its filters, plus what q says
- * about work type, dates and visa. `named` adds the company, place and stage read
- * from q; that reading can be wrong ("work in climate" is not a place).
- */
-function exactLimits(params: URLSearchParams, query: JobSearchInput) {
-  const withoutWish = new URLSearchParams(params);
-  withoutWish.delete("q");
-  const filters: JobSearchInput = {
-    ...parseJobSearch(withoutWish, PARSE_OPTIONS),
-    status: query.status, country: query.country, remoteStatus: query.remoteStatus,
-    employmentType: query.employmentType, visa: query.visa, newSince: query.newSince, postedSince: query.postedSince,
-  };
-  const named = { ...filters, company: query.company, location: query.location, stage: query.stage };
-  const read = (["company", "location", "stage"] as const).filter((name) => named[name] !== filters[name]);
-  return { filters, named, read };
-}
-
-async function searchWithMeaning(params: URLSearchParams, query: JobSearchInput) {
-  const wish = params.get("q")?.trim();
-  const model = meaningModel(env);
-  // Only for the default order; "newest" or "highest pay" is kept as asked.
-  if (!wish || !model || query.sort !== "newest_match") return null;
-  const { filters, named, read } = exactLimits(params, query);
-  // A name that fits no job of any date was misread, or we do not have it: say so and go on without it.
-  const misread = read.length > 0 &&
-    !await countJobs({ ...named, postedSince: null, newSince: null });
-  // "Remote jobs in Toronto" has no wish left to rank; the word search answers it exactly.
-  if (!query.rankText && !misread) return null;
-  const mixed = await searchByMeaning({
-    database: env.DB, model, wish, words: query, limits: misread ? filters : named, plan: planJobSearch, cache: vectorCache,
-  });
-  if (!mixed) return null;
-  const page = mixed.jobs.slice(query.offset, query.offset + query.limit);
-  const matchedBy = new Map(page.map((job) => [job.id, job.matchedBy]));
-  const order = new Map(page.map((job, index) => [job.id, index]));
-  const found = await searchJobs({ ...filters, jobIds: page.map((job) => job.id), offset: 0, limit: Math.max(1, page.length) });
+/** The search that the website and the agents share, with the full record of each job. */
+export async function findFullJobs(query: JobSearchInput, options: FindOptions) {
+  const context: FindContext = { database: env.DB, model: meaningModel(env), cache: vectorCache, plan: planJobSearch, count: countJobs };
+  const found = await findJobs(context, query, options);
+  if (!found.jobs.length) return { ...found, jobs: [], sameTitle: found.sameTitle && [] };
+  const order = new Map(found.jobs.map((job, index) => [job.id, { ...job, index }]));
+  const elsewhere = (found.sameTitle || []).map(({ id }) => id);
+  const jobIds = [...new Set([...order.keys(), ...elsewhere])];
+  const full = await searchJobs({ ...parseJobSearch(new URLSearchParams({ status: "all" })), jobIds, limit: jobIds.length });
+  const byId = new Map(full.jobs.map((job) => [job.id, job]));
+  const field = found.read.find(({ name }) => name === "field")?.label.replace("companies close to ", "");
   return {
-    total: mixed.wordTotal,
-    notApplied: misread ? read.map((name) => `${name} "${named[name]}"`).join(", ") : null,
-    unknownExcludedCompanies: found.unknownExcludedCompanies,
-    nextOffset: query.offset + page.length < mixed.jobs.length ? query.offset + page.length : null,
-    jobs: found.jobs.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
-      .map((job) => ({ ...compactJob(job), matched_by: matchedBy.get(job.id) })),
+    ...found,
+    jobs: full.jobs.filter((job) => order.has(job.id)).map((job) => {
+      const place = order.get(job.id)!;
+      const whyClose = found.noMatch ? whyNotFull(job, found.query) : place.unsureField ? `the company may not work in ${field}` : undefined;
+      return { job, ...place, ...(whyClose ? { whyClose } : {}) };
+    }).sort((a, b) => a.index - b.index),
+    sameTitle: found.sameTitle && elsewhere.flatMap((id) => byId.get(id) || []).map((job) => ({ job, whyClose: whyNotFull(job, found.query) })),
   };
 }
 
@@ -67,28 +46,36 @@ async function searchWithMeaning(params: URLSearchParams, query: JobSearchInput)
  */
 export async function answerJobSearch(params: URLSearchParams) {
   const query = parseJobSearch(params, PARSE_OPTIONS);
-  const [mixed, anyAge] = await Promise.all([
-    searchWithMeaning(params, query),
-    query.usedDefaultPeriod ? countJobs({ ...query, postedSince: null }) : null,
+  const [found, excluded] = await Promise.all([
+    findFullJobs(query, { sentence: params.get("q")?.trim() || null, addCloseMeaning: true, widerPeriodDays: AGENT_WIDER_DAYS }),
+    query.excludeCompanies.length ? searchJobs({ ...query, limit: 1, offset: 0 }) : null,
   ]);
-  const words = mixed ? null : await searchJobs(query);
-  const result = mixed || { ...words!, jobs: words!.jobs.map((job) => compactJob(job)) };
-  const h1b = await pastH1b(env.DB, result.jobs.flatMap((job) => job.company_domain || []));
-  const warnings = [
-    ...query.warnings,
-    ...(mixed?.notApplied ? [`No open job here has ${mixed.notApplied}, so these results do not use it. If you meant it as a limit, tell the person that we have none.`] : []),
-  ];
-  const older = anyAge !== null ? anyAge - result.total : 0;
+  const h1b = await pastH1b(env.DB, found.jobs.flatMap(({ job }) => job.company?.domain || []));
+  const warnings = [...query.warnings, ...found.warnings];
+  const days = found.widenedToDays || AGENT_POSTED_DAYS;
+  const nextOffset = query.offset + found.jobs.length;
   return {
-    total: result.total,
-    ...(query.usedDefaultPeriod ? { period: `posted in the last ${AGENT_POSTED_DAYS} days` } : {}),
-    ...(older > 0 ? { older_or_undated_jobs: older, to_see_older_jobs: "Send posted_within_days=0" } : {}),
-    ...(query.interpretation ? { understood_as: query.interpretation } : {}),
-    ...(mixed ? { note: "total counts the jobs that match the words of q. A job with matched_by=meaning is extra: its posting is about something close to q, so check that it fits before you show it." } : {}),
+    total: found.total,
+    ...(found.noMatch ? { no_match: found.noMatch, note: "No job fits everything that was asked. Tell the person this first. Then show the jobs below as the closest ones, each with why_not_a_full_match and its age. Do not present them as matches." } : {}),
+    ...(query.usedDefaultPeriod && !found.noMatch ? { period: `posted in the last ${days} days` } : {}),
+    ...(found.widenedToDays ? { note: `No exact match in the last ${AGENT_POSTED_DAYS} days, so this shows the last ${found.widenedToDays} days. Say so to the person.` } : {}),
+    ...(found.older ? { older_or_undated_jobs: found.older } : {}),
+    ...(query.usedDefaultPeriod && !found.noMatch ? { to_see_older_jobs: "Send posted_within_days=0" } : {}),
+    ...(found.read.length ? { understood_as: found.read.map(({ label }) => label).join(" · ") } : {}),
+    ...(found.jobs.some((job) => job.matchedBy === "meaning") ? { about_matched_by: "matched_by=meaning: the title does not hold the words of q, but the work or the company is close to it. Check that it fits before you show it." } : {}),
+    ...(found.withoutPay ? { left_out_because_no_pay_is_stated: found.withoutPay } : {}),
     ...(warnings.length ? { warnings } : {}),
-    ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
-    ...(result.jobs.length || older ? {} : { hint: "No open job matches all of this. Use fewer words, or other job titles for the same work." }),
-    ...(result.nextOffset === null ? {} : { next_offset: result.nextOffset }),
-    jobs: h1b ? result.jobs.map((job) => ({ ...job, company_past_h1b: job.company_domain ? h1b(job.company_domain) : null })) : result.jobs,
+    ...(excluded?.unknownExcludedCompanies.length ? { unknown_excluded_companies: excluded.unknownExcludedCompanies } : {}),
+    ...(!found.noMatch && nextOffset < found.reachable ? { next_offset: nextOffset } : {}),
+    ...(found.sameTitle ? {
+      no_exact_title: `No title says “${found.query.q?.replace(/ or /gi, "” or “")}” in the last ${AGENT_WIDER_DAYS} days${found.query.location ? ` in ${found.query.location}` : ""}. Tell the person. The jobs below have similar titles${found.sameTitle.length ? "; jobs_with_that_title breaks another rule" : ""}.`,
+      ...(found.sameTitle.length ? { jobs_with_that_title: found.sameTitle.map(({ job, whyClose }) => ({ ...compactJob(job), why_not_a_full_match: whyClose })) } : {}),
+    } : {}),
+    jobs: found.jobs.map(({ job, matchedBy, whyClose }) => ({
+      ...compactJob(job),
+      ...(matchedBy ? { matched_by: matchedBy } : {}),
+      ...(whyClose ? { why_not_a_full_match: whyClose } : {}),
+      ...(h1b ? { company_past_h1b: job.company?.domain ? h1b(job.company.domain) : null } : {}),
+    })),
   };
 }

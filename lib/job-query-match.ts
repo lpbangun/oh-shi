@@ -56,13 +56,16 @@ function spacedSql(lowered: string) {
 const MAX_TERMS = 40;
 
 /** Each inner list holds spellings of one idea; a job must match one of each. */
+/** "GTM engineering" is also written "GTM engineer"; "engineering manager" keeps its word. */
+export const titleForm = (phrase: string) => phrase.replace(/\bengineering$/, "engineer");
+
 export type QueryAlternative = { phrase: string; groups: string[][] };
 
 const singular = (word: string) =>
   word.length > 3 && word.endsWith("s") && !/(?:ss|us|is|ics|sales)$/.test(word) ? word.slice(0, -1) : word;
 
-/** Short words must match a whole word; longer ones may be a word start. */
-const needle = (term: string) => ` ${term}${term.length <= 3 ? " " : ""}`;
+/** Short words must match a whole word; longer ones may be a word start. "sales" must not find "Salesforce". */
+const needle = (term: string) => ` ${term}${term.length <= 3 || term === "sales" ? " " : ""}`;
 
 export function parseQueryMatch(q: string): QueryAlternative[] {
   const alternatives: QueryAlternative[] = [];
@@ -80,7 +83,8 @@ export function parseQueryMatch(q: string): QueryAlternative[] {
       groups.push(names.map(needle));
       rest = rest.replace(rest.includes(` ${hit} `) ? ` ${hit} ` : ` ${hit}s `, " ");
     }
-    for (const word of rest.trim().split(" ")) {
+    const words = titleForm(rest.trim()).split(" ");
+    for (const word of words) {
       if (word && !FILLER.has(word)) groups.push([needle(singular(word))]);
     }
     const size = groups.slice(0, 8).flat().length;
@@ -125,7 +129,7 @@ export function matchSql(text: string, alternatives: QueryAlternative[]) {
 /** 0: the words are the company's name. 1: the title holds them exactly. 2: it holds all ideas. 3: other fields matched. */
 export function rankSql(title: string, companyName: string, alternatives: QueryAlternative[]) {
   const company = alternatives.map(({ phrase }) => `company_words = ${literal(` ${phrase} `)}`).join(" OR ");
-  const exact = alternatives.map(({ phrase }) => `instr(title_words, ${literal(` ${phrase}`)}) > 0`).join(" OR ");
+  const exact = alternatives.map(({ phrase }) => `instr(title_words, ${literal(` ${titleForm(phrase)}`)}) > 0`).join(" OR ");
   return `(SELECT CASE WHEN ${company} THEN 0 WHEN ${exact} THEN 1 WHEN ${groupsSql("title_words", alternatives)} THEN 2 ELSE 3 END
     FROM (SELECT ${normalizedSql(title)} AS title_words, ${normalizedSql(companyName)} AS company_words LIMIT 1))`;
 }

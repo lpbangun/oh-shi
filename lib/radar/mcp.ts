@@ -1,4 +1,5 @@
 import { describeRequirements } from "../job-requirements";
+import { listingDates, type ListingDates } from "../listing-dates";
 
 /**
  * A remote MCP server (Streamable HTTP transport, stateless, JSON responses)
@@ -17,7 +18,7 @@ export type McpTool = {
 
 type SearchedJob = {
   id: string; title: string; location: string; remoteStatus: string; compensation: string; canonicalUrl: string;
-  firstSeenAt: string; publishedAt?: string | null;
+  firstSeenAt: string; publishedAt?: string | null; sourceUpdatedAt?: string | null;
   visaSponsorship?: string | null; workEligibility?: string | null; minYearsExperience?: number | null;
   company?: { name: string; domain: string; stage: string; latestFundingLabel?: string | null; latestFundingDate?: string | null };
 };
@@ -30,6 +31,7 @@ const known = (value: string | null | undefined) =>
  */
 export function compactJob(job: SearchedJob, now = Date.now()) {
   const posted = Date.parse(job.publishedAt || "");
+  const { shownAsNewAt } = listingDates(job);
   return {
     id: job.id,
     title: job.title,
@@ -43,8 +45,34 @@ export function compactJob(job: SearchedJob, now = Date.now()) {
     posted_on: job.publishedAt?.slice(0, 10) ?? null,
     posted_days_ago: Number.isFinite(posted) ? Math.max(0, Math.floor((now - posted) / 86_400_000)) : null,
     first_seen_on: job.firstSeenAt.slice(0, 10),
+    // Only when it says something: an old job that job sites can show as new.
+    ...(shownAsNewAt ? { updated_as_new_on: shownAsNewAt.slice(0, 10) } : {}),
     ...describeRequirements(job),
     url: job.canonicalUrl,
+  };
+}
+
+type JobHistoryInput = {
+  dates: ListingDates;
+  job: { firstSeenAt: string; lastVerifiedAt?: string | null; closedAt?: string | null; status: string };
+  events: ReadonlyArray<{ type: string; at: string; what: string }>;
+};
+
+/** The life of one posting as dates, with no judgment about the company. */
+export function jobHistory({ dates, job, events }: JobHistoryInput) {
+  const day = (iso: string | null | undefined) => iso?.slice(0, 10) ?? null;
+  const known: Record<string, string> = {
+    careers_page: "the employer's own publish date", first_seen: "the day OH SHI first saw it", linkedin: "the LinkedIn posting",
+  };
+  return {
+    first_listed_on: day(dates.firstListedAt),
+    first_listed_source: dates.firstListedBasis ? known[dates.firstListedBasis] : null,
+    first_seen_by_ohshi_on: day(job.firstSeenAt),
+    updated_as_new_on: day(dates.shownAsNewAt),
+    shown_as_new_on_linkedin_on: day(dates.linkedinShownAsNewAt),
+    last_checked_open_on: job.status === "verified_open" ? day(job.lastVerifiedAt) : null,
+    closed_on: day(job.closedAt),
+    events: events.map(({ type, at, what }) => ({ on: day(at), event: type.replace(/^job_/, ""), what })),
   };
 }
 
@@ -75,16 +103,19 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q matches words in job titles, company names and sectors, so turn what the person says into job titles first. 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. Results also include postings with a close meaning (matched_by says which), so q can name a field of work or an interest, such as 'climate' or 'help teachers'. Try other titles when the results are few. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role, choose the best jobs yourself and say why each one fits. Results cover the last 14 days, best match first and newest first inside that; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for the full text before you recommend a job. Give the person the url and say how old the posting is (posted_days_ago).",
+      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role, choose the best jobs yourself and say why each one fits. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for the full text and the history of the posting before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
       inputSchema: { type: "object", properties: {
-        q: str("Free-text or natural-language query"), company: str("Company slug"), role_family: str("Role family"),
-        location: str("Location text"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"), posted_within_days: { type: "integer", minimum: 0, maximum: 3650, description: "Only jobs the employer posted in this many days. Default 14; 0 = any age, also jobs with no posting date" },
-        posted_since: str("ISO date, in place of posted_within_days"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
+        q: str("A plain sentence, or job titles separated by 'or'. No personal details"), company: str("Company slug"), role_family: str("Role family"),
+        location: str("City, state or province, for example 'New York'. More than one: 'New York or San Francisco'; 'New York or Remote' also gives remote jobs"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"),
+        min_pay: { type: "integer", minimum: 0, maximum: 5000, description: "Lowest yearly pay in thousands of dollars: 120 = the top of the stated range is $120K or more. Leaves out jobs that state no pay (about half); the answer counts them" },
+        entry_level: str("true = for the first years of work: no senior titles, at most 2 years of experience asked"), posted_within_days: { type: "integer", minimum: 0, maximum: 3650, description: "Only jobs the employer posted in this many days. Default 14; 0 = any age, also jobs with no posting date" },
+        posted_since: str("ISO date, in place of posted_within_days"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("early (= Seed and Series A) | Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
         visa: str("offered | limited | not_offered | not_stated. Few postings state it, so 'offered' hides most jobs; prefer hide_no_sponsorship"),
         hide_no_sponsorship: str("true = drop jobs whose posting refuses visa sponsorship; keeps 'not stated'"),
         hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
         max_years: { type: "integer", minimum: 0, maximum: 50, description: "Drop jobs that ask for more years of experience than this; keeps 'not stated'" },
         exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
+        posting_kind: str("role (one real opening) | open_application ('General application', 'Create your own role': the person pitches what they want to do) | role_pool (standing pool for one role or team) | pitch (both of the last two). Default: all kinds"),
         sort: str("newest_match (default: best match first, then newest) | signal (one job per company first) | posted (newest posting first) | listed | comp_high"),
         limit: int("Results, default 10", 100),
         offset: { type: "integer", minimum: 0, description: "next_offset from the previous answer, for more results" },
@@ -92,7 +123,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
       run: (args) => {
         const params = new URLSearchParams();
         for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "posted_within_days", "offset", "stage", "sort",
-          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "exclude_companies"]) {
+          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "entry_level", "exclude_companies", "posting_kind"]) {
           // Agents also send true, 3 or ["a", "b"]; dropping them would hide a filter that was asked for.
           const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
           if (["string", "number", "boolean"].includes(typeof value) && value !== "") params.set(key, String(value));
@@ -103,7 +134,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     ...(handlers.getJob ? [{
       name: "get_job",
-      description: "One job by id from search_jobs, with the full posting text. Use it to check the visa, citizenship and experience rules in the employer's own words.",
+      description: "One job by id from search_jobs, with the full posting text and its history: when it was first listed, when an update made it look new again, when it closed, and each change that OH SHI saw. The dates are facts, not proof that a job is real or not. Use it to check the visa, citizenship and experience rules in the employer's own words.",
       inputSchema: { type: "object", required: ["id"], properties: { id: str("Job id") } },
       run: (args: Record<string, unknown>) => handlers.getJob!(String(args.id || "")),
     }] : []),

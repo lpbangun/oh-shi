@@ -1,5 +1,5 @@
 import { pageMeta } from "@/lib/page-meta";
-import { AGENT_INSTRUCTION, CONNECT_APPS, EXAMPLE_QUESTIONS, MCP_URL } from "@/lib/connect-agent";
+import { AGENT_INSTRUCTION, CONNECT_APPS, EXAMPLE_QUESTIONS, MCP_URL, PRIVACY_NOTE } from "@/lib/connect-agent";
 import { AppTabs } from "./AppTabs";
 import { CopyButton } from "./CopyButton";
 import "./connect.css";
@@ -25,6 +25,7 @@ export default function ConnectPage() {
             <CopyButton text={AGENT_INSTRUCTION} label="Copy" targetId="cn-instruction" primary />
           </div>
           <div className="cn-text" id="cn-instruction">{AGENT_INSTRUCTION.split("\n").map((line) => <p key={line}>{line}</p>)}</div>
+          <p className="cn-note">{PRIVACY_NOTE}</p>
         </section>
 
         <div className="cn-grid">

@@ -1,0 +1,49 @@
+name: Raise lookup measure
+
+# Free and read-only: for a saved random sample of Seed and Series A raises,
+# finds the website, the careers page or job board, and the open roles, then
+# prints each result with its proof. Writes nothing to the site.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "lib/radar/company-site.ts"
+      - "lib/careers-page-roles.ts"
+      - "scripts/radar/raise-lookup.ts"
+      - "data/raise-lookup/**"
+      - ".github/workflows/raise-lookup-measure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raise-lookup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Look up the sample
+        env:
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
+          HEADLESS_CHANNEL: chrome
+        run: pnpm exec tsx scripts/radar/raise-lookup.ts --sample data/raise-lookup/sample-2026-12-23.json --set "$(cat data/raise-lookup/set.txt)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: raise-lookup
+          path: artifacts/raise-lookup/
+          if-no-files-found: ignore

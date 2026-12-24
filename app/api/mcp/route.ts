@@ -1,12 +1,12 @@
 import { env } from "cloudflare:workers";
-import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobsForCompany } from "@/lib/data";
+import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobListingDates, getJobsForCompany } from "@/lib/data";
 import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
 import { CANARY_BOARDS } from "@/lib/refresh-alarms";
 import { CHECK_TIERS } from "@/lib/refresh-schedule";
 import { answerJobSearch } from "@/lib/agent-answer";
 import { pastH1b } from "@/lib/h1b";
 import { readChangeFeed } from "@/lib/change-feed";
-import { compactJob, handleMcpHttp, radarTools } from "@/lib/radar/mcp";
+import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,13 @@ function tools() {
       const job = await getJobById(id);
       if (!job) return { found: false, id };
       const domain = job.company?.domain;
-      const h1b = domain ? await pastH1b(db, [domain]) : null;
-      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, last_verified_at: job.lastVerifiedAt, description: job.description };
+      const [h1b, dates, events] = await Promise.all([
+        domain ? pastH1b(db, [domain]) : null,
+        getJobListingDates(job),
+        db.prepare("SELECT change_type AS type, occurred_at AS at, description AS what FROM changes WHERE entity_id=? ORDER BY occurred_at DESC LIMIT 20")
+          .bind(job.id).all<{ type: string; at: string; what: string }>(),
+      ]);
+      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, last_verified_at: job.lastVerifiedAt, history: jobHistory({ job, dates, events: events.results }), description: job.description };
     },
     async getCompany(key) {
       const normalized = key.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");

@@ -40,11 +40,78 @@ export const PLACES: Place[] = [
   { label: "Waterloo", pattern: /waterloo/i },
 ];
 
+const cityPattern = (names: string[]) => PLACES.filter((place) => names.includes(place.label)).map((place) => place.pattern.source).join("|");
+const region = (label: string, code: string | null, cities: string[] = [], aliases: string[] = []): Place => ({
+  label, aliases,
+  // "CA" must follow a comma or stand alone: "San Mateo, CA", "CA; NY". "Toronto, CA" means Canada.
+  pattern: new RegExp([`\\b${label}\\b`, code && `^(?!.*(?:toronto|vancouver|montr|canada)).*(?:^|[,;|/(-])\\s*${code}\\b`, cityPattern(cities)].filter(Boolean).join("|"), "i"),
+});
+
+/** States and provinces that people name in a search. They are not in the filter list, where each job counts per city. */
+export const REGIONS: Place[] = [
+  { label: "Remote", pattern: /\bremote\b/i },
+  region("California", "CA", ["San Francisco", "Bay Area", "Los Angeles", "San Diego"]),
+  region("Texas", "TX", ["Austin", "Dallas", "Houston"]),
+  region("Massachusetts", "MA", ["Boston"]),
+  region("Colorado", "CO", ["Denver", "Boulder"]),
+  region("Washington State", "WA", ["Seattle"]),
+  region("Illinois", "IL", ["Chicago"]),
+  region("Florida", "FL", ["Miami"]),
+  region("Georgia", "GA", ["Atlanta"]),
+  region("North Carolina", "NC", ["Raleigh"]),
+  region("Pennsylvania", "PA", ["Philadelphia", "Pittsburgh"]),
+  region("Virginia", "VA"),
+  region("Michigan", "MI", ["Detroit"]),
+  region("Utah", "UT", ["Salt Lake City"]),
+  region("New Jersey", "NJ"),
+  region("Ontario", "ON", ["Toronto", "Ottawa", "Waterloo"]),
+  region("British Columbia", "BC", ["Vancouver"]),
+  region("Quebec", "QC", ["Montreal"], ["québec"]),
+];
+
 /** The listed place a reader or an agent means, or null for any other text. */
 export function findPlace(value: string | null | undefined): Place | null {
   const text = (value || "").trim().toLowerCase();
   if (!text) return null;
-  return PLACES.find((place) => place.label.toLowerCase() === text || place.aliases?.includes(text)) || null;
+  return [...PLACES, ...REGIONS].find((place) => place.label.toLowerCase() === text || place.aliases?.includes(text)) || null;
+}
+
+/** All listed places of "New York or San Francisco"; null when a part is other text. */
+export function findPlaces(value: string | null | undefined): Place[] | null {
+  const places = (value || "").split(/\s+or\s+|[;|]/i).filter((part) => part.trim()).map(findPlace);
+  return places.length && places.every((place) => place !== null) ? places as Place[] : null;
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NAMES = [...PLACES, ...REGIONS].filter((place) => place.label !== "Remote").flatMap((place) => [place.label, ...(place.aliases || [])].map((name) => ({ name, place })))
+  .sort((a, b) => b.name.length - a.name.length);
+const PLACE_NAMES = NAMES.map(({ name }) => escaped(name)).join("|");
+const PLACE_TEXT = new RegExp(
+  `(?<![\\p{L}\\p{N}])(at\\s+|from\\s+)?((?:(?:based\\s+)?in|near|around|within)\\s+(?:the\\s+)?(?:greater\\s+)?)?(${PLACE_NAMES})(?![\\p{L}\\p{N}])(?:\\s+(?:city|area|metro)\\b)?(?:,?\\s+(?:NY|CA|MA|TX|WA|CO|IL|ON|BC|QC|USA|US|Canada)\\b)?`, "giu");
+
+/**
+ * Takes the listed places out of a sentence, with or without "in" before them:
+ * "GTM engineer New York City". "at Boston Dynamics" stays, because "at" names a company.
+ */
+export function takePlaces(text: string) {
+  const found: string[] = [];
+  let rest = text.replace(PLACE_TEXT, (whole: string, at: string | undefined, inside: string | undefined, name: string) => {
+    // "la" is also a word; only "LA" or "in la" is the city.
+    if (at || (/^la$/i.test(name) && !inside && name !== "LA")) return whole;
+    const label = NAMES.find((entry) => entry.name.toLowerCase() === name.toLowerCase())!.place.label;
+    if (!found.includes(label)) found.push(label);
+    return " \u0000 ";
+  });
+  // "New York or remote" is one choice of two places; "remote, New York" stays a rule about remote work.
+  const orRemote = /\u0000[\s,]*or\s+(?:fully\s+)?remote\b|\bremote\s+or\s+(?:in\s+)?\u0000/i;
+  if (orRemote.test(rest)) {
+    found.push("Remote");
+    rest = rest.replace(orRemote, " \u0000 ");
+  }
+  return {
+    location: found.length ? found.join(" or ") : null,
+    text: found.length ? rest.replace(/\u0000(?:[\s,]*(?:or|and|,)?[\s,]*\u0000)*/g, " ").replace(/\s+/g, " ").trim() : text,
+  };
 }
 
 export type PlaceOption = { label: string; open: number };

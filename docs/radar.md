@@ -95,6 +95,18 @@ The signals column of the home page, beside today's jobs, names people who said 
 - Tables: `people_pool` and `hiring_statements` (`drizzle/0020_people_hiring.sql`), and `people_removed` (`drizzle/0021_people_removed.sql`).
 - With too few fresh statements, companies with a recent raise and open jobs fill the space. Older posts never do.
 
+## From a raise to open roles
+
+`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) looks up raises in the US and Canada, or with no stated country: Seed and Series A first, then later rounds, no pre-seed. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
+
+1. **Website** (`lib/radar/company-site.ts`). A name match is not proof. The site must name the company, and a fact from the raise must agree with it: the funding story links the site, the Form D phone or a named person is on it, the site reports the round, or two weaker facts agree (place, business, unusual name). Two equal candidates give no answer.
+2. **Job board or careers page.** The free finders in `lib/sources` look for a known job system. If there is none, `lib/careers-page-roles.ts` reads the roles on the plain careers page. A role needs a title and its own apply link.
+3. **Send.** `RAISE_LOOKUP_WRITE=on` (repository variable, off by default) sends the website to `raise-domains` and the board or page to `headless-results`. The Worker reads the board or page again before it publishes. A role from a plain page needs a stated US or Canada place and a description.
+
+The run never replaces a website that a raise already has. It prints a `CHECK` line when the proof points to a different site. A raise with no result is read again after 14 days, five times at most.
+
+`raise-lookup-measure.yml` runs the same code on saved samples (`data/raise-lookup/`, set names in `set.txt`; `none` reads nothing) and prints each result with its proof. It writes nothing. Search has a limit of 500 an hour, shared with news search: run one lookup at a time.
+
 ## Trackers
 
 

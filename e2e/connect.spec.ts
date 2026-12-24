@@ -19,10 +19,12 @@ test("a person can copy the instruction, the link and a command for their agent"
   await expect.poll(clipboard).toBe(MCP_URL);
 
   await page.getByRole("tab", { name: "Claude", exact: true }).press("End");
-  await expect(page.getByRole("tab", { name: "Gemini CLI" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Other apps" })).toBeFocused();
+  await expect(page.getByText(/Your resume stays with your own agent/)).toBeVisible();
+  await page.getByRole("tab", { name: "Gemini CLI" }).click();
   await expect(page.getByRole("tabpanel")).toHaveCount(1);
   await page.getByRole("button", { name: "Copy command" }).click();
-  await expect.poll(clipboard).toContain(`gemini mcp add --transport http ohshi ${MCP_URL}`);
+  await expect.poll(clipboard).toContain(`gemini mcp add -s user --transport http ohshi ${MCP_URL}`);
 
   await expect(page.getByRole("main")).not.toContainText(/tested/i);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

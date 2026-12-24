@@ -94,8 +94,12 @@ jobs:
           # Discovery backlog (2,706 ready on 23 Dec): 80 min of queue work per
           # run instead of 40, still inside the 120-minute job. Repo variables
           # can override both.
-          OH_SHI_DRAIN_BUDGET_MINUTES: ${{ vars.OH_SHI_DRAIN_BUDGET_MINUTES || '80' }}
+          # 23 Dec 22:26 UTC: 232 of 1,012 boards overdue with 10 board calls a run
+          # (about 1 min each). 20 calls check 800 boards a run, 4,800 a day.
+          # Drain 70 + boards ~20 + setup stays inside the 120-minute job.
+          OH_SHI_DRAIN_BUDGET_MINUTES: ${{ vars.OH_SHI_DRAIN_BUDGET_MINUTES || '70' }}
           OH_SHI_DRAIN_BATCH: ${{ vars.OH_SHI_DRAIN_BATCH || '20' }}
+          OH_SHI_CANONICAL_CALLS: ${{ vars.OH_SHI_CANONICAL_CALLS || '20' }}
         run: node scripts/run-canonical-refresh.mjs
 
       - name: Stage candidates for review without publishing
