@@ -5,7 +5,10 @@ import { AGENT_INSTRUCTION, MCP_URL, SHORT_INSTRUCTION } from "../lib/connect-ag
 test("a person can copy the instruction, the link and a command for their agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await page.getByRole("banner").getByRole("link", { name: "Connect your agent" }).filter({ visible: true }).click();
+  // Phones keep the links in a menu.
+  const menu = page.getByRole("banner").locator("summary");
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("banner").getByRole("link", { name: "Connect your agent" }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/connect$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your agent to OH SHI");
 
@@ -37,9 +40,10 @@ test("the home page has a short instruction to copy", async ({ page, context, re
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(async () => {
-    await page.getByRole("main").getByRole("button", { name: /^(Copy|Copied)$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^(Copy the line|Copied\. Now paste it)$/ }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SHORT_INSTRUCTION);
   }).toPass();
+  await expect(page.getByRole("button", { name: "Copied. Now paste it" })).toBeVisible();
   // The short text sends the agent to llms.txt, so that file must name the MCP endpoint.
   expect(await (await request.get("/llms.txt")).text()).toContain("/api/mcp");
   await page.getByRole("link", { name: "Steps for each app" }).click();
