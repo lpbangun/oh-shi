@@ -1,3 +1,4 @@
+import { findFullJobs } from "@/lib/agent-answer";
 import { apiEnvelope, searchJobs } from "@/lib/data";
 import { JOB_SEARCH_PARAMETERS, JobSearchError, parseJobSearch } from "@/lib/job-search";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
@@ -13,11 +14,22 @@ export async function GET(request: Request) {
         throw new JobSearchError(`Unknown job parameter "${name}".`);
       }
     }
-    const query = parseJobSearch(params, { defaultLimit: 100, allowOffset: true });
-    const result = await searchJobs(query);
+    // With search words this gives the same answer as the website: when nothing fits, it says so and gives the closest jobs.
+    const sentence = params.get("q")?.trim();
+    const query = parseJobSearch(params, { defaultLimit: 100, allowOffset: true, ...(sentence ? { defaultSort: "newest_match" as const } : {}) });
+    const found = sentence ? await findFullJobs(query, { sentence, addCloseMeaning: false }) : null;
+    const all = found ? null : await searchJobs(query);
+    const jobs = found ? found.jobs.map(({ job, whyClose }) => (whyClose ? { ...job, why_not_a_full_match: whyClose } : job)) : all!.jobs;
+    const next = query.offset + jobs.length;
+    const result = all || {
+      jobs, total: found!.total, limit: query.limit, offset: query.offset,
+      nextOffset: !found!.noMatch && next < found!.reachable ? next : null,
+      unknownExcludedCompanies: query.excludeCompanies.length ? (await searchJobs({ ...query, limit: 1, offset: 0 })).unknownExcludedCompanies : [],
+    };
     const payload = {
       ...apiEnvelope(result.jobs),
       applied_filters: query,
+      ...(found ? { no_match: found.noMatch, understood_as: found.read.map(({ label }) => label).join(" · ") || null } : {}),
       ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
       page: {
         limit: result.limit,
@@ -34,7 +46,7 @@ export async function GET(request: Request) {
     };
     return conditionalJsonResponse(request, payload, {
       cacheControl: "public, max-age=180, s-maxage=600",
-      validator: JSON.stringify({ query, jobs: result.jobs, total: result.total }),
+      validator: JSON.stringify({ query, jobs: result.jobs, total: result.total, noMatch: found?.noMatch }),
     });
   } catch (error) {
     if (error instanceof JobSearchError) {
