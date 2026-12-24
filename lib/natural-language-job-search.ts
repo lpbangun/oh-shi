@@ -115,7 +115,7 @@ function consumePhrase(
   phrases: readonly (readonly [string, string])[]
 ) {
   for (const [phrase, value] of phrases) {
-    const match = new RegExp(`\\b${escapeRegExp(phrase).replace(/ /g, "[\\s-]+")}\\b`, "i").exec(text);
+    const match = new RegExp(`\\b${escapeRegExp(phrase)}\\b`, "i").exec(text);
     if (!match) continue;
     return {
       value,
@@ -181,13 +181,10 @@ function namesCompany(match: RegExpExecArray | null) {
 function splitDescriptions(text: string) {
   const company = namesCompany(COMPANY.exec(text)) ? consumeCapturedPhrase(text, COMPANY) : { value: null, text };
   const described = company.value !== null && DESCRIPTIVE_COMPANY.test(company.value.trim());
-  const found = consumeCapturedPhrase(described ? `${company.text} ${company.value}` : company.text, LOCATION);
-  // "in healthcare" names an industry, not a place.
-  const industry = found.value !== null && DESCRIPTIVE_COMPANY.test(found.value.trim());
-  const location = industry ? { value: null, text: `${found.text} ${found.value}` } : found;
+  const location = consumeCapturedPhrase(described ? `${company.text} ${company.value}` : company.text, LOCATION);
   return {
     company: described ? null : company.value,
-    location: location.value?.replace(/^the\s+(?=bay area)/i, "").replace(/\s+(?:startups?|compan(?:y|ies))\s*$/i, "").replace(/(?:[\s,;.!?]+(?:or|and)?)+$/i, "").trim() || null,
+    location: location.value?.replace(/^the\s+(?=bay area)/i, "").replace(/(?:[\s,;.!?]+(?:or|and)?)+$/i, "").trim() || null,
     q: location.text,
   };
 }

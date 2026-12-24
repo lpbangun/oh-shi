@@ -29,7 +29,7 @@
 .po-filters { display: grid; gap: 12px; margin-top: 12px; }
 .po-filters .po-controls { margin: 0; }
 .po-filters .a-chip { height: 32px; padding: 0 11px; font-size: 13px; }
-.po-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.po-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .po-sep { width: 1px; height: 20px; background: var(--line2); margin: 0 4px; }
 .po-select { appearance: none; cursor: pointer; }
 .po-select, .fc:not(.is-set) .fc-input { padding-right: 30px; text-overflow: ellipsis;

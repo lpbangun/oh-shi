@@ -101,12 +101,13 @@ export async function HeroSection({ look }: { look: Look }) {
         <SearchBox s={s} />
         <div className="hero-agent">
           <div className="hero-agent-head">
-            <h2 className="hero-agent-title">Or paste this to your AI agent</h2>
-            <Link href="/connect">Steps for each app</Link>
+            <h2 className="hero-agent-title">Let your AI agent find your jobs</h2>
           </div>
+          <p className="hero-agent-how">Copy this line and paste it in Claude, ChatGPT or another agent.</p>
           <div className="hero-agent-line">
             <p id="hero-instruction">{SHORT_INSTRUCTION}</p>
-            <CopyButton text={SHORT_INSTRUCTION} label="Copy" targetId="hero-instruction" primary />
+            <CopyButton text={SHORT_INSTRUCTION} label="Copy the line" done="Copied. Now paste it" targetId="hero-instruction" primary />
+            <Link href="/connect">Steps for each app</Link>
           </div>
         </div>
       </div>

@@ -2,11 +2,11 @@ import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import {
-  PAGE_SIZE, formatAmount, hiringStatusText, listRaisesView, roundLabel, sourceLabel,
+  PAGE_SIZE, formatAmount, listRaisesView, roundLabel, sourceLabel,
   type RaiseStage, type RaiseView,
 } from "@/lib/raises-view";
 import { lastGood } from "@/lib/home/last-good";
-import { RaiseLogo } from "../home/RaisesAccordion";
+import { HeroLogo } from "../home/HeroLogo";
 import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
@@ -45,19 +45,20 @@ function shortDate(iso: string) {
 }
 
 function CompanyCell({ raise }: { raise: RaiseView }) {
-  const label = raise.companySlug ? <Link href={`/company/${raise.companySlug}`}>{raise.companyName}</Link> : <>{raise.companyName}</>;
+  const body = <>
+    <HeroLogo domain={raise.companyDomain || ""} name={raise.companyName} size={40} />
+    <span><b>{raise.companyName}</b>{raise.companyDomain ? <span className="rb-sub">{raise.companyDomain}</span> : null}</span>
+  </>;
+  // Every company opens something: its page here, else its own site, else the source of the raise.
   return (
-    <div role="cell" className="rb-cell-co">
-      <RaiseLogo domain={raise.companyDomain} name={raise.companyName} />
-      <span>
-        {label}
-        {raise.companyDomain ? <span className="rb-sub">{raise.companyDomain}</span> : null}
-      </span>
+    <div role="cell">
+      {raise.companySlug ? <Link className="rb-cell-co" href={`/company/${raise.companySlug}`}>{body}</Link>
+        : <a className="rb-cell-co" href={raise.companyDomain ? `https://${raise.companyDomain}` : raise.receiptUrl} target="_blank" rel="noreferrer">{body}</a>}
     </div>
   );
 }
 
-/** The newest jobs of the company. "Not found yet" says nothing about the company: we may not know its careers page. */
+/** The newest jobs of the company. Without open jobs the row states the one fact that we have: the raise. */
 function OpenJobs({ raise }: { raise: RaiseView }) {
   const { count, newest } = raise.jobs;
   if (count && raise.companySlug) return (
@@ -67,11 +68,7 @@ function OpenJobs({ raise }: { raise: RaiseView }) {
     </div>
   );
   return (
-    <div role="cell" className="rb-hiring">
-      No open jobs found yet
-      {raise.hiring.kind === "expected" ? <span className="rb-sub">{hiringStatusText(raise.hiring)}</span> : null}
-      {raise.companyDomain ? <a className="rb-site" href={`https://${raise.companyDomain}`} target="_blank" rel="noreferrer">Look at {raise.companyDomain}</a> : null}
-    </div>
+    <div role="cell" className="rb-hiring">Raised</div>
   );
 }
 
@@ -131,7 +128,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
       <h1 className="a-h1">Who raised recently</h1>
       <p className="a-lede">
         US and Canada funding rounds, newest first. Each row links to its source, and to the open jobs that we
-        found on the company&rsquo;s own careers page. {jobsNote} We still look for the careers pages of the others. Also available as <Link href="/api/v1/raises">JSON</Link>.
+        found on the company&rsquo;s own careers page. {jobsNote} Also available as <Link href="/api/v1/raises">JSON</Link>.
       </p>
       </header>
 

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import "./copy-button.css";
 
 /** Copies `text`. When the browser refuses, it selects the text in `targetId` so the reader can copy it. */
-export function CopyButton({ text, label, targetId, primary }: { text: string; label: string; targetId: string; primary?: boolean }) {
+export function CopyButton({ text, label, done = "Copied", targetId, primary }: { text: string; label: string; done?: string; targetId: string; primary?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "selected">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   async function copy() {
@@ -23,7 +23,7 @@ export function CopyButton({ text, label, targetId, primary }: { text: string; l
   return (
     <>
       <button type="button" className={primary ? "a-btn cn-copy" : "a-btn a-btn-ghost cn-copy"} onClick={copy}>
-        {state === "copied" ? "Copied" : label}
+        {state === "copied" ? done : label}
       </button>
       <span className="cn-sr" role="status">{state === "copied" ? "Copied" : state === "selected" ? "The text is selected. Copy it now." : ""}</span>
     </>

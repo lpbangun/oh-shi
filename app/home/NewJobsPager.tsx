@@ -68,7 +68,7 @@ export function NewJobsPager({ companies, families, open }: { companies: JobComp
       <ul className="nj-list" ref={top}>
         {shown.map(({ roles: [role, ...rest], ...row }, index) => (
           <Fragment key={row.slug}>
-            {role.day.key !== shown[index - 1]?.roles[0].day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month} <br />{role.day.word}</span></li> : null}
+            {role.day.key !== shown[index - 1]?.roles[0].day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month}<i>, </i><br />{role.day.word}</span></li> : null}
             <li className="nj-card">
               <HeroLogo domain={row.domain} name={row.company} size={44} />
               <div className="nj-main">
@@ -86,7 +86,7 @@ export function NewJobsPager({ companies, families, open }: { companies: JobComp
         {rows.length ? null : <li className="ff-none">No company posted a role like this in the last 7 days.</li>}
       </ul>
       <Pages label="Pages of new jobs" page={page} pages={pages} go={go}>
-        <Onward href={postingsHref({ family, location: city, country: place === "remote" ? "" : place, remote: place === "remote", pay: Boolean(pay), sort: Number(pay) > 1 ? "comp_high" : "posted" })}>{family || place || pay ? "See all open jobs like this" : `See all ${open ? n(open) : ""} open jobs`}</Onward>
+        <Onward href={postingsHref({ family, location: city, country: place === "remote" ? "" : place, remote: place === "remote", pay: pay === "1", minPay: Number(pay) > 1 ? pay : "", sort: Number(pay) > 1 ? "comp_high" : "posted" })}>{family || place || pay ? "See all open jobs like this" : `See all ${open ? n(open) : ""} open jobs`}</Onward>
       </Pages>
     </>
   );
