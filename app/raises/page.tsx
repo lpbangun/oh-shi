@@ -18,7 +18,7 @@ export const metadata = pageMeta({
 });
 
 const DAY_OPTIONS = [7, 30, 90];
-const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (pre-seed, seed, A)"], ["late", "Late (B and later)"]];
+const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (Seed and Series A)"], ["late", "Late (B and later)"]];
 
 /** First page of each time window and round type; up to 5 minutes old. Searches and later pages are always read. */
 const firstPages = new Map(DAY_OPTIONS.flatMap((days) => STAGES.map(([stage]) => [

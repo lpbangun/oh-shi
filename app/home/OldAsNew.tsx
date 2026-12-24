@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
@@ -9,7 +10,7 @@ import "./oldnew.css";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
-async function load(): Promise<OldAsNew | null> {
+export const loadOldAsNew = cache(async (): Promise<OldAsNew | null> => {
   try {
     await ensureDatabase();
     const { results } = await env.DB.prepare(`SELECT j.id, j.title, j.location, c.name AS company, c.slug, c.domain,
@@ -20,11 +21,11 @@ async function load(): Promise<OldAsNew | null> {
     console.error("old as new failed", error);
     return null;
   }
-}
+});
 
 /** Old jobs with a new date, and one job listed many times. Dates and counts only, no verdict. */
 export async function OldAsNewSection() {
-  const data = await load();
+  const data = await loadOldAsNew();
   if (!data || !data.redated) return null;
   const most = Math.max(1, ...data.examples.map((row) => row.days));
   return (

@@ -124,3 +124,5 @@
   [data-look] .co-tiles { gap: 20px; }
   [data-look] .a-footer { margin-top: 64px; }
 }
+.co-actions { align-items: center; }
+.co-data { padding: 12px 6px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

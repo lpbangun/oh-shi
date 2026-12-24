@@ -3,7 +3,7 @@ import { readLook } from "@/lib/look";
 import { BoardStats } from "./home/BoardStats";
 import { HeroSection } from "./home/Hero";
 import { JobsAndCompanies } from "./home/JobsAndCompanies";
-import { LongOpenSection } from "./home/LongOpen";
+import { LongOpenSection, OldJobsShort } from "./home/LongOpen";
 import { MosaicSection } from "./home/Mosaic";
 import { OldAsNewSection } from "./home/OldAsNew";
 import { ShowcaseSection } from "./home/ShowcaseSection";
@@ -26,6 +26,9 @@ export default async function Home() {
       <SignalsSection />
       {look === "glass" ? <ShowcaseSection /> : null}
       <JobsAndCompanies />
+      {/* Lands here on every screen size: phones hide the long section. */}
+        <div id="old-jobs" />
+        <OldJobsShort />
       <LongOpenSection />
       <OldAsNewSection />
     </main>

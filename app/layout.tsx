@@ -55,7 +55,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/postings">Postings</Link>
                 <Link href="/companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
-                <Link href="/#long-open">Long-open roles</Link>
+                <Link href="/#old-jobs">Long-open roles</Link>
                 <Link href="/connect">Connect your agent</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>

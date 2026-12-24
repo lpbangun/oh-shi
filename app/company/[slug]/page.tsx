@@ -82,8 +82,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             <a className="co-domain a-mono" href={company.sourceUrl || `https://${company.domain}`} target="_blank" rel="noreferrer">{company.domain}</a>
             {company.description ? <p className="a-lede co-desc">{company.description}</p> : null}
             <div className="co-actions">
-              <a href={company.careersUrl} target="_blank" rel="noreferrer" className="a-btn">Canonical careers</a>
-              <Link href={`/api/v1/companies/${company.id}`} className="a-btn a-btn-ghost">JSON record</Link>
+              <a href={company.careersUrl} target="_blank" rel="noreferrer" className="a-btn">Open careers page</a>
+              <Link href={`/api/v1/companies/${company.id}`} className="co-data">Data for agents (JSON)</Link>
             </div>
           </div>
         </header>
