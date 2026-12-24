@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
+import { homeCopy } from "./home-copy";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
 
 /**
@@ -125,7 +126,7 @@ async function load(): Promise<LongOpenData> {
 }
 
 /** Cached per request so LongOpen and HowItWorks share one read. */
-export const getLongOpenData = cache(load);
+export const getLongOpenData = cache(() => homeCopy(env.DB, "long-open", load));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export function shortDate(iso: string, withYear = true) {

@@ -8,6 +8,7 @@ import { ensureDatabase } from "../data";
 import { singleRoleSql } from "../posting-kind";
 import { ensureRadarSchema } from "../radar/store";
 import { ROUND_LABELS } from "../raises-view";
+import { homeCopy } from "./home-copy";
 
 export type BandRaise = {
   id: string;
@@ -49,7 +50,9 @@ const SCOPE = "(r.country IS NULL OR r.country IN ('US','CA'))";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** One read for each page view: the bar, the figures and the signals all use it. */
-export const getRaisesBand = cache(async (db: D1Database, now = new Date()): Promise<RaisesBand> => {
+export const getRaisesBand = cache((db: D1Database) => homeCopy(db, "raises", () => readRaisesBand(db)));
+
+async function readRaisesBand(db: D1Database, now = new Date()): Promise<RaisesBand> {
   try {
     await ensureDatabase();
     await ensureRadarSchema(db);
@@ -127,4 +130,4 @@ export const getRaisesBand = cache(async (db: D1Database, now = new Date()): Pro
   } catch {
     return null;
   }
-});
+}

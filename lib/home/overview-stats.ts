@@ -9,6 +9,7 @@ import { ROLE_FAMILIES } from "../job-normalization";
 import { recentRaisesStrip, formatAmount, roundLabel } from "../raises-view";
 import { siteShot } from "./site-shots";
 import { dayMonth, MONTHS } from "./day-month";
+import { homeCopy } from "./home-copy";
 
 export { dayMonth };
 
@@ -88,7 +89,9 @@ export function etDayWord(value: string | null, now = new Date()) {
   return `on ${dayMonth(value)}`;
 }
 
-export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewStats> => {
+export const getOverviewStats = cache((db: D1Database) => homeCopy(db, "overview", () => readOverviewStats(db)));
+
+async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
   await ensureDatabase();
   const now = new Date();
   const nowIso = now.toISOString();
@@ -208,4 +211,4 @@ export const getOverviewStats = cache(async (db: D1Database): Promise<OverviewSt
     top: topRows.results.map((r) => ({ name: r.name, slug: r.slug, domain: r.domain, count: r.n })),
     tiles,
   };
-});
+}

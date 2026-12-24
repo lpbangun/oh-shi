@@ -19,12 +19,14 @@ function ago(value: string, now: number) {
   const hours = Math.max(0, Math.floor((now - Date.parse(value)) / 3_600_000));
   return hours < 1 ? "just now" : hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
 }
+const newYork = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", ...options });
+// Made once: a new one for each role took 150 ms of every view.
+const FULL = newYork({ dateStyle: "short" }), NUMBER = newYork({ day: "numeric" }), MONTH = newYork({ month: "long" }), WEEKDAY = newYork({ weekday: "long" });
 /** The day in New York: a large number, and the words beside it. */
 function dayOf(value: string, now: number) {
-  const format = (time: number, options: Intl.DateTimeFormatOptions) => new Date(time).toLocaleDateString("en-GB", { timeZone: "America/New_York", ...options });
-  const time = Date.parse(value), full: Intl.DateTimeFormatOptions = { dateStyle: "short" };
-  const word = format(time, full) === format(now, full) ? "Today" : format(time, full) === format(now - 86_400_000, full) ? "Yesterday" : format(time, { weekday: "long" });
-  return { key: format(time, full), number: format(time, { day: "numeric" }), month: format(time, { month: "long" }), word };
+  const time = Date.parse(value), key = FULL.format(time);
+  const word = key === FULL.format(now) ? "Today" : key === FULL.format(now - 86_400_000) ? "Yesterday" : WEEKDAY.format(time);
+  return { key, number: NUMBER.format(time), month: MONTH.format(time), word };
 }
 const place = (locations: string[]) => locations.length > 1 ? `${locations.length} locations` : (locations[0] || "").split(/;|\|/)[0].trim();
 

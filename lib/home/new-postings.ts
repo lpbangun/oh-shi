@@ -9,6 +9,7 @@ import { PAY_UNKNOWN } from "../pay-range";
 import { singleRoleSql } from "../posting-kind";
 import { stageWithYear } from "../stage-label";
 import { groupByCompany, NEW_WINDOWS, pickWindow, type NewPostingGroup } from "./new-postings-pick";
+import { homeCopy } from "./home-copy";
 
 export type NewPostings = { days: number; roles: number; companies: number; groups: NewPostingGroup[]; /** The longest window, newest posting first, for the paged list. */ week: NewPostingGroup[] };
 
@@ -18,7 +19,9 @@ type Row = {
   family: string; remote: string;
 };
 
-export const getNewPostings = cache(async (db: D1Database): Promise<NewPostings> => {
+export const getNewPostings = cache((db: D1Database) => homeCopy(db, "postings", () => readNewPostings(db)));
+
+async function readNewPostings(db: D1Database): Promise<NewPostings> {
   await ensureDatabase();
   const now = new Date();
   const since = new Date(now.getTime() - NEW_WINDOWS[NEW_WINDOWS.length - 1] * 86_400_000).toISOString();
@@ -35,4 +38,4 @@ export const getNewPostings = cache(async (db: D1Database): Promise<NewPostings>
   const { days, rows } = pickWindow(all, now);
   const groups = groupByCompany(rows);
   return { days, roles: rows.length, companies: groups.length, groups, week: groupByCompany(all).sort((a, b) => b.roles[0].publishedAt.localeCompare(a.roles[0].publishedAt)) };
-});
+}
