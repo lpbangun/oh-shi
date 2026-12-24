@@ -1,8 +1,9 @@
 "use client";
 
+import { logoUrl } from "@/lib/site-icon";
 import { useEffect, useRef, useState } from "react";
 
-/** Favicon from the employer's own domain (nominative use), monogram fallback. */
+/** The employer's own icon (nominative use), a letter when there is none. */
 export function PostingLogo({ domain, name }: { domain: string; name: string }) {
   const [failed, setFailed] = useState(false);
   const img = useRef<HTMLImageElement | null>(null);
@@ -16,7 +17,7 @@ export function PostingLogo({ domain, name }: { domain: string; name: string }) 
   return (
     <span className="a-logo" aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={img} src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`} alt="" width={30} height={30}
+      <img ref={img} src={logoUrl(domain)} alt="" width={30} height={30}
         loading="lazy" decoding="async" onError={() => setFailed(true)} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
     </span>
   );

@@ -1,0 +1,27 @@
+.ff { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 26px; }
+.ff-choice { position: relative; display: inline-block; }
+.ff-choice::after { content: ""; position: absolute; right: 18px; top: 17px; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; pointer-events: none; }
+.ff-choice select, .ff-toggle { height: 46px; padding: 0 18px; border: 1.5px solid transparent; background: #fff; color: var(--ink); font: 500 16px/1 var(--font-body); cursor: pointer; }
+.ff-choice select { max-width: min(280px, 84vw); padding-right: 42px; appearance: none; text-overflow: ellipsis; }
+.ff :is(select, button):hover { border-color: var(--ink); }
+.ff-choice.is-set { color: #fff; }
+.ff-choice.is-set select, .ff-toggle[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.ff-choice option { background: #fff; color: var(--ink); }
+.ff :is(select, button):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.ff-count { margin-left: 8px; font-size: 16px; color: var(--ink2); }
+.ff-clear { height: 46px; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font-size: 16px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.ff-sort { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--ink2); }
+.ff-none { padding: 34px 0; font-size: 18px; }
+.nj-pages > span { display: inline-flex; align-items: center; }
+.nj-pages i { padding: 0 4px; font-style: normal; }
+@media (max-width: 760px) {
+  .ff { gap: 8px; padding-bottom: 20px; }
+  .ff > .ff-choice, .ff > .ff-toggle { flex: 1 1 calc(50% - 4px); }
+  .ff select { width: 100%; }
+  .ff-sort { flex: 1 0 100%; margin: 0; }
+  .ff-sort .ff-choice { flex: 1; }
+  .ff-count { margin: 0; }
+}
+.ff-note { margin-top: 18px; font-size: 15px; color: var(--ink2); }
+.ff-nopay { min-height: 44px; padding: 0 14px; border: 1.5px dashed #8b8983; background: transparent; color: var(--ink); font: 500 15px/1.2 var(--font-body); text-align: left; cursor: pointer; }
+.ff-nopay[aria-pressed="true"] { border-style: solid; }

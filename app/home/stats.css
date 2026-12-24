@@ -1,0 +1,18 @@
+/* Lists and bars  in the market figures. */
+.st-family, .st-top { list-style: none; }
+.st-family a { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.st-family i { grid-column: 1 / -1; height: 10px; background: currentColor; }
+.st-family a:hover span:first-child, .st-top a:hover .st-name { text-decoration: underline; text-underline-offset: 3px; }
+.st-top a { display: grid; grid-template-columns: 30px minmax(84px, 130px) minmax(0, 1fr) 40px; gap: 14px; align-items: center; min-height: 50px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.st-top li:last-child a { border-bottom: 0; }
+.st-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-top a > i { display: block; height: 12px; }
+.st-top a > i > i { display: block; height: 100%; background: var(--ink); }
+.st-top b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.st-age { display: flex; height: 22px; gap: 2px; }
+.st-age i { min-width: 4px; }
+.st-ages { margin-top: 14px; font-size: 16px; }
+.st-ages div { display: flex; justify-content: space-between; padding: 5px 0; }
+.st-ages dd { font-variant-numeric: tabular-nums; }
+.st-family a:focus-visible, .st-top a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+[data-look] .ov-legend { font-size: 14px; }

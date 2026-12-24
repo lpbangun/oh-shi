@@ -1,0 +1,4 @@
+/* CopyButton, used on /connect and in the home hero. */
+.cn-copy { flex: none; white-space: nowrap; }
+.cn-copy.a-btn-ghost:hover { border-color: var(--ink); }
+.cn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

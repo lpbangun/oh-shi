@@ -29,6 +29,7 @@ export const ROLE_FAMILY_ALIASES: Readonly<Record<string, RoleFamily>> = {
   talent: "People operations",
   workplace: "People operations",
   gtm: "GTM",
+  go_to_market: "GTM",
   sales: "GTM",
   marketing: "GTM",
   growth: "GTM",

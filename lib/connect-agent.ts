@@ -11,6 +11,9 @@ Then find startup jobs that fit me. Use what you know about me, and ask me about
 /** For the person, next to the instruction. */
 export const PRIVACY_NOTE = "Your resume stays with your own agent. OH SHI gets only the search, such as “sales jobs in New York”.";
 
+/** The one-sentence version for the home page. llms.txt holds the MCP address and the web links. */
+export const SHORT_INSTRUCTION = `Connect to OH SHI with ${SITE_URL}/llms.txt and find startup jobs that fit me.`;
+
 export type ConnectApp = { id: string; name: string; steps?: string[]; command?: string; note?: string };
 
 /**

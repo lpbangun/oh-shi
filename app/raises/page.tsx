@@ -2,11 +2,11 @@ import { pageMeta } from "@/lib/page-meta";
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import {
-  PAGE_SIZE, formatAmount, hiringStatusText, listRaisesView, roundLabel, sourceLabel,
+  PAGE_SIZE, formatAmount, listRaisesView, roundLabel, sourceLabel,
   type RaiseStage, type RaiseView,
 } from "@/lib/raises-view";
 import { lastGood } from "@/lib/home/last-good";
-import { RaiseLogo } from "../home/RaisesAccordion";
+import { HeroLogo } from "../home/HeroLogo";
 import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export const metadata = pageMeta({
 });
 
 const DAY_OPTIONS = [7, 30, 90];
-const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (pre-seed, seed, A)"], ["late", "Late (B and later)"]];
+const STAGES: Array<[RaiseStage, string]> = [["all", "All rounds"], ["early", "Early (Seed and Series A)"], ["late", "Late (B and later)"]];
 
 /** First page of each time window and round type; up to 5 minutes old. Searches and later pages are always read. */
 const firstPages = new Map(DAY_OPTIONS.flatMap((days) => STAGES.map(([stage]) => [
@@ -26,12 +26,13 @@ const firstPages = new Map(DAY_OPTIONS.flatMap((days) => STAGES.map(([stage]) =>
   lastGood(() => listRaisesView(env.DB, { days, stage, q: "", offset: 0 }), 5 * 60_000),
 ] as const)));
 
-type Params = { days?: string; stage?: string; q?: string; offset?: string };
+type Params = { days?: string; stage?: string; jobs?: string; q?: string; offset?: string };
 
-function href(state: { days: number; stage: RaiseStage; q: string; offset: number }) {
+function href(state: { days: number; stage: RaiseStage; q: string; offset: number; withJobs: boolean }) {
   const params = new URLSearchParams();
   if (state.days !== 30) params.set("days", String(state.days));
   if (state.stage !== "all") params.set("stage", state.stage);
+  if (state.withJobs) params.set("jobs", "1");
   if (state.q) params.set("q", state.q);
   if (state.offset > 0) params.set("offset", String(state.offset));
   const query = params.toString();
@@ -44,14 +45,56 @@ function shortDate(iso: string) {
 }
 
 function CompanyCell({ raise }: { raise: RaiseView }) {
-  const label = raise.companySlug ? <Link href={`/company/${raise.companySlug}`}>{raise.companyName}</Link> : <>{raise.companyName}</>;
+  const body = <>
+    <HeroLogo domain={raise.companyDomain || ""} name={raise.companyName} size={40} />
+    <span><b>{raise.companyName}</b>{raise.companyDomain ? <span className="rb-sub">{raise.companyDomain}</span> : null}</span>
+  </>;
+  // Every company opens something: its page here, else its own site, else the source of the raise.
   return (
-    <div role="cell" className="rb-cell-co">
-      <RaiseLogo domain={raise.companyDomain} name={raise.companyName} />
-      <span>
-        {label}
-        {raise.companyDomain ? <span className="rb-sub">{raise.companyDomain}</span> : null}
-      </span>
+    <div role="cell">
+      {raise.companySlug ? <Link className="rb-cell-co" href={`/company/${raise.companySlug}`}>{body}</Link>
+        : <a className="rb-cell-co" href={raise.companyDomain ? `https://${raise.companyDomain}` : raise.receiptUrl} target="_blank" rel="noreferrer">{body}</a>}
+    </div>
+  );
+}
+
+/** The newest jobs of the company. Without open jobs the row states the one fact that we have: the raise. */
+function OpenJobs({ raise }: { raise: RaiseView }) {
+  const { count, newest } = raise.jobs;
+  if (count && raise.companySlug) return (
+    <div role="cell" className="rb-hiring rb-jobs">
+      <ul>{newest.map((job) => <li key={job.id}><Link href={`/job/${job.id}`}>{job.title}</Link></li>)}</ul>
+      <Link className="rb-jobs-all" href={`/company/${raise.companySlug}`}>{count === 1 ? "See the open job" : `See all ${count} open jobs`} <span aria-hidden="true">→</span></Link>
+    </div>
+  );
+  return (
+    <div role="cell" className="rb-hiring">Raised</div>
+  );
+}
+
+function RaiseTable({ raises, label }: { raises: RaiseView[]; label: string }) {
+  return (
+    <div className="rb-table" role="table" aria-label={label}>
+      <div className="rb-thead" role="row">
+        <span role="columnheader">Company</span><span role="columnheader">Round</span><span role="columnheader">Amount</span>
+        <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Open jobs</span>
+      </div>
+      {raises.map((raise) => (
+        <div className="rb-tr" role="row" key={raise.id}>
+          <CompanyCell raise={raise} />
+          <div role="cell" className="rb-round">
+            {roundLabel(raise.roundType)}
+            {raise.roundInferred ? <span className="rb-sub" title="Round estimated from the amount" style={{ display: "inline", marginLeft: 6 }}>est.</span> : null}
+          </div>
+          <div role="cell" className="a-num rb-amount">{formatAmount(raise.amountUsd)}</div>
+          <div role="cell"><time className="a-mono rb-date" dateTime={raise.announcedOn} title={raise.announcedOn}>{shortDate(raise.announcedOn)}</time></div>
+          <div role="cell" className="rb-src">
+            <a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
+            {raise.confirmed ? <span className="a-pill rb-confirmed" title="Confirmed by a second source">confirmed</span> : null}
+          </div>
+          <OpenJobs raise={raise} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -64,29 +107,36 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const q = (params.q || "").trim().slice(0, 80);
   const offset = Math.max(0, Math.floor(Number(params.offset)) || 0);
 
-  const state = { days, stage, q, offset };
-  const firstPage = !q && offset === 0 ? firstPages.get(`${days} ${stage}`) : undefined;
+  const withJobs = params.jobs === "1";
+  const state = { days, stage, q, offset, withJobs };
+  const firstPage = !q && !withJobs && offset === 0 ? firstPages.get(`${days} ${stage}`) : undefined;
   const found = await (firstPage ? firstPage() : listRaisesView(env.DB, state)).catch((error) => {
     console.error("Raises could not load.", error);
     return null;
   });
   const { raises, hasMore } = found ?? { raises: [], hasMore: false };
+  // The first page starts with the companies that a job seeker can apply to today.
+  const hiringNow = firstPage && found?.withJobs
+    ? await listRaisesView(env.DB, { ...state, withJobs: true, limit: 6 }).then((page) => page.raises, () => [])
+    : [];
+  const jobsNote = found && !withJobs ? `${found.withJobs} of these ${found.total} raises have open jobs here.` : null;
 
   return (
     <main className="a-wrap rb-page">
+      <header className="ph ph-raises">
       <Link href="/" className="rb-back">&larr; Back to open jobs</Link>
-      <span className="a-mono a-muted" style={{ display: "block", marginTop: 28, textTransform: "uppercase", letterSpacing: ".06em" }}>Raise radar</span>
-      <h1 className="a-h1">Who raised, and are they hiring yet?</h1>
+      <h1 className="a-h1">Who raised recently</h1>
       <p className="a-lede">
-        US and Canada funding rounds, newest first. Each row links to its source. Hiring status comes from
-        our Expected tracker, which estimates a posting window from past rounds and is not a prediction of any
-        single company. Also available as <Link href="/api/v1/raises">JSON</Link>.
+        US and Canada funding rounds, newest first. Each row links to its source, and to the open jobs that we
+        found on the company&rsquo;s own careers page. {jobsNote} Also available as <Link href="/api/v1/raises">JSON</Link>.
       </p>
+      </header>
 
       <div className="rb-controls">
         <form action="/raises" method="get" className="rb-search" role="search" aria-label="Filter raises">
           <input type="hidden" name="days" value={days} />
           {stage !== "all" ? <input type="hidden" name="stage" value={stage} /> : null}
+          {withJobs ? <input type="hidden" name="jobs" value="1" /> : null}
           <input className="a-input" name="q" defaultValue={q} placeholder="Search by company or domain" aria-label="Search raises by company" />
           <button type="submit" className="a-btn">Search</button>
         </form>
@@ -104,6 +154,9 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </nav>
+        <nav className="rb-chips" aria-label="Open jobs">
+          <Link href={href({ ...state, withJobs: !withJobs, offset: 0 })} className={withJobs ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={withJobs ? "true" : undefined}>With open jobs</Link>
+        </nav>
       </div>
 
       {!found ? (
@@ -111,28 +164,16 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
       ) : raises.length === 0 ? (
         <p className="rb-empty">{offset > 0 ? "No more raises." : "No raises match these filters yet."}</p>
       ) : (
-        <div className="rb-table" role="table" aria-label="Recent raises">
-          <div className="rb-thead" role="row">
-            <span role="columnheader">Company</span><span role="columnheader">Round</span><span role="columnheader">Amount</span>
-            <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Hiring status</span>
-          </div>
-          {raises.map((raise) => (
-            <div className="rb-tr" role="row" key={raise.id}>
-              <CompanyCell raise={raise} />
-              <div role="cell" className="rb-round">
-                {roundLabel(raise.roundType)}
-                {raise.roundInferred ? <span className="rb-sub" title="Round estimated from the amount" style={{ display: "inline", marginLeft: 6 }}>est.</span> : null}
-              </div>
-              <div role="cell" className="a-num rb-amount">{formatAmount(raise.amountUsd)}</div>
-              <div role="cell"><time className="a-mono rb-date" dateTime={raise.announcedOn} title={raise.announcedOn}>{shortDate(raise.announcedOn)}</time></div>
-              <div role="cell" className="rb-src">
-                <a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
-                {raise.confirmed ? <span className="a-pill rb-confirmed" title="Confirmed by a second source">confirmed</span> : null}
-              </div>
-              <div role="cell" className={raise.hiring.kind === "hiring" ? "rb-hiring is-hiring" : "rb-hiring"}>{hiringStatusText(raise.hiring)}</div>
-            </div>
-          ))}
-        </div>
+        <>
+          {hiringNow.length ? (
+            <section aria-labelledby="rb-now">
+              <h2 className="rb-h2" id="rb-now">Raised and hiring now</h2>
+              <RaiseTable raises={hiringNow} label="Raises of companies with open jobs" />
+              <h2 className="rb-h2">All raises, newest first</h2>
+            </section>
+          ) : null}
+          <RaiseTable raises={raises} label="Recent raises" />
+        </>
       )}
 
       <div className="rb-pager">

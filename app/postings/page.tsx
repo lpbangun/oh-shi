@@ -27,8 +27,8 @@ export default async function PostingsPage({ searchParams }: { searchParams: Pro
   ]);
   return (
     <main className="a-wrap">
-      <header className="po-page-head">
-        <h1 className="a-h1">Postings</h1>
+      <header className="ph ph-roles">
+        <h1 className="a-h1">Open jobs</h1>
         <p className="a-lede">Every open role in the US and Canada that we have read from a company careers page. The date is the day the company posted the role. Each row opens the role, and the link at the end goes to the original posting.</p>
       </header>
       <PostingsExplorer initial={initial} initialFilters={filters} facets={facets} />

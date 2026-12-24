@@ -1,5 +1,6 @@
 "use client";
 
+import { logoUrl } from "@/lib/site-icon";
 import { useEffect, useRef, useState } from "react";
 
 /** Employer favicon (nominative use) with a monogram fallback. Same source as CompanyLogo. */
@@ -20,7 +21,7 @@ export function HeroLogo({ domain, name, size = 30 }: { domain: string; name: st
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={image}
-        src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`}
+        src={logoUrl(domain)}
         alt="" loading="lazy" decoding="async" width={Math.round(size * 0.7)} height={Math.round(size * 0.7)}
         onError={() => setFailed(true)}
       />

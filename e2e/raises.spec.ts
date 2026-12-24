@@ -43,20 +43,21 @@ test.describe("raise radar pages", () => {
   });
 
   test("lists recent raises with filters and links tracked companies", async ({ page }) => {
+    const list = page.getByLabel("Recent raises");
     await page.goto("/raises");
     await expect(page.getByRole("heading", { name: /Who raised/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cognition" })).toHaveAttribute("href", "/company/cognition");
-    await expect(page.getByText("Radar Seed Co")).toBeVisible();
-    await expect(page.getByText("Old Money Inc")).toHaveCount(0);
-    await expect(page.getByRole("row", { name: /Cognition/ })).toContainText("Likely posts between");
+    await expect(list.getByRole("link", { name: /Cognition/ })).toHaveAttribute("href", "/company/cognition");
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toBeVisible();
+    await expect(list.getByRole("row", { name: "Old Money Inc" })).toHaveCount(0);
+    await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/open jobs?|Raised/);
 
     await page.getByRole("link", { name: "Late (B and later)" }).click();
     await expect(page).toHaveURL(/stage=late/);
-    await expect(page.getByText("Late Stage Labs")).toBeVisible();
-    await expect(page.getByText("Radar Seed Co")).toHaveCount(0);
+    await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
 
     await page.goto("/raises?days=90&q=old+money");
-    await expect(page.getByText("Old Money Inc")).toBeVisible();
+    await expect(list.getByRole("row", { name: "Old Money Inc" })).toBeVisible();
   });
 
   test("company page shows hiring outlook with receipts", async ({ page }) => {

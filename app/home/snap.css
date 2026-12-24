@@ -1,0 +1,87 @@
+/*
+ * One section for each screen, and the page snaps from one to the next.
+ * Not in small windows, and not for people who ask for less motion: there the
+ * page scrolls as usual. useFit.ts holds the same rule for the scripts.
+ */
+.rail { display: none; }
+/* The space at the top of a dark section: the whole bar only when the section starts at the top of the screen. */
+.a-home { --sec-top: 28px; }
+@media (prefers-reduced-motion: no-preference) and (min-width: 1161px) and (min-height: 600px), (prefers-reduced-motion: no-preference) and (min-width: 1000px) and (min-height: 720px) {
+  html[data-look="pop"]:has([data-snap]) { scroll-snap-type: y mandatory; }
+  html[data-look="pop"] [data-snap] [data-screen] { height: 100svh; min-height: 0; scroll-margin: 0 !important; scroll-snap-align: start; scroll-snap-stop: always; }
+  html[data-look="pop"] [data-snap] [data-screen="Open for long"] { height: auto; min-height: 100svh; }
+  html[data-look="pop"]:has([data-snap]) .a-footer { scroll-snap-align: end; }
+
+  [data-snap] { --sec-top: var(--bar-h); }
+
+  /* Where you are: one square for each section. */
+  .rail { position: fixed; z-index: 30; right: 0; top: 50%; display: grid; translate: 0 -50%; mix-blend-mode: difference; color: #fff; }
+  .rail button { position: relative; width: 20px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .rail button::before { content: ""; position: absolute; right: 4px; top: 9px; width: 6px; height: 6px; background: currentColor; opacity: .55; transition: height .3s, top .3s, opacity .3s; }
+  .rail button[aria-current]::before { top: 3px; height: 18px; opacity: 1; }
+  .rail span { position: absolute; right: 24px; top: 0; padding: 0 6px; font: 500 14px/24px var(--font-body); white-space: nowrap; opacity: 0; pointer-events: none; }
+  .rail button:is(:hover, :focus-visible) span { opacity: 1; }
+  .rail button:focus-visible { outline: 2px solid currentColor; }
+
+  /* Lists: a low title block, one row of choices, rows that fill the space, and the way out at the bottom. */
+  [data-snap] :is(.sec-jobs, .sec-companies, .sec-long) .a-wrap { padding-top: calc(var(--bar-h) + clamp(12px, 2.4svh, 30px)); padding-bottom: clamp(14px, 2.4svh, 28px) !important; }
+  [data-snap] .sec-head h2 { font-size: clamp(38px, min(5vw, 8.4svh), 76px); }
+  [data-snap] :is(#postings, #companies) { display: flex; flex-direction: column; }
+  [data-snap] :is(#postings, #companies) > .a-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; min-height: 0; padding-top: clamp(12px, 2svh, 24px); padding-bottom: clamp(12px, 2svh, 24px); }
+  [data-snap] .ff { flex: none; padding: 0 0 clamp(8px, 1.4svh, 18px); }
+  [data-snap] :is(.nj-list, .cl-list) { flex: 1 1 0; min-height: 0; overflow: hidden; align-content: start; }
+  [data-snap] .nj-nav { flex: none; margin-top: clamp(8px, 1.4svh, 18px); }
+  /* 74 and 66 px are the row heights that the lists count with. */
+  [data-snap] .nj-list { grid-auto-rows: 74px; }
+  [data-snap] .nj-card { padding: 0; }
+  [data-snap] .nj-side { padding: 11px 0; }
+  [data-snap] :is(.nj-title, .nj-sub span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-snap] .nj-sub { min-width: 0; }
+  [data-snap] .nj-day { display: flex; align-items: center; gap: 10px; padding: 0; }
+  [data-snap] .nj-day b { font-size: 46px; }
+  [data-snap] .nj-day span { margin: 0; font-size: 14px; }
+  [data-snap] .nj-day br { display: block; }
+
+  [data-snap] .lo-section { display: flex; flex-direction: column; padding: 0; }
+  [data-snap] .lo-section > .a-wrap { flex: 1; display: flex; width: 100%; padding-top: clamp(12px, 2.4svh, 28px); padding-bottom: clamp(12px, 2.4svh, 28px); }
+  [data-snap] .lo-top { flex: 1; margin: 0; }
+  [data-snap] .lo-card { display: flex; flex-direction: column; padding: clamp(14px, 2.2svh, 26px); }
+  [data-snap] :is(.lo-list, .lo-conc-list) { flex: 1; display: grid; }
+  [data-snap] :is(.lo-row, .lo-conc-row) { min-height: 47px; }
+  [data-snap] .lo-conc-head { margin-bottom: 10px; }
+  [data-snap] .lo-foot { margin-top: 8px; line-height: 1.35; }
+}
+/* Fewer rows of old jobs in a low window, so that they still fit. */
+@media (min-width: 901px) and (max-height: 800px) { [data-snap] :is(.lo-row, .lo-conc-row):nth-child(n + 7), .on-list li:nth-child(n + 6) { display: none; } }
+@media (min-width: 901px) and (max-height: 690px) { [data-snap] :is(.lo-row, .lo-conc-row):nth-child(n + 5), .on-list li:nth-child(n + 5), .on-same li:nth-child(n + 3) { display: none; } }
+/* A low window: the first two screens use less height. */
+@media (min-width: 901px) and (max-height: 800px) {
+  [data-snap] .hero-pop .hero-inner { padding: calc(var(--bar-h) + 6px) clamp(20px, 2.6vw, 52px) 52px; }
+  [data-snap] .hero-pop .hero-h1 { font-size: clamp(36px, min(4.3vw, 7.4svh), 60px); }
+  [data-snap] .hero-pop .hero-sub { margin-top: 10px; }
+  [data-snap] .hero-pop .hero-search { margin-top: 18px; }
+  [data-snap] .hero-pop .hero-input { height: 66px; }
+  [data-snap] .hero-pop .hero-go { top: 8px; right: 8px; height: 50px; }
+  [data-snap] .hero-pop .hero-key { bottom: 10px; font-size: 13px; }
+  [data-snap] .hero-pop .hero-agent { margin-top: 16px; }
+  .mo :is(.mo-week, .mo-top, .mo-raised) { padding-top: 14px; padding-bottom: 12px; }
+  .mo-week .ov-weekly-big { margin: 2px 0 4px; }
+  .mo-week .ov-weekly-num { font-size: 38px; }
+  .mo-week .ov-chart { min-height: 90px; }
+  .mo-raised .mo-big { margin: 8px 0; font-size: clamp(56px, 13svh, 90px); }
+  .mo-raised ul { margin-top: 6px; }
+  .mo-raised li a { min-height: 34px; }
+  .mo-all { padding-top: 4px; }
+  .mo-top .st-top a { min-height: 26px; }
+  .ro-face { padding-top: 16px; padding-bottom: 16px; }
+  .ro-tabs { top: 4px; }
+  .ro-now .mo-big { font-size: min(13vw, 21svh); }
+  .ro-age .mo-big { font-size: min(11vw, 18svh); }
+}
+@media (min-width: 901px) and (max-height: 690px) {
+  .mo-raised li:nth-child(n + 3), .mo-top li:nth-child(n + 6) { display: none; }
+  .mo-note { font-size: 14.500px; }
+}
+@media (min-width: 901px) and (max-width: 1160px) and (max-height: 780px) { .hero-pop .hero-key { display: none; } .hero-pop .hero-inner { padding-bottom: 24px !important; } .ro-side > p { font-size: 15px; } }
+@media (min-width: 1000px) and (min-height: 600px) { [data-snap] .ro-stage { grid-template-rows: minmax(0, 1fr); } }
+@media (min-width: 1000px) and (max-height: 800px) { [data-snap] .ro-age .ro-side > p { display: none; } }

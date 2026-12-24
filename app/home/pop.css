@@ -1,0 +1,99 @@
+/* The hero: straight blocks with one gradient each, company sites on top. */
+.hero-pop { display: flex; justify-content: center; align-items: center; min-height: max(700px, 100svh); border: 0; background: var(--pop-black); color: #fff; }
+.pop-blocks { position: absolute; z-index: 0; inset: 0; display: grid; grid-template-columns: 27.5% 45% 27.5%; }
+.pop-blocks i { position: relative; overflow: hidden; }
+.pop-blocks i:nth-child(1) { background: var(--pop-blue); }
+.pop-blocks i:nth-child(2) { background: var(--pop-black); }
+.pop-blocks i:nth-child(3) { background: var(--pop-side); }
+.pop-weeks { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-end; }
+.pop-weeks s { flex: 1; background: #ff8a1f; }
+.pop-weeks s:nth-child(n + 5) { background: #ff7a4d; }
+.pop-weeks s:nth-child(n + 14) { background: #ff6b74; }
+.hero-pop .hero-inner { max-width: none; width: 45%; min-width: 0; margin: 0; padding: calc(var(--bar-h) + 34px) clamp(20px, 2.6vw, 52px) 70px; text-align: left; }
+.hero-pop .hero-inner::before { display: none; }
+.hero-pop .hero-h1 { font-size: clamp(44px, 4.5vw, 84px); letter-spacing: -0.045em; line-height: .98; }
+.hero-pop .hero-sub { color: #cfccc5; }
+.hero-pop .hero-search { margin-top: 34px; }
+.hero-pop .hero-input { height: 78px; padding-left: 26px; border: 0; border-radius: 8px; font-size: 21px; cursor: text; }
+.hero-pop .hero-go { top: 11px; right: 11px; height: 56px; padding: 0 26px; border-radius: 5px; font-size: 17px; }
+.hero-pop .hero-chips { justify-content: flex-start; }
+.hero-pop .a-chip { border-color: #4a4745; border-radius: 6px; background: transparent; color: #fff; }
+.hero-pop .a-chip:hover { border-color: #fff; }
+.hero-pop .a-chip .a-mono, .hero-pop .hero-agent-head a { color: #cfccc5; }
+.hero-pop .hero-agent { padding: 16px 20px 18px; border-radius: 8px; background: #272524; }
+.hero-pop .hero-agent-head { padding: 0; }
+.hero-pop .hero-agent-title { font-size: 19px; letter-spacing: -.01em; }
+.hero-pop .hero-agent-line a { color: #cfccc5; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.hero-pop .hero-agent-how { margin: 2px 0 0; color: #cfccc5; font-size: 15px; line-height: 1.4; }
+.hero-pop .hero-agent-line { flex-wrap: wrap; gap: 14px 20px; margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.hero-pop .hero-agent-line p { flex: 0 0 100%; padding-left: 12px; border-left: 2px solid #6f7dff; font-size: 15px; }
+.hero-pop .hero-agent-line .a-btn { background: #fff; color: #141313; }
+.hero-pop a:focus-visible, .hero-pop button:focus-visible, .hero-pop input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.hero-pop .hero-key { position: absolute; left: calc(27.5% + clamp(20px, 2.6vw, 52px)); bottom: 26px; max-width: 41%; padding: 0; border-radius: 0; background: transparent; color: #cfccc5; text-align: left; }
+/* Two columns of company cards: the left one moves up, the right one down, about 9 pixels a second. */
+.hero-drift { position: absolute; z-index: 1; inset: 0; display: grid; grid-template-columns: 27.5% 27.5%; justify-content: space-between; pointer-events: none; }
+.hero-col { overflow: hidden; pointer-events: auto; mask-image: linear-gradient(transparent calc(var(--bar-h) - 6px), #000 calc(var(--bar-h) + 54px), #000 calc(100% - 110px), transparent); }
+.hero-col .hero-track { width: clamp(236px, 17.5vw, 400px); margin: 0 auto; animation: drift linear infinite; will-change: transform; }
+.hero-col:last-child .hero-track { animation-direction: reverse; }
+.hero-col:is(:hover, :focus-within) .hero-track, [data-still] .hero-track, html:has(.qs[open]) .hero-track { animation-play-state: paused; }
+@keyframes drift { to { transform: translateY(-50%); } }
+.hero-col .hero-tile { padding-bottom: 46px; }
+.hero-col .hero-shot { border-radius: 8px; box-shadow: 0 24px 50px -16px rgba(0,0,0,.55); }
+.hero-col .hero-card { position: relative; width: 82%; margin: -38px 0 0 13%; border-radius: 8px; color: #141313; }
+.hero-col:last-child .hero-card { margin-left: 5%; }
+
+@media (max-width: 1240px) { .hero-pop .hero-h1 { font-size: clamp(38px, 4.7vw, 60px); } }
+/* The company cards stay beside the search in every window that is wider than a phone. */
+@media (max-width: 1000px) {
+  .pop-blocks { grid-template-columns: 22% 56% 22%; }
+  .hero-drift { grid-template-columns: 22% 22%; }
+  .hero-pop .hero-inner { width: 56%; padding-inline: clamp(18px, 3vw, 30px); }
+  .hero-pop .hero-h1 { font-size: clamp(38px, 5.6vw, 56px); }
+  .hero-pop .hero-input { height: 66px; padding-right: 112px; font-size: 18px; }
+  .hero-pop .hero-go { top: 8px; right: 8px; height: 50px; padding: 0 18px; }
+  .hero-pop .hero-key { left: calc(22% + clamp(18px, 3vw, 30px)); max-width: 50%; }
+  .hero-col .hero-track { width: 82%; }
+  .hero-col .hero-tile { padding-bottom: 34px; }
+  .hero-col .hero-card { width: 94%; margin: -22px 0 0 6%; padding: 12px; }
+  .hero-col:last-child .hero-card { margin-left: 0; }
+}
+/* A phone: the two groups of cards become two rows that run past each other, under the search. */
+@media (max-width: 720px) {
+  .hero-pop { flex-direction: column; align-items: stretch; min-height: 0; padding: calc(var(--bar-h) + 26px) 0 0; }
+  .pop-blocks, .hero-pop .hero-key { display: none; }
+  .hero-pop .hero-inner { display: contents; }
+  .hero-pop .hero-inner > * { margin-inline: 18px; }
+  .hero-pop .hero-h1 { font-size: clamp(39px, 11.4vw, 60px); }
+  .hero-pop .hero-search { margin-top: 24px; }
+  .hero-pop .hero-input { padding: 0 104px 0 18px; font-size: 17px; }
+  .hero-pop .hero-go { padding: 0 15px; font-size: 16px; }
+  .hero-pop .hero-chips .a-chip { padding: 0 9px; font-size: 14px; }
+  .hero-pop .hero-chips .a-mono { display: none; }
+  .hero-pop .hero-chips { gap: 6px; margin-top: 14px; }
+  .hero-pop .hero-drift { position: relative; inset: auto; display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
+  .hero-pop .hero-agent { order: 3; margin: 24px 18px 34px; padding: 16px 16px 18px; }
+  .hero-pop .hero-agent-line p { padding-left: 10px; font-size: 14px; }
+  .hero-col { padding: 20px 0; background: var(--pop-blue); mask-image: none; }
+  .hero-col:last-child { background: var(--pop-side); }
+  .hero-col .hero-track { display: flex; width: max-content; margin: 0; animation-name: drift-row; }
+  .hero-col .hero-track > div { display: flex; gap: 14px; padding-right: 14px; }
+  .hero-col .hero-tile { width: 228px; padding: 0; }
+  .hero-col .hero-card { width: 90%; margin: -26px 0 0 10%; }
+}
+@keyframes drift-row { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .hero-drift { overflow-x: auto; } }
+@media (prefers-reduced-motion: reduce) { .hero-track { animation: none !important; } }
+
+/* Each section after the figures starts with a block of its own colour: jobs, companies, long-open. */
+[data-look="pop"] .sec-head { padding-top: 0; color: #fff; }
+[data-look="pop"] .sec-head > div { padding-top: 60px; padding-bottom: 40px !important; }
+[data-look="pop"] .sec-jobs { background: var(--pop-blue); }
+[data-look="pop"] .sec-companies { background: var(--pop-red); color: #141313; }
+[data-look="pop"] .sec-long { background: var(--pop-black); }
+[data-look="pop"] .sec-head + .a-wrap { padding-top: 28px; padding-bottom: 110px; }
+@media (max-width: 720px) { [data-look="pop"] .sec-head + .a-wrap { padding-bottom: 64px; } }
+[data-look="pop"] :is(.nj-list, .cl-list) { border-top: 0; }
+[data-look="pop"] .hero-tile-go { color: var(--pop-link); }
+.hero-col .hero-tile-go { display: none; }
+.hero-col .hero-tile:is(:hover, :focus-visible) .hero-tile-go { display: block; }
+.hero-col .hero-tile:is(:hover, :focus-visible) .hero-tile-when { display: none; }

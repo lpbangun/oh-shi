@@ -118,7 +118,7 @@ export function selectCompanies(rows: CompanyRow[], query: CompaniesQuery) {
     });
 }
 
-export function stageOptions(rows: CompanyRow[]) {
+export function stageOptions(stages: string[]) {
   const rank = (stage: string) => STAGE_ORDER.indexOf(stage) + 1 || STAGE_ORDER.length + 1;
-  return [...new Set(rows.map((row) => row.stage).filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  return [...new Set(stages.filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }

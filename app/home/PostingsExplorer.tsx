@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
+  COUNTRY_OPTIONS, FAMILY_LABELS, MIN_PAY_OPTIONS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
 import { PostingLogo } from "./PostingLogo";
@@ -122,6 +122,12 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
           <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
           <FilterCombo label="Company" placeholder="Any company" value={filters.company} options={companies} onChange={(company) => change({ company })} />
           <FilterCombo label="Company category" placeholder="Any category" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
+          <select className={filters.stage ? "a-input po-select is-set" : "a-input po-select"} aria-label="Company stage" value={filters.stage} onChange={(e) => change({ stage: e.target.value })}>
+            {STAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select className={filters.minPay ? "a-input po-select is-set" : "a-input po-select"} aria-label="Pay for one year" value={filters.minPay} onChange={(e) => change({ minPay: e.target.value })}>
+            {MIN_PAY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <select className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} aria-label="Date posted" value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
             {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
