@@ -128,7 +128,10 @@ test("\"sales\" is not Salesforce, and a pay limit says how many jobs it hides",
   assert.equal(paid.withoutPay, 1);
   assert.deepEqual(paid.read.map(({ name, label }) => `${name}: ${label}`), ["role: sales jobs", "location: in New York", "min_pay: $120K or more a year"]);
   assert.deepEqual((await find("entry level sales jobs in New York")).jobs.map(({ id }) => id), ["ae-ny-low"]);
-  assert.deepEqual((await find("sales jobs", { stage: "early" })).jobs.map(({ id }) => id), ["ae-ny"]);
+  // A company without a known stage is shown too, after the sure ones and marked.
+  const early = await find("sales jobs", { stage: "early" });
+  assert.deepEqual([early.total, early.withoutStage, early.jobs[0].id, early.jobs[0].unknownStage], [1, 2, "ae-ny", undefined]);
+  assert.deepEqual(early.jobs.slice(1).map((job) => [job.id, job.unknownStage]).sort(), [["ae-ny-low", true], ["ae-ny-no-pay", true]]);
 });
 
 test("a sentence that no title holds becomes job titles, and the free allowance is not needed for plain titles", async (t) => {
