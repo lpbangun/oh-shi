@@ -49,7 +49,7 @@ jobs:
             git fetch --depth 1 origin board-list-data
             git archive FETCH_HEAD | tar -x -C out
           else
-            cp data/board-index/* out/
+            find data/board-index -maxdepth 1 -type f -exec cp {} out/ \;
           fi
       - name: Check new recent boards and import the startups
         env:
