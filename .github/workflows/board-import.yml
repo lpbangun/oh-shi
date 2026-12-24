@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: board-list
@@ -42,7 +43,16 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # One import a day: the refresh chain starts this job when GitHub skips the
+      # 12:30 slot, and the skipped slot can still fire later.
+      - name: Skip when today's import already ran
+        id: guard
+        if: ${{ github.event_name == 'schedule' || inputs.write == 'on' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/health/start-missed-jobs.mjs --guard board-import.yml | tee guard.txt && tail -1 guard.txt >> "$GITHUB_OUTPUT"
       - name: Get the newest board list
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         run: |
           mkdir -p out
           if git ls-remote --exit-code origin refs/heads/board-list-data; then
@@ -52,6 +62,7 @@ jobs:
             find data/board-index -maxdepth 1 -type f -exec cp {} out/ \;
           fi
       - name: Check new recent boards and import the startups
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
@@ -65,7 +76,7 @@ jobs:
             --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '14000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt
       - name: Save the list of checked boards
-        if: ${{ github.event_name == 'schedule' || inputs.write == 'on' }}
+        if: ${{ steps.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.write == 'on') }}
         working-directory: out
         run: |
           git init --quiet --initial-branch board-list-data

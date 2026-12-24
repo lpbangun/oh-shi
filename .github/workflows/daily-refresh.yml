@@ -149,7 +149,17 @@ jobs:
     timeout-minutes: 250
     permissions:
       actions: write
+      contents: read
     steps:
+      - uses: actions/checkout@v7
+      # GitHub drops or delays scheduled runs; start the daily jobs it missed.
+      # Each job keeps its own switch and limits; $0 (it reads the run list).
+      - name: Start daily jobs that GitHub did not start
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD_IMPORT_DAILY: ${{ vars.BOARD_IMPORT_DAILY }}
+        run: node scripts/health/start-missed-jobs.mjs
       - name: Wait until four hours after the run started, then dispatch the next refresh
         env:
           GH_TOKEN: ${{ github.token }}

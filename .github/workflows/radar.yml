@@ -1,4 +1,6 @@
 name: Radar
+# The run name says which job ran; scripts/health/start-missed-jobs.mjs reads it.
+run-name: Radar ${{ inputs.job || github.event.schedule || 'backfill' }}
 
 # Free jobs run daily. Paid jobs (Treg) run on sparse schedules sized to stay
 # under TREG_MONTHLY_CAP_USD (default $2): LinkedIn weekly, headcount monthly.
