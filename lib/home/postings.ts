@@ -69,6 +69,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     found.noMatch || (read.length && read.map(({ label }) => label).join(", ")) || null,
     ...found.warnings,
     found.withoutPay ? found.withoutPay === 1 ? "1 more job fits but states no pay." : `${found.withoutPay.toLocaleString("en-US")} more jobs fit but state no pay.` : null,
+    found.withoutStage ? found.withoutStage === 1 ? "1 more job fits, but the stage of the company is not known." : `${found.withoutStage.toLocaleString("en-US")} more jobs fit, but the stage of the company is not known.` : null,
   ].filter(Boolean);
   return {
     rows, total: found.total, page, limit, nextPage: page * limit < found.reachable ? page + 1 : null,

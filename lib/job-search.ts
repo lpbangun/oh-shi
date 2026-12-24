@@ -469,6 +469,7 @@ export function buildJobSearchSql(
     bindings.push(input.postedSince);
   }
   if (/^early$/i.test(input.stage || "")) where.push(`LOWER(companies.stage) IN (${EARLY_STAGES.map((stage) => `'${stage}'`).join(", ")})`);
+  else if (/^unknown$/i.test(input.stage || "")) where.push("LOWER(COALESCE(companies.stage, '')) IN ('', 'not published', 'unknown')");
   else equalInsensitive("companies.stage", input.stage);
   if (input.minPay) {
     where.push(`${annualPaySql("high")} >= ?`);

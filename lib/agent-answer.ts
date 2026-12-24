@@ -33,7 +33,7 @@ export async function findFullJobs(query: JobSearchInput, options: FindOptions) 
     ...found,
     jobs: full.jobs.filter((job) => order.has(job.id)).map((job) => {
       const place = order.get(job.id)!;
-      const whyClose = found.noMatch ? whyNotFull(job, found.query) : place.unsureField ? `the company may not work in ${field}` : undefined;
+      const whyClose = found.noMatch ? whyNotFull(job, found.query) : place.unknownStage ? "the stage of the company is not known" : place.unsureField ? `the company may not work in ${field}` : undefined;
       return { job, ...place, ...(whyClose ? { whyClose } : {}) };
     }).sort((a, b) => a.index - b.index),
     sameTitle: found.sameTitle && elsewhere.flatMap((id) => byId.get(id) || []).map((job) => ({ job, whyClose: whyNotFull(job, found.query) })),
@@ -64,6 +64,7 @@ export async function answerJobSearch(params: URLSearchParams) {
     ...(found.read.length ? { understood_as: found.read.map(({ label }) => label).join(" · ") } : {}),
     ...(found.jobs.some((job) => job.matchedBy === "meaning") ? { about_matched_by: "matched_by=meaning: the title does not hold the words of q, but the work or the company is close to it. Check that it fits before you show it." } : {}),
     ...(found.withoutPay ? { left_out_because_no_pay_is_stated: found.withoutPay } : {}),
+    ...(found.withoutStage ? { also_fit_but_company_stage_is_not_known: found.withoutStage, to_see_only_those: "Send stage=unknown" } : {}),
     ...(warnings.length ? { warnings } : {}),
     ...(excluded?.unknownExcludedCompanies.length ? { unknown_excluded_companies: excluded.unknownExcludedCompanies } : {}),
     ...(!found.noMatch && nextOffset < found.reachable ? { next_offset: nextOffset } : {}),

@@ -396,7 +396,6 @@ export function parseNaturalLanguageJobSearch(
     else if (EARLY_ALONE.test(remaining)) remaining = remaining.replace(EARLY_ALONE, " ");
     if (early || EARLY_ALONE.test(original)) filters.stage = "early";
   }
-  if (filters.stage) warnings.push("Most companies have no known stage yet, so a stage filter hides them.");
 
   remaining = remaining.replace(/\s+/g, " ").trim();
   const about = takeTopic(remaining);
