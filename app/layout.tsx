@@ -1,21 +1,17 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Host_Grotesk, IBM_Plex_Mono, Newsreader, Public_Sans, Schibsted_Grotesk } from "next/font/google";
-import { cookies, headers } from "next/headers";
+import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
 import { SiteBar } from "./home/SiteBar";
-import { readLook } from "@/lib/look";
 import "./design-a.css";
 import "./looks.css";
 
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
-const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], weight: ["400", "500"], preload: false });
-const hanken = Hanken_Grotesk({ variable: "--font-hanken", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
-const host = Host_Grotesk({ variable: "--font-host", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
@@ -38,10 +34,9 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const look = readLook((await cookies()).get("look")?.value);
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="light" data-look={look === "pop" ? "pop" : "board"} data-light={look === "pop" ? undefined : look} className={`${newsreader.variable} ${hanken.variable} ${host.variable} ${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-look="pop" className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <body>
         <Suspense fallback={null}><SiteBar /></Suspense>
 
@@ -55,7 +50,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/postings">Postings</Link>
                 <Link href="/companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
-                <Link href="/#long-open">Long-open roles</Link>
+                <Link href="/#old-jobs">Long-open roles</Link>
                 <Link href="/connect">Connect your agent</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>

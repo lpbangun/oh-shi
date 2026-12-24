@@ -8,7 +8,7 @@
  * estimate from its amount is often wrong for later-stage companies.
  */
 import { completeJson, type LlmDeps } from "./llm";
-import { normalizeCompanyName } from "./raises";
+import { amountUsdFromText, normalizeCompanyName, roundTypeFromText, type RaiseRecord } from "./raises";
 
 export type StageCompany = {
   id: string; name: string; domain: string; description: string; industry: string;
@@ -91,6 +91,35 @@ export function moneyLabel(amountUsd: number) {
 export function raisesFor(company: StageCompany, raises: StageRaise[]) {
   const key = normalizeCompanyName(company.name);
   return raises.filter((raise) => raise.companyDomain ? raise.companyDomain === company.domain : Boolean(key) && normalizeCompanyName(raise.companyName) === key);
+}
+
+export type CompanyRaise = { companyName: string; companyDomain: string; title: string; announcedOn: string; sourceUrl: string };
+
+/**
+ * Funding news stored on a company that the raises table does not have. This job
+ * and the news search write to different tables, so without this step a round can
+ * show on the company page and be missing from the Raises page. A raise held by
+ * name only gets the company's domain, but only when the amounts agree.
+ */
+export function raisesToAdd(found: CompanyRaise[], raises: StageRaise[]): RaiseRecord[] {
+  const near = (raise: StageRaise, day: string) => Math.abs(Date.parse(raise.announcedOn) - Date.parse(day)) <= 45 * 86_400_000;
+  const byDomain = new Set<string>();
+  const added: RaiseRecord[] = [];
+  for (const item of [...found].sort((a, b) => b.announcedOn.localeCompare(a.announcedOn))) {
+    const name = item.companyName.replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
+    const amountUsd = amountUsdFromText(item.title);
+    const roundType = roundTypeFromText(item.title.replace(item.companyName, " "));
+    if (!name || !/^https:\/\//.test(item.sourceUrl) || (!amountUsd && roundType === "unknown")) continue;
+    if (byDomain.has(item.companyDomain) || raises.some((raise) => raise.companyDomain === item.companyDomain && near(raise, item.announcedOn))) continue;
+    const sameName = raises.filter((raise) => !raise.companyDomain && near(raise, item.announcedOn) && normalizeCompanyName(raise.companyName) === normalizeCompanyName(name));
+    if (sameName.some((raise) => !raise.amountUsd || !amountUsd || Math.abs(raise.amountUsd - amountUsd) / amountUsd > 0.1)) continue;
+    byDomain.add(item.companyDomain);
+    added.push({
+      companyName: name, companyDomain: item.companyDomain, roundType, roundInferred: false, amountUsd, announcedOn: item.announcedOn,
+      sourceKind: "news", sourceUrl: item.sourceUrl, evidenceUrl: item.sourceUrl, investors: [], industry: null, region: null, country: null, confidence: 70,
+    });
+  }
+  return added;
 }
 
 export function raiseEvidence(raise: StageRaise): StageEvidence {

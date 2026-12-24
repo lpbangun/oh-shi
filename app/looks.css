@@ -1,23 +1,5 @@
-/* The two looks, for every page. Straight edges, rules in place of boxes, one display face, no costume mono. */
+/* The look of every page. Straight edges, rules in place of boxes, one display face, no costume mono. */
 :root[data-look] { --bar-h: 66px; --r-card: 0; --r-dark: 0; --r-tile: 0; --r-pill: 0; --font-mono: var(--font-body); --muted: #5d5c57; --ink2: #33322e; }
-:root[data-look="board"] {
-  --bg: #fff; --panel: #fff; --hl-light: #ffa06b; --age-3: var(--ink); --fam-eng: var(--ink); --fam-gtm: var(--hl);
-}
-/* Colours from the painting of the city: shadow blue, sky, burnt orange, cream. */
-:root[data-light="paint"] {
-  --font-display: var(--font-newsreader), Georgia, serif; --font-body: var(--font-hanken), system-ui, sans-serif;
-  --ink: #17202f; --ink2: #3b4558; --muted: #596274; --bg2: #f3efe6; --bg3: #e7e0d2; --line: #e2ddd2; --line2: #a49f94; --hl: #f0743a; --hl-ink: #b2430f;
-  --fam-product: #86a3cc; --fam-other: #d8c4a4; --age-0: #c9d7ea; --age-1: #86a3cc; --age-2: #f0743a;
-  --ph: linear-gradient(90deg, rgba(236,240,246,.9) 0 30%, rgba(236,240,246,0) 78%), #a9bbd8 url("/art/city.webp") 50% 34% / cover no-repeat;
-}
-:root[data-light="glass"] {
-  --art-ribbon: image-set(url("/art/ribbon-m.webp") 1x, url("/art/ribbon.webp") 2x); --art-ring: image-set(url("/art/ring-m.webp") 1x, url("/art/ring.webp") 2x);
-  --font-display: var(--font-host), system-ui, sans-serif; --font-body: var(--font-host), system-ui, sans-serif;
-  --ink: #161514; --ink2: #3d3a37; --muted: #67635e; --bg2: #f3f1ef; --bg3: #e6e3e0; --line: #e4e1dd; --line2: #a19d98; --hl: #ff6d24; --hl-ink: #b8430a;
-  --fam-product: #9b9691; --fam-other: #d3cec9; --age-0: #dcd8d4; --age-1: #a8a29c; --age-2: #ff6d24;
-  --r-card: 18px; --r-dark: 18px; --r-tile: 14px; --r-pill: 10px;
-  --ph: linear-gradient(90deg, rgba(240,238,236,.85) 0 30%, rgba(240,238,236,0) 78%), #e8e6e4 var(--art-ribbon) 50% 20% / cover no-repeat;
-}
 /* Jobs are blue, companies are pink, raises are orange. */
 :root[data-look="pop"] {
   --bar-h: 88px;
@@ -31,14 +13,12 @@
   --age-0: #dfdcd8; --age-1: #ffb053; --age-2: #ff5fa6; --age-3: #141313;
 }
 [data-look] body { overflow-x: clip; font-size: 16px; }
-:root[data-look]:not([data-light="glass"]) body * { border-radius: 0; }
+:root[data-look] body * { border-radius: 0; }
 :root[data-look] body .a-logo { border-radius: 5px; }
 [data-look] body ::selection { background: var(--hl, #1a66e8); color: var(--ink); }
 [data-look="pop"] body ::selection { color: #fff; }
 [data-look] .a-wrap { max-width: 1440px; padding: 0 clamp(18px, 3.4vw, 48px); }
 [data-look] :is(.a-h1, .a-h2, .a-h3, h2, h3) { letter-spacing: -0.03em; text-wrap: balance; }
-[data-look="board"] :is(.a-h1, .a-h2, .a-h3, .a-num, h2, h3, .a-wordmark) { font-weight: 500; }
-[data-light] :is(.a-h1, .a-h2, .a-h3, .a-num, .a-wordmark, h2, h3) { font-weight: 400; letter-spacing: -0.025em; }
 [data-look] :is(.po-fam, .co-row-date, .lo-sub, .lo-co-n, .lo-legend, .lo-of, .co-k, .po-tile .a-mono, .rb-thead, .rb-sub, .rb-confirmed, .a-note, .a-legal, .po-src) { font-size: 13px; }
 [data-look] :is(.co-k, .rb-thead, .rb-thead *) { text-transform: none; letter-spacing: 0; }
 [data-look] .lo-rank { display: none; }
@@ -71,19 +51,7 @@
 [data-look] .ph .a-pill-dark { background: #111; color: #fff; }
 [data-look] .ph .a-btn-ghost { background: transparent; border: 1.5px solid currentColor; color: inherit; }
 
-/* Boxes become ruled parts (board) or flat white blocks (pop). */
-[data-look="board"] :is(.a-card, .a-tint, .hm-strip, .ct-table, .rb-table, .evidence-card) { padding: 18px 0 0; border: 0; border-top: 2px solid var(--ink); background: transparent; }
-[data-look="board"] .ct-table { padding-top: 0; }
-[data-look="board"] :is(.ct-head, .rb-thead) { background: transparent; border-bottom: 1px solid var(--ink); }
-[data-look="board"] :is(.ct-head, .ct-row, .rb-thead, .rb-tr) { padding-left: 0; padding-right: 0; }
-[data-look="board"] .ct-row:hover { background: var(--bg2); }
-[data-look="board"] .po-tiles { gap: 28px 24px; margin-top: 40px; }
-[data-look="board"] .po-tile { padding: 12px 0 0; border-top: 1px solid var(--ink); background: transparent; }
-[data-look="board"] .a-input { border: 1.5px solid var(--ink); background-color: #fff; }
-[data-look="board"] .a-chip { border-color: var(--line2); }
-[data-look="board"] :is(.a-chip.is-active, .a-chip[aria-pressed="true"]) { background: var(--ink); border-color: var(--ink); }
-[data-look="board"] :is(.cl-new, .rb-confirmed, .po-job .a-pill) { background: var(--hl); color: var(--ink); }
-[data-look="board"] .cn-text { background: var(--bg2); }
+/* Boxes are flat white blocks. */
 [data-look="pop"] :is(.a-card, .a-tint, .hm-strip, .ct-table, .rb-table, .evidence-card, .po-tile) { border: 0; background: #fff; }
 [data-look="pop"] .po-tiles { gap: 2px; }
 [data-look="pop"] .ct-head { background: var(--pop-black); color: #fff; }
@@ -94,9 +62,6 @@
 [data-look="pop"] .cl-new { background: #2438c9; color: #fff; }
 [data-look] .a-btn { height: 42px; padding: 0 20px; font-size: 15px; }
 [data-look] .a-btn:hover { filter: brightness(1.18); }
-[data-look="board"] .a-btn:not(.a-btn-ghost):hover { filter: none; background: var(--hl); color: var(--ink); }
-[data-look="board"] .ph .a-btn:not(.a-btn-ghost):hover { background: #fff; }
-:root[data-light="glass"] body :is(.a-card, .a-tint, .hm-strip, .evidence-card, .ct-table, .rb-table, .po-tile, .co-tile) { border-radius: 0; }
 [data-look] .co-tiles { gap: 24px; margin-bottom: 40px; }
 [data-look="pop"] .co-tiles { gap: 2px; }
 [data-look] :is(.co-age, .co-roles, .co-evidence) { margin-bottom: 44px; }
@@ -124,3 +89,5 @@
   [data-look] .co-tiles { gap: 20px; }
   [data-look] .a-footer { margin-top: 64px; }
 }
+.co-actions { align-items: center; }
+.co-data { padding: 12px 6px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

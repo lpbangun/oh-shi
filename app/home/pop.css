@@ -1,4 +1,4 @@
-/* The "pop" look: straight blocks with one gradient each, company sites on top. */
+/* The hero: straight blocks with one gradient each, company sites on top. */
 .hero-pop { display: flex; justify-content: center; align-items: center; min-height: max(700px, 100svh); border: 0; background: var(--pop-black); color: #fff; }
 .pop-blocks { position: absolute; z-index: 0; inset: 0; display: grid; grid-template-columns: 27.5% 45% 27.5%; }
 .pop-blocks i { position: relative; overflow: hidden; }
@@ -27,7 +27,7 @@
 .hero-pop .hero-agent-how { margin: 2px 0 0; color: #cfccc5; font-size: 15px; line-height: 1.4; }
 .hero-pop .hero-agent-line { flex-wrap: wrap; gap: 14px 20px; margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .hero-pop .hero-agent-line p { flex: 0 0 100%; padding-left: 12px; border-left: 2px solid #6f7dff; font-size: 15px; }
-.hero-pop .hero-agent-line .a-btn { background: #fff; color: #141313; border-radius: 5px; }
+.hero-pop .hero-agent-line .a-btn { background: #fff; color: #141313; }
 .hero-pop a:focus-visible, .hero-pop button:focus-visible, .hero-pop input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .hero-pop .hero-key { position: absolute; left: calc(27.5% + clamp(20px, 2.6vw, 52px)); bottom: 26px; max-width: 41%; padding: 0; border-radius: 0; background: transparent; color: #cfccc5; text-align: left; }
 /* Two columns of company cards: the left one moves up, the right one down, about 9 pixels a second. */

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import "./longopen.css";
 import { getLongOpenData, longDate, pct, shortDate, type ConcentrationRow } from "@/lib/home/long-open";
+import { loadOldAsNew } from "./OldAsNew";
 import { LongOpenLogo } from "./LongOpenLogo";
 
 const nf = new Intl.NumberFormat("en-US");
@@ -22,6 +23,32 @@ function Segments({ row }: { row: ConcentrationRow }) {
         <span key={part.l} style={{ flex: part.n, background: part.c }} />
       ))}
     </div>
+  );
+}
+
+/** The phone page shows this short section. Its last line opens the two full sections. */
+export async function OldJobsShort() {
+  const [long, old] = await Promise.all([getLongOpenData().catch(() => null), loadOldAsNew()]);
+  if (!long?.longest.length) return null;
+  return (
+    <section className="os" aria-labelledby="os-title">
+      <h2 className="a-h2" id="os-title">Old jobs</h2>
+      <p>A role can stay open for good reasons. Use this as a place to look, not as a verdict.</p>
+      <div className="os-part">
+        <p className="os-big">{nf.format(long.over365)}</p>
+        <h3>open jobs were first listed more than a year ago</h3>
+        <ol>{long.longest.slice(0, 3).map((role) => <li key={role.id}><Link href={`/job/${role.id}`}><span><b>{role.title}</b>{role.company}</span><i>{nf.format(role.days)} days</i></Link></li>)}</ol>
+        <Link className="os-more" href="/postings?sort=posted_oldest">See the oldest open jobs</Link>
+      </div>
+      {old?.redated ? (
+        <div className="os-part">
+          <p className="os-big">{nf.format(old.redated)}</p>
+          <h3>open jobs show a new date at least 30 days after they were first listed</h3>
+          <ol>{old.examples.slice(0, 3).map((row) => <li key={row.id}><Link href={`/job/${row.id}`}><span><b>{row.title}</b>{row.company}</span><i>{nf.format(row.days)} days</i></Link></li>)}</ol>
+        </div>
+      ) : null}
+      <details className="os-all"><summary><span>Show the full lists</span><span>Hide the full lists</span></summary></details>
+    </section>
   );
 }
 

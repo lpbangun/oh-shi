@@ -45,14 +45,34 @@ test.describe("design A home", () => {
     await openHome(page);
   });
 
-  test("sections follow the agreed order", async ({ page }) => {
+  test("sections follow the agreed order", async ({ page }, testInfo) => {
     const tops: number[] = [];
-    for (const id of ["postings", "companies", "long-open"]) {
+    for (const id of ["postings", "companies", "old-jobs"]) {
       const section = page.locator(`#${id}`);
       await expect(section).toHaveCount(1);
       tops.push(await section.evaluate((node) => node.getBoundingClientRect().top + window.scrollY));
     }
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    if (isMobile(testInfo.project.name)) {
+      const market = await page.locator("#market").evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+      expect(tops[0]).toBeLessThan(market);
+    }
+  });
+
+  test("phones get short lists, and one tap shows the full old-job lists", async ({ page }, testInfo) => {
+    const short = page.locator(".os"), full = page.locator("#long-open");
+    test.skip((await short.count()) === 0, "No long-open jobs in this dataset");
+    if (!isMobile(testInfo.project.name)) {
+      await expect(short).toBeHidden();
+      await expect(full).toBeVisible();
+      return;
+    }
+    expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
+    await expect(full).toBeHidden();
+    await short.getByText("Show the full lists").click();
+    await expect(full).toBeVisible();
+    await page.locator("footer").getByRole("link", { name: "Long-open roles" }).click();
+    await expect(short.getByRole("heading", { name: "Old jobs" })).toBeInViewport();
   });
 
   test("the headline number is the total of the postings page", async ({ page, request }) => {

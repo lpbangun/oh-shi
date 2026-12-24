@@ -8,7 +8,8 @@ import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
 
-export const EARLY_ROUNDS = ["pre_seed", "seed", "series_a"] as const;
+/** Early means Seed and Series A. A pre-seed round is only in the list of all rounds. */
+export const EARLY_ROUNDS = ["seed", "series_a"] as const;
 export const LATE_ROUNDS = ["series_b", "series_c", "series_d_plus", "growth", "ipo"] as const;
 export const PAGE_SIZE = 25;
 
