@@ -142,6 +142,14 @@ test("the website a news raise already has wins over a namesake with weak proof"
   assert.equal(chooseSite([item("snag.app", ["story_links_site", "exact_domain"]), stored]).domain, "snag.app");
 });
 
+test("a namesake does not replace the website that the story links when that one is down", () => {
+  const item = (domain: string, from: SiteCandidate["from"], proofs: SiteCandidate["proofs"], reject: string | null = null): SiteCandidate => ({ domain, from, websiteUrl: `https://${domain}/`, title: "", proofs, reject });
+  const down = item("earthen.energy", "story", [], "http_404");
+  assert.equal(chooseSite([down, item("earthen.io", "guess", ["same_business", "exact_domain"])]).domain, null);
+  assert.equal(chooseSite([down, item("earthen.io", "guess", ["round_on_site", "exact_domain"])]).domain, "earthen.io");
+  assert.equal(chooseSite([item("earthen.io", "guess", ["same_business", "exact_domain"])]).domain, "earthen.io");
+});
+
 test("a guessed job board must name the company's own website", () => {
   const fits = (siteDomain: string, jobText: string, boardWebsite: string | null = null) => guessedBoardIsCompany({ siteDomain, boardWebsite, jobTexts: [jobText] });
   assert.equal(fits("newton.ai", "Newton, powered by Affle, is a platform for iOS app growth and marketing"), false);
