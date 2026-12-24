@@ -4,6 +4,7 @@
  * with a recent raise and live jobs fill the space. Old statements never do.
  */
 import { cache } from "react";
+import { ensureDatabase } from "../data";
 import { WINDOW_DAYS } from "../people/scan";
 import { readStatements, type HiringStatement } from "../people/store";
 import { pickStatements } from "./people-hiring-pick";
@@ -23,6 +24,7 @@ export type PeopleHiring = {
 };
 
 export const getPeopleHiring = cache(async (db: D1Database): Promise<PeopleHiring> => {
+  await ensureDatabase();
   const now = new Date();
   const picked = pickStatements(await readStatements(db, WINDOW_DAYS, now));
   const shown = picked.slice(0, MAX_PEOPLE);

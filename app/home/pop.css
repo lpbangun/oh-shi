@@ -38,7 +38,7 @@
 .hero-col:is(:hover, :focus-within) .hero-track, [data-still] .hero-track, html:has(.qs[open]) .hero-track { animation-play-state: paused; }
 @keyframes drift { to { transform: translateY(-50%); } }
 .hero-col .hero-tile { padding-bottom: 46px; }
-.hero-col .hero-shot { border-radius: 8px; box-shadow: 0 24px 50px -16px rgba(0,0,0,.55); }
+.hero-col .hero-shot { box-shadow: 0 24px 50px -16px rgba(0,0,0,.55); }
 .hero-col .hero-card { position: relative; width: 82%; margin: -38px 0 0 13%; border-radius: 8px; color: #141313; }
 .hero-col:last-child .hero-card { margin-left: 5%; }
 

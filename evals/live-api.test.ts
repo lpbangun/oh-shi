@@ -241,3 +241,14 @@ test("invalid intelligence filters fail closed", async () => {
   const payload = (await response.json()) as { error: string };
   assert.equal(payload.error, "invalid_request");
 });
+
+test("the home page shows pictures of company sites, and they open", async () => {
+  const page = await (await get("/")).text();
+  const paths = [...new Set(page.match(/\/site-shots\/[a-z0-9.-]+\.webp/g) ?? [])];
+  assert.ok(paths.length, "the home page must show at least one picture");
+  for (const path of paths.slice(0, 3)) {
+    const picture = await get(path);
+    assert.match(picture.headers.get("content-type") || "", /^image\//);
+    assert.ok((await picture.arrayBuffer()).byteLength > 1_000, `${path} must not be empty`);
+  }
+});

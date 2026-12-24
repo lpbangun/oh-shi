@@ -2,7 +2,7 @@
 import type { ContactAsk, HiringStatement } from "../people/store";
 import { dayMonth } from "./day-month";
 import { byCompany } from "./people-hiring-pick";
-import { siteShot } from "./site-shots";
+import { shotUrl, type Shots } from "./site-shots";
 
 export type SignalCompany = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean;
@@ -30,11 +30,11 @@ export function deckOrder(unposted: SignalCompany[], others: SignalCompany[]) {
 /** "Product" alone does not read as a job. */
 const roleName = (role: string) => (/^(product|design|engineering|marketing|sales|content|operations|growth)$/i.test(role) ? `${role} role` : role);
 
-export function signalCompanies(rows: HiringStatement[], unposted: boolean): SignalCompany[] {
+export function signalCompanies(rows: HiringStatement[], unposted: boolean, shots: Shots = new Set()): SignalCompany[] {
   return byCompany(rows).map((group) => {
     const hidden = unposted ? [...new Set(group.flatMap((row) => row.unpostedRoles))] : [];
     return {
-    key: group[0].id, company: group[0].companyName, domain: group[0].companyDomain || "", shot: siteShot(group[0].companyDomain), unposted,
+    key: group[0].id, company: group[0].companyName, domain: group[0].companyDomain || "", shot: shotUrl(shots, group[0].companyDomain), unposted,
     roles: [...new Set([...hidden, ...group.flatMap((row) => row.roles)])].map(roleName), hidden: hidden.length,
     people: group.map((row) => ({
       id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, contact: row.contact,

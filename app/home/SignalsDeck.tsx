@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HeroLogo } from "./HeroLogo";
 import { Hint } from "./Hint";
+import { SitePicture } from "./SitePicture";
 
 export type DeckItem = {
   key: string; company: string; domain: string; shot: string | null; /** Says how many of the roles no job board shows. */ tag: string; says: string;
@@ -22,8 +23,7 @@ function Face({ item }: { item: DeckItem }) {
   return (
     <div className="sg-face">
       <div className="sg-pic">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {item.shot ? <img src={item.shot} alt="" width={1600} height={1000} decoding="async" /> : <span className="sg-none" aria-hidden="true">{item.company}</span>}
+        <SitePicture src={item.shot} name={item.company} />
         <div className="sg-post">
           <p className="sg-post-head"><b>{item.person}</b>{item.network === "X" ? <span>@{item.handle}</span> : null}<Network name={item.network} /></p>
           {item.words ? <p className="sg-words">{item.words}</p> : null}

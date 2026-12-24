@@ -1,0 +1,51 @@
+name: Site pictures
+
+# Free: a browser on this runner takes pictures of the home pages of companies
+# that the site shows. No paid service and no AI model. After the pictures, it
+# checks that the home page really shows them.
+on:
+  schedule:
+    - cron: "40 17 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "How many companies at most"
+        default: "40"
+      dry_run:
+        description: "Take the pictures, store nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-shots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Take the pictures
+        env:
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          SHOTS_LIMIT: ${{ inputs.limit || '40' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: node scripts/site-shots/capture.mjs
+      - name: Check the pictures on the site
+        if: always()
+        run: node scripts/site-shots/check.mjs

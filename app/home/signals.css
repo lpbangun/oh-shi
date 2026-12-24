@@ -22,10 +22,10 @@
 .sg-1 .sg-card:first-child { grid-column: 1 / -1; }
 .sg-face { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--face); }
 .sg-pic { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
-.sg-pic img, .sg-none { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: filter .22s, scale .4s; }
-.sg-none { display: grid; place-items: center; padding: 12px; background: #ff9a2b; color: #141313; font-family: var(--font-display); font-weight: 500; font-size: clamp(26px, 2.3vw, 38px); letter-spacing: -0.04em; text-align: center; line-height: 1; }
-.sg-card:nth-child(odd) .sg-none { background: #ff6fae; }
-.sg-card:first-child .sg-none { font-size: clamp(56px, 7vw, 120px); }
+.sg-pic img, .sg-pic .site-name { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: filter .22s, scale .4s; }
+.sg-pic .site-name { display: grid; place-items: center; padding: 12px; background: #ff9a2b; color: #141313; font-family: var(--font-display); font-weight: 500; font-size: clamp(26px, 2.3vw, 38px); letter-spacing: -0.04em; text-align: center; line-height: 1; }
+.sg-card:nth-child(odd) .site-name { background: #ff6fae; }
+.sg-card:first-child .site-name { font-size: clamp(56px, 7vw, 120px); }
 
 .sg-post { position: absolute; inset: 0; margin: auto; display: flex; flex-direction: column; gap: 5px; width: calc(100% - 20px); height: fit-content; max-height: calc(100% - 12px); overflow: hidden; padding: 11px 14px; background: #fff; color: #0f1419; font: 400 14px/1.38 var(--font-body); opacity: 0; transform: translateY(8px); transition: opacity .18s, transform .18s; pointer-events: none; }
 .sg-post-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -35,7 +35,7 @@
 .sg-words { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow-wrap: anywhere; }
 .sg-card:first-child .sg-post { width: min(460px, calc(100% - 40px)); padding: 20px 22px; gap: 10px; font-size: 17.5px; }
 .sg-card:first-child .sg-words { -webkit-line-clamp: 10; white-space: pre-line; }
-:is(.sg-card[data-on], .sg-face:has(.sg-role:focus-visible)) .sg-pic > :is(img, .sg-none) { filter: blur(9px) brightness(.62); scale: 1.06; }
+:is(.sg-card[data-on], .sg-face:has(.sg-role:focus-visible)) .sg-pic > :is(img, .site-name) { filter: blur(9px) brightness(.62); scale: 1.06; }
 :is(.sg-card[data-on], .sg-face:has(.sg-role:focus-visible)) .sg-post { opacity: 1; transform: none; }
 
 .sg-body { flex: none; display: flex; flex-direction: column; padding: clamp(10px, 1.5svh, 16px) 16px clamp(10px, 1.6svh, 16px); }

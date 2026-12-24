@@ -3,7 +3,6 @@
 import { logoUrl } from "@/lib/site-icon";
 import Link from "next/link";
 import { useId, useState } from "react";
-import { siteShot } from "@/lib/home/site-shots";
 import "./raises.css";
 
 export type RaiseItem = {
@@ -55,11 +54,10 @@ export function RaisesAccordion({ items }: { items: RaiseItem[] }) {
             </button>
             {isOpen ? (
               <div className="rb-panel" id={panelId} role="region" aria-label={`${item.name} detail`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {siteShot(item.domain) ? <img className="rb-shot" src={siteShot(item.domain) as string} alt={`Home page of ${item.name}`} width={960} height={600} loading="lazy" /> : <div className="rb-tile">
+                <div className="rb-tile">
                   <RaiseLogo domain={item.domain} name={item.name} large />
                   <span className="a-mono rb-tile-domain">{item.domain || "domain not listed"}</span>
-                </div>}
+                </div>
                 <div className="rb-detail">
                   <p className="rb-sentence">
                     {item.name} raised {item.amount === "Undisclosed" ? "an undisclosed amount" : item.amount} in {roundPhrase(item.round)} on {item.longDate}

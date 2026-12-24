@@ -1,3 +1,4 @@
+import "./site-shots.test";
 import "./saved-copy.test";
 import "./data-integrity.test";
 import "./data-quality-audit.test";

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getPeopleHiring, type PeopleHiring } from "@/lib/home/people-hiring";
+import { getShots } from "@/lib/home/load-shots";
 import { getRaisesBand } from "@/lib/home/raises-band";
 import { contactLink, deckOrder, signalCompanies, type SignalCompany } from "@/lib/home/signal-cards";
 import { SignalsDeck, type DeckItem } from "./SignalsDeck";
@@ -15,13 +16,14 @@ const statement = (roles: string[], max = 5) => {
 };
 
 export const loadSignals = async () => {
-  const [people, band] = await Promise.all([
+  const [people, band, shots] = await Promise.all([
     getPeopleHiring(env.DB).catch((error): PeopleHiring | null => { console.error("signals failed", error); return null; }),
     getRaisesBand(env.DB),
+    getShots(env.DB),
   ]);
   return {
-    unposted: signalCompanies(people?.unposted ?? [], true),
-    others: signalCompanies(people?.others ?? [], false),
+    unposted: signalCompanies(people?.unposted ?? [], true, shots),
+    others: signalCompanies(people?.others ?? [], false, shots),
     fresh: band?.fresh ?? { raises: [], count: 0, totalUsd: 0 },
   };
 };

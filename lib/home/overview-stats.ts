@@ -7,7 +7,7 @@ import { cache } from "react";
 import { ensureDatabase } from "../data";
 import { ROLE_FAMILIES } from "../job-normalization";
 import { recentRaisesStrip, formatAmount, roundLabel } from "../raises-view";
-import { siteShot } from "./site-shots";
+import { getShots } from "./load-shots";
 import { dayMonth, MONTHS } from "./day-month";
 import { homeCopy } from "./home-copy";
 
@@ -179,7 +179,8 @@ async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
   const twoWeeksAgo = iso(addDays(now, -14));
   const roles = (r: (typeof raises)[number]) => (r.hiring.kind === "hiring" ? 1 : 0);
   // A picture of the company's own site makes the card, so those companies come first.
-  const shot = (domain: string | null) => (siteShot(domain) ? 1 : 0);
+  const shots = await getShots(db);
+  const shot = (domain: string | null) => (domain && shots.has(domain) ? 1 : 0);
   const useful = [...raises].sort((a, b) => Number(b.announcedOn >= twoWeeksAgo) - Number(a.announcedOn >= twoWeeksAgo) || shot(b.companyDomain) - shot(a.companyDomain) || roles(b) - roles(a) || (b.amountUsd || 0) - (a.amountUsd || 0));
   for (const r of useful) {
     if (!r.amountUsd || seen.has(r.companyName)) continue;

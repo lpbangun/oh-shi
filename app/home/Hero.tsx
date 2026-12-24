@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { env } from "cloudflare:workers";
 import { getOverviewStats, formatEt, GROUP_ORDER, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
-import { siteShot } from "@/lib/home/site-shots";
+import { getShots } from "@/lib/home/load-shots";
+import { shotUrl } from "@/lib/home/site-shots";
 import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
 import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
 import { HeroSearch } from "./HeroSearch";
+import { SitePicture } from "./SitePicture";
 import "./hero.css";
 import "./hero-looks.css";
 import "./pop.css";
@@ -14,12 +16,12 @@ import "./pop.css";
 const n = (v: number) => v.toLocaleString("en-US");
 
 /** The company's own site with a white card: what it raised, or the role that it posted. */
-function Tile({ tile, copy }: { tile: HeroTile; copy?: boolean }) {
-  const shot = siteShot(tile.domain);
+type ShownTile = HeroTile & { shot: string | null };
+
+function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
   return (
     <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={copy ? -1 : undefined}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {shot ? <img className="hero-shot" src={shot} alt="" width={480} height={300} decoding="async" /> : null}
+      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} /></span>
       <span className="hero-card">
         <span className="hero-tile-head"><HeroLogo domain={tile.domain} name={tile.company} size={26} /><span className="hero-tile-name">{tile.company}</span></span>
         {tile.kind === "raise" ? (
@@ -34,7 +36,7 @@ function Tile({ tile, copy }: { tile: HeroTile; copy?: boolean }) {
 }
 
 /** Two columns that move very slowly, the left one up and the right one down. The second copy closes the loop. */
-function Drift({ tiles }: { tiles: HeroTile[] }) {
+function Drift({ tiles }: { tiles: ShownTile[] }) {
   return (
     <div className="hero-drift">
       {[0, 1].map((side) => {
@@ -81,7 +83,11 @@ export async function HeroSection() {
   }
   const checked = s ? formatEt(s.checkedAt) : null;
   const tiles = s?.tiles ?? [];
-  const shown = tiles.filter((tile) => siteShot(tile.domain)).slice(0, 18);
+  const shots = await getShots(env.DB);
+  const all = tiles.map((tile) => ({ ...tile, shot: shotUrl(shots, tile.domain) }));
+  const pictured = all.filter((tile) => tile.shot);
+  // With few pictures, companies without one fill the columns with their name.
+  const shown = (pictured.length >= 10 ? pictured : [...pictured, ...all.filter((tile) => !tile.shot)]).slice(0, pictured.length >= 10 ? 18 : 12);
   const fresh = s ? GROUP_ORDER.reduce((sum, group) => sum + s.fresh[group], 0) : 0;
 
   return (
