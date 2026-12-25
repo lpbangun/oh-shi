@@ -33,7 +33,9 @@ export async function findFullJobs(query: JobSearchInput, options: FindOptions) 
     ...found,
     jobs: full.jobs.filter((job) => order.has(job.id)).map((job) => {
       const place = order.get(job.id)!;
-      const whyClose = found.noMatch ? whyNotFull(job, found.query, place.unsureField ? field : undefined) : place.olderJob ? whyNotFull(job, { ...found.query, stage: null }) : place.unknownStage ? "the stage of the company is not known" : place.unsureField ? `the company may not work in ${field}` : undefined;
+      const { similarWork } = place;
+      const whyClose = found.noMatch ? whyNotFull(job, found.query, { unsureField: place.unsureField ? field : undefined, similarWork })
+        : place.olderJob || similarWork ? whyNotFull(job, { ...found.query, stage: null }, { similarWork }) : place.unknownStage ? "the stage of the company is not known" : place.unsureField ? `the company may not work in ${field}` : undefined;
       return { job, ...place, ...(whyClose ? { whyClose } : {}) };
     }).sort((a, b) => a.index - b.index),
     sameTitle: found.sameTitle && elsewhere.flatMap((id) => byId.get(id) || []).map((job) => ({ job, whyClose: whyNotFull(job, found.query) })),

@@ -133,3 +133,9 @@ export function rankSql(title: string, companyName: string, alternatives: QueryA
   return `(SELECT CASE WHEN ${company} THEN 0 WHEN ${exact} THEN 1 WHEN ${groupsSql("title_words", alternatives)} THEN 2 ELSE 3 END
     FROM (SELECT ${normalizedSql(title)} AS title_words, ${normalizedSql(companyName)} AS company_words LIMIT 1))`;
 }
+
+/** True when the title holds the words of one of these names, in any order. */
+export function holdsTitle(title: string, names: string[]) {
+  const words = ` ${normalizeWords(title)} `;
+  return names.flatMap((name) => parseQueryMatch(name)).some(({ groups }) => groups.every((terms) => terms.some((term) => words.includes(term))));
+}

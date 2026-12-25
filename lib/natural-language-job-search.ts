@@ -31,7 +31,9 @@ const EMPLOYMENT_TYPE_ALIASES: Readonly<Record<string, EmploymentType>> = {
   temporary: "Temporary",
   temp: "Temporary",
   internship: "Internship",
+  internships: "Internship",
   intern: "Internship",
+  interns: "Internship",
 };
 
 export function normalizeEmploymentType(value: string): EmploymentType | null {
@@ -51,6 +53,8 @@ export type NaturalLanguageJobFilters = {
   location: string | null;
   remote_status: "Remote" | "Hybrid" | "On-site" | null;
   employment_type: EmploymentType | null;
+  /** The second one of "part-time or contract". */
+  or_employment_type: EmploymentType | null;
   /** "in the US", "Canada only". A city is a location. */
   country: "us" | "ca" | null;
   /** The company raised money not long ago. */
@@ -219,6 +223,9 @@ const IN_A_ROLE = /\b(?:in|as|for|into|to be in|want|need)\s+an?\s+((?:(?!at\b|i
 /** "want to move from consulting into strategy": only what comes after counts, except when that is a company field. */
 const MOVE_TO = /^(.*?)\b(?:(?:want|wants|wanting|looking|hoping|trying|like|ready)\s+to\s+)?(?:mov(?:e|ing)|switch(?:ing)?|break(?:ing)?|transition(?:ing)?|get(?:ting)?|go(?:ing)?)\s+(?:over\s+)?(?:from\s+.+?\s+)?(?:into|to)\s+(?!the\s+(?:us|usa)\b)(.+)$/i;
 
+/** "I used to be a teacher and want ...": the past job is not the one that is asked, but only if a wish follows. */
+const PAST_WORK = /\b(?:i\s+used to (?:be|work)|i\s+(?:have\s+)?(?:previously\s+|formerly\s+)?(?:was|worked)|(?:i\s+am\s+|i'm\s+)?(?:an?\s+)?former)\s+(?:(?:as\s+)?an?\s+|in\s+|at\s+)?(?:(?!(?:and|but|who|want|look)\b)[\w-]+\s*){1,4}(?:\b(?:and|but|who)\b|,)(?=.*\b(?:want|wants|looking|look|move|moving|switch|switching|like|love|interested|find|into|need)\b)/i;
+
 function takeCountry(text: string) {
   const match = COUNTRY_ANY_CASE.exec(text);
   if (match) return { country: match[1] || match[3] ? "us" as const : "ca" as const, text: `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}` };
@@ -237,18 +244,18 @@ function takePay(text: string) {
   return { minPay: capped ? null : minPay, capped, text: `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}` };
 }
 
-const SEASON = /\b(?:(?:in|for)\s+)?(?:the\s+)?(?:summer|fall|autumn|winter|spring)(?:\s+of)?\s+20\d\d\b/i;
+const SEASON = /\b(?:(?:in|for|during)\s+)?(?:the\s+)?(?:(?:summer|fall|autumn|winter|spring)(?:\s+of)?\s+20\d\d|(?:this|next)\s+(?:summer|fall|autumn|winter|spring))\b/i;
 const EARLY = /\b((?:an?|the|any|some)\s+)?(?:very\s+)?early(?:[- ]stage)?\s+((?:[\w-]+\s+){0,2})(startups?|compan(?:y|ies)|teams?)\b/i;
 const EARLY_ALONE = /\bearly[- ]stage\b/i;
 
 const INDUSTRY = "(?:ai|artificial intelligence|machine learning|fin-?tech|payments|banking|crypto|web3|blockchain|insurance|insur-?tech|ed-?tech|education|legal ?tech|law|health ?tech|digital health|mental health|health ?care|health|medicine|medtech|bio-?tech|pharma|life sciences|climate(?: ?tech| change)?|clean ?tech|(?:clean |renewable )?energy|sustainability|(?:cyber ?)?security|robotics|hardware|semiconductors?|gaming|video games|games|music|film|media|entertainment|fashion|beauty|food|restaurants?|agriculture|ag-?tech|farming|real estate|prop-?tech|housing|construction|manufacturing|logistics|shipping|transportation|automotive|travel|hospitality|space|aerospace|defen[sc]e|govern?ment|gov-?tech|non-?profits?|e-?commerce|retail|sports|fitness|wellness|dev-?tools|developer tools|ad-?tech|mar-?tech|advertising|(?:the )?creator economy|social media|pets?|childcare)";
-const AFTER_TOPIC = "(?=\\s*(?:$|[,.;!?]|\\b(?:in|at|with|that|which|and|or|near|jobs?|roles?|positions?|startups?|compan(?:y|ies)|hybrid|remote)\\b))";
+const AFTER_TOPIC = "(?=\\s*(?:$|[,.;!?]|\\b(?:in|at|with|that|which|and|or|near|jobs?|roles?|positions?|startups?|compan(?:y|ies)|hybrid|remote|as|to|but|for|who)\\b))";
 const COMPANIES = "(?:startups?|compan(?:y|ies)|businesses|firms?|organi[sz]ations?)";
 const THAT_DO = new RegExp(`(?:\\b(?:at|for|with|by|from|join)\\s+)?(?:\\b(?:an?|the|any|some)\\s+)?((?:[\\w-]+\\s+){0,2}?)\\b${COMPANIES}\\s+(?:that|which|who)\\s+(?!(?:just |recently |have |has )?(?:raised|hir|pay|offer|sponsor))(.+)$`, "i");
 const WORKING_ON = new RegExp(`(?:\\b(?:at|for|with|by|from|join)\\s+)?(?:\\b(?:an?|the|any|some)\\s+)?\\b${COMPANIES}\\s+(working (?:on|in|with)|building|making|helping|fighting|focused on|developing)\\s+(.+)$`, "i");
 const KIND_OF_COMPANY = new RegExp(`\\b(?:at|for|with|from|in|by|join)\\s+(?:(an?|the|any|some)\\s+)?((?:[\\w&/+-]+\\s+){1,4}?)(${COMPANIES}|(?:space|industry|sector|field)\\b)`, "i");
 const INDUSTRY_COMPANY = new RegExp(`\\b((?:${INDUSTRY})(?:\\s+(?:and|or|&)\\s+${INDUSTRY})?)\\s+(?:${COMPANIES}|space|industry|sector)\\b`, "i");
-const IN_INDUSTRY = new RegExp(`\\b(?:work(?:ing)?\\s+(?:on|in|with)|in|at|within|for)\\s+(?:(?:an?|the)\\s+)?((?:${INDUSTRY})(?:\\s*(?:,|and|or|&)\\s*${INDUSTRY})*)\\b(?:\\s+(?:space|industry|sector|field))?${AFTER_TOPIC}`, "i");
+const IN_INDUSTRY = new RegExp(`\\b(?:work(?:ing)?\\s+(?:on|in|with)|build(?:ing)?|making|in|at|within|for)\\s+(?:(?:an?|the)\\s+)?((?:${INDUSTRY})(?:\\s*(?:,|and|or|&)\\s*${INDUSTRY})*)\\b(?:\\s+(?:space|industry|sector|field))?${AFTER_TOPIC}`, "i");
 const ONLY_COMPANIES = new RegExp(`^((?:(?!(?:best|top|good|great|cool|new|hot|find|show|me|the|any|some|startup|hiring|open)\\b)[\\w&/+-]+\\s+){1,4})(?:startups|companies)$`, "i");
 const ANY_COMPANY = new RegExp(`\\b(?:at|for|with|in|by|join)\\s+(?:(?:an?|the|any|some)\\s+)?${COMPANIES}\\b`, "i");
 const COMPANY_FILLER = /\b(?:early|stage|late|growing|fast|hot|cool|great|good|best|top|small|big|bigger|large|new|young|funded|well|vc|venture|backed|yc|seed|tech|startups?|companies|company|hiring|us|american|canadian|local|interesting|exciting|promising|an?|the|any|some)\b/gi;
@@ -302,7 +309,7 @@ function cleanResidual(text: string) {
   return text
     .replace(/[.!?]/g, " ")
     .replace(
-      /\b(?:find|show|search|looking for|please|give me|me|my|i|want|best|top|great|good|interesting|relevant|opportunit(?:y|ies)|startups?|compan(?:y|ies)|hiring|jobs?|roles?|positions?|openings?|that|there|any|are|is|am|with|and|for|the|a|an|something|someone|anything|somewhere|love|like|enjoy|would|could|can|what|where|how|to be|ideally|preferably|maybe|also|based|have|need|looking|next|which|fits?|just|recently|anywhere|(?:best|highest|well)[- ]paid|paid|small|person|working|to work|on|at|in|posted|published|added|new(?!\s+(?:york|jersey|mexico|hampshire|orleans|haven|grad))|since|this|week|today)\b/gi,
+      /\b(?:find|show|search|looking for|please|give me|me|my|i|want|best|top|great|good|interesting|relevant|opportunit(?:y|ies)|startups?|compan(?:y|ies)|hiring|jobs?|roles?|positions?|openings?|that|there|any|are|is|am|with|and|for|the|a|an|something|someone|anything|somewhere|love|like|enjoy|would|could|can|what|where|how|to be|ideally|preferably|maybe|also|based|have|need|looking|next|which|fits?|just|recently|anywhere|(?:best|highest|well)[- ]paid|paid|small|person|working|to work|(?:to\s+)?do|doing|(?:to\s+)?become|help me|work|as|on|at|in|posted|published|added|new(?!\s+(?:york|jersey|mexico|hampshire|orleans|haven|grad))|since|this|week|today)\b/gi,
       " "
     )
     // "chief of staff" keeps its "of"; a loose one goes. So does the "to" of "I want to ...".
@@ -319,7 +326,7 @@ function interpretationFor(filters: NaturalLanguageJobFilters, input: string, to
     filters.status === "verified_closed" ? "verified closed" : null,
     filters.status === "all" ? "all job states" : null,
     filters.role_family,
-    filters.employment_type,
+    [filters.employment_type, filters.or_employment_type].filter(Boolean).join(" or ") || null,
     filters.remote_status,
     filters.location ? `near ${filters.location}` : null,
     filters.country ? `in ${filters.country === "us" ? "the US" : "Canada"}` : null,
@@ -357,6 +364,7 @@ export function parseNaturalLanguageJobSearch(
     raised_recently: false,
     remote_status: null,
     employment_type: null,
+    or_employment_type: null,
     new_since: null,
     posted_since: null,
     stage: null,
@@ -394,6 +402,7 @@ export function parseNaturalLanguageJobSearch(
   const inCountry = takeCountry(places.text);
   filters.country = inCountry.country;
   remaining = inCountry.text;
+  remaining = remaining.replace(PAST_WORK, " ");
   const move = MOVE_TO.exec(remaining);
   if (move) remaining = new RegExp(`^${INDUSTRY}\\b`, "i").test(move[2]) ? `${move[1]} in ${move[2]}` : move[2];
   remaining = remaining.replace(IN_A_ROLE, " $1 ");
@@ -412,6 +421,13 @@ export function parseNaturalLanguageJobSearch(
   remaining = arrangement.text;
 
   const employment = consumePhrase(remaining, EMPLOYMENT_PHRASES);
+  if (employment.value) {
+    const second = consumePhrase(employment.text, EMPLOYMENT_PHRASES);
+    if (second.value && second.value !== employment.value) {
+      filters.or_employment_type = second.value as EmploymentType;
+      employment.text = second.text.replace(/^\s*(?:or|and|\/|,)\s+/i, " ").replace(/\s+(?:or|and|\/|,)\s+(?=\s)/i, " ");
+    }
+  }
   filters.employment_type = employment.value as NaturalLanguageJobFilters["employment_type"];
   remaining = employment.text;
 

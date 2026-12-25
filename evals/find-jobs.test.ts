@@ -6,9 +6,10 @@ import { Miniflare } from "miniflare";
 import { findJobs, type FindContext } from "../lib/find-jobs";
 import { locationCountries } from "../lib/job-normalization";
 import { buildJobSearchSql, parseJobSearch, type JobSearchInput } from "../lib/job-search";
-import type { MeaningModel } from "../lib/meaning-search";
+import { companyFit, type MeaningModel } from "../lib/meaning-search";
 import { parseNaturalLanguageJobSearch } from "../lib/natural-language-job-search";
 import { findPlaces, takePlaces } from "../lib/places";
+import { titlesIn, widenFields } from "../lib/search-guide";
 import guide from "../lib/search-guide.json";
 import packed from "../lib/search-guide-vectors.json";
 import { DIMENSIONS, packVector, unpackVectors } from "../lib/vectors";
@@ -73,6 +74,33 @@ test("places are found with and without \"in\", and states hold their cities", (
   assert.ok(fits("California", "San Mateo, CA") && fits("California", "San Francisco") && !fits("California", "Toronto, CA"));
   assert.ok(fits("New York or San Francisco", "SF Office") && !fits("New York or San Francisco", "Boston"));
   assert.equal(findPlaces("New York or Atlantis"), null);
+});
+
+test("extra words, a past job, a kind of contract and \"building developer tools\" do not end up in the job title", () => {
+  assert.deepEqual(read("Which startups that raised money recently fit me? I do growth marketing."), { role_family: "GTM", raised_recently: true });
+  assert.deepEqual(read("I used to be a teacher and want to move into edtech"), { topic: "edtech" });
+  assert.deepEqual(read("help me find a job building developer tools as a software engineer"), { role_family: "Engineering", topic: "developer tools" });
+  assert.deepEqual(read("internships for software engineering this summer"), { role_family: "Engineering", employment_type: "Internship" });
+  assert.deepEqual(read("part-time or contract writing work"), { q: "writing", employment_type: "Part time", or_employment_type: "Contract" });
+  // A past job stays when nothing else is asked, and "was" in another sentence is not a past job.
+  assert.match(String(read("former teacher, remote").q), /teacher/);
+  assert.equal(widenFields("data analyst or analytics"), "data analyst or analytics");
+  assert.match(widenFields("finance or accounting"), /controller/);
+  assert.deepEqual(titlesIn("really good at growth marketing"), ["growth marketing"]);
+  assert.deepEqual(titlesIn("make videos and posts for social media"), []);
+});
+
+test("a company with many clients is not in every field", () => {
+  // Fifty companies: one works in the field, one has three postings for it among twenty others.
+  const vector = (at: number) => Array.from({ length: DIMENSIONS }, (_, index) => (index === at ? 1 : 0));
+  const jobs: Array<[company: number, at: number]> = [];
+  for (let company = 0; company < 50; company += 1) for (let job = 0; job < 20; job += 1) {
+    jobs.push([company, company === 0 || (company === 1 && job < 3) ? 0 : 1 + ((company + job) % 9)]);
+  }
+  const values = unpackVectors(jobs.map(([, at]) => packVector(vector(at))));
+  const fit = companyFit(Float32Array.from(vector(0)), { ids: jobs.map((_, index) => String(index)), values, companies: Uint32Array.from(jobs, ([company]) => company), companyCount: 50 });
+  assert.ok(fit.scores[0] >= fit.close);
+  assert.ok(fit.scores[20] < fit.close);
 });
 
 type Row = [id: string, title: string, company: string, location: string, remote: string, pay: string, daysAgo: number, years: number | null];
@@ -200,7 +228,7 @@ test("a close job says which rules it breaks", () => {
   const now = Date.now();
   const job = { location: "Boston", remoteStatus: "On-site", compensation: "$80K–$90K", publishedAt: new Date(now - 40 * 86_400_000).toISOString(), minYearsExperience: 7,
     company: { stage: "Series C" } };
-  assert.equal(whyNotFull(job, query, undefined, now), "in Boston, not in New York; posted 40 days ago; the company is at Series C; the pay is $80K–$90K; asks for 7 years of experience");
+  assert.equal(whyNotFull(job, query, { now }), "in Boston, not in New York; posted 40 days ago; the company is at Series C; the pay is $80K–$90K; asks for 7 years of experience");
 });
 
 test("jobs that are only older come first and are named; a first job is never a senior title before other places are tried", async (t) => {
@@ -222,6 +250,25 @@ test("jobs that are only older come first and are named; a first job is never a 
   const raised = await find("which startups that raised money recently fit me?");
   assert.deepEqual(raised.jobs.map(({ id }) => id).sort(), ["ae-ny", "support"]);
   assert.match(raised.warnings.join(" "), /No kind of work was named/);
+});
+
+test("two kinds of contract are one rule, also from the title, and a job with another contract says so", async (t) => {
+  const find = await site(t, null, (database, posted) => [
+    database.prepare("INSERT INTO jobs VALUES ('writer-contract','Technical Writer (Contract)','acme','Remote','Remote','See posting',?,2,'Other','See posting','verified_open',?)").bind(posted, posted),
+    database.prepare("INSERT INTO jobs VALUES ('editor-part','Editor','acme','Remote','Remote','See posting',?,2,'Other','PartTime','verified_open',?)").bind(posted, posted),
+    database.prepare("INSERT INTO jobs VALUES ('writer-full','Copywriter','acme','Remote','Remote','See posting',?,2,'Other','FullTime','verified_open',?)").bind(posted, posted),
+  ]);
+  const found = await find("part-time or contract writing work");
+  assert.deepEqual(found.jobs.map(({ id }) => id).sort(), ["editor-part", "writer-contract"]);
+  const query = parseJobSearch(new URLSearchParams({ q: "part-time or contract writing work" }));
+  const job = { location: "Remote", remoteStatus: "Remote", title: "Copywriter" };
+  assert.equal(whyNotFull({ ...job, employmentType: "FullTime" }, query), "not marked as Part time or Contract");
+  assert.equal(whyNotFull({ ...job, employmentType: "PartTime" }, query, { similarWork: true }), "similar work with another title");
+});
+
+test("a short list is filled with older jobs that have the title", async (t) => {
+  const found = await (await site(t))("GTM engineer");
+  assert.deepEqual(found.jobs.map(({ id, olderJob }) => [id, Boolean(olderJob)]), [["gtm-sf", false], ["gtm-ny-old", true]]);
 });
 
 test("the best jobs without a kind of work are a mix of companies, not only the newest", async (t) => {

@@ -47,9 +47,12 @@ OH SHI lists open jobs at startups in the US and Canada, read from each company'
 
 ## Search
 1. Decide what to look for from what you already know about the person: kinds of work, place, experience. If you know nothing about them, ask one short question first: "What kind of work do you want, and where?"
-2. Open one search link for each kind of work, at most three to start. Use a ready link below, or write your own words after q=:
-   ${link(origin, { q: "chief of staff in New York" })}
-   q takes a job title with a place, or a plain sentence such as "sales jobs in Boston over $120K".
+2. Turn the wish into job titles yourself. This gives much better results than the person's own sentence. Write two to four titles that employers use, with "or" between them, and put the rules in their own fields:
+   "I want to help a founder run the company, in New York" becomes
+   ${link(origin, { q: "chief of staff or founder associate or business operations", location: "New York" })}
+   "a first job in sales, over $80K" becomes
+   ${link(origin, { q: "sales development representative or account executive", entry_level: "true", min_pay: "80" })}
+   Open one link for each kind of work, at most three to start. A kind of company also works in q: "software engineer at a climate startup".
 3. Many apps open only links that they have already seen. If your own address is refused, use a ready link as it is. Each result page has more ready links: places, remote, first jobs, older jobs and the next page.
 4. Choose the jobs that fit and give the person, for each one: title, company, place, pay if it is stated, how old the posting is, the link to the employer's page, and one line on why it fits.
 

@@ -65,8 +65,38 @@ const FIELD_TITLES: Readonly<Record<string, string>> = {
   analytics: "analytics or analyst or data",
   operations: "operations or ops or strategy or chief of staff",
   ops: "operations or ops or strategy or chief of staff",
+  finance: "finance or financial or accountant or accounting or controller or fp&a or treasury",
+  accounting: "accountant or accounting or controller or bookkeeper",
+  writing: "writer or copywriter or editor or editorial",
+  legal: "legal or counsel or attorney or paralegal",
+  internships: "intern or internship",
   research: "research or researcher or scientist",
 };
+
+/** "finance or accounting" becomes the titles of both fields. A list that also names a title, such as "data analyst or analytics", stays as it is. */
+export function widenFields(q: string) {
+  const fields = q.split(/\s+or\s+/i).map((part) => FIELD_TITLES[part.trim().toLowerCase()]);
+  return fields.every(Boolean) ? fields.join(" or ") : q;
+}
+
+const TITLES = [...new Set([...guide.roles.flatMap(({ titles }) => titles), "customer success", "product design", "growth marketing", "designer"])]
+  .filter((title) => /\s/.test(title) || /(?:er|or|ist|ant|ian|ey|nurse|paralegal|cook|chef)$/.test(title))
+  .sort((a, b) => b.length - a.length);
+
+/**
+ * The job titles that a longer sentence names: "do growth marketing", "build apps as a software engineer".
+ * In "make videos and posts for social media" the title is a small part, so the meaning of the sentence decides.
+ */
+export function titlesIn(sentence: string) {
+  let rest = ` ${sentence.toLowerCase().replace(/[^\p{L}\p{N}&]+/gu, " ").trim()} `;
+  const titles = TITLES.filter((title) => {
+    const found = [` ${title} `, ` ${title}s `].find((words) => rest.includes(words));
+    if (found) rest = rest.replace(found, "  ");
+    return Boolean(found);
+  });
+  const words = (text: string) => text.split(" ").filter((word) => word.length > 1 && !/^(?:in|on|at|for|and|or|of|to|the|with|as)$/.test(word)).length;
+  return words(titles.join(" ")) >= words(sentence.toLowerCase()) / 2 ? titles : [];
+}
 
 /** Two or more words, such as "growth marketing" or "software engineer", ask for exactly that and not for the whole work field. */
 export const titlesForField = (words: string | null) => {

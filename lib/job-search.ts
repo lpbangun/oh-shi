@@ -41,6 +41,8 @@ export type JobSearchInput = {
   /** Only jobs whose posting states pay. */
   hasPay: boolean;
   employmentType: EmploymentType | null;
+  /** The second type of "part-time or contract". */
+  orEmploymentType?: EmploymentType | null;
   provider: string | null;
   investor: string | null;
   /** First seen by OH SHI. */
@@ -271,6 +273,7 @@ export function parseJobSearch(
     remoteStatus: one(params, "remote_status") || natural?.filters.remote_status || null,
     hasPay,
     employmentType,
+    orEmploymentType: params.has("employment_type") ? null : natural?.filters.or_employment_type || null,
     provider: one(params, "provider"),
     investor: one(params, "investor"),
     newSince: newSinceAsked,
@@ -447,16 +450,17 @@ export function buildJobSearchSql(
     where.push("jobs.compensation NOT IN (?, '')");
     bindings.push(PAY_UNKNOWN);
   }
-  if (input.employmentType === "Internship") {
+  const types = [input.employmentType, input.orEmploymentType].filter((type) => type != null);
+  if (types.length) {
     // Boards say "Intern", "FullTime" or nothing, so the title counts too.
     const title = `(' ' || ${normalizedSql("jobs.title")} || ' ')`;
-    where.push(`(LOWER(jobs.employment_type) LIKE 'intern%' OR instr(${title}, ' intern ') > 0 OR instr(${title}, ' internship ') > 0)`);
-  } else if (input.employmentType) {
-    where.push(
-      "LOWER(REPLACE(REPLACE(REPLACE(jobs.employment_type, '-', ''), ' ', ''), '_', '')) = " +
-      "LOWER(REPLACE(REPLACE(REPLACE(?, '-', ''), ' ', ''), '_', ''))"
-    );
-    bindings.push(input.employmentType);
+    where.push(`(${types.map((type) => {
+      if (type === "Internship") return `LOWER(jobs.employment_type) LIKE 'intern%' OR instr(${title}, ' intern ') > 0 OR instr(${title}, ' internship ') > 0`;
+      bindings.push(type);
+      const inTitle = type === "Part time" ? ` OR instr(${title}, ' part time ') > 0` : type === "Contract" ? " OR LOWER(jobs.title) LIKE '%(contract%'" : "";
+      return "LOWER(REPLACE(REPLACE(REPLACE(jobs.employment_type, '-', ''), ' ', ''), '_', '')) = " +
+        `LOWER(REPLACE(REPLACE(REPLACE(?, '-', ''), ' ', ''), '_', ''))${inTitle}`;
+    }).join(" OR ")})`);
   }
   if (input.provider) {
     where.push("LOWER(COALESCE(jobs.provider, jobs.source)) = LOWER(?)");
