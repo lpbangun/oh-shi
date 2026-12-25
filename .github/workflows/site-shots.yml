@@ -5,16 +5,13 @@ name: Site pictures
 # checks that the home page really shows them.
 on:
   schedule:
-    - cron: "40 17 * * *"
+    # Four times a day, because GitHub sometimes skips a scheduled run. A run with nothing to do takes a minute.
+    - cron: "40 5,11,17,23 * * *"
+  # Starts by itself when a new version of the job reaches main.
+  push:
+    branches: [main]
+    paths: ["scripts/site-shots/**", ".github/workflows/site-shots.yml"]
   workflow_dispatch:
-    inputs:
-      limit:
-        description: "How many companies at most"
-        default: "40"
-      dry_run:
-        description: "Take the pictures, store nothing"
-        type: boolean
-        default: false
 
   # A change of the job is tried on a few sites, and stores nothing.
   pull_request:
@@ -30,7 +27,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
     steps:
@@ -49,24 +46,10 @@ jobs:
         env:
           DOMAINS: linear.app ramp.com gusto.com rogo.ai cyera.com docker.com clickhouse.com stepful.com abridge.com cognition.ai harvey.ai notion.so
         run: node scripts/site-shots/capture.mjs
-      - name: Trial captures
-        if: github.event_name == 'pull_request'
-        env:
-          MODE: shot
-          TRIAL: airfieldbio.com allego.com antaresindustries.com arraylabs.io astranis.com avalanchefusion.com beriq.com bobyard.com brincdrones.com canadaspends.com candidhealth.com clickhouse.com codemetal.ai coinflow.cash conveo.ai cyera.com deepgram.com diana.health different.ai distro.app distyl.ai doit.app echelonos.com elevenlabs.io encord.com factory.ai fieldguide.com finnihealth.com fivetran.com fluidstack.io forus.com getcrescent.com getjobber.com getprosper.ai giga.ai gusto.com harvey.ai hebbia.com himarley.com hud.ai jerry.ai joinhandshake.com kalshi.com kinter.ai konghq.com legionhealth.com lightning.ai limrun.com lovable.dev makeable.build motus.com nowadays.ai nuro.ai odeko.com onesignal.com openart.ai orchard-robotics.com overviewenergy.com parallel.bio pi.website rainmaker.nyc ramp.com reacherapp.com relling.co revyl.com roboflow.com rogo.ai slide.tech sovra.com starburst.ai stream.claims traba.work trmlabs.com vanta.com wafer.ai within.ai you.com ziphq.com
-        run: node scripts/site-shots/trial.mjs
-      - name: Trial previews
-        if: github.event_name == 'pull_request'
-        env:
-          MODE: og
-          TRIAL: airfieldbio.com allego.com antaresindustries.com arraylabs.io astranis.com avalanchefusion.com beriq.com bobyard.com brincdrones.com canadaspends.com candidhealth.com clickhouse.com codemetal.ai coinflow.cash conveo.ai cyera.com deepgram.com diana.health different.ai distro.app distyl.ai doit.app echelonos.com elevenlabs.io encord.com factory.ai fieldguide.com finnihealth.com fivetran.com fluidstack.io forus.com getcrescent.com getjobber.com getprosper.ai giga.ai gusto.com harvey.ai hebbia.com himarley.com hud.ai jerry.ai joinhandshake.com kalshi.com kinter.ai konghq.com legionhealth.com lightning.ai limrun.com lovable.dev makeable.build motus.com nowadays.ai nuro.ai odeko.com onesignal.com openart.ai orchard-robotics.com overviewenergy.com parallel.bio pi.website rainmaker.nyc ramp.com reacherapp.com relling.co revyl.com roboflow.com rogo.ai slide.tech sovra.com starburst.ai stream.claims traba.work trmlabs.com vanta.com wafer.ai within.ai you.com ziphq.com
-        run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-          SHOTS_LIMIT: ${{ inputs.limit || '40' }}
-          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
         if: always() && github.event_name != 'pull_request'
