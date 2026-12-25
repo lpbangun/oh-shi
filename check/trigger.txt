@@ -1,2 +1,2 @@
-recall zero
+freshness jobs=1225 recall zero
 # (step3 regrade ba5ff09)
