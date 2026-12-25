@@ -32,6 +32,9 @@ const GENERIC_WORDS = new Set([
 export const NOT_COMPANY_HOST = /(?:^|\.)(?:sec\.gov|techcrunch\.com|crunchbase\.com|globenewswire\.com|prnewswire\.com|businesswire\.com|betakit\.com|finsmes\.com|alleywatch\.com|axios\.com|bloomberg\.com|reuters\.com|forbes\.com|venturebeat\.com|yahoo\.com|google\.com|linkedin\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|youtube\.com|medium\.com|substack\.com|wikipedia\.org|github\.com|apple\.com|godaddy\.com|wix\.com|squarespace\.com|t\.co|bit\.ly)$/i;
 
 /** Common parking / for-sale / placeholder page strings. */
+/** Company databases, news sites and platforms: their pages about a company are not its website. */
+export const PROFILE_HOST = /(?:^|\.)(?:dealroom\.co|pitchbook\.com|cbinsights\.com|tracxn\.com|zoominfo\.com|rocketreach\.co|apollo\.io|signalhire\.com|glassdoor\.[a-z.]+|indeed\.com|wellfound\.com|angel\.co|ycombinator\.com|producthunt\.com|reddit\.com|quora\.com|tiktok\.com|threads\.net|bizapedia\.com|opencorporates\.com|bbb\.org|yelp\.com|mapquest\.com|formds\.com|intelligence360\.news|streetinsider\.com|marketscreener\.com|benzinga\.com|citybiz\.co|vcnewsdaily\.com|thesaasnews\.com|fundz\.net|parsers\.vc|startupintros\.com|eu-startups\.com|tech\.eu|geekwire\.com|siliconangle\.com|pymnts\.com|fintech\.global|theorg\.com|leadiq\.com|f6s\.com|datanyze\.com|growjo\.com|getlatka\.com|owler\.com|craft\.co|clutch\.co|g2\.com|capterra\.com|trustpilot\.com|uspto\.gov|justia\.com|google\.[a-z.]+|bing\.com|npmjs\.com|pypi\.org|huggingface\.co|framer\.website|webflow\.io|notion\.site|docs\.google\.com|amazon\.com|ashbyhq\.com|lever\.co|greenhouse\.io|workable\.com)$/i;
+
 const PARKED_PATTERNS: RegExp[] = [
   /\bdomain (?:name )?(?:is|may be) for sale\b/i,
   /\bthis domain (?:name )?(?:is|may be) (?:for sale|available)\b/i,
@@ -47,6 +50,9 @@ const PARKED_PATTERNS: RegExp[] = [
   /\bwww\.namebright\.com\b|\bnamecheap\b[\s\S]{0,120}\b(?:parking|registered)\b/i,
   /\bgodaddy\b[\s\S]{0,200}\b(?:parked|for sale|coming soon|domain)\b/i,
   /\brelated searches\b/i,
+  // Sales pages that never say "for sale": bean.com.
+  /\b(?:acquir(?:e|ing)|purchas(?:e|ing)|inquir(?:e|y) about|own) (?:the |this )?(?:premium )?(?:domain|[a-z0-9-]+\.com)\b[\s\S]{0,3000}\bescrow\b/i,
+  /\bescrow\b[\s\S]{0,1500}\bregistrar (?:account|transfer)\b/i,
   /\bwelcome to nginx\b|\bapache2? (?:ubuntu|debian)? ?default page\b|\bit works!\s*<\/h1>/i,
   /<title>\s*index of \//i,
   /\bthis site can(?:'|’)t be reached\b|\baccount (?:has been )?suspended\b/i,
@@ -161,6 +167,17 @@ export function domainsFromEvidence(urls: string[], companyName: string) {
   return out;
 }
 
+/** The domain published one of the raise's stories and does not carry the company's name: a news site. */
+export function ownsAStory(domain: string, urls: string[], companyName: string) {
+  const own = registrableDomain(domain);
+  const published = urls.some((value) => { try { return registrableDomain(new URL(value).hostname) === own && new URL(value).pathname.length > 1; } catch { return false; } });
+  return published && !domainsFromEvidence([`https://${own}/`], companyName).length;
+}
+
+/** News sites, databases and platforms can never be the website of a raised company. */
+export const isNotCompanySite = (domain: string, urls: string[], companyName: string) =>
+  NOT_COMPANY_HOST.test(domain) || PROFILE_HOST.test(domain) || ownsAStory(domain, urls, companyName);
+
 /**
  * At most MAX_CANDIDATES guesses: <name>.com/.ai/.io/.co, get<name>.com,
  * <name>hq.com, try<name>.com, then the shorter brand (<core>.com) when the
@@ -211,7 +228,7 @@ export function pacedFetcher(fetcher: typeof fetch = fetch, options: { perHostMs
 export async function resolveRaiseDomain(
   raise: { companyName: string; evidence?: string[] },
   fetcher: typeof fetch,
-  options: { maxCandidates?: number; userAgent?: string } = {},
+  options: { maxCandidates?: number; userAgent?: string; evidenceOnly?: boolean } = {},
 ): Promise<ResolveOutcome> {
   const evidenceDomains = domainsFromEvidence(raise.evidence || [], raise.companyName);
   const candidates = candidateDomains(raise.companyName, raise.evidence || []).slice(0, options.maxCandidates ?? MAX_CANDIDATES);
@@ -221,8 +238,8 @@ export async function resolveRaiseDomain(
   // so a guessed domain is not proof. Only evidence domains count for it.
   const oneWord = nameTokens(raise.companyName).length === 1;
   for (const candidate of candidates) {
-    if (oneWord && !evidenceDomains.includes(candidate)) {
-      tried.push({ domain: candidate, reason: "one_word_name_needs_evidence" });
+    if ((oneWord || options.evidenceOnly) && !evidenceDomains.includes(candidate)) {
+      tried.push({ domain: candidate, reason: oneWord ? "one_word_name_needs_evidence" : "guess_is_off" });
       continue;
     }
     let response: Response | null = null;

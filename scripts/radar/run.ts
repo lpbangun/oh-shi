@@ -49,7 +49,7 @@ import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoute
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { openRunLedger } from "./ledger";
-import { evidenceTerms, homepageEvidenceAllowed, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain, ashbyWebsiteForName } from "../../lib/radar/domain-resolve";
+import { evidenceTerms, homepageEvidenceAllowed, isNotCompanySite, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain, ashbyWebsiteForName } from "../../lib/radar/domain-resolve";
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
@@ -477,7 +477,8 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
       note("news", Boolean(verdict.raise), `SEARCH ${verdict.raise ? "RAISE" : verdict.outside ? `non-US/CA(${verdict.outside})` : "skip "} [${result.provider}] ${hit.title}${verdict.raise ? ` => ${verdict.raise.companyName} | ${verdict.raise.roundType} | $${verdict.raise.amountUsd}` : ""}`);
       if (!verdict.raise) continue;
       const known = byName.get(normalizeCompanyName(verdict.raise.companyName))?.domain || null;
-      const fromSnippet = known ? null : domainFromSnippet(hit.snippet, verdict.raise.companyName);
+      const linked = known ? null : domainFromSnippet(hit.snippet, verdict.raise.companyName);
+      const fromSnippet = linked && !isNotCompanySite(linked, [hit.url], verdict.raise.companyName) ? linked : null;
       if (fromSnippet) report.domains_from_snippet += 1;
       verdict.raise.companyDomain = known || fromSnippet;
       pending.push({ raise: verdict.raise, evidence: `${hit.title}. ${hit.snippet}` });
@@ -919,7 +920,7 @@ type DomainlessRaise = {
  * Free domain resolution for raises stored without one (nearly all Form D).
  * Verified domains are saved on the raise and queued for board discovery
  * through /api/internal/radar/raise-domains. Env: RADAR_DOMAIN_MAX_RAISES (40),
- * RADAR_DOMAIN_MAX_MINUTES (12).
+ * RADAR_DOMAIN_MAX_MINUTES (12), RADAR_DOMAIN_GUESS=on (off: only a domain from the evidence).
  */
 async function runResolveDomains() {
   const maxRaises = Number(env.RADAR_DOMAIN_MAX_RAISES) >= 0 && env.RADAR_DOMAIN_MAX_RAISES ? Number(env.RADAR_DOMAIN_MAX_RAISES) : 40;
@@ -939,8 +940,10 @@ async function runResolveDomains() {
     let evidence: string[] = [];
     try { evidence = JSON.parse(raise.evidenceJson || "[]"); } catch { /* none */ }
     evidence = [...new Set([raise.sourceUrl, ...evidence].filter(Boolean))];
-    let outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher);
-    if (!outcome.domain && env.RADAR_ASHBY_NAME !== "off") {
+    // A guess has only the name as proof (space11.ai, freckle.com were other sites). The daily raise lookup finds these with proof.
+    const guess = env.RADAR_DOMAIN_GUESS === "on";
+    let outcome = await resolveRaiseDomain({ companyName: raise.companyName, evidence }, fetcher, { evidenceOnly: !guess });
+    if (!outcome.domain && guess && env.RADAR_ASHBY_NAME !== "off") {
       // Second free path: the company's own Ashby board may give its website.
       const website = await ashbyWebsiteForName(raise.companyName, fetcher);
       if (website) {
