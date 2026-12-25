@@ -49,6 +49,18 @@ jobs:
         env:
           DOMAINS: linear.app ramp.com gusto.com rogo.ai cyera.com docker.com clickhouse.com stepful.com abridge.com cognition.ai harvey.ai notion.so
         run: node scripts/site-shots/capture.mjs
+      - name: Trial captures
+        if: github.event_name == 'pull_request'
+        env:
+          MODE: shot
+          TRIAL: airfieldbio.com allego.com antaresindustries.com arraylabs.io astranis.com avalanchefusion.com beriq.com bobyard.com brincdrones.com canadaspends.com candidhealth.com clickhouse.com codemetal.ai coinflow.cash conveo.ai cyera.com deepgram.com diana.health different.ai distro.app distyl.ai doit.app echelonos.com elevenlabs.io encord.com factory.ai fieldguide.com finnihealth.com fivetran.com fluidstack.io forus.com getcrescent.com getjobber.com getprosper.ai giga.ai gusto.com harvey.ai hebbia.com himarley.com hud.ai jerry.ai joinhandshake.com kalshi.com kinter.ai konghq.com legionhealth.com lightning.ai limrun.com lovable.dev makeable.build motus.com nowadays.ai nuro.ai odeko.com onesignal.com openart.ai orchard-robotics.com overviewenergy.com parallel.bio pi.website rainmaker.nyc ramp.com reacherapp.com relling.co revyl.com roboflow.com rogo.ai slide.tech sovra.com starburst.ai stream.claims traba.work trmlabs.com vanta.com wafer.ai within.ai you.com ziphq.com
+        run: node scripts/site-shots/trial.mjs
+      - name: Trial previews
+        if: github.event_name == 'pull_request'
+        env:
+          MODE: og
+          TRIAL: airfieldbio.com allego.com antaresindustries.com arraylabs.io astranis.com avalanchefusion.com beriq.com bobyard.com brincdrones.com canadaspends.com candidhealth.com clickhouse.com codemetal.ai coinflow.cash conveo.ai cyera.com deepgram.com diana.health different.ai distro.app distyl.ai doit.app echelonos.com elevenlabs.io encord.com factory.ai fieldguide.com finnihealth.com fivetran.com fluidstack.io forus.com getcrescent.com getjobber.com getprosper.ai giga.ai gusto.com harvey.ai hebbia.com himarley.com hud.ai jerry.ai joinhandshake.com kalshi.com kinter.ai konghq.com legionhealth.com lightning.ai limrun.com lovable.dev makeable.build motus.com nowadays.ai nuro.ai odeko.com onesignal.com openart.ai orchard-robotics.com overviewenergy.com parallel.bio pi.website rainmaker.nyc ramp.com reacherapp.com relling.co revyl.com roboflow.com rogo.ai slide.tech sovra.com starburst.ai stream.claims traba.work trmlabs.com vanta.com wafer.ai within.ai you.com ziphq.com
+        run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'
         env:
