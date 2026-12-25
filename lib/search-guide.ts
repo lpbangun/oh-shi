@@ -19,17 +19,22 @@ const topicCompanies = unpackVectors(packed.topicCompanies);
  */
 const ROLE_MARGIN = 0.03;
 
+const CLEAR_ROLE = 0.05;
+
 /** A single word below this is close to nothing in the guide: "Notion", "asdf". */
 const UNKNOWN_WORD = 0.575;
 
 export type Guess = { kind: "unknown" } | { kind: "topic" } | { kind: "role"; first: string[]; second: string[] };
 
 export function guessRoleOrTopic(text: string, wish: Float32Array): Guess {
-  const [first, second] = closest(wish, roles, 2);
+  const nearest = closest(wish, roles, 3);
+  const [first] = nearest;
   const [topic] = closest(wish, topics, 1);
   if (!/\s/.test(text.trim()) && Math.max(first.score, topic.score) < UNKNOWN_WORD) return { kind: "unknown" };
   if (first.score - topic.score <= ROLE_MARGIN) return { kind: "topic" };
-  return { kind: "role", first: guide.roles[first.index].titles, second: guide.roles[second.index].titles };
+  // One role is clearly the closest: the next one is then another job, not another name for it.
+  const other = nearest.find(({ index }) => guide.roles[index].titles[0] !== guide.roles[first.index].titles[0])!;
+  return { kind: "role", first: guide.roles[first.index].titles, second: first.score - other.score > CLEAR_ROLE ? [] : guide.roles[other.index].titles };
 }
 
 /** "edtech" says little, so the closest written field is mixed in: "education, schools, teachers and learning apps". */
@@ -45,6 +50,7 @@ export function widenTopic(company: Float32Array) {
  * holds designers and product managers. These words ask for a smaller group.
  */
 const FIELD_TITLES: Readonly<Record<string, string>> = {
+  software: "software engineer or software developer or developer or full stack or frontend or backend or software",
   sales: "sales or account executive or sales development representative or account manager or business development",
   marketing: "marketing or marketer or brand or content or communications or seo or demand generation",
   growth: "growth",
@@ -62,4 +68,8 @@ const FIELD_TITLES: Readonly<Record<string, string>> = {
   research: "research or researcher or scientist",
 };
 
-export const titlesForField = (words: string | null) => FIELD_TITLES[(words || "").trim().toLowerCase()] || null;
+/** Two or more words, such as "growth marketing" or "software engineer", ask for exactly that and not for the whole work field. */
+export const titlesForField = (words: string | null) => {
+  const field = (words || "").trim();
+  return FIELD_TITLES[field.toLowerCase()] || (/\s/.test(field) ? field : null);
+};

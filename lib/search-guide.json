@@ -1,6 +1,7 @@
 {
   "roles": [
     {"titles": ["chief of staff", "founder associate", "special projects"], "about": "right hand of the founder or CEO, runs priorities, planning and special projects across the company"},
+    {"titles": ["chief of staff", "founder associate", "special projects"], "about": "help a founder or a CEO run the company"},
     {"titles": ["business operations", "strategy and operations"], "about": "improve how the company runs, analyse problems and lead cross-team strategy projects"},
     {"titles": ["operations manager", "operations associate"], "about": "run daily operations and fix processes so work gets done on time"},
     {"titles": ["program manager", "project manager"], "about": "plan projects, coordinate teams and deadlines and keep delivery on track"},
