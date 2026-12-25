@@ -21,7 +21,7 @@ type ShownTile = HeroTile & { shot: string | null };
 function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
   return (
     <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={copy ? -1 : undefined}>
-      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} /></span>
+      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} domain={tile.domain} /></span>
       <span className="hero-card">
         <span className="hero-tile-head"><HeroLogo domain={tile.domain} name={tile.company} size={26} /><span className="hero-tile-name">{tile.company}</span></span>
         {tile.kind === "raise" ? (

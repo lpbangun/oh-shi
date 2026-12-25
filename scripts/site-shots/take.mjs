@@ -23,14 +23,30 @@ export async function encode(data, type) {
   }, { data, type });
 }
 
+/** Some companies only have a working certificate for www. */
 export async function take(domain) {
+  const first = await visit(domain);
+  return first.image || domain.startsWith("www.") || !/net::ERR/.test(first.why) ? first : visit(`www.${domain}`);
+}
+
+async function visit(domain) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", locale: "en-US", acceptDownloads: false });
   try {
     const page = await context.newPage();
-    const response = await page.goto(`https://${domain}/`, { waitUntil: "load", timeout: 25_000 });
+    const response = await page.goto(`https://${domain}/`, { waitUntil: "domcontentloaded", timeout: 25_000 });
+    // Some pages never finish loading: show what they have after 12 seconds.
+    await page.waitForLoadState("load", { timeout: 12_000 }).catch(() => {});
     if (!response || response.status() >= 400) return { why: `status ${response?.status() ?? "none"}` };
     await page.addStyleTag({ content: BANNERS }).catch(() => {});
     await page.waitForTimeout(3_500);
+    // A cookie box without a telling name: a fixed box, not the top bar, that speaks of cookies or privacy.
+    await page.evaluate(() => {
+      for (const box of document.querySelectorAll("body *")) {
+        if (getComputedStyle(box).position !== "fixed" || !/cookie|privacy|consent|tracking tech/i.test(box.innerText ?? "")) continue;
+        const { top, height, width } = box.getBoundingClientRect();
+        if (top > 100 || (height > 700 && width > 1200 && box.innerText.length < 1_500)) box.style.setProperty("display", "none", "important");
+      }
+    }).catch(() => {});
     const text = `${await page.title()} ${await page.evaluate(() => document.body?.innerText.slice(0, 1_500) ?? "")}`;
     if (REFUSED.test(text.slice(0, 600))) return { why: "blocked or not a company page" };
     if (text.trim().length < 40) return { why: "empty page" };
