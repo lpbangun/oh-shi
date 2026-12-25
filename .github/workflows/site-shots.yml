@@ -46,41 +46,14 @@ jobs:
         env:
           DOMAINS: linear.app ramp.com gusto.com rogo.ai cyera.com docker.com clickhouse.com stepful.com abridge.com cognition.ai harvey.ai notion.so
         run: node scripts/site-shots/capture.mjs
-      - name: Trial 0
-        if: github.event_name == 'pull_request'
-        env:
-          PART: 0
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
-        run: node scripts/site-shots/trial.mjs
-      - name: Trial 1
-        if: github.event_name == 'pull_request'
-        env:
-          PART: 1
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
-        run: node scripts/site-shots/trial.mjs
-      - name: Trial 2
-        if: github.event_name == 'pull_request'
-        env:
-          PART: 2
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
-        run: node scripts/site-shots/trial.mjs
-      - name: Trial 3
-        if: github.event_name == 'pull_request'
-        env:
-          PART: 3
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
-        run: node scripts/site-shots/trial.mjs
-      - name: Trial 4
-        if: github.event_name == 'pull_request'
-        env:
-          PART: 4
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
-        run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-        run: node scripts/site-shots/capture.mjs
+        run: |
+          # The pictures in retake.txt are taken again only when a new version of the job arrives.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then RETAKE="$(grep -v '^#' scripts/site-shots/retake.txt)"; export RETAKE; fi
+          node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
         if: always() && github.event_name != 'pull_request'
         run: node scripts/site-shots/check.mjs
