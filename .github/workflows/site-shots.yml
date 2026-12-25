@@ -50,31 +50,31 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PART: 0
-          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
         run: node scripts/site-shots/trial.mjs
       - name: Trial 1
         if: github.event_name == 'pull_request'
         env:
           PART: 1
-          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
         run: node scripts/site-shots/trial.mjs
       - name: Trial 2
         if: github.event_name == 'pull_request'
         env:
           PART: 2
-          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
         run: node scripts/site-shots/trial.mjs
       - name: Trial 3
         if: github.event_name == 'pull_request'
         env:
           PART: 3
-          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
         run: node scripts/site-shots/trial.mjs
       - name: Trial 4
         if: github.event_name == 'pull_request'
         env:
           PART: 4
-          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
         run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'

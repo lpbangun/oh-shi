@@ -2,7 +2,7 @@
 import { chromium } from "@playwright/test";
 
 const REFUSED = /just a moment|attention required|access denied|verify (?:that )?you are (?:a )?human|are you a robot|checking your browser|request blocked|403 forbidden|404 not found|page not found|domain (?:is |may be )?for sale|buy this domain|available for acquisition|site is not available|is not available\.? if you want|site can.t be reached/i;
-const BANNERS = '[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], #onetrust-consent-sdk, #usercentrics-root { display: none !important; }';
+const BANNERS = '[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], #onetrust-consent-sdk, #usercentrics-root, [data-shot-hide] { display: none !important; }';
 
 const browser = await chromium.launch();
 const encoder = await browser.newPage();
@@ -29,7 +29,8 @@ async function encode(png) {
 
 /** Runs in the page. Hides cookie boxes, pop-ups and the dark layer behind them. It clicks nothing, so it accepts nothing. */
 export function hideBoxes() {
-  const hide = (box) => box.style.setProperty("display", "none", "important");
+  // The attribute works with BANNERS, because some sites set their own "display" again.
+  const hide = (box) => { box.setAttribute("data-shot-hide", ""); box.style.setProperty("display", "none", "important"); };
   const SPEAKS = /cookie|privacy (?:policy|settings|choices)|your privacy|consent|tracking tech/i;
   const visit = (root) => {
     for (const box of root.querySelectorAll("*")) {
@@ -46,7 +47,8 @@ export function hideBoxes() {
       const middle = !topBar && layer >= 10 && top < 400 && top + height > 400 && width > 300 && width < 1200;
       const frame = box.tagName === "IFRAME" && layer >= 1000 && height > 120;
       const veil = whole && layer >= 10 && words.length < 20 && !box.querySelector("canvas, video, img, svg");
-      if ((SPEAKS.test(words) && words.length < 2_500 && !topBar) || (popUp && !topBar) || middle || frame || veil) hide(box);
+      const cover = whole && layer >= 50 && !box.querySelector("main, nav, header, footer");
+      if ((SPEAKS.test(words) && words.length < 2_500 && !topBar) || (popUp && !topBar) || middle || frame || veil || cover) hide(box);
     }
   };
   visit(document);
