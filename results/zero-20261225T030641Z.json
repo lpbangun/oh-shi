@@ -1,0 +1,953 @@
+{
+ "mode": "zero",
+ "at": "2026-12-25T03:06:41.556493+00:00",
+ "companies": 1145,
+ "zeroJobCompanies": 65,
+ "zeroButLiveNaElsewhere": 11,
+ "share": 0.169,
+ "rows": [
+  {
+   "slug": "unify-ai",
+   "name": "Unify",
+   "domain": "unify.ai",
+   "careersUrl": "https://jobs.ashbyhq.com/unify",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "unify",
+     "total": 13,
+     "naJobs": 13,
+     "example": "https://jobs.ashbyhq.com/unify/cf6a04a0-dd94-4345-aef2-168f38b50ae1"
+    }
+   ],
+   "liveNaJobsElsewhere": 13,
+   "liveAnyJobsElsewhere": 13
+  },
+  {
+   "slug": "gaiia-com",
+   "name": "gaiia",
+   "domain": "gaiia.com",
+   "careersUrl": "https://ats.rippling.com/gaiias-open-positions/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/gaiias-open-positions/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "conduct",
+   "name": "Conduct",
+   "domain": "conduct.ai",
+   "careersUrl": "https://jobs.ashbyhq.com/conduct",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "conduct",
+     "total": 33,
+     "naJobs": 14,
+     "example": "https://jobs.ashbyhq.com/conduct/2f180813-d234-4d6a-9cbb-af0ff781f837"
+    }
+   ],
+   "liveNaJobsElsewhere": 14,
+   "liveAnyJobsElsewhere": 33
+  },
+  {
+   "slug": "singularityus-com",
+   "name": "Singularity",
+   "domain": "singularityus.com",
+   "careersUrl": "https://ats.rippling.com/singularity-defense/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/singularity-defense/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "papa-com",
+   "name": "Papa",
+   "domain": "papa.com",
+   "careersUrl": "https://job-boards.greenhouse.io/papa",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://job-boards.greenhouse.io/papa",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "shepherd-study",
+   "name": "Shepherd",
+   "domain": "shepherd.study",
+   "careersUrl": "https://www.ycombinator.com/companies/shepherd-2/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "shepherd",
+     "total": 24,
+     "naJobs": 24,
+     "example": "https://jobs.ashbyhq.com/shepherd/58df8295-f3cf-47b8-83b9-fa0ed2f01fa1"
+    }
+   ],
+   "liveNaJobsElsewhere": 24,
+   "liveAnyJobsElsewhere": 24
+  },
+  {
+   "slug": "abstra-io",
+   "name": "Abstra",
+   "domain": "abstra.io",
+   "careersUrl": "https://abstra.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://abstra.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "agentnoon-com",
+   "name": "Agentnoon",
+   "domain": "agentnoon.com",
+   "careersUrl": "https://jobs.gem.com/agentnoon",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/agentnoon",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "avironactive-com",
+   "name": "Aviron Interactive",
+   "domain": "avironactive.com",
+   "careersUrl": "https://aviron.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://aviron.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "beglaubigt-de",
+   "name": "Beglaubigt.de",
+   "domain": "beglaubigt.de",
+   "careersUrl": "https://www.ycombinator.com/companies/beglaubigtde/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/beglaubigtde/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "better-auth-com",
+   "name": "Better Auth",
+   "domain": "better-auth.com",
+   "careersUrl": "https://jobs.gem.com/better-auth",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/better-auth",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "bitrise-io",
+   "name": "Bitrise",
+   "domain": "bitrise.io",
+   "careersUrl": "https://bitrise.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://bitrise.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "trybloom-ai",
+   "name": "Bloom",
+   "domain": "trybloom.ai",
+   "careersUrl": "https://www.trybloom.ai/",
+   "boards": [
+    {
+     "provider": "lever",
+     "slug": "bloom",
+     "total": 18,
+     "naJobs": 16,
+     "example": "https://jobs.lever.co/bloom/04f9bb14-5b91-4128-b800-92d17e623768"
+    }
+   ],
+   "liveNaJobsElsewhere": 16,
+   "liveAnyJobsElsewhere": 18
+  },
+  {
+   "slug": "boomsupersonic-com",
+   "name": "Boom",
+   "domain": "boomsupersonic.com",
+   "careersUrl": "https://ats.rippling.com/boom-supersonic/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "boom",
+     "total": 9,
+     "naJobs": 9,
+     "example": "https://jobs.ashbyhq.com/Boom/1179a499-1242-469b-a597-d5154cd80d47"
+    }
+   ],
+   "liveNaJobsElsewhere": 9,
+   "liveAnyJobsElsewhere": 9
+  },
+  {
+   "slug": "boostrobotics-ai",
+   "name": "Boost Robotics",
+   "domain": "boostrobotics.ai",
+   "careersUrl": "https://jobs.gem.com/boost-robotics",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/boost-robotics",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "bronco-ai",
+   "name": "Bronco AI",
+   "domain": "bronco.ai",
+   "careersUrl": "https://ats.rippling.com/bronco-ai/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/bronco-ai/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "caddy-app",
+   "name": "Caddy",
+   "domain": "caddy.app",
+   "careersUrl": "https://ats.rippling.com/caddy/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/caddy/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "candoriq-com",
+   "name": "CandorIQ",
+   "domain": "candoriq.com",
+   "careersUrl": "https://jobs.gem.com/candoriq",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/candoriq",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "careweather-com",
+   "name": "Care Weather",
+   "domain": "careweather.com",
+   "careersUrl": "https://ats.rippling.com/careweather/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/careweather/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "cowrywise-com",
+   "name": "Cowrywise",
+   "domain": "cowrywise.com",
+   "careersUrl": "https://cowrywise.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://cowrywise.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "driver-ai",
+   "name": "Driver",
+   "domain": "driver.ai",
+   "careersUrl": "https://driver-ai-inc.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://driver-ai-inc.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "expo-dev",
+   "name": "Expo",
+   "domain": "expo.dev",
+   "careersUrl": "https://ats.rippling.com/expo/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/expo/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "firstbase-io",
+   "name": "Firstbase.io",
+   "domain": "firstbase.io",
+   "careersUrl": "https://www.ycombinator.com/companies/firstbase-io/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/firstbase-io/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "flaviar-com",
+   "name": "Flaviar",
+   "domain": "flaviar.com",
+   "careersUrl": "https://flaviar.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://flaviar.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "foresight-tt",
+   "name": "Foresight",
+   "domain": "foresight.tt",
+   "careersUrl": "https://ats.rippling.com/foresight/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/foresight/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "fountain-com",
+   "name": "Fountain",
+   "domain": "fountain.com",
+   "careersUrl": "https://ats.rippling.com/fountain/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/fountain/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "git-cafe",
+   "name": "GitCafe",
+   "domain": "git.cafe",
+   "careersUrl": "https://git.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://git.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "govly-com",
+   "name": "Govly",
+   "domain": "govly.com",
+   "careersUrl": "https://ats.rippling.com/govly-inc/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/govly-inc/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "hemut-com",
+   "name": "Hemut",
+   "domain": "hemut.com",
+   "careersUrl": "https://jobs.gem.com/hemut",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/hemut",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "impossiblemetals-com",
+   "name": "Impossible Metals",
+   "domain": "impossiblemetals.com",
+   "careersUrl": "https://impossiblemetals.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://impossiblemetals.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "junction-bio",
+   "name": "Junction Bioscience",
+   "domain": "junction.bio",
+   "careersUrl": "https://www.ycombinator.com/companies/junction-bioscience/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "junction",
+     "total": 12,
+     "naJobs": 9,
+     "example": "https://jobs.ashbyhq.com/Junction/e1fc1b0c-7e17-467c-977b-947c509debb0"
+    }
+   ],
+   "liveNaJobsElsewhere": 9,
+   "liveAnyJobsElsewhere": 12
+  },
+  {
+   "slug": "labric-co",
+   "name": "Labric",
+   "domain": "labric.co",
+   "careersUrl": "https://ats.rippling.com/labric/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/labric/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "locke-inc",
+   "name": "Locke",
+   "domain": "locke.inc",
+   "careersUrl": "https://www.ycombinator.com/companies/locke/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/locke/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "luminatemed-com",
+   "name": "Luminate",
+   "domain": "luminatemed.com",
+   "careersUrl": "https://luminatemedical.bamboohr.com/careers",
+   "boards": [
+    {
+     "provider": "greenhouse",
+     "slug": "luminate",
+     "total": 5,
+     "naJobs": 5,
+     "example": "https://luminatedata.com/careers/?gh_jid=4760132005"
+    }
+   ],
+   "liveNaJobsElsewhere": 5,
+   "liveAnyJobsElsewhere": 5
+  },
+  {
+   "slug": "mindstate-design",
+   "name": "Mindstate Design Labs",
+   "domain": "mindstate.design",
+   "careersUrl": "https://ats.rippling.com/mindstate-design-labs/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/mindstate-design-labs/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "mosaic-inc",
+   "name": "Mosaic",
+   "domain": "mosaic.inc",
+   "careersUrl": "https://www.ycombinator.com/companies/mosaic-inc/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "mosaic",
+     "total": 5,
+     "naJobs": 5,
+     "example": "https://jobs.ashbyhq.com/mosaic/49f2511d-4835-4d18-813f-e8dec4cdd7da"
+    }
+   ],
+   "liveNaJobsElsewhere": 5,
+   "liveAnyJobsElsewhere": 5
+  },
+  {
+   "slug": "nimblerx-com",
+   "name": "NimbleRx",
+   "domain": "nimblerx.com",
+   "careersUrl": "https://ats.rippling.com/swoopishiring/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/swoopishiring/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "pally-com",
+   "name": "Pally",
+   "domain": "pally.com",
+   "careersUrl": "https://jobs.gem.com/pally",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/pally",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "tryperdiem-com",
+   "name": "Per Diem",
+   "domain": "tryperdiem.com",
+   "careersUrl": "https://www.ycombinator.com/companies/per-diem/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/per-diem/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "prembly-com",
+   "name": "Prembly (formerly Identitypass)",
+   "domain": "prembly.com",
+   "careersUrl": "https://www.ycombinator.com/companies/prembly/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/prembly/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "raptormaps-com",
+   "name": "Raptor Maps",
+   "domain": "raptormaps.com",
+   "careersUrl": "https://ats.rippling.com/raptor-maps-inc/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/raptor-maps-inc/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "rinsed-com",
+   "name": "Rinsed",
+   "domain": "rinsed.com",
+   "careersUrl": "https://jobs.gem.com/rinsed",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/rinsed",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "risely-ai",
+   "name": "Risely AI",
+   "domain": "risely.ai",
+   "careersUrl": "https://jobs.gem.com/risely-ai",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/risely-ai",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "riverbank-sh",
+   "name": "Riverbank",
+   "domain": "riverbank.sh",
+   "careersUrl": "https://riverbank.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://riverbank.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "rootly-com",
+   "name": "Rootly",
+   "domain": "rootly.com",
+   "careersUrl": "https://jobs.gem.com/rootly",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/rootly",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "scentbird-com",
+   "name": "Scentbird",
+   "domain": "scentbird.com",
+   "careersUrl": "https://ats.rippling.com/scentbird/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/scentbird/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "scribd-com",
+   "name": "Scribd",
+   "domain": "scribd.com",
+   "careersUrl": "https://scribd.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://scribd.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "shifthealth-io",
+   "name": "Shift Health",
+   "domain": "shifthealth.io",
+   "careersUrl": "https://shifthealth.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://shifthealth.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "solugen-com",
+   "name": "Solugen",
+   "domain": "solugen.com",
+   "careersUrl": "https://solugen.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://solugen.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "stacksync-com",
+   "name": "Stacksync",
+   "domain": "stacksync.com",
+   "careersUrl": "https://www.ycombinator.com/companies/stacksync/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/stacksync/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "surge-app",
+   "name": "Surge",
+   "domain": "surge.app",
+   "careersUrl": "https://surge.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://surge.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "trytrata-com",
+   "name": "Trata",
+   "domain": "trytrata.com",
+   "careersUrl": "https://www.ycombinator.com/companies/trata/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.ycombinator.com/companies/trata/jobs",
+    "mentionsJobs": true
+   }
+  },
+  {
+   "slug": "unlayer-com",
+   "name": "Unlayer",
+   "domain": "unlayer.com",
+   "careersUrl": "https://unlayer.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://unlayer.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "windmill-dev",
+   "name": "Windmill",
+   "domain": "windmill.dev",
+   "careersUrl": "https://windmill.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://windmill.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "zeloscloud-io",
+   "name": "Zelos Cloud",
+   "domain": "zeloscloud.io",
+   "careersUrl": "https://jobs.gem.com/zeloscloud",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 503,
+    "finalUrl": "https://jobs.gem.com/zeloscloud",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "zendar-io",
+   "name": "Zendar",
+   "domain": "zendar.io",
+   "careersUrl": "https://zendar.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://zendar.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "atlasgrid-ai",
+   "name": "AtlasGrid",
+   "domain": "atlasgrid.ai",
+   "careersUrl": "https://ats.rippling.com/atlasgrid/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/atlasgrid/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "flow-space",
+   "name": "Flowspace",
+   "domain": "flow.space",
+   "careersUrl": "https://ats.rippling.com/flowspace/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/flowspace/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "paragon-ai",
+   "name": "Paragon AI",
+   "domain": "paragon.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/paragon-ai/jobs",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "paragon",
+     "total": 1,
+     "naJobs": 1,
+     "example": "https://jobs.ashbyhq.com/Paragon/a2a3f73c-9672-435f-aa7f-0f9c3aa0275a"
+    }
+   ],
+   "liveNaJobsElsewhere": 1,
+   "liveAnyJobsElsewhere": 1
+  },
+  {
+   "slug": "axiom-ai",
+   "name": "Axiom.ai",
+   "domain": "axiom.ai",
+   "careersUrl": "https://www.ycombinator.com/companies/axiom-ai/jobs",
+   "boards": [
+    {
+     "provider": "greenhouse",
+     "slug": "axiom",
+     "total": 18,
+     "naJobs": 14,
+     "example": "https://www.axiomlaw.com/careers/headquarters/available-positions?job=8972718002&gh_jid=8972718002"
+    }
+   ],
+   "liveNaJobsElsewhere": 14,
+   "liveAnyJobsElsewhere": 18
+  },
+  {
+   "slug": "manara-tech",
+   "name": "Manara",
+   "domain": "manara.tech",
+   "careersUrl": "https://manara.breezy.hr/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://manara.breezy.hr/",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "fieldguide-io",
+   "name": "Fieldguide",
+   "domain": "fieldguide.io",
+   "careersUrl": "https://fieldguide.io/",
+   "boards": [
+    {
+     "provider": "ashby",
+     "slug": "fieldguide",
+     "total": 30,
+     "naJobs": 25,
+     "example": "https://jobs.ashbyhq.com/fieldguide/3c1ea33b-a901-44c1-8176-a7a48b90d2de"
+    }
+   ],
+   "liveNaJobsElsewhere": 25,
+   "liveAnyJobsElsewhere": 30
+  },
+  {
+   "slug": "specificbiologics-com",
+   "name": "SPECIFIC BIOLOGICS INC",
+   "domain": "specificbiologics.com",
+   "careersUrl": "https://specificbiologics.bamboohr.com/careers",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://specificbiologics.bamboohr.com/careers",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "synmax-com",
+   "name": "SynMax, Inc.",
+   "domain": "synmax.com",
+   "careersUrl": "https://ats.rippling.com/synmax-inc/jobs",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 403,
+    "finalUrl": "https://ats.rippling.com/synmax-inc/jobs",
+    "mentionsJobs": false
+   }
+  },
+  {
+   "slug": "wordware-ai",
+   "name": "Wordware",
+   "domain": "wordware.ai",
+   "careersUrl": "https://wordware.ai/",
+   "boards": [],
+   "liveNaJobsElsewhere": 0,
+   "liveAnyJobsElsewhere": 0,
+   "careersPage": {
+    "status": 200,
+    "finalUrl": "https://www.wordware.ai/",
+    "mentionsJobs": false
+   }
+  }
+ ]
+}
