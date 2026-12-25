@@ -67,11 +67,17 @@ jobs:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           WRITE: ${{ github.event_name == 'schedule' && 'on' || inputs.write }}
+          # Size rule for "large" (0 = off); Logani decides when big private startups come in.
+          BOARD_INDEX_LARGE_JOBS: ${{ vars.BOARD_INDEX_LARGE_JOBS }}
+          BOARD_INDEX_LARGE_EMPLOYEES: ${{ vars.BOARD_INDEX_LARGE_EMPLOYEES }}
+          # "jobs" = most US/Canada jobs first; anything else = random.
+          ORDER: ${{ vars.BOARD_IMPORT_ORDER || 'random' }}
         run: |
           set -o pipefail
           mode="--dry-run"
           [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
-          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random \
+          order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order \
             --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
             --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '14000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt

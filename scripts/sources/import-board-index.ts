@@ -14,7 +14,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, type BoardClass } from "../../lib/board-index";
+import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, sizeLimitsFromEnv, type BoardClass } from "../../lib/board-index";
+const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
@@ -81,7 +82,10 @@ async function boardKeys(path: string): Promise<string[]> {
     if (website && website !== "none") listedWebsites.set(`${cells[at("provider")]}:${cells[at("board")]}`.toLowerCase(), { website, from: cells[at("website_from")] || "" });
   }
   const kept = args.includes("--recent") ? rows.filter((cells) => Number(cells[at("us_ca_new_7d")]) > 0) : rows;
-  kept.sort((a, b) => (b[at("newest_posted")] || "").localeCompare(a[at("newest_posted")] || ""));
+  // --by-jobs: most US/Canada jobs first, so each daily batch adds the most
+  // jobs for job seekers (the recall test, 25 Dec 2026, missed big boards).
+  if (args.includes("--by-jobs")) kept.sort((a, b) => Number(b[at("us_ca_jobs")]) - Number(a[at("us_ca_jobs")]));
+  else kept.sort((a, b) => (b[at("newest_posted")] || "").localeCompare(a[at("newest_posted")] || ""));
   return kept.map((cells) => `${cells[at("provider")]}:${cells[at("board")]}`);
 }
 
@@ -203,7 +207,7 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain) });
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain) }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
 }
@@ -215,7 +219,7 @@ const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, 
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
   if (!fact) continue;
-  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees });
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees }, sizeLimits);
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
 }

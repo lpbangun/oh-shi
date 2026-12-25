@@ -58,7 +58,22 @@ const GOV_EDU_TLD = /\.(?:gov|edu|mil|org|k12\.[a-z]{2}\.us)$/i;
 const GOV_EDU_NAME = /\b(?:county|city of|state of|department|university|college|school|academy|hospital|health system|medical center|clinic|church|ministr(?:y|ies)|foundation|association|society|institute|museum|library|council|authority|district|nonprofit|non-profit)\b/i;
 const AGENCY_NAME = /\b(?:staffing|recruit(?:ing|ment|ers)?|talent (?:partners|solutions|group)|search partners|executive search|placement|employment agency|temp(?:orary)? (?:services|staffing)|outsourcing|consulting|consultants|advisors|advisory|companies|management|agency|workforce|investments?|capital|ventures|vc|growth partners|money transfer|bank|banking|credit union|insurance|llp|law (?:firm|group|offices?)|attorneys|accounting|cpas?|marketing agency|acceleration partners|roofing|solar installers?)\b/i;
 
-export function classifyBoard(facts: BoardFacts): BoardClass {
+/**
+ * Size limits for "large". Logani (23 Dec 2026): later-stage private startups
+ * are fine, so the size rule is a setting: 0 turns a limit off. A parent
+ * company still means "large" (owned by a bigger company).
+ */
+export type SizeLimits = { maxJobs: number; maxEmployees: number };
+export const DEFAULT_SIZE_LIMITS: SizeLimits = { maxJobs: LARGE_COMPANY_JOBS, maxEmployees: LARGE_COMPANY_EMPLOYEES };
+export function sizeLimitsFromEnv(env: Record<string, string | undefined>): SizeLimits {
+  const read = (value: string | undefined, fallback: number) => {
+    const number = Number(value);
+    return value !== undefined && value !== "" && Number.isFinite(number) && number >= 0 ? number : fallback;
+  };
+  return { maxJobs: read(env.BOARD_INDEX_LARGE_JOBS, LARGE_COMPANY_JOBS), maxEmployees: read(env.BOARD_INDEX_LARGE_EMPLOYEES, LARGE_COMPANY_EMPLOYEES) };
+}
+
+export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SIZE_LIMITS): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
   if (!facts.domain) return "no_website";
   if (facts.knownStartup) return "startup";
@@ -66,8 +81,9 @@ export function classifyBoard(facts: BoardFacts): BoardClass {
   if (GOV_EDU_TLD.test(facts.domain) || GOV_EDU_NAME.test(facts.name)) return "gov_edu_health_nonprofit";
   if (AGENCY_NAME.test(facts.name)) return "agency";
   if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
-  if (facts.hasParent || (facts.employees || 0) > LARGE_COMPANY_EMPLOYEES) return "large";
-  if (facts.northAmericaJobs > LARGE_COMPANY_JOBS) return "large";
+  if (facts.hasParent) return "large";
+  if (limits.maxEmployees > 0 && (facts.employees || 0) > limits.maxEmployees) return "large";
+  if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
   if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && !STARTUP_TLD.test(facts.domain)) return "needs_evidence";
   return "startup";
 }
