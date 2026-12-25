@@ -5,16 +5,13 @@ name: Site pictures
 # checks that the home page really shows them.
 on:
   schedule:
-    - cron: "40 17 * * *"
+    # Four times a day, because GitHub sometimes skips a scheduled run. A run with nothing to do takes a minute.
+    - cron: "40 5,11,17,23 * * *"
+  # Starts by itself when a new version of the job reaches main.
+  push:
+    branches: [main]
+    paths: ["scripts/site-shots/**", ".github/workflows/site-shots.yml"]
   workflow_dispatch:
-    inputs:
-      limit:
-        description: "How many companies at most"
-        default: "40"
-      dry_run:
-        description: "Take the pictures, store nothing"
-        type: boolean
-        default: false
 
   # A change of the job is tried on a few sites, and stores nothing.
   pull_request:
@@ -30,7 +27,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
     steps:
@@ -53,8 +50,6 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-          SHOTS_LIMIT: ${{ inputs.limit || '40' }}
-          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
         if: always() && github.event_name != 'pull_request'
