@@ -1,0 +1,1029 @@
+{
+ "mode": "recall",
+ "at": "2026-12-25T03:06:25.814747+00:00",
+ "companiesCounted": 30,
+ "pooledRecall": 0.139,
+ "naJobs": 4463,
+ "onSite": 620,
+ "meanCompanyRecall": 0.299,
+ "companiesWithZeroOnSite": 21,
+ "classifierNote": "US/CA judged by a location-string heuristic (classify_loc) on the board's own location fields.",
+ "rows": [
+  {
+   "rank": 1,
+   "name": "Ramp",
+   "provider": "ashby",
+   "slug": "ramp",
+   "boardTotal": 178,
+   "naJobs": 164,
+   "status": "counted",
+   "onSite": 164,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_ramp"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 2,
+   "name": "Vanta",
+   "provider": "ashby",
+   "slug": "vanta",
+   "boardTotal": 37,
+   "naJobs": 15,
+   "status": "counted",
+   "onSite": 15,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_vanta"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 3,
+   "name": "Linear",
+   "provider": "ashby",
+   "slug": "linear",
+   "boardTotal": 30,
+   "naJobs": 16,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Senior / Staff Fullstack Engineer",
+     "url": "https://jobs.ashbyhq.com/linear/cd5ae036-0223-427a-b038-ba16ef9dcb32",
+     "location": "North America"
+    },
+    {
+     "title": "Senior / Staff Product Engineer",
+     "url": "https://jobs.ashbyhq.com/linear/12f8f208-0b9c-4569-bb3d-41c8a197029e",
+     "location": "North America"
+    },
+    {
+     "title": "Product Engineer",
+     "url": "https://jobs.ashbyhq.com/linear/0c7c2e26-0a98-42cf-a47c-9a3999fb513b",
+     "location": "North America"
+    },
+    {
+     "title": "Product Manager",
+     "url": "https://jobs.ashbyhq.com/linear/b7669c4b-eeca-421d-ba9a-d90203f6fcb2",
+     "location": "North America"
+    },
+    {
+     "title": "Product Support Specialist, Pacific/Mountain Time",
+     "url": "https://jobs.ashbyhq.com/linear/d062065e-05bb-42ce-a430-ec205695cc2e",
+     "location": "North America"
+    }
+   ]
+  },
+  {
+   "rank": 4,
+   "name": "Retool",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 5,
+   "name": "Clay",
+   "provider": "ashby",
+   "slug": "claylabs",
+   "boardTotal": 54,
+   "naJobs": 50,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Growth Strategist, Enterprise (Deployment Strategist)",
+     "url": "https://jobs.ashbyhq.com/claylabs/c605042d-1bd4-4e0d-aa82-d92a2abecb59",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Product Design",
+     "url": "https://jobs.ashbyhq.com/claylabs/67a53448-184d-48e4-a040-d17fc7f59b37",
+     "location": "New York"
+    },
+    {
+     "title": "Engineering Manager",
+     "url": "https://jobs.ashbyhq.com/claylabs/2eba1b88-d3d2-4c80-a506-b367d85110bd",
+     "location": "New York"
+    },
+    {
+     "title": "GTM Engineer - Systems and Infrastructure",
+     "url": "https://jobs.ashbyhq.com/claylabs/6b17834a-f98b-47e7-a87a-303a705b6618",
+     "location": "New York"
+    },
+    {
+     "title": "Solutions Engineer",
+     "url": "https://jobs.ashbyhq.com/claylabs/232ab8c1-36d7-4114-91c1-0f9c9e4064bc",
+     "location": "New York"
+    }
+   ]
+  },
+  {
+   "rank": 6,
+   "name": "Glean",
+   "provider": "greenhouse",
+   "slug": "gleanwork",
+   "boardTotal": 111,
+   "naJobs": 93,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "AI Engineer - Data and Evals",
+     "url": "https://job-boards.greenhouse.io/gleanwork/jobs/4746908005",
+     "location": "San Francisco Bay Area"
+    },
+    {
+     "title": "AI Engineer - Quality and Post-Training",
+     "url": "https://job-boards.greenhouse.io/gleanwork/jobs/4746915005",
+     "location": "San Francisco Bay Area"
+    },
+    {
+     "title": "Application Security Engineer",
+     "url": "https://job-boards.greenhouse.io/gleanwork/jobs/4728513005",
+     "location": "Remote - US"
+    },
+    {
+     "title": "Commercial Sales Manager, West",
+     "url": "https://job-boards.greenhouse.io/gleanwork/jobs/4753534005",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "Designated Technical Support Engineer",
+     "url": "https://job-boards.greenhouse.io/gleanwork/jobs/4734005005",
+     "location": "Mountain View, CA; San Francisco, CA"
+    }
+   ]
+  },
+  {
+   "rank": 7,
+   "name": "Cohere (CA)",
+   "provider": "ashby",
+   "slug": "cohere",
+   "boardTotal": 141,
+   "naJobs": 95,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Member of Technical Staff, Modeling",
+     "url": "https://jobs.ashbyhq.com/cohere/3136a5a5-06fd-4c82-8b72-a43467e6b128",
+     "location": "London"
+    },
+    {
+     "title": "Member of Technical Staff, Multimodal AI",
+     "url": "https://jobs.ashbyhq.com/cohere/443368a3-6276-4b90-9671-27fed40fd6d2",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Data Annotation Specialist - German Writer/Translator",
+     "url": "https://jobs.ashbyhq.com/cohere/acec6038-117b-400b-92e3-0745fbb4cf53",
+     "location": "Canada"
+    },
+    {
+     "title": "Member of Technical Staff, Training Performance Engineer",
+     "url": "https://jobs.ashbyhq.com/cohere/d42f5fd4-1ffc-45b9-957c-f09862db6af6",
+     "location": "London"
+    },
+    {
+     "title": "Member of Technical Staff, Training Infra Engineer",
+     "url": "https://jobs.ashbyhq.com/cohere/a13207e7-dc82-473f-8ca4-e832452fe8c3",
+     "location": "Paris"
+    }
+   ]
+  },
+  {
+   "rank": 8,
+   "name": "Wealthsimple (CA)",
+   "provider": "ashby",
+   "slug": "wealthsimple",
+   "boardTotal": 26,
+   "naJobs": 26,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Agent(e), Op\u00e9rations de l'exp\u00e9rience client \u2013 T\u00e9l\u00e9travail (CDD)",
+     "url": "https://jobs.ashbyhq.com/wealthsimple/f4b08544-3e5f-4281-a26f-f536e58abd2b",
+     "location": "Remote (Canada)"
+    },
+    {
+     "title": "Agent, Client Experience - Toronto, ON - Hybrid (Fixed Term Contract)",
+     "url": "https://jobs.ashbyhq.com/wealthsimple/5e349498-4914-47ca-83f8-2a868c05e7a5",
+     "location": "Remote (Canada)"
+    },
+    {
+     "title": "Future Opportunities - North Star: Calling all Canadians Abroad",
+     "url": "https://jobs.ashbyhq.com/wealthsimple/93453282-d95c-42a3-87e4-b13df7d9ec03",
+     "location": "Remote (Canada)"
+    },
+    {
+     "title": "Staff/Senior Product Designer, Growth",
+     "url": "https://jobs.ashbyhq.com/wealthsimple/70c7af08-e836-4719-8d11-3d64ce125bab",
+     "location": "Remote (US)"
+    },
+    {
+     "title": "Staff Software Engineer, ML Platform",
+     "url": "https://jobs.ashbyhq.com/wealthsimple/c51f3ae9-5861-44e7-ab04-264a135910a1",
+     "location": "Remote (Canada)"
+    }
+   ]
+  },
+  {
+   "rank": 9,
+   "name": "Faire",
+   "provider": "greenhouse",
+   "slug": "faire",
+   "boardTotal": 69,
+   "naJobs": 68,
+   "status": "counted",
+   "onSite": 68,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_1263tvt"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 10,
+   "name": "Anduril",
+   "provider": "greenhouse",
+   "slug": "andurilindustries",
+   "boardTotal": 2649,
+   "naJobs": 2572,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "2027 Brand Marketing Intern",
+     "url": "https://boards.greenhouse.io/andurilindustries/jobs/5261731007?gh_jid=5261731007",
+     "location": "Costa Mesa, California, United States"
+    },
+    {
+     "title": "2027 Business Operations Engineer Intern",
+     "url": "https://boards.greenhouse.io/andurilindustries/jobs/5271672007?gh_jid=5271672007",
+     "location": "Ashville, Ohio, United States; Costa Mesa, California, United States"
+    },
+    {
+     "title": "2027 Business Operations Intern - Connected Warfare",
+     "url": "https://boards.greenhouse.io/andurilindustries/jobs/5271826007?gh_jid=5271826007",
+     "location": "Costa Mesa, California, United States; Seattle, Washington, United States; Washington, District of Columbia, United States"
+    },
+    {
+     "title": "2027 Business Systems Engineer Intern",
+     "url": "https://boards.greenhouse.io/andurilindustries/jobs/5300647007?gh_jid=5300647007",
+     "location": "Costa Mesa, California, United States"
+    },
+    {
+     "title": "2027 Business Systems Engineer Intern - AES",
+     "url": "https://boards.greenhouse.io/andurilindustries/jobs/5275848007?gh_jid=5275848007",
+     "location": "Costa Mesa, California, United States"
+    }
+   ]
+  },
+  {
+   "rank": 11,
+   "name": "Figure AI",
+   "provider": "greenhouse",
+   "slug": "figureai",
+   "boardTotal": 116,
+   "naJobs": 106,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "AI Electrical Engineer",
+     "url": "https://job-boards.greenhouse.io/figureai/jobs/4736906006",
+     "location": "San Jose, CA"
+    },
+    {
+     "title": "Business Development, Manager",
+     "url": "https://job-boards.greenhouse.io/figureai/jobs/4732386006",
+     "location": "San Jose, CA"
+    },
+    {
+     "title": "CNC Machinist",
+     "url": "https://job-boards.greenhouse.io/figureai/jobs/4734056006",
+     "location": "San Jose, CA"
+    },
+    {
+     "title": "Commercial Deployment Associate",
+     "url": "https://job-boards.greenhouse.io/figureai/jobs/4735863006",
+     "location": "San Jose, CA"
+    },
+    {
+     "title": "Commercial Operations Associate",
+     "url": "https://job-boards.greenhouse.io/figureai/jobs/4719239006",
+     "location": "San Jose, CA"
+    }
+   ]
+  },
+  {
+   "rank": 12,
+   "name": "Perplexity",
+   "provider": "ashby",
+   "slug": "perplexity",
+   "boardTotal": 152,
+   "naJobs": 129,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Product Marketing Manager, Partnerships",
+     "url": "https://jobs.ashbyhq.com/Perplexity/d5bc2302-202f-4596-9c4d-8720d1e79064",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Member of Technical Staff (Software Engineer, Monetization)",
+     "url": "https://jobs.ashbyhq.com/Perplexity/043d6a58-87a1-4e3c-bf47-4dc351b94cf4",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Associate Product Marketing Manager",
+     "url": "https://jobs.ashbyhq.com/Perplexity/08f1a218-bdff-4cdd-aefe-0d55529b1ece",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Member of Technical Staff (Software Engineer, Cybersecurity Products)",
+     "url": "https://jobs.ashbyhq.com/Perplexity/b23d83e3-add8-48ea-b16e-65a956d1192c",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Member of Technical Staff (AI Inference Engineer)",
+     "url": "https://jobs.ashbyhq.com/Perplexity/8a976851-9bef-4b07-8d36-567fa9540aef",
+     "location": "San Francisco"
+    }
+   ]
+  },
+  {
+   "rank": 13,
+   "name": "Anysphere (Cursor)",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 14,
+   "name": "Decagon",
+   "provider": "ashby",
+   "slug": "decagon",
+   "boardTotal": 87,
+   "naJobs": 74,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Enterprise Account Executive ",
+     "url": "https://jobs.ashbyhq.com/decagon/67c794bd-e423-44b2-8b80-d7b759994cde",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Director of Sales, Enterprise",
+     "url": "https://jobs.ashbyhq.com/decagon/ca69cd40-646d-44a8-a052-6f40294b123b",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Senior Research Engineer",
+     "url": "https://jobs.ashbyhq.com/decagon/c1ac7d78-028b-451e-a10a-48c3c11308ea",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Engineering Manager, Agent Orchestration",
+     "url": "https://jobs.ashbyhq.com/decagon/b295b323-3d01-4126-94c1-9fc7489ebdf0",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Strategic Account Director - West",
+     "url": "https://jobs.ashbyhq.com/decagon/f42e38fc-aa61-44c2-8e04-3e6d0ae5a7a3",
+     "location": "Remote"
+    }
+   ]
+  },
+  {
+   "rank": 15,
+   "name": "Sierra",
+   "provider": "ashby",
+   "slug": "sierra",
+   "boardTotal": 195,
+   "naJobs": 123,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Enterprise Sales Engineer",
+     "url": "https://jobs.ashbyhq.com/Sierra/8152eaf6-012b-4154-95e2-7d6c52faba93",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "High Growth Enterprise Account Executive",
+     "url": "https://jobs.ashbyhq.com/Sierra/8da2071d-5e2f-43da-9bb1-2c7b30c078af",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "Enterprise Sales Director - Majors",
+     "url": "https://jobs.ashbyhq.com/Sierra/41e66706-b647-4ab1-8c7f-8f2975babba7",
+     "location": "US - Remote"
+    },
+    {
+     "title": "Software Engineer, Platform",
+     "url": "https://jobs.ashbyhq.com/Sierra/d77487f9-bab3-44c6-be18-744e7125c8b3",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "Product Designer",
+     "url": "https://jobs.ashbyhq.com/Sierra/ba780c1d-ebd7-45b8-8c99-12666af5bfa3",
+     "location": "San Francisco, CA"
+    }
+   ]
+  },
+  {
+   "rank": 16,
+   "name": "Hebbia",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 17,
+   "name": "Abridge",
+   "provider": "ashby",
+   "slug": "abridge",
+   "boardTotal": 37,
+   "naJobs": 37,
+   "status": "counted",
+   "onSite": 37,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_abridge"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 18,
+   "name": "Hightouch",
+   "provider": "ashby",
+   "slug": "hightouch",
+   "boardTotal": 1,
+   "naJobs": 1,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Backend Engineer, Platform",
+     "url": "https://jobs.ashbyhq.com/hightouch/7f302222-2e06-4e37-8766-87b3bf6068e6",
+     "location": "San Francisco"
+    }
+   ]
+  },
+  {
+   "rank": 19,
+   "name": "Vercel",
+   "provider": "greenhouse",
+   "slug": "vercel",
+   "boardTotal": 81,
+   "naJobs": 65,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Account Executive, Startups, Activations",
+     "url": "https://job-boards.greenhouse.io/vercel/jobs/6298893004",
+     "location": "Hybrid - San Francisco"
+    },
+    {
+     "title": "Account Executive, Startups, Greenfield",
+     "url": "https://job-boards.greenhouse.io/vercel/jobs/5624231004",
+     "location": "Hybrid - San Francisco, New York City, Austin"
+    },
+    {
+     "title": "Account Executive, Startups, Install Base",
+     "url": "https://job-boards.greenhouse.io/vercel/jobs/5789770004",
+     "location": "Hybrid - San Francisco, New York City, Austin"
+    },
+    {
+     "title": "Business Development Representative, Majors",
+     "url": "https://job-boards.greenhouse.io/vercel/jobs/5039945004",
+     "location": "Hybrid - San Francisco, New York City, Austin"
+    },
+    {
+     "title": "Commercial Account Executive, Greenfield ",
+     "url": "https://job-boards.greenhouse.io/vercel/jobs/5042166004",
+     "location": "Hybrid - San Francisco, New York City, Austin"
+    }
+   ]
+  },
+  {
+   "rank": 20,
+   "name": "Writer",
+   "provider": "ashby",
+   "slug": "writer",
+   "boardTotal": 46,
+   "naJobs": 32,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Staff security engineer, application security",
+     "url": "https://jobs.ashbyhq.com/WRITER/e523bb66-545f-4357-89f6-4b8b3f7033db",
+     "location": "New York City, NY"
+    },
+    {
+     "title": "AI transformation lead (Central)",
+     "url": "https://jobs.ashbyhq.com/WRITER/bb04804e-6332-4a89-8651-b962ca529fd7",
+     "location": "Chicago, IL"
+    },
+    {
+     "title": "Security engineer, detection and response",
+     "url": "https://jobs.ashbyhq.com/WRITER/e5997d72-0cd0-4981-b161-6c2e3a5f4c5b",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "Product marketing lead",
+     "url": "https://jobs.ashbyhq.com/WRITER/9d175c27-ff49-45e4-98f6-832bbb3fe8fb",
+     "location": "San Francisco, CA"
+    },
+    {
+     "title": "Infrastructure engineer",
+     "url": "https://jobs.ashbyhq.com/WRITER/770c58f3-7391-41cd-b992-be5a7311b1b2",
+     "location": "New York City, NY"
+    }
+   ]
+  },
+  {
+   "rank": 21,
+   "name": "Runway",
+   "provider": "ashby",
+   "slug": "runway",
+   "boardTotal": 3,
+   "naJobs": 3,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "\u2699\ufe0f Senior/Staff Platform Engineer",
+     "url": "https://jobs.ashbyhq.com/Runway/950876a1-709e-49b7-93f3-6e130efdf6fa",
+     "location": "North America"
+    },
+    {
+     "title": "\u2699\ufe0f Senior/Staff Product Engineer",
+     "url": "https://jobs.ashbyhq.com/Runway/6dc52fd2-0ec0-4d93-9c67-23ebe95c2c4b",
+     "location": "North America"
+    },
+    {
+     "title": "\u2699\ufe0f Engineering Manager",
+     "url": "https://jobs.ashbyhq.com/Runway/e22fd0c9-06f5-4b27-9157-f3d8bac5b80a",
+     "location": "North America"
+    }
+   ]
+  },
+  {
+   "rank": 22,
+   "name": "Persona",
+   "provider": "ashby",
+   "slug": "persona",
+   "boardTotal": 9,
+   "naJobs": 9,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Associate Commercial Counsel ",
+     "url": "https://jobs.ashbyhq.com/persona/8c7918f2-cc3e-4bd6-8dd6-0f57d2ffb670",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Research Scientist",
+     "url": "https://jobs.ashbyhq.com/persona/6069ae62-74ea-4d48-8832-2863dbc27805",
+     "location": "San Francisco"
+    },
+    {
+     "title": " Privacy Counsel ",
+     "url": "https://jobs.ashbyhq.com/persona/8e193862-bf74-41b0-896b-bc913df43793",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Solutions Engineer",
+     "url": "https://jobs.ashbyhq.com/persona/d1c19a46-645e-4bff-aa31-f81d8a27cc51",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Account Executive",
+     "url": "https://jobs.ashbyhq.com/persona/4d690536-e287-4f35-95c6-92d558f667bd",
+     "location": "San Francisco"
+    }
+   ]
+  },
+  {
+   "rank": 23,
+   "name": "Benchling",
+   "provider": "ashby",
+   "slug": "benchling",
+   "boardTotal": 56,
+   "naJobs": 45,
+   "status": "counted",
+   "onSite": 45,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_19bl1pa"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 24,
+   "name": "Ironclad",
+   "provider": "ashby",
+   "slug": "ironcladhq",
+   "boardTotal": 27,
+   "naJobs": 22,
+   "status": "counted",
+   "onSite": 22,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_1sb96pn"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 25,
+   "name": "Replit",
+   "provider": "ashby",
+   "slug": "replit",
+   "boardTotal": 31,
+   "naJobs": 26,
+   "status": "counted",
+   "onSite": 26,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_j048vi"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 26,
+   "name": "Modal",
+   "provider": "ashby",
+   "slug": "modal",
+   "boardTotal": 73,
+   "naJobs": 54,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Member of Technical Staff - Systems",
+     "url": "https://jobs.ashbyhq.com/modal/9b33ebe7-e829-4f03-97ba-5c94dbd7daf6",
+     "location": "New York"
+    },
+    {
+     "title": "Forward Deployed Engineer - ML",
+     "url": "https://jobs.ashbyhq.com/modal/9fadb51f-ce11-41b1-84d5-470e66cc8ee9",
+     "location": "New York"
+    },
+    {
+     "title": "Business Operations Manager",
+     "url": "https://jobs.ashbyhq.com/modal/225b43d8-ef14-4082-b16e-005c74b42957",
+     "location": "New York"
+    },
+    {
+     "title": "Member of Technical Staff - ML Performance",
+     "url": "https://jobs.ashbyhq.com/modal/af17da5e-23ca-4802-854d-5f0546e1ed32",
+     "location": "New York"
+    },
+    {
+     "title": "Member of Technical Staff - SDK",
+     "url": "https://jobs.ashbyhq.com/modal/265d6127-dd34-433b-819a-1f935572c7d8",
+     "location": "San Francisco"
+    }
+   ]
+  },
+  {
+   "rank": 27,
+   "name": "Baseten",
+   "provider": "ashby",
+   "slug": "baseten",
+   "boardTotal": 118,
+   "naJobs": 113,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Software Engineer - Dedicated Inference",
+     "url": "https://jobs.ashbyhq.com/baseten/fc6e5f2e-eb2d-4a6c-8a51-8422e8662bde",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Account Executive - AI Native",
+     "url": "https://jobs.ashbyhq.com/baseten/df2f0ebb-a84a-45c2-bc74-dc9589fcc1ae",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Software Engineer - Forward Deployed Engineering",
+     "url": "https://jobs.ashbyhq.com/baseten/84c1801c-1a65-49fb-aaaa-beeafd530e7e",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Site Reliability Engineer",
+     "url": "https://jobs.ashbyhq.com/baseten/ff008b8e-b38d-4941-b24f-9a48c970e7fb",
+     "location": "San Francisco"
+    },
+    {
+     "title": "Field Marketing Manager",
+     "url": "https://jobs.ashbyhq.com/baseten/c6e86fec-9412-4d47-b23c-19da03003364",
+     "location": "New York"
+    }
+   ]
+  },
+  {
+   "rank": 28,
+   "name": "Temporal",
+   "provider": "ashby",
+   "slug": "temporal",
+   "boardTotal": 98,
+   "naJobs": 72,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Technical Executive Communications, Director",
+     "url": "https://jobs.ashbyhq.com/temporal/30600762-62fe-4ffb-9b6e-98f145329ea3",
+     "location": "San Francisco, California"
+    },
+    {
+     "title": "Staff Product Manager, Self-Hosted and Connected Temporal",
+     "url": "https://jobs.ashbyhq.com/temporal/01e59346-2cf2-4123-8df1-c8a486eced72",
+     "location": "United States (Remote)"
+    },
+    {
+     "title": "Staff Software Engineer, Open Source Server",
+     "url": "https://jobs.ashbyhq.com/temporal/f40a7b70-71c0-49f6-ba9f-1df2de9b46d9",
+     "location": "United States (Remote)"
+    },
+    {
+     "title": "Senior Software Engineer, Cloud Data Storage",
+     "url": "https://jobs.ashbyhq.com/temporal/2a2a29fa-3701-4f0d-a262-aeb8bc68e0c3",
+     "location": "United States (Remote)"
+    },
+    {
+     "title": "Senior Developer Success Engineer",
+     "url": "https://jobs.ashbyhq.com/temporal/a58b6b5f-204f-454d-9cd5-e8b2acc44b65",
+     "location": "United States (Remote)"
+    }
+   ]
+  },
+  {
+   "rank": 29,
+   "name": "Ada (CA)",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 30,
+   "name": "1Password (CA)",
+   "provider": "ashby",
+   "slug": "1password",
+   "boardTotal": 61,
+   "naJobs": 46,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Senior Manager, Technical Talent Acquisition",
+     "url": "https://jobs.ashbyhq.com/1password/3f2190c2-e843-43a9-9037-dc6c46e67912",
+     "location": "Remote (United States | Canada)"
+    },
+    {
+     "title": "Account Executive, Enterprise \u2014 Future Opportunities (San Francisco, Chicago, New York)",
+     "url": "https://jobs.ashbyhq.com/1password/d91e63b2-abb3-4722-a1ec-280e81604b0b",
+     "location": "United States"
+    },
+    {
+     "title": "Principal Engineer, Product Engineering",
+     "url": "https://jobs.ashbyhq.com/1password/42e39877-8c7c-4f18-9d42-336777df1de9",
+     "location": "Remote (United States | Canada)"
+    },
+    {
+     "title": "Business Development Representative ",
+     "url": "https://jobs.ashbyhq.com/1password/55dedff3-7af8-4fd4-aaf0-79680d77f150",
+     "location": "Austin, TX"
+    },
+    {
+     "title": "Senior Developer, Developer Ecosystems",
+     "url": "https://jobs.ashbyhq.com/1password/7cc29a43-a6ac-46f5-8cfd-c090f23b3289",
+     "location": "Remote (United States | Canada)"
+    }
+   ]
+  },
+  {
+   "rank": 31,
+   "name": "Shield AI",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 32,
+   "name": "Mercury",
+   "provider": "greenhouse",
+   "slug": "mercury",
+   "boardTotal": 54,
+   "naJobs": 54,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Art Director - Stories",
+     "url": "https://job-boards.greenhouse.io/mercury/jobs/6236836004",
+     "location": "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States"
+    },
+    {
+     "title": "Corporate Development Lead",
+     "url": "https://job-boards.greenhouse.io/mercury/jobs/6250477004",
+     "location": "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States"
+    },
+    {
+     "title": "Customer Support Specialist",
+     "url": "https://job-boards.greenhouse.io/mercury/jobs/6260698004",
+     "location": "San Francisco, CA, New York, NY, Portland, OR, or Remote within United States"
+    },
+    {
+     "title": "Data Science Manager - GTM",
+     "url": "https://job-boards.greenhouse.io/mercury/jobs/6291553004",
+     "location": "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States"
+    },
+    {
+     "title": "Emerging Talent & Onboarding Program Manager",
+     "url": "https://job-boards.greenhouse.io/mercury/jobs/6249882004",
+     "location": "San Francisco, CA"
+    }
+   ]
+  },
+  {
+   "rank": 33,
+   "name": "Notion",
+   "provider": "ashby",
+   "slug": "notion",
+   "boardTotal": 174,
+   "naJobs": 101,
+   "status": "counted",
+   "onSite": 0,
+   "recall": 0.0,
+   "siteCompanyIds": [],
+   "missingSample": [
+    {
+     "title": "Head of Global Security Assurance",
+     "url": "https://jobs.ashbyhq.com/notion/939da8ac-3f55-4e23-8b13-ed4867a8f4e0",
+     "location": "San Francisco, California"
+    },
+    {
+     "title": "Software Engineer, Developer Platform",
+     "url": "https://jobs.ashbyhq.com/notion/1fc309c8-da20-4ff2-84c7-8b863ece2b0a",
+     "location": "San Francisco, California"
+    },
+    {
+     "title": "Enterprise Business Development Representative",
+     "url": "https://jobs.ashbyhq.com/notion/9c657032-41df-4799-99e6-28c8da06d5cb",
+     "location": "New York, New York"
+    },
+    {
+     "title": "Business Development Representative, New York",
+     "url": "https://jobs.ashbyhq.com/notion/05e14247-17c4-4e98-9a13-53828a4e2f13",
+     "location": "New York, New York"
+    },
+    {
+     "title": "Enterprise Business Development Representative",
+     "url": "https://jobs.ashbyhq.com/notion/9a406802-a19e-4b0f-b1e5-340b3a7af6fd",
+     "location": "San Francisco, California"
+    }
+   ]
+  },
+  {
+   "rank": 34,
+   "name": "Supabase",
+   "provider": "ashby",
+   "slug": "supabase",
+   "boardTotal": 78,
+   "naJobs": 21,
+   "status": "counted",
+   "onSite": 21,
+   "recall": 1.0,
+   "siteCompanyIds": [
+    "company_2ceny0"
+   ],
+   "missingSample": []
+  },
+  {
+   "rank": 35,
+   "name": "Harvey",
+   "provider": "ashby",
+   "slug": "harvey",
+   "boardTotal": 329,
+   "naJobs": 231,
+   "status": "counted",
+   "onSite": 222,
+   "recall": 0.961,
+   "siteCompanyIds": [
+    "company_harvey"
+   ],
+   "missingSample": [
+    {
+     "title": "Legal Engineer, Mexico",
+     "url": "https://jobs.ashbyhq.com/harvey/f292e181-fc41-4e9b-b860-2893ea15da41",
+     "location": "Mexico"
+    },
+    {
+     "title": "Customer Success Manager, LATAM",
+     "url": "https://jobs.ashbyhq.com/harvey/a01c42fc-fdbf-46c7-a736-618240b3d25c",
+     "location": "Mexico"
+    },
+    {
+     "title": "Account Executive, Enterprise",
+     "url": "https://jobs.ashbyhq.com/harvey/594f114f-8389-4412-a2ae-d78b16abfa12",
+     "location": "Mexico"
+    },
+    {
+     "title": "Legal Engineer, Product Specialist",
+     "url": "https://jobs.ashbyhq.com/harvey/2807b46b-3ea5-43e2-94ea-4e6cdc6d4bb2",
+     "location": "Seoul"
+    },
+    {
+     "title": "Account Executive, Mid-Market - Mexico",
+     "url": "https://jobs.ashbyhq.com/harvey/37050642-ee74-457a-829c-ea7e77ec3cfc",
+     "location": "Mexico"
+    }
+   ]
+  },
+  {
+   "rank": 36,
+   "name": "Clio (CA)",
+   "status": "no_board_found"
+  },
+  {
+   "rank": 37,
+   "name": "Hex",
+   "provider": "ashby",
+   "slug": "hex",
+   "boardTotal": 40,
+   "naJobs": 40,
+   "status": "spare_not_used"
+  },
+  {
+   "rank": 38,
+   "name": "Plaid",
+   "provider": "ashby",
+   "slug": "plaid",
+   "boardTotal": 126,
+   "naJobs": 120,
+   "status": "spare_not_used"
+  },
+  {
+   "rank": 39,
+   "name": "Brex",
+   "provider": "greenhouse",
+   "slug": "brex",
+   "boardTotal": 283,
+   "naJobs": 277,
+   "status": "spare_not_used"
+  },
+  {
+   "rank": 40,
+   "name": "Rula",
+   "provider": "ashby",
+   "slug": "rula",
+   "boardTotal": 24,
+   "naJobs": 24,
+   "status": "spare_not_used"
+  }
+ ]
+}
