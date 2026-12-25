@@ -162,6 +162,22 @@ export function onMainTopic(stories: SearchHit[], companyName: string, siteWords
   return topic.filter((word) => siteWords.has(word)).length * 2 >= topic.length;
 }
 
+const NAME_ENDING = /^\s+(aerospace|bio|biosciences|computing|defense|energy|finance|health|healthcare|labs?|materials|medical|networks|pharma|power|robotics|security|space|systems|technologies|therapeutics)\b/i;
+
+/** The longer name that at least half of the stories use for this company: "Tacit" is "Tacit Labs". Null when they use the name as it is. */
+export function longerNameInStories(stories: SearchHit[], companyName: string) {
+  const { base } = distinctiveName(companyName);
+  const name = new RegExp(`\\b${base.map(escape).join("[\\s.-]+")}\\b`, "i");
+  const titles = stories.map((story) => name.exec(story.title)).filter((match): match is RegExpExecArray => Boolean(match));
+  const counts = new Map<string, number>();
+  for (const match of titles) {
+    const ending = NAME_ENDING.exec(match.input.slice(match.index + match[0].length))?.[1].toLowerCase();
+    if (ending) counts.set(ending, (counts.get(ending) || 0) + 1);
+  }
+  const [ending, count] = [...counts].sort((a, b) => b[1] - a[1])[0] || ["", 0];
+  return base.length && count >= 3 && count * 2 >= titles.length ? `${base.join(" ")} ${ending}` : null;
+}
+
 export type SiteFacts = { domain: string; html: string; text: string; from: SiteCandidate["from"] };
 
 /** The whole name ("trunk technologies"), not only its short form ("trunk"), appears in the text. */
@@ -210,6 +226,9 @@ export function siteProofs(raise: RaiseFacts, site: SiteFacts, stories: SearchHi
   if (whole && base.length >= 2 && base.join("").length >= 10 && !isShortOrCommonName(raise.companyName)) proofs.push("unusual_name");
   if (label === base.join("")) proofs.push("exact_domain");
   if (raise.sourceKind !== "form_d" && raise.storedDomain && registrableDomain(raise.storedDomain) === site.domain) proofs.push("stored_on_raise");
+  // The stories say "Tacit Labs" and this site only says "Tacit": the name and an older guess prove nothing.
+  const longer = longerNameInStories(stories, raise.companyName);
+  if (longer && !label.includes(longer.replace(/ /g, "")) && !` ${site.text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `.includes(` ${longer} `)) return proofs.filter((proof) => STRONG.has(proof));
   return proofs;
 }
 

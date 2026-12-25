@@ -218,3 +218,14 @@ test("a news site, a database or a domain for sale is not the website of a raise
   assert.equal(isParkedPage("<title>Bean.com</title><p>Payment goes through a licensed third-party escrow service. Funds are released after the domain is in your registrar account.</p>"), true);
   assert.equal(isParkedPage("<title>Escrow for homes</title><p>We hold money in escrow until the sale closes.</p>"), false);
 });
+
+test("a site with the short name is not the company that the stories call by a longer name", () => {
+  const tacit = raise({ companyName: "Tacit", sourceKind: "news", roundType: "series_a", amountUsd: 48_000_000, storedDomain: "tacit.ai", contact: null });
+  const story = (title: string, site: string) => ({ title, url: `https://${site}/news/raise`, snippet: "" });
+  const stories = [story("Tacit Labs raises $48M to build AI evaluations for drug research", "a.com"), story("Tacit Labs Raises $48M Series A", "b.com"), story("Tacit Labs raises $48M Series A led by two funds", "c.com")];
+  const proofs = (domain: string, text: string, from = stories) => siteProofs(tacit, { domain, html: text, text, from: "search" }, from, from);
+  assert.deepEqual(proofs("tacit.ai", "TACIT Silent Speech Headphones"), []);
+  assert.ok(proofs("tacit.ai", "Tacit Labs builds evaluations").includes("stored_on_raise"));
+  // Stories that use the name as it is change nothing.
+  assert.deepEqual(proofs("tacit.ai", "TACIT Silent Speech Headphones", [story("Tacit raises $48M", "a.com"), story("Tacit Labs raises $48M", "b.com")]), ["exact_domain", "stored_on_raise"]);
+});
