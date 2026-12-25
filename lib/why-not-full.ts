@@ -1,18 +1,27 @@
-import type { JobSearchInput } from "./job-search";
+import { normalizeWords } from "./job-query-match";
+import { locationCountries } from "./job-normalization";
+import { SENIOR_TITLE_WORDS, type JobSearchInput } from "./job-search";
 import { PAY_UNKNOWN, yearlyTop } from "./pay-range";
 import { findPlaces } from "./places";
 
+const SENIOR_TITLE = new RegExp(`\\b(?:${SENIOR_TITLE_WORDS.join("|")})\\b`);
+
 type JobFacts = {
   location: string; remoteStatus: string; compensation?: string | null; publishedAt?: string | null; minYearsExperience?: number | null;
-  company?: { stage?: string | null } | null;
+  company?: { stage?: string | null; latestFundingDate?: string | null } | null;
+  title?: string;
 };
 
 /** The rules of the request that this job breaks, from the facts of the job itself. */
 export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: string, now = Date.now()) {
   const reasons: string[] = [];
   const place = findPlaces(query.location);
+  const asked = query.location?.replace(/\s+or\s+remote$/i, "");
   if (query.location && !(place ? place.some(({ pattern }) => pattern.test(job.location)) : job.location.toLowerCase().includes(query.location.toLowerCase()))) {
-    reasons.push(/remote/i.test(`${job.remoteStatus} ${job.location}`) ? `remote (${job.location}), so check that it accepts people in ${query.location}` : `in ${job.location}, not in ${query.location}`);
+    reasons.push(/remote/i.test(`${job.remoteStatus} ${job.location}`) ? `remote (${job.location}), so check that it accepts people in ${asked}` : `in ${job.location}, not in ${asked}`);
+  }
+  if (query.country && query.country !== "not_stated" && !query.location && !locationCountries(job.location).has(query.country)) {
+    reasons.push(`the place is “${job.location}”, so check that it is in ${query.country === "us" ? "the US" : "Canada"}`);
   }
   const posted = Date.parse(job.publishedAt || "");
   if (query.postedSince && !(posted >= Date.parse(query.postedSince))) {
@@ -20,10 +29,11 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: s
   }
   if (query.stage) {
     const stage = job.company?.stage || "";
-    const asked = /^early$/i.test(query.stage) ? ["seed", "series a"] : [query.stage.toLowerCase()];
+    const stages = /^early$/i.test(query.stage) ? ["seed", "series a"] : [query.stage.toLowerCase()];
     if (!stage || /^(?:not published|unknown)$/i.test(stage)) reasons.push("the stage of the company is not known");
-    else if (!asked.includes(stage.toLowerCase())) reasons.push(`the company is at ${stage}`);
+    else if (!stages.includes(stage.toLowerCase())) reasons.push(`the company is at ${stage}`);
   }
+  if (query.raisedSince && !((job.company?.latestFundingDate || "") >= query.raisedSince)) reasons.push("we know of no recent raise by the company");
   if (query.minPay) {
     if (!job.compensation || job.compensation === PAY_UNKNOWN) reasons.push("the posting states no pay");
     else if ((yearlyTop(job.compensation) || 0) < query.minPay * 1000) reasons.push(`the pay is ${job.compensation}`);
@@ -32,7 +42,8 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: s
   const most = query.maxYears ?? (query.entryLevel ? 2 : null);
   if (most !== null && typeof years === "number" && years > most) reasons.push(`asks for ${years} years of experience`);
   if (query.remoteStatus && !job.remoteStatus.toLowerCase().startsWith(query.remoteStatus.toLowerCase())) reasons.push(`not marked as ${query.remoteStatus}`);
+  if (query.entryLevel && SENIOR_TITLE.test(normalizeWords(job.title || ""))) reasons.push("a more senior title");
   if (unsureField) reasons.push(`the company may not work in ${unsureField}`);
-  if (!reasons.length) reasons.push(query.entryLevel ? "a more senior title" : "another type of job");
+  if (!reasons.length) reasons.push("another type of job");
   return reasons.join("; ");
 }

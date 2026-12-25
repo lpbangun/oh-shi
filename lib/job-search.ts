@@ -24,6 +24,8 @@ export const POSTING_KIND_FILTERS = ["role", "open_application", "role_pool", "p
 export type PostingKindFilter = (typeof POSTING_KIND_FILTERS)[number];
 export type VisaFilter = (typeof VISA_FILTERS)[number];
 const MAX_EXCLUDED_COMPANIES = 200;
+/** "raised money recently". Most raises become public some weeks after they close. */
+export const RECENT_RAISE_DAYS = 180;
 
 export type JobSort = (typeof JOB_SORTS)[number];
 
@@ -71,6 +73,8 @@ export type JobSearchInput = {
   entryLevel?: boolean;
   /** Where the words of q must be. Default "all": also the work field, the place and the industry. */
   wordsIn?: "all" | "title" | "title_and_company";
+  /** Only companies whose latest raise that we know of is on or after this day. */
+  raisedSince?: string | null;
   /** What the company does, from the sentence. Used to rank, not to filter. */
   topic?: string | null;
   /** The sentence without its filters, in the person's own words. */
@@ -120,6 +124,9 @@ function boundedInteger(
   }
   return value;
 }
+
+/** min_pay is in thousands, but agents also send 150000. No job pays $1,000K a year, so that is dollars. */
+const inThousands = (pay: number) => (pay >= 1000 ? Math.round(pay / 1000) : pay) || null;
 
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
@@ -228,8 +235,8 @@ export function parseJobSearch(
     throw new JobSearchError(`country must be one of: ${COUNTRY_FILTERS.join(", ")}.`);
   }
   // "engineer in Canada" means the country, so it must also find "Toronto".
-  const naturalCountry = countryFromCountryPhrase(natural?.filters.location);
-  const naturalLocation = naturalCountry ? null : natural?.filters.location;
+  const naturalCountry = countryFromCountryPhrase(natural?.filters.location) || natural?.filters.country || null;
+  const naturalLocation = countryFromCountryPhrase(natural?.filters.location) ? null : natural?.filters.location;
   const naturalQ = natural?.filters.q || null;
   const flag = (name: string) => {
     const value = one(params, name);
@@ -274,13 +281,14 @@ export function parseJobSearch(
     hideNoSponsorship: flag("hide_no_sponsorship"),
     hideUsPersonsOnly: flag("hide_us_persons_only"),
     maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : natural?.filters.max_years ?? null,
-    minPay: params.has("min_pay") ? boundedInteger(params, "min_pay", 0, 0, 5000) || null : natural?.filters.min_pay ?? null,
+    minPay: params.has("min_pay") ? inThousands(boundedInteger(params, "min_pay", 0, 0, 10_000_000)) : natural?.filters.min_pay ?? null,
     entryLevel: params.has("entry_level") ? flag("entry_level") : natural?.filters.entry_level || false,
     topic: natural?.topic || null,
     wish: natural?.wish || null,
+    raisedSince: natural?.filters.raised_recently ? daysAgo(RECENT_RAISE_DAYS).slice(0, 10) : null,
     guessedCompany: !params.has("company") && Boolean(natural?.filters.company),
     familyFromWords: !params.has("role_family") && Boolean(natural?.filters.role_family),
-    guessedLocation: !locationAsked && !naturalCountry && Boolean(natural?.guessedLocation),
+    guessedLocation: !locationAsked && Boolean(naturalLocation) && Boolean(natural?.guessedLocation),
     excludeCompanies,
     postingKind: (postingKindRaw as PostingKindFilter | null) || null,
     rankText: natural?.rankText || null,
@@ -356,7 +364,7 @@ const TEXT_FOR = { all: SEARCH_TEXT, title: "jobs.title", title_and_company: "jo
 /** What an early startup is on this site: Seed and Series A. */
 const EARLY_STAGES = ["seed", "series a"];
 /** Titles that already lead people or a field, so not for the first years of work. */
-const SENIOR_TITLE_WORDS = ["senior", "sr", "staff", "principal", "director", "head", "vp", "vice president", "chief", "lead", "manager", "founding"];
+export const SENIOR_TITLE_WORDS = ["senior", "sr", "staff", "principal", "director", "head", "vp", "vice president", "chief", "lead", "manager", "founding"];
 const ENTRY_LEVEL_YEARS = 2;
 
 const companyKey = (value: string) => value.toLowerCase()
@@ -471,6 +479,10 @@ export function buildJobSearchSql(
   if (/^early$/i.test(input.stage || "")) where.push(`LOWER(companies.stage) IN (${EARLY_STAGES.map((stage) => `'${stage}'`).join(", ")})`);
   else if (/^unknown$/i.test(input.stage || "")) where.push("LOWER(COALESCE(companies.stage, '')) IN ('', 'not published', 'unknown')");
   else equalInsensitive("companies.stage", input.stage);
+  if (input.raisedSince) {
+    where.push("companies.latest_funding_date >= ?");
+    bindings.push(input.raisedSince);
+  }
   if (input.minPay) {
     where.push(`${annualPaySql("high")} >= ?`);
     bindings.push(input.minPay);
