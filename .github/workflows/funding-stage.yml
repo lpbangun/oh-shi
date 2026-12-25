@@ -64,6 +64,8 @@ jobs:
           RADAR_CACHE_DIR: .funding-stage
           EVENT: ${{ github.event_name }}
           INPUT_MODE: ${{ inputs.mode }}
+          # About $0.0012 of AI a company (25 Dec: 120 companies = $0.14). 30 a day = about $1.30 a month.
+          FUNDING_STAGE_MAX: ${{ vars.FUNDING_STAGE_MAX || '30' }}
         run: |
           case "$EVENT" in
             schedule) mode=write ;;
@@ -74,7 +76,7 @@ jobs:
             *) mode="$INPUT_MODE" ;;
           esac
           case "$mode" in dry-run|apply|write) ;; *) echo "bad mode"; exit 1 ;; esac
-          pnpm exec tsx scripts/radar/funding-stage.ts "--mode=$mode"
+          pnpm exec tsx scripts/radar/funding-stage.ts "--mode=$mode" "--max=$FUNDING_STAGE_MAX"
       - name: Save cursors and pending results
         if: always()
         uses: actions/cache/save@v4
