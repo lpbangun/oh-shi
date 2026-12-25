@@ -1,4 +1,5 @@
 import { postingPlainText } from "./pay-range";
+import { spreadCompanies } from "./spread-companies";
 import { DIMENSIONS, packVector, similarities, unpackVectors } from "./vectors";
 
 export { packVector };
@@ -191,18 +192,21 @@ const orderOf = (scores: Float32Array) => Uint32Array.from(scores.keys()).sort((
  */
 export async function nearestAllowed(database: D1Database, plan: SearchPlan, scores: Float32Array, vectors: JobVectors) {
   const order = orderOf(scores);
-  const nearest = Array.from(order.subarray(0, NEAREST), (job) => vectors.ids[job]);
+  const nearest = Array.from(order.subarray(0, NEAREST));
   const { results } = await database.prepare(`${plan.idsSql} AND +jobs.id IN (SELECT value FROM json_each(?))`)
-    .bind(...plan.bindings, JSON.stringify(nearest)).all<{ id: string }>();
+    .bind(...plan.bindings, JSON.stringify(nearest.map((job) => vectors.ids[job]))).all<{ id: string }>();
   const passed = new Set(results.map((job) => job.id));
-  if (passed.size >= MATCHES || order.length <= NEAREST) return nearest.filter((id) => passed.has(id)).slice(0, MATCHES);
+  // A company that could take all the places alone is spread out; no other one is.
+  const several = (jobs: number[]) =>
+    spreadCompanies([jobs], (job) => vectors.companies?.[job] ?? job, MATCHES, MATCHES).slice(0, MATCHES).map((job) => vectors.ids[job]);
+  if (passed.size >= MATCHES || order.length <= NEAREST) return several(nearest.filter((job) => passed.has(vectors.ids[job])));
   const all = new Set((await database.prepare(plan.idsSql).bind(...plan.bindings).all<{ id: string }>()).results.map((job) => job.id));
-  const matches: string[] = [];
+  const matches: number[] = [];
   for (const job of order) {
-    if (all.has(vectors.ids[job])) matches.push(vectors.ids[job]);
-    if (matches.length === MATCHES) break;
+    if (all.has(vectors.ids[job])) matches.push(job);
+    if (matches.length === NEAREST) break;
   }
-  return matches;
+  return several(matches);
 }
 
 async function embed(model: MeaningModel, texts: string[]) {

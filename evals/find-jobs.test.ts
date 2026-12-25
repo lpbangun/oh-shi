@@ -12,6 +12,7 @@ import { findPlaces, takePlaces } from "../lib/places";
 import { titlesIn, widenFields } from "../lib/search-guide";
 import guide from "../lib/search-guide.json";
 import packed from "../lib/search-guide-vectors.json";
+import { spreadCompanies } from "../lib/spread-companies";
 import { DIMENSIONS, packVector, unpackVectors } from "../lib/vectors";
 import { whyNotFull } from "../lib/why-not-full";
 
@@ -144,7 +145,7 @@ async function site(t: { after(fn: () => unknown): void }, model: MeaningModel |
     return Number(await database.prepare(countSql).bind(...bindings).first<number>("total"));
   } };
   return (q: string, more: Record<string, string> = {}) => findJobs(context,
-    parseJobSearch(new URLSearchParams({ q, ...more }), { defaultSort: "newest_match", defaultPostedDays: 14 }), { sentence: q, addCloseMeaning: false, widerPeriodDays: 30 });
+    parseJobSearch(new URLSearchParams({ q, ...more }), { defaultSort: "newest_match", defaultPostedDays: 14, allowOffset: true }), { sentence: q, addCloseMeaning: false, widerPeriodDays: 30 });
 }
 
 test("no match in 14 days: look back 30 days, then say so and give the closest jobs", async (t) => {
@@ -264,6 +265,45 @@ test("two kinds of contract are one rule, also from the title, and a job with an
   const job = { location: "Remote", remoteStatus: "Remote", title: "Copywriter" };
   assert.equal(whyNotFull({ ...job, employmentType: "FullTime" }, query), "not marked as Part time or Contract");
   assert.equal(whyNotFull({ ...job, employmentType: "PartTime" }, query, { similarWork: true }), "similar work with another title");
+});
+
+test("one very large company does not fill the first page, and keeps every place when it is named", async (t) => {
+  const others = Array.from({ length: 25 }, (_, index) => `small${index}`);
+  const find = await site(t, null, (database) => {
+    const day = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const add = (id: string, title: string, company: string, days: number) => database.prepare("INSERT INTO jobs VALUES (?,?,?,'Remote','Remote','See posting',?,2,'Engineering','Full-time','verified_open',?)")
+      .bind(id, title, company, day(days), day(1));
+    return [
+      ...["giant", ...others].map((id) => database.prepare("INSERT INTO companies VALUES (?,?,?,'Other','','Not published',50,NULL)").bind(id, id === "giant" ? "Giantco" : id, id)),
+      // The large company has the newest postings, so every one of them would come first.
+      ...Array.from({ length: 200 }, (_, index) => add(`giant-${index}`, "Software Engineer", "giant", 1)),
+      ...others.map((id) => add(id, "Software Engineer", id, 5)),
+      ...Array.from({ length: 5 }, (_, index) => add(`giant-chief-${index}`, "Chief of Staff", "giant", 40)),
+    ];
+  });
+  const count = (ids: string[]) => ids.filter((id) => id.startsWith("giant")).length;
+  const page = async (q: string, offset = 0, limit = 20) => (await find(q, { limit: String(limit), offset: String(offset) })).jobs.map(({ id }) => id);
+  for (const q of ["software engineer", "engineering jobs"]) {
+    const first = await page(q);
+    assert.equal(first.length, 20);
+    assert.equal(count(first), 3);
+    assert.ok(count(await page(q, 0, 10)) <= 3);
+    // The rest comes after, and pages never repeat a job.
+    const all = [...first, ...await page(q, 20), ...await page(q, 40)];
+    assert.equal(new Set(all).size, 60);
+    assert.equal((await find(q)).total, 225);
+  }
+  assert.equal(count(await page("software engineer at Giantco")), 20);
+  assert.equal((await find("software engineer", { sort: "posted" })).jobs[0].id.startsWith("giant"), true);
+  // An exact title is not pushed away by other titles.
+  assert.equal(count((await find("chief of staff", { posted_within_days: "90" })).jobs.map(({ id }) => id)), 5);
+});
+
+test("the limit for one company never mixes a better group with a weaker one", () => {
+  const job = (company: string, count: number) => Array.from({ length: count }, (_, index) => `${company}${index}`);
+  const company = (id: string) => id[0];
+  assert.deepEqual(spreadCompanies([[...job("a", 5), "b0"], ["c0"]], company, 20), ["a0", "a1", "a2", "b0", "a3", "a4", "c0"]);
+  assert.deepEqual(spreadCompanies([[...job("a", 5), "b0"]], company, 20, 20), ["a0", "a1", "a2", "a3", "a4", "b0"]);
 });
 
 test("a short list is filled with older jobs that have the title", async (t) => {
