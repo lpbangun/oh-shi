@@ -135,6 +135,12 @@ test("an older raise of another company with the same name is not a story about 
   assert.equal(isOtherRaise(hit("Mural raises $23M to reimagine visual collaboration", "https://mural.co/blog/growth"), mural), true);
   assert.equal(isOtherRaise(hit("Mural raises its Series A", "https://techcrunch.com/2020/01/27/mural-raises-series-a"), mural), true);
   assert.equal(isOtherRaise(hit("Mural Raises $15M in Series A Funding", "https://www.finsmes.com/2026/10/mural-raises-15m-in-series-a-funding.html"), mural), false);
+  // The Italian Pillar (construction) is not the US Pillar that raised $20M.
+  const pillar = raise({ companyName: "Pillar", sourceKind: "news", roundType: "seed", amountUsd: 20_000_000, announcedOn: "2026-12-21", contact: null });
+  const euro = hit("Pillar raises €12M seed to build the AI operating system for construction", "https://vestbee.com/insights/articles/pillar-raises-12-m");
+  assert.equal(isOtherRaise(euro, pillar), true);
+  assert.equal(isOtherRaise(euro, { ...pillar, amountUsd: 14_100_000 }), false);
+  assert.equal(isOtherRaise(euro, { ...pillar, amountUsd: 12_000_000 }), false);
 });
 
 test("the website a news raise already has wins over a namesake with weak proof", () => {

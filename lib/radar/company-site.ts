@@ -83,6 +83,13 @@ export function isOtherRaise(hit: SearchHit, raise: RaiseFacts) {
   const amount = fundingMention(hit.title).amountUsd;
   // A round can be reported in Canadian dollars or rounded, so the limits are wide.
   if (amount && raise.amountUsd && (amount / raise.amountUsd > 1.45 || amount / raise.amountUsd < 0.69)) return true;
+  // "€12M" can be stored as 12 or as 14 million dollars. When neither is near our amount, it is another round.
+  const foreign = amount ? null : hit.title.match(/[€£]\s?(\d+(?:[.,]\d+)?)\s?(?:m|mn|mln|million)\b/i);
+  if (foreign && raise.amountUsd) {
+    const stated = Number(foreign[1].replace(",", ".")) * 1_000_000;
+    const near = (value: number) => value / raise.amountUsd! >= 0.75 && value / raise.amountUsd! <= 1.33;
+    if (!near(stated) && !near(stated * (foreign[0].startsWith("£") ? 1.3 : 1.15))) return true;
+  }
   const year = Number(hit.url.match(/\/(20\d{2})[/-]?(?:0[1-9]|1[0-2])\b/)?.[1]);
   return Boolean(year && raise.announcedOn && Number(raise.announcedOn.slice(0, 4)) - year > 1);
 }
