@@ -36,15 +36,20 @@ export function looksLikeRoleTitle(value: string) {
 }
 
 /** The short line that states a place in the US or Canada ("San Francisco, CA", "Remote (US)"), or "". */
-export function statedPlace(lines: string[]) {
+export function statedPlace(lines: string[], title = "") {
+  let inTitle = "";
   for (const raw of lines) {
     const line = raw.replace(/\bSF\b/g, "San Francisco");
     const labelled = line.match(/\blocation\s*:\s*([^|·•]{2,80})/i)?.[1]?.trim();
     for (const part of [labelled || "", ...line.split(/\s*[|·•]\s*/)]) {
-      if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$/.test(part) && locationCountries(part).size) return part;
+      if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$/.test(part) && locationCountries(part).size) {
+        // "Account Executive - Seattle" holds a place, but the page's own location line is better.
+        if (title && part.trim().toLowerCase() === title.trim().toLowerCase()) { inTitle ||= part; continue; }
+        return part.replace(/^location\s+(?=[A-Z])/i, "");
+      }
     }
   }
-  return "";
+  return inTitle;
 }
 
 /** "Founding Engineer San Francisco · Full-time Apply" -> "Founding Engineer": the first block of a role card. */

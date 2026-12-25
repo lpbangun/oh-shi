@@ -89,7 +89,8 @@ function locationsFromPosting(posting: JsonRecord) {
     ].filter(Boolean);
   });
   const remote = /telecommute/i.test(text(posting.jobLocationType));
-  const location = [...new Set(parts)].join(", ") || (remote ? "Remote" : "");
+  const unique = [...new Set(parts.map((part) => /^(?:USA|United States(?: of America)?)$/i.test(part) ? "US" : part))];
+  const location = unique.join(", ") || (remote ? "Remote" : "");
   const country = entries
     .map((entry) => text(object(entry.address).addressCountry))
     .find(Boolean);
@@ -310,7 +311,7 @@ async function plainRoleJobs(
         own.searchParams.set("role", slug);
         canonicalUrl = own.href;
       }
-      const location = statedPlace(lines);
+      const location = statedPlace(lines, role.title);
       let text = lines.join("\n");
       if (!location) continue;
       if (text.length < 200) {

@@ -3,7 +3,7 @@ import { isParkedPage } from "../lib/radar/domain-resolve";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
-import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage } from "../lib/careers-page-roles";
+import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, statedPlace } from "../lib/careers-page-roles";
 import { onMainTopic, guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
@@ -223,4 +223,22 @@ test("a news site, a database or a domain for sale is not the website of a raise
   assert.equal(raise("Avra", "avra.ai", "https://theailandscape.com/news/avra-raises-6m"), "avra.ai");
   assert.equal(isParkedPage("<title>Bean.com</title><p>Payment goes through a licensed third-party escrow service. Funds are released after the domain is in your registrar account.</p>"), true);
   assert.equal(isParkedPage("<title>Escrow for homes</title><p>We hold money in escrow until the sale closes.</p>"), false);
+});
+
+test("the place of a role is the location line, not the title or the word Location", () => {
+  const title = "Enterprise Account Executive - Seattle";
+  assert.equal(statedPlace([title, "Seattle, WA", "Full-time"], title), "Seattle, WA");
+  assert.equal(statedPlace([title, "Full-time"], title), title);
+  assert.equal(statedPlace(["Head of Talent", "Location New York City"], "Head of Talent"), "New York City");
+});
+
+test("one country with two names is shown once", async () => {
+  const posting = { "@context": "https://schema.org", "@type": "JobPosting", title: "Founding Engineer", description: "Build the product with the founders in New York. ".repeat(8), datePosted: "2026-12-01", url: "https://acme.ai/careers/founding-engineer",
+    hiringOrganization: { "@type": "Organization", name: "Acme" }, jobLocation: { "@type": "Place", address: { addressLocality: "New York", addressRegion: "NY", addressCountry: "US" } }, applicantLocationRequirements: { "@type": "Country", name: "USA" } };
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    return url.pathname.startsWith("/careers") ? new Response(`<html><script type="application/ld+json">${JSON.stringify(posting)}</script><a href="https://acme.ai/careers/founding-engineer/apply">Apply</a></html>`, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const { jobs } = await fetchStructuredCareerSource("https://acme.ai/careers/founding-engineer", fetcher);
+  assert.deepEqual(jobs.map((job) => job.location), ["New York, NY, US"]);
 });
