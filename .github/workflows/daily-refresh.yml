@@ -97,9 +97,9 @@ jobs:
           # 23 Dec 22:26 UTC: 232 of 1,012 boards overdue with 10 board calls a run
           # (about 1 min each). 20 calls check 800 boards a run, 4,800 a day.
           # Drain 70 + boards ~20 + setup stays inside the 120-minute job.
-          OH_SHI_DRAIN_BUDGET_MINUTES: ${{ vars.OH_SHI_DRAIN_BUDGET_MINUTES || '70' }}
+          OH_SHI_DRAIN_BUDGET_MINUTES: ${{ vars.OH_SHI_DRAIN_BUDGET_MINUTES || '45' }}
           OH_SHI_DRAIN_BATCH: ${{ vars.OH_SHI_DRAIN_BATCH || '20' }}
-          OH_SHI_CANONICAL_CALLS: ${{ vars.OH_SHI_CANONICAL_CALLS || '20' }}
+          OH_SHI_CANONICAL_CALLS: ${{ vars.OH_SHI_CANONICAL_CALLS || '35' }}
         run: node scripts/run-canonical-refresh.mjs
 
       - name: Stage candidates for review without publishing
@@ -149,7 +149,17 @@ jobs:
     timeout-minutes: 250
     permissions:
       actions: write
+      contents: read
     steps:
+      - uses: actions/checkout@v7
+      # GitHub drops or delays scheduled runs; start the daily jobs it missed.
+      # Each job keeps its own switch and limits; $0 (it reads the run list).
+      - name: Start daily jobs that GitHub did not start
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD_IMPORT_DAILY: ${{ vars.BOARD_IMPORT_DAILY }}
+        run: node scripts/health/start-missed-jobs.mjs
       - name: Wait until four hours after the run started, then dispatch the next refresh
         env:
           GH_TOKEN: ${{ github.token }}

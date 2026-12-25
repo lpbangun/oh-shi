@@ -1,0 +1,45 @@
+/** Shapes the people-hiring statements for the cards of the signals section. No database here. */
+import type { ContactAsk, HiringStatement } from "../people/store";
+import { dayMonth } from "./day-month";
+import { byCompany } from "./people-hiring-pick";
+import { shotUrl, type Shots } from "./site-shots";
+
+export type SignalCompany = {
+  key: string; company: string; domain: string; shot: string | null; unposted: boolean;
+  /** All roles that the posts name; the ones that no job board shows come first. */
+  roles: string[]; hidden: number;
+  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; contact: ContactAsk | null; handle: string; excerpt: string; network: "X" | "LinkedIn" }>;
+};
+
+/** The one clear thing to do on a card. It says only what the link really opens. */
+export function contactLink(person: SignalCompany["people"][number]) {
+  const first = person.name.split(" ")[0];
+  if (person.contact === "email") return { text: `Email ${first}`, where: " from the post", href: person.url };
+  if (person.contact === "form") return { text: "Apply", where: " from the post", href: person.url };
+  // On LinkedIn, a request to connect with a short note is the usual first step.
+  if (person.network === "LinkedIn") return { text: `Connect with ${first}`, where: " on LinkedIn", href: `https://www.linkedin.com/${person.handle}` };
+  return person.contact === "dm" ? { text: `Message ${first}`, where: " on X", href: `https://x.com/${person.handle}` } : { text: `Reply to ${first}`, where: " on X", href: person.url };
+}
+
+/** The order of the deck: roles that no job board shows, then named roles, then general statements. A picture helps inside each part. */
+export function deckOrder(unposted: SignalCompany[], others: SignalCompany[]) {
+  const rank = (item: SignalCompany) => (item.unposted ? 0 : item.roles.length ? 2 : 4) + (item.shot ? 0 : 1);
+  return [...unposted, ...others].sort((a, b) => rank(a) - rank(b) || b.people[0].iso.localeCompare(a.people[0].iso));
+}
+
+/** "Product" alone does not read as a job. */
+const roleName = (role: string) => (/^(product|design|engineering|marketing|sales|content|operations|growth)$/i.test(role) ? `${role} role` : role);
+
+export function signalCompanies(rows: HiringStatement[], unposted: boolean, shots: Shots = new Set()): SignalCompany[] {
+  return byCompany(rows).map((group) => {
+    const hidden = unposted ? [...new Set(group.flatMap((row) => row.unpostedRoles))] : [];
+    return {
+    key: group[0].id, company: group[0].companyName, domain: group[0].companyDomain || "", shot: shotUrl(shots, group[0].companyDomain), unposted,
+    roles: [...new Set([...hidden, ...group.flatMap((row) => row.roles)])].map(roleName), hidden: hidden.length,
+    people: group.map((row) => ({
+      id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, contact: row.contact,
+      handle: row.personHandle, excerpt: row.excerpt || "", network: row.url.includes("linkedin.com") ? "LinkedIn" as const : "X" as const,
+    })),
+    };
+  });
+}

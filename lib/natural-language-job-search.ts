@@ -223,6 +223,10 @@ const ONLY_COMPANIES = new RegExp(`^((?:(?!(?:best|top|good|great|cool|new|hot|f
 const ANY_COMPANY = new RegExp(`\\b(?:at|for|with|in|by|join)\\s+(?:(?:an?|the|any|some)\\s+)?${COMPANIES}\\b`, "i");
 const COMPANY_FILLER = /\b(?:early|stage|late|growing|fast|hot|cool|great|good|best|top|small|big|bigger|large|new|young|funded|well|vc|venture|backed|yc|seed|tech|startups?|companies|company|hiring|us|american|canadian|local|interesting|exciting|promising|an?|the|any|some)\b/gi;
 
+const FIELD_WORDS = "(?:sales|marketing|finance|product|design|engineering|operations|ops|data|legal|recruiting|support|customer success|growth|partnerships|communications)";
+/** "fintech sales" and "healthcare operations": a company field in front of the work. Fields that are also part of titles ("security engineer") stay out. */
+const INDUSTRY_THEN_ROLE = new RegExp(`\\b(?:(fin-?tech|insur-?tech|ed-?tech|legal ?tech|health ?tech|bio-?tech|clean ?tech|climate tech|ag-?tech|prop-?tech|gov-?tech|crypto|web3|blockchain)\\s+(?!(?:and|or|in|at|with|near|for|jobs?|roles?|positions?|work|opportunities|remote|hybrid)\\b)(?=[a-z])|(health ?care|gaming|aerospace|defen[sc]e|e-?commerce)\\s+(?=${FIELD_WORDS}\\b))`, "i");
+
 /** Takes the words about the company's field out: "at a robotics company", "startups that help farmers", "in healthcare". */
 function takeTopic(input: string) {
   let text = input;
@@ -240,8 +244,8 @@ function takeTopic(input: string) {
   if (kind && field && (kind[1] || /s$/i.test(kind[3]) || /^(?:space|industry|sector|field)$/i.test(kind[3]) || new RegExp(`^${INDUSTRY}$`, "i").test(field))) {
     return { topic: field, text: without(kind) };
   }
-  const industry = INDUSTRY_COMPANY.exec(text) || IN_INDUSTRY.exec(text) || ONLY_COMPANIES.exec(text);
-  return industry ? { topic: industry[1].trim(), text: without(industry) } : { topic: null, text };
+  const industry = INDUSTRY_COMPANY.exec(text) || IN_INDUSTRY.exec(text) || ONLY_COMPANIES.exec(text) || INDUSTRY_THEN_ROLE.exec(text);
+  return industry ? { topic: (industry[1] || industry[2]).trim(), text: without(industry) } : { topic: null, text };
 }
 
 const JOB_FIELD = /^(?:sales|marketing|finance|accounting|product|design|engineering|operations|ops|data|legal|hr|people|recruiting|support|customer (?:success|support)|growth|research|tech|gtm|consulting|partnerships|communications|software|it|admin|administration)$/i;
@@ -396,7 +400,6 @@ export function parseNaturalLanguageJobSearch(
     else if (EARLY_ALONE.test(remaining)) remaining = remaining.replace(EARLY_ALONE, " ");
     if (early || EARLY_ALONE.test(original)) filters.stage = "early";
   }
-  if (filters.stage) warnings.push("Most companies have no known stage yet, so a stage filter hides them.");
 
   remaining = remaining.replace(/\s+/g, " ").trim();
   const about = takeTopic(remaining);

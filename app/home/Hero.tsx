@@ -1,32 +1,76 @@
 import Link from "next/link";
 import { env } from "cloudflare:workers";
-import { getOverviewStats, formatEt, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
+import { getOverviewStats, formatEt, GROUP_ORDER, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
+import { getShots } from "@/lib/home/load-shots";
+import { shotUrl } from "@/lib/home/site-shots";
+import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
+import { CopyButton } from "../connect/CopyButton";
+import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
+import { HeroSearch } from "./HeroSearch";
+import { SitePicture } from "./SitePicture";
 import "./hero.css";
+import "./hero-looks.css";
+import "./pop.css";
 
 const n = (v: number) => v.toLocaleString("en-US");
-const SLOTS = ["hero-t0", "hero-t1", "hero-t2", "hero-t3", "hero-t4", "hero-t5", "hero-t6", "hero-t7"];
 
-function Tile({ tile, slot }: { tile: HeroTile; slot: string }) {
-  const href = tile.slug ? `/company/${tile.slug}` : "/raises";
+/** The company's own site with a white card: what it raised, or the role that it posted. */
+type ShownTile = HeroTile & { shot: string | null };
+
+function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
   return (
-    <Link href={href} className={`hero-tile ${slot}`} tabIndex={-1} aria-hidden="true">
-      <span className="hero-tile-head">
-        <HeroLogo domain={tile.domain} name={tile.company} size={22} />
-        <span className="hero-tile-name">{tile.company}</span>
+    <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={copy ? -1 : undefined}>
+      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} /></span>
+      <span className="hero-card">
+        <span className="hero-tile-head"><HeroLogo domain={tile.domain} name={tile.company} size={26} /><span className="hero-tile-name">{tile.company}</span></span>
+        {tile.kind === "raise" ? (
+          <span className="hero-tile-title"><b>{tile.amount}</b> {tile.round === "raised" ? "raised" : tile.round}{tile.roles ? `, ${n(tile.roles)} roles` : ""}</span>
+        ) : (
+          <><span className="hero-tile-title">{tile.title}</span><span className="hero-tile-when">Posted {tile.date}</span></>
+        )}
+        <span className="hero-tile-go">{tile.kind === "role" ? "Open the job post" : tile.slug ? "See the company" : "See the raise"} <i aria-hidden="true">→</i></span>
       </span>
-      {tile.kind === "raise" ? (
-        <span className="hero-tile-mono">
-          {tile.amount} {tile.round}{tile.roles ? ` · ${n(tile.roles)} roles` : ""}
-        </span>
-      ) : (
-        <>
-          <span className="hero-tile-title">{tile.title}</span>
-          <span className="hero-tile-loc">{tile.location}</span>
-          <span className="hero-tile-mono">{tile.date}</span>
-        </>
-      )}
     </Link>
+  );
+}
+
+/** Two columns that move very slowly, the left one up and the right one down. The second copy closes the loop. */
+function Drift({ tiles }: { tiles: ShownTile[] }) {
+  return (
+    <div className="hero-drift">
+      {[0, 1].map((side) => {
+        const own = tiles.filter((_, index) => index % 2 === side);
+        return (
+          <div className="hero-col" key={side}>
+            <div className="hero-track" style={{ animationDuration: `${own.length * 34}s` }}>
+              {[false, true].map((copy) => <div key={String(copy)} aria-hidden={copy || undefined}>{own.map((tile) => <Tile key={tile.company} tile={tile} copy={copy} />)}</div>)}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The side of the companies: one bar for each week, as long as the number of roles listed in it. This week is at the top. */
+function WeekBars({ weeks }: { weeks: OverviewStats["weeks"] }) {
+  const most = Math.max(1, ...weeks.map((week) => week.total));
+  return <span className="pop-weeks">{[...weeks].reverse().map((week) => <s key={week.start} style={{ width: `${Math.max(3, (week.total / most) * 100)}%` }} />)}</span>;
+}
+
+function SearchBox({ s }: { s: OverviewStats | null }) {
+  return (
+    <>
+      <HeroSearch />
+      <div className="hero-chips">
+        {(s?.families.slice(0, 2) ?? []).map((c) => (
+          <Link key={c.family} className="a-chip" href={`/postings?family=${encodeURIComponent(c.family)}`}>{c.family} <span className="a-mono">{n(c.count)}</span></Link>
+        ))}
+        <Link className="a-chip" href="/postings?country=ca">Canada</Link>
+        <Link className="a-chip" href="/postings?remote=1">Remote</Link>
+      </div>
+    </>
   );
 }
 
@@ -38,42 +82,38 @@ export async function HeroSection() {
     s = null;
   }
   const checked = s ? formatEt(s.checkedAt) : null;
-  const chips = s ? s.families.slice(0, 2) : [];
+  const tiles = s?.tiles ?? [];
+  const shots = await getShots(env.DB);
+  const all = tiles.map((tile) => ({ ...tile, shot: shotUrl(shots, tile.domain) }));
+  const pictured = all.filter((tile) => tile.shot);
+  // With few pictures, companies without one fill the columns with their name.
+  const shown = (pictured.length >= 10 ? pictured : [...pictured, ...all.filter((tile) => !tile.shot)]).slice(0, pictured.length >= 10 ? 18 : 12);
+  const fresh = s ? GROUP_ORDER.reduce((sum, group) => sum + s.fresh[group], 0) : 0;
 
   return (
-    <section className="hero">
-      {s && s.tiles.length > 0 ? (
-        <div className="hero-tiles" aria-hidden="true">
-          {s.tiles.slice(0, SLOTS.length).map((t, i) => <Tile key={`${t.company}-${i}`} tile={t} slot={SLOTS[i]} />)}
-        </div>
-      ) : null}
+    <section className={"hero hero-pop"} data-screen="Search">
+      <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} /> : null}</i><i /><i>{s ? <WeekBars weeks={s.weeks} /> : null}</i></div>
       <div className="hero-inner">
-        {s && s.open > 0 ? (
-          <h1 className="a-h1 hero-h1">Search {n(s.open)} open roles at {n(s.companies)} funded startups.</h1>
-        ) : (
-          <h1 className="a-h1 hero-h1">Search open roles at funded startups.</h1>
-        )}
+        <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
         <p className="hero-sub">
           Every role is read from its company&rsquo;s careers page.
           {checked ? <> Checked at <span className="a-mono hero-sub-mono">{checked} ET</span>.</> : null}
         </p>
-        <form className="hero-search" action="/postings" method="get" role="search">
-          <input className="hero-input" type="search" name="q" placeholder="Role, company or city"
-            aria-label="Search roles" autoComplete="off" />
-          {s && s.open > 0 ? <span className="a-mono hero-hint">Search {n(s.open)} roles</span> : null}
-          <button type="submit" className="hero-sr">Search</button>
-        </form>
-        <div className="hero-chips">
-          {chips.map((c) => (
-            <Link key={c.family} className="a-chip" href={`/postings?family=${encodeURIComponent(c.family)}`}>
-              {c.family} <span className="a-mono">{n(c.count)}</span>
-            </Link>
-          ))}
-          <Link className="a-chip" href="/postings?country=ca">Canada</Link>
-          <Link className="a-chip" href="/postings?remote=1">Remote</Link>
-          <Link className="a-chip" href="/raises">Raised this month</Link>
+        <SearchBox s={s} />
+        <div className="hero-agent">
+          <div className="hero-agent-head">
+            <h2 className="hero-agent-title">Let your AI agent find your jobs</h2>
+          </div>
+          <p className="hero-agent-how">Copy this line and paste it in Claude, ChatGPT or another agent.</p>
+          <div className="hero-agent-line">
+            <p id="hero-instruction">{SHORT_INSTRUCTION}</p>
+            <CopyButton text={SHORT_INSTRUCTION} label="Copy the line" done="Copied. Now paste it" targetId="hero-instruction" primary />
+            <Link href="/connect">Steps for each app</Link>
+          </div>
         </div>
       </div>
+      {shown.length ? <Drift tiles={shown} /> : null}
+      {s ? <p className="hero-key">Left: each square is one open role, and the {n(fresh)} white ones were posted in the last 7 days. Right: each bar is one week of new roles.</p> : null}
     </section>
   );
 }

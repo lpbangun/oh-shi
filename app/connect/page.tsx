@@ -14,7 +14,7 @@ export default function ConnectPage() {
   return (
     <main className="cn-page">
       <div className="a-wrap">
-        <header className="cn-head">
+        <header className="ph ph-roles">
           <h1 className="a-h1">Connect your agent to OH SHI</h1>
           <p className="a-lede">Free. No account. Read-only.</p>
         </header>

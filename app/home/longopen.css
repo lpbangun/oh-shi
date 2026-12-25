@@ -3,7 +3,6 @@
 .lo-top { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; align-items: stretch; margin-bottom: 40px; }
 .lo-card { padding: 26px; min-width: 0; }
 .lo-card .a-h3 { font-size: 25px; }
-.lo-dark .a-h3 { font-size: 23px; }
 .lo-list { list-style: none; margin: 0; padding: 0; }
 .lo-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 64px; gap: 14px; align-items: center; min-height: 63px; }
 .lo-rank { color: var(--muted); font-size: 11px; }
@@ -16,19 +15,6 @@
 .lo-days { text-align: right; font-size: 12.5px; }
 .lo-foot { margin-top: 14px; }
 
-.lo-dark { display: flex; flex-direction: column; padding: 28px 30px; min-width: 0; }
-.lo-dark .a-info { border-color: #4a4640; color: var(--dark-muted); }
-.lo-big { font-size: 64px; margin-top: 18px; }
-.lo-of { margin-top: 10px; font-size: 11.5px; color: #d9d6cc; }
-.lo-prog { height: 9px; border-radius: 5px; background: #2e2c28; margin: 22px 0 28px; overflow: hidden; }
-.lo-prog span { display: block; height: 100%; background: #f6f5ef; border-radius: 5px; min-width: 3px; }
-.lo-stats { margin: 0; }
-.lo-stats > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--dark-line); }
-.lo-stats dt { font-size: 15px; color: var(--dark-muted); }
-.lo-stats dd { margin: 0; display: flex; gap: 22px; font-size: 12px; flex: none; }
-.lo-stats dd b { font-weight: 400; color: #f6f5ef; min-width: 32px; text-align: right; }
-.lo-stats dd i { font-style: normal; color: var(--dark-muted); min-width: 40px; text-align: right; }
-.lo-excl { margin-top: auto; padding-top: 18px; font-size: 12px; }
 
 .lo-conc { padding: 26px; }
 .lo-conc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px 24px; flex-wrap: wrap; margin-bottom: 22px; }
@@ -57,13 +43,9 @@
   .lo-section { padding-top: 24px; }
   .lo-top { margin-bottom: 24px; }
   .lo-card, .lo-conc { padding: 18px; }
-  .lo-dark { padding: 22px 20px; }
-  .lo-big { font-size: 52px; }
   .lo-row { grid-template-columns: 26px minmax(0, 1fr) 56px; padding: 8px 0; }
   .lo-bar { display: none; }
   .lo-title { white-space: normal; }
-  .lo-stats dt { font-size: 14px; }
-  .lo-stats dd { gap: 12px; }
   .lo-conc-row { grid-template-columns: minmax(0, 1fr) 48px; row-gap: 8px; padding: 12px 0; }
   .lo-conc-row .lo-seg { grid-column: 1 / -1; grid-row: 2; }
   .lo-conc-row .lo-share { grid-column: 2; grid-row: 1; }
@@ -160,3 +142,30 @@
 .co-more summary::-webkit-details-marker { display: none; }
 .co-more[open] summary { margin-bottom: 8px; }
 @media (max-width: 760px) { .lo-sub { white-space: normal; } }
+
+/* Phone: one short section in place of the two long ones. Its last line shows them. */
+.os { display: none; }
+@media (max-width: 720px) {
+  .os { display: block; padding: 56px 18px 48px; background: var(--ink); color: #fff; }
+  .os > p { margin-top: 10px; font-size: 16px; line-height: 1.45; }
+  .os-part { margin-top: 34px; }
+  .os-big { font-family: var(--font-display); font-weight: 500; font-size: 60px; line-height: 1; letter-spacing: -0.045em; }
+  .os h3 { margin: 6px 0 12px; font-size: 18px; line-height: 1.3; font-weight: 500; letter-spacing: -0.01em; }
+  .os ol { list-style: none; border-top: 1px solid #4a4643; }
+  .os li a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 9px 0; border-bottom: 1px solid #4a4643; color: #d6d3cd; font-size: 14.5px; }
+  .os li b { display: block; color: #fff; font-weight: 500; font-size: 16px; line-height: 1.3; }
+  .os li i { flex: none; color: #fff; font-style: normal; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .os-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; text-decoration: underline; text-underline-offset: 3px; }
+  .os-all { margin-top: 26px; }
+  .os-all summary { display: flex; align-items: center; justify-content: center; min-height: 50px; background: #fff; color: #141313; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
+  .os-all summary::-webkit-details-marker { display: none; }
+  .os-all[open] span:first-child, .os-all:not([open]) span:last-child { display: none; }
+  .os :is(a, summary):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .os:not(:has(details[open])) ~ :is(#long-open, #old-as-new) { display: none; }
+  /* The new jobs come directly after the search. */
+  .a-home { display: flex; flex-direction: column; }
+  .a-home > * { flex: none; min-width: 0; order: 2; }
+  .a-home > .hero { order: 0; }
+  .a-home > #postings { order: 1; }
+  #companies .cl-list > li:nth-child(n + 6), #companies .nj-nav > .a-btn { display: none; }
+}

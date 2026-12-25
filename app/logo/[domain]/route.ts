@@ -1,0 +1,52 @@
+import { env } from "cloudflare:workers";
+import { iconCandidates, isPublicHost } from "@/lib/site-icon";
+
+export const dynamic = "force-dynamic";
+
+const MONTH = 30 * 86_400, DAY = 86_400, HOUR = 3_600, MAX_BYTES = 300_000;
+type Icon = { bytes: ArrayBuffer; type: string };
+
+/** Cloudflare keeps each answer, so one company costs about one outside call a month. */
+const get = (url: string, accept: string) => fetch(url, {
+  headers: { Accept: accept, "User-Agent": "Mozilla/5.0 (compatible; OH-SHI/1.0)" }, signal: AbortSignal.timeout(5_000),
+  cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": MONTH, "300-599": DAY } },
+} as RequestInit).catch(() => null);
+
+async function image(url: string): Promise<Icon | null> {
+  const response = await get(url, "image/*");
+  const type = response?.headers.get("content-type")?.split(";")[0].trim().toLowerCase() || "";
+  if (!response?.ok || !type.startsWith("image/")) return null;
+  const bytes = await response.arrayBuffer().catch(() => null);
+  return bytes && bytes.byteLength > 60 && bytes.byteLength <= MAX_BYTES ? { bytes, type } : null;
+}
+
+/** The free icon service of Google. It gives 404 when it knows no icon. */
+const fromService = (host: string) =>
+  image(`https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(`https://${host}`)}&size=128`);
+
+/** The icons on the company's own home page. Only for companies that we know, so this address cannot open other sites. */
+async function fromSite(domain: string): Promise<Icon | null> {
+  const known = await env.DB.prepare("SELECT 1 AS yes WHERE EXISTS (SELECT 1 FROM companies WHERE domain = ?1) OR EXISTS (SELECT 1 FROM raises WHERE company_domain = ?1)")
+    .bind(domain).first().catch(() => null);
+  if (!known) return null;
+  const page = await get(`https://${domain}/`, "text/html");
+  const html = page?.ok ? await page.text().catch(() => "") : "";
+  for (const url of iconCandidates(html, page?.url || `https://${domain}/`)) {
+    const icon = isPublicHost(new URL(url).hostname) ? await image(url) : null;
+    if (icon) return icon;
+  }
+  return null;
+}
+
+export async function GET(_request: Request, { params }: { params: Promise<{ domain: string }> }) {
+  const domain = decodeURIComponent((await params).domain).toLowerCase();
+  const icon = isPublicHost(domain)
+    ? await fromService(domain) || (domain.startsWith("www.") ? null : await fromService(`www.${domain}`)) || await fromSite(domain)
+    : null;
+  if (!icon) return new Response(null, { status: 404, headers: { "Cache-Control": `public, max-age=${HOUR}` } });
+  return new Response(icon.bytes, { headers: {
+    "Content-Type": icon.type, "Cache-Control": `public, max-age=${MONTH}`, "X-Content-Type-Options": "nosniff",
+    // An SVG that someone opens on its own must not run code here.
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  } });
+}

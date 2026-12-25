@@ -126,3 +126,9 @@ export function placeOptions(locations: ReadonlyArray<{ location: string; open: 
     .filter((option) => option.open > 0)
     .sort((a, b) => b.open - a.open || a.label.localeCompare(b.label));
 }
+
+const CANADA = new Set(["Toronto", "Vancouver", "Montreal", "Ottawa", "Calgary", "Waterloo"]);
+
+/** The listed cities that a location names, for the country a reader picked. */
+export const placesIn = (location: string) => PLACES.filter(({ pattern }) => pattern.test(location)).map(({ label }) => label);
+export const placeCountry = (label: string): "us" | "ca" => (CANADA.has(label) ? "ca" : "us");

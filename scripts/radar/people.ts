@@ -1,0 +1,240 @@
+/**
+ * Scan for people who said they are hiring: X every day, LinkedIn every second day.
+ *
+ * Usage: tsx scripts/radar/people.ts <command> [--dry-run]
+ *   scan [--network=due] [--days=2] [--max-calls=120]   read posts, then check job boards
+ *                                       network: x | linkedin | x,linkedin | due
+ *   import-pool <file.csv>              columns: handle, name, bio
+ *   import-statements <file.json>       reviewed statements (HiringStatement[])
+ *   review <file.json>                  write the statements that wait for review
+ *   decide <file.json>                  approve (ok: true) or refuse (ok: false) them
+ *   hide <handle>                       take a person off the page, keep the records
+ *   delete <handle>                     delete a person and their statements for good, and refuse them later
+ *
+ * New statements wait for review, unless PEOPLE_PUBLISH names their network ("x,linkedin").
+ * For a person on LinkedIn, <handle> is "in/name".
+ *
+ * Searches use only Treg's free daily allowances. When it is used up the scan
+ * stops; it never moves to a paid search. The LLM reads only posts that pass
+ * the free rules, inside LLM_MONTHLY_BUDGET_USD and
+ * PAID_MONTHLY_CAP_USD.
+ *
+ * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, TREG_TOKEN, LLM_* (see lib/radar/llm.ts), RADAR_CACHE_DIR, PEOPLE_PUBLISH
+ */
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { checkBoard } from "../../lib/people/board";
+import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
+import { labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
+import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
+import { pacedFetcher } from "../../lib/radar/domain-resolve";
+import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { summarizeSpend } from "../../lib/radar/spend";
+import { tregCall, tregConfigFromEnv, TregCallError } from "../../lib/radar/treg";
+import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
+import { openRunLedger } from "./ledger";
+
+const env = process.env;
+const args = process.argv.slice(2);
+const [command = "", target = ""] = args.filter((arg) => !arg.startsWith("--"));
+const option = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
+const flag = (name: string) => Number(option(name)) || 0;
+const dryRun = args.includes("--dry-run");
+const now = new Date();
+const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
+type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
+const FREE_SEARCH = "treg.x.search.posts:free";
+
+function required(name: string) {
+  const value = env[name]?.trim();
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+async function api<T>(pathname: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${required("OH_SHI_BASE_URL").replace(/\/+$/, "")}${pathname}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${required("OH_SHI_INGEST_TOKEN")}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`${pathname} -> HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  return response.json() as Promise<T>;
+}
+
+async function store(kind: "pool" | "statements", records: unknown[], hold = false) {
+  if (dryRun) {
+    // GitHub keeps job logs, out of reach of the delete command, so names stay out of them.
+    console.log(`[dry-run] would write ${records.length} ${kind}${env.GITHUB_ACTIONS ? "" : `:\n${JSON.stringify(records.slice(0, 5), null, 1)}`}`);
+    return;
+  }
+  for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, hold, records: records.slice(index, index + 200) });
+}
+
+/** Minimal CSV reader: quoted fields, doubled quotes, newlines inside quotes. */
+function parseCsv(source: string) {
+  const rows: string[][] = [[""]];
+  let quoted = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const row = rows[rows.length - 1];
+    if (quoted) {
+      if (char === '"' && source[index + 1] === '"') { row[row.length - 1] += '"'; index += 1; }
+      else if (char === '"') quoted = false;
+      else row[row.length - 1] += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") row.push("");
+    else if (char === "\n") rows.push([""]);
+    else if (char !== "\r") row[row.length - 1] += char;
+  }
+  const [header, ...body] = rows.filter((row) => row.length > 1);
+  return body.map((row) => Object.fromEntries(header.map((name, index) => [name.trim(), row[index] || ""])));
+}
+
+type Network = "x" | "linkedin";
+const NETWORKS: Network[] = ["x", "linkedin"];
+const listOf = (value: string | undefined) => NETWORKS.filter((network) => (value || "").toLowerCase().split(/[\s,]+/).includes(network));
+
+/** "x", "linkedin", "x,linkedin", or "due": X every day, LinkedIn every second day. */
+function networksToRead(value: string | undefined): Network[] {
+  if (value && value !== "due") return listOf(value);
+  return Math.floor(now.getTime() / 86_400_000) % 2 === 0 ? NETWORKS : ["x"];
+}
+
+type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number };
+
+/** Runs free searches one by one. It stops when the daily allowance is used up. */
+async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
+  const posts = new Map<string, P>();
+  let calls = 0, full = 0, failures = 0, stopped: string | null = null;
+  for (const query of plan.queries) {
+    try {
+      calls += 1;
+      const { data } = await tregCall(plan.endpoint, { method: "GET", query }, deps);
+      const found = plan.parse(data);
+      if (found.length >= plan.fullPage) full += 1;
+      for (const post of found) posts.set(post.id, post);
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      console.warn(`search failed: ${(error as Error).message}`);
+      if (error instanceof TregCallError && error.tregRefusal && [402, 429].includes(error.status)) { stopped = "free allowance used up"; break; }
+      if (failures >= 5) { stopped = "5 searches failed in a row"; break; }
+    }
+  }
+  return { posts: [...posts.values()], report: { searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
+}
+
+async function scan() {
+  const networks = networksToRead(option("network"));
+  if (!networks.length) throw new Error("--network must be x, linkedin, x,linkedin or due");
+  // A network publishes by itself only after the owner has seen a scan of it. Until then its new statements wait for review.
+  const publish = listOf(env.PEOPLE_PUBLISH);
+  const tregConfig = tregConfigFromEnv(env);
+  if (!tregConfig) throw new Error("TREG_TOKEN is required");
+  const cacheFile = path.join(env.RADAR_CACHE_DIR || ".radar-cache", "people-seen.json");
+  let seen: string[] = [];
+  try { seen = JSON.parse(await readFile(cacheFile, "utf8")); } catch { /* first run */ }
+  const known = new Set(seen);
+  const { pool, statements, held } = await api<Stored>("/api/internal/people");
+  const stored = [...statements, ...held];
+  for (const statement of stored) known.add(statement.id);
+  const people = new Map(pool.map((person) => [person.handle.toLowerCase(), person]));
+
+  // Opens with this month's spend. If that is unknown, the ledger stops all paid calls.
+  const ledger = await openRunLedger({ runKey, env });
+  const llm: LlmDeps = { config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`) };
+  if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
+  const treg = { config: tregConfig, ledger };
+  const fetcher = pacedFetcher(fetch, { timeoutMs: 15_000 });
+  const read: string[] = [];
+  const report: Record<string, unknown> = {};
+
+  for (const network of networks) {
+    let result: { posts: XPost[]; report: Record<string, unknown> };
+    if (network === "x") {
+      // Two days of overlap give each post a second chance, because one search misses about 1 post in 8.
+      const since = new Date(now.getTime() - (flag("days") || 2) * 86_400_000).toISOString().slice(0, 10);
+      // The raise job shares the 200 free searches a day. Start at a new place each day, so a short run does not always skip the same people.
+      const handles = [...people.keys()].filter((handle) => !handle.startsWith("in/"));
+      const all = poolQueries(handles, since);
+      const start = all.length ? (Math.floor(now.getTime() / 86_400_000) * 37) % all.length : 0;
+      const queries = [...all.slice(start), ...all.slice(0, start)].slice(0, flag("max-calls") || 120).map((q) => ({ q }));
+      result = await searchAll({ endpoint: FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20 }, treg);
+      result.posts = result.posts.filter((post) => people.has(post.authorHandle.toLowerCase()))
+        .map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())!.bio }));
+    } else {
+      // Always the last week: LinkedIn has no exact start date, and posts we already read cost nothing.
+      const queries = LINKEDIN_QUERIES.slice(0, flag("max-calls") || LINKEDIN_QUERIES.length).map((q) => ({ q, date_posted: "last-week", sort: "date" }));
+      result = await searchAll({ endpoint: LINKEDIN_SEARCH, queries, parse: parseLinkedInSearch, fullPage: 50 }, treg);
+    }
+    const fresh = result.posts.filter((post) => !known.has(post.id));
+    const maybe = fresh.filter(network === "x" ? mayBeHiring : mayBeHiringOnLinkedIn);
+    const { labels, failed } = await labelStatements(maybe, llm, network);
+    const retry = new Set(failed);
+    read.push(...fresh.map((post) => post.id).filter((id) => !retry.has(id)));
+    const found: HiringStatement[] = [];
+    for (const post of maybe.filter((item) => labels.has(item.id))) {
+      const statement = toStatement(post, labels.get(post.id)!, people.get(post.authorHandle.toLowerCase()));
+      const text = network === "x" ? post.text : post.links.join(" ");
+      const checked = await checkBoard(statement, { bio: post.authorBio, text }, { fetcher, llm, now });
+      found.push(network === "x" ? checked : limitUnposted(checked, post as LinkedInPost));
+    }
+    const hold = !publish.includes(network);
+    const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
+    await store("statements", valid, hold);
+    report[network] = {
+      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: failed.length, new_statements: valid.length, held_for_review: hold ? valid.length : 0,
+      unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
+    };
+    if (!result.posts.length || (maybe.length && failed.length === maybe.length)) process.exitCode = 1;
+  }
+
+  // Earlier statements again: a role can reach the board days after the post.
+  const again: HiringStatement[] = [];
+  for (const statement of stored.filter((item) => item.boardStatus !== "posted")) {
+    const checked = await checkBoard(statement, { bio: people.get(statement.personHandle)?.bio || "", text: "" }, { fetcher, llm, now });
+    // The links of the LinkedIn post are not stored, so a later check can only find the role, not deny it.
+    again.push(statement.personHandle.startsWith("in/") ? limitUnposted(checked, null) : checked);
+  }
+  await store("statements", again.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string"));
+
+  const spend = summarizeSpend(ledger.entries);
+  // Paid use counts against the monthly caps in a dry run too.
+  await ledger.save();
+  if (!dryRun) {
+    await mkdir(path.dirname(cacheFile), { recursive: true });
+    await writeFile(cacheFile, JSON.stringify([...new Set([...seen, ...read])].slice(-20_000)));
+  }
+  Object.assign(report, { people: people.size, checked_again: again.length, llm_usd: spend.reduce((sum, item) => sum + item.usd, 0) });
+  console.log(JSON.stringify(report, null, 2));
+  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `## People hiring\n\n\`\`\`json\n${JSON.stringify(report, null, 2)}\n\`\`\`\n`);
+}
+
+/** Writes the held statements to a file with ok=null. Set ok to true or false, then run "decide". */
+async function review(file: string) {
+  // Job files of a public repository are public.
+  if (env.GITHUB_ACTIONS) throw new Error("review writes names, so it must not run on GitHub");
+  const { held } = await api<Stored>("/api/internal/people");
+  await writeFile(file, JSON.stringify(held.map((item) => ({ ok: null, ...item })), null, 1));
+  console.log(`${held.length} statements wait for review`);
+}
+
+async function decide(file: string) {
+  const rows = JSON.parse(await readFile(file, "utf8")) as Array<{ id: string; ok: boolean | null }>;
+  const ids = (ok: boolean) => rows.filter((row) => row.ok === ok).map((row) => row.id);
+  console.log(JSON.stringify(await api("/api/internal/people", { kind: "review", approve: ids(true), reject: ids(false) })));
+}
+
+async function main() {
+  if (command === "scan") return scan();
+  if (command === "import-pool") return store("pool", parseCsv(await readFile(target, "utf8")).map(({ handle, name, bio }) => ({ handle, name, bio })));
+  if (command === "import-statements") return store("statements", JSON.parse(await readFile(target, "utf8")));
+  if (command === "review" && target) return review(target);
+  if (command === "decide" && target) return decide(target);
+  if (command === "hide" && target) return void await api("/api/internal/people", { kind: "hide", handle: target });
+  if (command === "delete" && target) return void console.log(JSON.stringify(await api("/api/internal/people", { kind: "delete", handle: target })));
+  throw new Error("Usage: people.ts scan | import-pool <csv> | import-statements <json> | review <json> | decide <json> | hide <handle> | delete <handle>");
+}
+
+main().catch((error) => { console.error(error); process.exit(1); });

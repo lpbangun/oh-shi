@@ -3645,5 +3645,311 @@
    "confirmed_at": "2026-12-21",
    "confirm_status": "confirmed"
   }
+ ],
+ "E": [
+  {
+   "id": "nanos:seed:462",
+   "company_name": "Nanos",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 8600000,
+   "announced_on": "2026-12-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://animalhealthnews.com/2026/12/09/nanos-secures-8-6-million-in-seed-funding-to-advance-pet-medication-delivery-technology",
+    "https://news.google.com/rss/articles/CBMimwFBVV95cUxNY1VZZEkxUzNkTmU0Zkljb2VnVUZnNDgwUDBreWRELVRjVHlORnhnTFhRNG5OVVR6dXhidi03RnZGenU2Mko4Nmdpd3RnNmJ1WjZPaWpIQWtLN3NCdEh2ckVnWWotdXdIT0NvVmVSenZnSlRZdld3OThRVUZYYXZXUTc3V2sxV25NNHc0V3oyOFhzR1hoUjQ1akhiWQ?oc=5"
+   ]
+  },
+  {
+   "id": "earthen:seed:462",
+   "company_name": "EarthEn",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4200000,
+   "announced_on": "2026-12-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://dealroom.co/news/179704-earthen-raises-4-2m-seed-to-turn-factory-waste-heat-into-savings"
+   ]
+  },
+  {
+   "id": "parasail:series_a:462",
+   "company_name": "Parasail",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 32000000,
+   "announced_on": "2026-12-15",
+   "source_kind": "news",
+   "evidence": [
+    "https://datacenterdynamics.com/en/news/ai-cloud-startup-parasail-raises-32m-in-series-a-funding-round"
+   ]
+  },
+  {
+   "id": "edgecom:series_a:462",
+   "company_name": "Edgecom",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 8000000,
+   "announced_on": "2026-12-11",
+   "source_kind": "news",
+   "evidence": [
+    "https://betakit.com/energy-management-platform-edgecom-raises-8-million-series-a-round/",
+    "https://news.google.com/rss/articles/CBMiogFBVV95cUxQaWprUktrX2F2M3NRSTlySXZhSFZoaTNxLVhIX2dxS2FPMEZ0ZnJ0NHcwLTZLdXpRc2ctSk5uR0VjXzJJaTRMMzNBVG1yanlBNUU5cUpncGstdWcwdTZYbkphWEI1a2NzZ2F6czJYSnNXcGVFRGlUajZmNVAwTXhuZU5LQ1ZZVDFKeExrbDczYUo3U0FtbTZuaHB6b2RCaUJrSEE?oc=5"
+   ]
+  },
+  {
+   "id": "obin:series_a:462",
+   "company_name": "Obin",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 28000000,
+   "announced_on": "2026-12-10",
+   "source_kind": "news",
+   "evidence": [
+    "https://thepaypers.com/payments/news/obin-raises-usd-28-mln-series-a-taking-total-funding-to-usd-35-mln",
+    "https://www.alleywatch.com/2026/12/obin-ai-ai-agents-for-banks-and-insurers-regulated-financial-services-apoorv-saxena/",
+    "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOZFBHaVpxaXlfSHVxa0V5eXBraDAtdVdvUGdLVVZrck5fR0I4RjJ1aUZZQVpJOUY5WWlLOFc5aHBfMzVDZnA4RlhhOGlKVTU0YWtTSEhlX0VGdVI5TTZhcVlCc0l0b0JsX2Nna2ZBVzNkR0RzTXM1dXFLNGZ3azFTNUpHRExidzlfeWVvWVdZd1drMEVZNWlYeHNOWlFfeXlTSHNTakg3NjNpMGc?oc=5"
+   ]
+  },
+  {
+   "id": "batera:seed:462",
+   "company_name": "Batera",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 1100000,
+   "announced_on": "2026-12-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://raising.fi/news/batera-seed-december-2026"
+   ]
+  },
+  {
+   "id": "initiativ:seed:461",
+   "company_name": "Initiativ",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": null,
+   "announced_on": "2026-12-02",
+   "source_kind": "news",
+   "evidence": [
+    "https://raising.fi/news/initiativ-seed-december-2026"
+   ]
+  },
+  {
+   "id": "vertosa:series_a:461",
+   "company_name": "Vertosa",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": null,
+   "announced_on": "2026-12-01",
+   "source_kind": "news",
+   "evidence": [
+    "https://prnewswire.com/news-releases/vertosa-closes-series-a-appoints-total-wine--more-cfo-brandon-wilkerson-to-board-of-directors-302953507.html"
+   ]
+  },
+  {
+   "id": "ora:seed:462",
+   "company_name": "Ora",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 75000000,
+   "announced_on": "2026-12-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://www.instagram.com/reel/DgfAyWKK95R/"
+   ]
+  },
+  {
+   "id": "manifest:seed:462",
+   "company_name": "Manifest",
+   "company_domain": "manifest.com",
+   "round_type": "seed",
+   "amount_usd": 60000000,
+   "announced_on": "2026-12-16",
+   "source_kind": "news",
+   "evidence": [
+    "https://dealroom.co/news/182601-manifest-raises-60m-seed-to-turn-harbor-evals-into-a-business",
+    "https://news.google.com/rss/articles/CBMimAFBVV95cUxQWFZGNkszZGFucHBRT2hON3llaWJTQmVOOXRzci00dGJoS0p2Y0tMNW9TeTBlYXhnbzQyOHdJbGFOSkhlZGswVlI3QWtRTUxNbHNIZ3k1clhzV1B0TThETGdnclVCdUJXNy1iY09YTG1BMHl4VWZpSFJfRmhtSDNZbFRyOTJwNVo4bWVjZzRnWk44U0x2WU5qUQ?oc=5",
+    "https://manifest.com/"
+   ]
+  },
+  {
+   "id": "intelligems:series_a:462",
+   "company_name": "Intelligems, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 15340962,
+   "announced_on": "2026-12-04",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1874412/000187441226000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "medrhythms:series_a:462",
+   "company_name": "MedRhythms, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 8065177,
+   "announced_on": "2026-12-08",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1746125/000174612526000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "endclose.com:seed:461",
+   "company_name": "End Close",
+   "company_domain": "endclose.com",
+   "round_type": "seed",
+   "amount_usd": 3500000,
+   "announced_on": "2026-11-19",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/end-close-raises-3-5m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "ceres.cc:any:462",
+   "company_name": "Ceres",
+   "company_domain": "ceres.cc",
+   "round_type": "series_a",
+   "amount_usd": 65000000,
+   "announced_on": "2026-12-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/ceres-raises-65m-in-funding.html",
+    "https://forbes.com/sites/antoniopequenoiv/2026/12/08/ceres-raises-65-million-series-a-for-an-ai-chip-that-computes-with-light",
+    "https://news.google.com/rss/articles/CBMiygFBVV95cUxPZlh1NnJ0WG9OYnZIR01iNWJMLTB1NldpVUduVkxwZnF2NTBRXzhOTWJYTnRlZW5TTU9POWgtdG9RX1hmeGtweGdoa0hzNmZKMzRmYUZudEJWR01OWXZ0LUMzQnZ3Z3BXejRzcGpfemFGODk1WWFPQUpJeW1MXzJLMVlUVkNldFlodFM4ZUU4TEpCZWJhbkI3UGc2LURHblZJX21yR20xNHZ6bHhISlRPN3ZST2xWOEh6ZVdfNUMzcmFzTmpYRDZ3OGhn?oc=5"
+   ]
+  },
+  {
+   "id": "latentworlds:seed:462",
+   "company_name": "LatentWorlds",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 31000000,
+   "announced_on": "2026-12-09",
+   "source_kind": "news",
+   "evidence": [
+    "https://unite.ai/latentworlds-secures-31m-seed-to-expand-physical-ai-data-tools",
+    "https://news.google.com/rss/articles/CBMie0FVX3lxTE5BQkVZZld6NUdaOGg2LU5Sb1NfOVBPalNDdFp1Vjg3RjdSQVF4N2tiREx0T0hYdWMycEdCUkQ2Vm11elZYazdLV3Flek55bmlsckhjTkF5WGlSSENCakR2TkQ3ZW9RWlQ5QVJUajhDS0NzbDN0ekFsRWV6VQ?oc=5"
+   ]
+  },
+  {
+   "id": "rive:seed:462",
+   "company_name": "Rive",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 12500000,
+   "announced_on": "2026-12-10",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/rive-raises-12-5m-in-seed-funding.html",
+    "https://news.google.com/rss/articles/CBMimgFBVV95cUxQVEFtckxoWW5TQ0xtcHFMelc5UWdTdjg1S0p1TWdoV3JnTHB2MlBWOVR5N2VTN1BqZ0V4aGNkUE9nV01kN0xlRlVXLThiUTlFamRvVkgxa2hIbG5oeFltQkh4S05mQ2JNRnBhTFZfclBEcXUxbVU4S1hfZnBVUGl2SnRDNzlMajFKRnVxUXl3aVRiODI5c2c3QWNB?oc=5"
+   ]
+  },
+  {
+   "id": "pickle:series_a:462",
+   "company_name": "Pickle",
+   "company_domain": "pickle.com",
+   "round_type": "series_a",
+   "amount_usd": 73000000,
+   "announced_on": "2026-12-22",
+   "source_kind": "news",
+   "evidence": [
+    "https://gate.com/news/detail/ai-agent-startup-pickle-closes-73m-series-a-funding-round-26422810",
+    "https://pickle.com/",
+    "https://news.google.com/rss/articles/CBMirgFBVV95cUxNRkZiTklUVUY1cUg1c2hxUXpiYVlXeXlPQnR2a0hBV3ROMkRMc0twT1p5a2hxR3JobkdCMWdSWXJLVU1pTXdWNC1hMF8xUXJ5TWNicUcxcktpZUhFZWdzWkgtblJRamdiSzVrWDVIeEhlZHFGaHlpQWxpWW91U3E3eVNpVms3RnFrdVVkR1NwX2hFR2lpcEgtSjhuM0hmYU83clRvM1hIOExKeHNGT0E?oc=5"
+   ]
+  },
+  {
+   "id": "eradrive:series_a:461",
+   "company_name": "EraDrive, Inc.",
+   "company_domain": null,
+   "round_type": "series_a",
+   "amount_usd": 19016302,
+   "announced_on": "2026-12-02",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/2167839/000216783926000001/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "birdstop:seed:462",
+   "company_name": "Birdstop, Inc.",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 4750000,
+   "announced_on": "2026-12-07",
+   "source_kind": "form_d",
+   "evidence": [
+    "https://www.sec.gov/Archives/edgar/data/1980743/000198074326000004/primary_doc.xml"
+   ]
+  },
+  {
+   "id": "metano:seed:461",
+   "company_name": "Metano",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 12000000,
+   "announced_on": "2026-11-23",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/metano-raises-12m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "embo.com:seed:461",
+   "company_name": "Embo",
+   "company_domain": "embo.com",
+   "round_type": "seed",
+   "amount_usd": 110000000,
+   "announced_on": "2026-11-24",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/11/embo-raises-110m-in-seed-funding.html"
+   ]
+  },
+  {
+   "id": "isomorph:seed:462",
+   "company_name": "Isomorph",
+   "company_domain": null,
+   "round_type": "seed",
+   "amount_usd": 3500000,
+   "announced_on": "2026-12-07",
+   "source_kind": "news",
+   "evidence": [
+    "https://raising.fi/news/isomorph-seed-december-2026"
+   ]
+  },
+  {
+   "id": "concept.dev:seed:462",
+   "company_name": "Concept",
+   "company_domain": "concept.dev",
+   "round_type": "seed",
+   "amount_usd": 18000000,
+   "announced_on": "2026-12-08",
+   "source_kind": "news",
+   "evidence": [
+    "https://techcrunch.com/2026/12/08/concept-raises-18m-to-teach-ai-agents-how-to-be-good-coworkers",
+    "https://globeandstreet.com/news/concept-raises-18-million-in-seed-funding-for-workplace-ai-agents/n1331",
+    "https://news.google.com/rss/articles/CBMi4AFBVV95cUxQSUlSdlVyaGZCMzdIM3FNeWtsUnJ4SFpyVkZBdVZTOUZZNS1QRTF3UWpKOVVrUXNuNUVEdzBnNjhNUC1OTnBLS09OSUtmSnVCd040TDNzaUNfWGxZRi1UalVSOXlTZmJSc2RONjBlbGU1cmh2QlNkOC1QRExxdVhpbk9kU0I4QjNka283eGs2aXFxRDRrZVFxN0VoRmFuSjZYcHlHNXVyOTdzZmIzdVFZWmQ0Z0hlRWhKVV91WWtPNU0wcS1YTU5MWTVYTlBod2ZvLWR1WlB2dlNWZ3JfSm8zNw?oc=5"
+   ]
+  },
+  {
+   "id": "karalabs.ai:seed:462",
+   "company_name": "Kara",
+   "company_domain": "karalabs.ai",
+   "round_type": "seed",
+   "amount_usd": 8200000,
+   "announced_on": "2026-12-14",
+   "source_kind": "news",
+   "evidence": [
+    "https://finsmes.com/2026/12/kara-raises-8-2m-in-seed-funding.html",
+    "https://techcrunch.com/2026/12/14/kara-raises-8-2m-to-cool-ai-chips-with-lab-grown-diamonds",
+    "https://news.google.com/rss/articles/CBMilwFBVV95cUxNcTY1YjZHNnBCUXhQZnl5bUotM2p6UExOaGgtU09Ob29LakNpc25aaVBvV1M2cVoxckVDLXBkQ2RGS25tM3J3UURIbXlNLWN2NEp3cEhKMGtwQ2c5dmg3X0xmdXFET1d4djh1RWF5QWh1SkRrOUM4eGxJVGVHT2FmLXJLZUdjUFpWc0JETm8xVmt0TmhMZG0w?oc=5"
+   ]
+  }
  ]
 }

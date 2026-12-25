@@ -117,7 +117,8 @@ board failing twice, zero boards, stalled scheduler) at /api/v1/pipeline/selftes
 every case must report runStatus "failed".
 
 The compatibility /api/v1/jobs endpoint is bounded to 100 records per response
-(100 by default). Use its cursor or, preferably, the incremental flow below; do
+(100 by default). With q it reads the sentence as the website does; no_match and
+why_not_a_full_match then mean that data holds only the closest jobs. Use its cursor or, preferably, the incremental flow below; do
 not plan for a whole-dataset response.
 The after movement filter is exclusive; use the exact ISO-8601 boundary you want
 excluded.

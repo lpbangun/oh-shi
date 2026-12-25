@@ -73,6 +73,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   return (
     <main className="a-company">
       <div className="a-wrap co-wrap">
+        <div className="ph ph-companies">
         <Link href="/companies" className="a-link co-back">Back to all companies</Link>
         <header className="co-head" aria-labelledby="company-name">
           <LongOpenLogo domain={company.domain} name={company.name} size={64} />
@@ -81,11 +82,12 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             <a className="co-domain a-mono" href={company.sourceUrl || `https://${company.domain}`} target="_blank" rel="noreferrer">{company.domain}</a>
             {company.description ? <p className="a-lede co-desc">{company.description}</p> : null}
             <div className="co-actions">
-              <a href={company.careersUrl} target="_blank" rel="noreferrer" className="a-btn">Canonical careers</a>
-              <Link href={`/api/v1/companies/${company.id}`} className="a-btn a-btn-ghost">JSON record</Link>
+              <a href={company.careersUrl} target="_blank" rel="noreferrer" className="a-btn">Open careers page</a>
+              <Link href={`/api/v1/companies/${company.id}`} className="co-data">Data for agents (JSON)</Link>
             </div>
           </div>
         </header>
+        </div>
 
         <div className="co-tiles">
           <div className="a-card co-tile"><span className="a-mono co-k">Open roles</span><span className="a-num a-num-m">{nf.format(openJobs.length)}</span><span className="a-small">tracked at {company.name}</span></div>

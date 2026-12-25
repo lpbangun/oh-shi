@@ -10,7 +10,7 @@ import { parseNaturalLanguageJobSearch } from "../lib/natural-language-job-searc
 import { findPlaces, takePlaces } from "../lib/places";
 import guide from "../lib/search-guide.json";
 import packed from "../lib/search-guide-vectors.json";
-import { DIMENSIONS, unpackVectors } from "../lib/vectors";
+import { DIMENSIONS, packVector, unpackVectors } from "../lib/vectors";
 import { whyNotFull } from "../lib/why-not-full";
 
 const NOW = new Date("2026-12-23T22:00:00.000Z");
@@ -34,6 +34,10 @@ test("one sentence gives the role, the place, the pay, the stage and the company
   assert.deepEqual(read("designer paying $50 an hour"), { q: "designer", min_pay: 104 });
   assert.deepEqual(read("data analyst with 2 years of experience in fintech"), { q: "data analyst", max_years: 2, topic: "fintech" });
   assert.deepEqual(read("jobs in marketing"), { role_family: "GTM" });
+  assert.deepEqual(read("series A fintech sales"), { role_family: "GTM", stage: "Series A", topic: "fintech" });
+  assert.deepEqual(read("healthcare operations"), { role_family: "Operations", topic: "healthcare" });
+  assert.deepEqual(read("fintech jobs"), { q: "fintech", topic: "fintech" });
+  assert.equal(read("security engineer").topic, undefined);
   assert.deepEqual(read("best jobs"), {});
   // Words that are no rule stay words.
   assert.equal(read("I like talking to clients all day").status, undefined);
@@ -66,7 +70,7 @@ const ROWS: Row[] = [
   ["support", "Customer Support Specialist", "acme", "Boston", "On-site", "See posting", 5, 1],
 ];
 
-async function site(t: { after(fn: () => unknown): void }, model: MeaningModel | null = null) {
+async function site(t: { after(fn: () => unknown): void }, model: MeaningModel | null = null, addRows?: (database: D1Database, posted: string) => D1PreparedStatement[]) {
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "find" } });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB") as unknown as D1Database;
@@ -82,9 +86,10 @@ async function site(t: { after(fn: () => unknown): void }, model: MeaningModel |
       .bind(id, title, company, location, remote, pay, daysAgo(days), years, /sales|account|gtm/i.test(title) ? "GTM" : "Other", daysAgo(1))),
     ...ROWS.map(([id]) => database.prepare("INSERT INTO job_vectors VALUES (?, '1', ?)").bind(id, packed.topics[0])),
   ]);
+  if (addRows) await database.batch(addRows(database, daysAgo(2)));
   const plan = async (query: JobSearchInput, columns: string) => {
     const places = findPlaces(query.location);
-    return buildJobSearchSql(query, columns, [], [], places && ROWS.map((row) => row[3]).filter((location) => places.some(({ pattern }) => pattern.test(location))));
+    return buildJobSearchSql(query, columns, [], query.excludeCompanies, places && ROWS.map((row) => row[3]).filter((location) => places.some(({ pattern }) => pattern.test(location))));
   };
   const context: FindContext = { database, model, cache: {}, plan, count: async (query) => {
     const { countSql, bindings } = await plan(query, "jobs.id");
@@ -128,7 +133,10 @@ test("\"sales\" is not Salesforce, and a pay limit says how many jobs it hides",
   assert.equal(paid.withoutPay, 1);
   assert.deepEqual(paid.read.map(({ name, label }) => `${name}: ${label}`), ["role: sales jobs", "location: in New York", "min_pay: $120K or more a year"]);
   assert.deepEqual((await find("entry level sales jobs in New York")).jobs.map(({ id }) => id), ["ae-ny-low"]);
-  assert.deepEqual((await find("sales jobs", { stage: "early" })).jobs.map(({ id }) => id), ["ae-ny"]);
+  // A company without a known stage is shown too, after the sure ones and marked.
+  const early = await find("sales jobs", { stage: "early" });
+  assert.deepEqual([early.total, early.withoutStage, early.jobs[0].id, early.jobs[0].unknownStage], [1, 2, "ae-ny", undefined]);
+  assert.deepEqual(early.jobs.slice(1).map((job) => [job.id, job.unknownStage]).sort(), [["ae-ny-low", true], ["ae-ny-no-pay", true]]);
 });
 
 test("a sentence that no title holds becomes job titles, and the free allowance is not needed for plain titles", async (t) => {
@@ -148,12 +156,31 @@ test("a sentence that no title holds becomes job titles, and the free allowance 
   assert.equal(calls, 1, "the same sentence is read once");
 });
 
+test("no company that is clearly in the field is no match, and a sure company comes before a sure stage", async (t) => {
+  const field = Array.from(unpackVectors(packed.topicCompanies).subarray(0, DIMENSIONS), (value) => value / 127);
+  // 40 companies: number 0 works in the field but has no known stage; the others are Series A in unrelated fields.
+  const far = (company: number) => packVector(field.map((_, index) => Math.sin((index + 1) * (company + 1) * 1.7)));
+  const find = await site(t, { run: async (_model, { text }) => ({ data: text.map(() => field) }) }, (database, posted) =>
+    Array.from({ length: 40 }, (_, company) => [
+      database.prepare("INSERT INTO companies VALUES (?, ?, ?, 'Other', '', ?, 50)").bind(`c${company}`, `Company ${company}`, `c${company}`, company ? "Series A" : "Not published"),
+      database.prepare("INSERT INTO jobs VALUES (?, 'Account Executive', ?, 'Boston', 'On-site', 'See posting', ?, NULL, 'GTM', 'Full-time', 'verified_open', ?)").bind(`job${company}`, `c${company}`, posted, posted),
+      database.prepare("INSERT INTO job_vectors VALUES (?, '1', ?)").bind(`job${company}`, company ? far(company) : packVector(field)),
+    ]).flat());
+  // The two companies of the shared rows would also count as close.
+  const found = await find("series A fintech sales", { exclude_companies: "acme,beta" });
+  assert.equal(found.total, 0);
+  assert.match(found.noMatch!, /^No match in the last 30 days for: sales jobs, companies close to “fintech”, Series A\. These jobs are the closest\.$/);
+  assert.deepEqual([found.jobs[0].id, found.jobs[0].unsureField], ["job0", undefined]);
+  assert.ok(found.jobs.length > 1 && found.jobs.slice(1).every((job) => job.unsureField));
+  assert.equal((await find("fintech sales", { exclude_companies: "acme,beta" })).noMatch, null);
+});
+
 test("a close job says which rules it breaks", () => {
   const query = parseJobSearch(new URLSearchParams({ location: "New York", stage: "early", min_pay: "120", max_years: "3", posted_within_days: "14" }));
   const now = Date.now();
   const job = { location: "Boston", remoteStatus: "On-site", compensation: "$80K–$90K", publishedAt: new Date(now - 40 * 86_400_000).toISOString(), minYearsExperience: 7,
     company: { stage: "Series C" } };
-  assert.equal(whyNotFull(job, query, now), "in Boston, not in New York; posted 40 days ago; the company is at Series C; the pay is $80K–$90K; asks for 7 years of experience");
+  assert.equal(whyNotFull(job, query, undefined, now), "in Boston, not in New York; posted 40 days ago; the company is at Series C; the pay is $80K–$90K; asks for 7 years of experience");
 });
 
 test("the numbers of the search guide belong to its text", () => {

@@ -17,8 +17,8 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  homepageProfile, parseSearchResults, PLACEHOLDER_PROFILE, raiseEvidence, raisesFor, rankEvidence, readStage, stageQueries, stageTargets,
-  type CompanyFundingRecord, type StageCompany, type StageEvidence, type StageRaise,
+  homepageProfile, parseSearchResults, PLACEHOLDER_PROFILE, raiseEvidence, raisesFor, raisesToAdd, rankEvidence, readStage, stageQueries, stageTargets,
+  type CompanyFundingRecord, type CompanyRaise, type StageCompany, type StageEvidence, type StageRaise,
 } from "../../lib/radar/funding-stage";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { paidStepsOff, summarizeSpend } from "../../lib/radar/spend";
@@ -183,7 +183,16 @@ async function lookUp() {
   if (targets.length >= 5 && answered.length / targets.length < 0.5) throw new Error("More than half of the companies got no answer.");
 }
 
-(mode === "apply" ? apply() : lookUp()).catch((error) => {
+/** Rounds that only the company page has go to the Raises page too. No search, no AI. */
+async function fillRaises() {
+  const [found, raises] = await Promise.all([context<CompanyRaise>("company-raises"), context<StageRaise>("raises")]);
+  const missing = raisesToAdd(found, raises).slice(0, 100);
+  for (const raise of missing) console.log(`RAISE ${raise.companyName} (${raise.companyDomain}) | ${raise.roundType} | ${raise.amountUsd ?? "no amount"} | ${raise.announcedOn} | ${raise.evidenceUrl}`);
+  const stored = mode === "dry-run" ? null : await send("raises", missing);
+  console.log(JSON.stringify({ company_raises: found.length, missing_from_raises: missing.length, stored }));
+}
+
+(mode === "apply" ? apply() : lookUp()).then(fillRaises).catch((error) => {
   console.error(error);
   process.exit(1);
 });

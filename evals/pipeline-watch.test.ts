@@ -8,3 +8,12 @@ test("pipeline watch reports a stale refresh, no new jobs and a stuck queue", as
   const problems = coverageProblems({ lastCanonicalRefresh: "2026-12-23T20:00:00Z", lastDiscoveryRun: null, jobsAddedLast24Hours: 0, consecutiveDaysWithoutCompanyGrowth: 3, discoveryFunnel: { queue: { readyToProcess: 4000 } } }, now);
   assert.equal(problems.length, 5);
 });
+
+test("a scheduled job that never ran turns red after its limit", async () => {
+  const { lateHours } = await import("../scripts/health/pipeline-watch.mjs");
+  const now = Date.parse("2026-12-25T13:00:00Z");
+  assert.equal(lateHours(undefined, "2026-12-24T00:31:09Z", now) > 30, true);
+  assert.equal(lateHours(undefined, "2026-12-24T12:00:00Z", now) > 30, false);
+  assert.equal(lateHours("2026-12-25T12:30:00Z", "2026-12-24T00:31:09Z", now), 0.5);
+  assert.equal(lateHours(undefined, undefined, now), Infinity);
+});

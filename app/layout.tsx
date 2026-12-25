@@ -2,20 +2,22 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { Suspense } from "react";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
+import { SiteBar } from "./home/SiteBar";
 import "./design-a.css";
+import "./looks.css";
 
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 
-
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
-  const protocol = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const hostName = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
+  const protocol = h.get("x-forwarded-proto") || (hostName.startsWith("localhost") ? "http" : "https");
+  const origin = `${protocol}://${hostName}`;
   return {
     metadataBase: new URL(origin),
     ...pageMeta({
@@ -34,33 +36,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="light" className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-look="pop" className={`${schibsted.variable} ${publicSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <body>
-        <header className="a-header">
-          <div className="a-wrap">
-            <Link href="/" className="a-wordmark" aria-label="OH SHI home">OH SHI</Link>
-            <nav className="a-nav" aria-label="Primary navigation">
-              <Link href="/postings">Postings</Link>
-              <Link href="/companies">Companies</Link>
-              <Link href="/raises">Raises</Link>
-              <Link href="/#long-open" className="a-nav-opt">Long-open roles</Link>
-              <Link href="/how-it-works" className="a-nav-opt">How it works</Link>
-              <Link href="/connect" className="a-nav-phone" aria-label="Connect your agent">Connect</Link>
-            </nav>
-            <div className="a-header-end">
-            <a
-              className="a-header-spacer a-small"
-              href="https://github.com/lpbangun/oh-shi"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="OH SHI on GitHub"
-            >
-              GitHub
-            </a>
-            <Link href="/connect" className="a-btn a-header-cta">Connect your agent</Link>
-            </div>
-          </div>
-        </header>
+        <Suspense fallback={null}><SiteBar /></Suspense>
 
         {children}
 
@@ -72,7 +50,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/postings">Postings</Link>
                 <Link href="/companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
-                <Link href="/#long-open">Long-open roles</Link>
+                <Link href="/#old-jobs">Long-open roles</Link>
                 <Link href="/connect">Connect your agent</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>

@@ -36,6 +36,8 @@ export type FoundJob = {
   id: string; matchedBy?: MatchedBy;
   /** The company is not clearly in the field that was asked. */
   unsureField?: boolean;
+  /** Everything fits, but we do not know the stage of the company. */
+  unknownStage?: boolean;
 };
 export type FoundJobs = {
   jobs: FoundJob[];
@@ -57,6 +59,8 @@ export type FoundJobs = {
   older: number | null;
   /** Jobs that fit but state no pay, so a pay filter hides them. */
   withoutPay: number | null;
+  /** Jobs that fit, at companies whose stage we do not know. A stage filter would hide them. */
+  withoutStage: number | null;
   warnings: string[];
 };
 
@@ -146,7 +150,7 @@ const holdsPhrase = (titles: string[], q: string) => {
   return titles.some((title) => phrases.some((phrase) => ` ${normalizeWords(title)}`.includes(phrase)));
 };
 
-type Ranked = { jobs: FoundJob[]; total: number; reachable: number; exactTitle?: boolean };
+type Ranked = { jobs: FoundJob[]; total: number; reachable: number; exactTitle?: boolean; noneSure?: boolean };
 
 async function rank(context: FindContext, understood: Understood, query: JobSearchInput, options: FindOptions): Promise<Ranked> {
   const { database, plan, cache, model } = context;
@@ -164,7 +168,7 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
     return { jobs: rows.map(({ id }) => ({ id })), total, reachable: total, exactTitle: !best || !query.q || holdsPhrase(rows.map(({ title }) => title), query.q) };
   };
 
-  if (!best && !topicOnly) return inOrder();
+  if (!best && !topic) return inOrder();
   if (guessed || topic) {
     const texts = [guessed ? wish || query.q! : null, topic ? `a company in ${topic}` : null].filter((text) => text !== null);
     const meaning = await readMeaning(database, model, cache, texts);
@@ -207,10 +211,13 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
     };
     const holds = new Set(guessed || !query.q ? [] : rows.filter((job) => holdsTitle(job.title, [query.q!])).map((job) => job.id));
     const phrase = guessed || !query.q ? "" : normalizeWords(query.q);
-    const ranked = rows.map((job, position) => ({ id: job.id, score: score(job, position) })).sort((a, b) => b.score - a.score);
+    // With another sort (newest, for example) that order stays; only the companies in the field come first.
+    const ranked = rows.map((job, position) => ({ id: job.id, score: best ? score(job, position) : Number(sure(job.id)) })).sort((a, b) => b.score - a.score);
     return {
       ...page(ranked.map(({ id }): FoundJob => ({ id, matchedBy: guessed ? "meaning" : "words", ...(sure(id) ? {} : { unsureField: true }) })), total),
       exactTitle: Boolean(guessed) || !query.q || holdsPhrase(rows.map((job) => job.title), query.q),
+      // Jobs of the right kind, but none at a company that is clearly in the field: that is no match.
+      noneSure: Boolean(topic) && rows.length > 0 && !rows.some((job) => sure(job.id)),
     };
   }
   const words = wish || query.rankText;
@@ -249,7 +256,7 @@ function describe({ query, guessed, topic, topicOnly }: Understood, asked: JobSe
     ["location", query.location && `in ${query.location}`],
     ["country", query.country && COUNTRIES[query.country]],
     ["company", query.company && `at ${query.company}`],
-    ["stage", query.stage && (/^early$/i.test(query.stage) ? "Seed or Series A" : query.stage)],
+    ["stage", query.stage && (/^early$/i.test(query.stage) ? "Seed or Series A" : /^unknown$/i.test(query.stage) ? "company stage not known" : query.stage)],
     ["min_pay", query.minPay ? `$${query.minPay}K or more a year` : null],
     ["remote", query.remoteStatus],
     ["type", query.employmentType],
@@ -283,8 +290,8 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
   const understood = await understand(context, asked);
   const { query, warnings } = understood;
   const read = describe(understood, asked);
-  const answer = (ranked: Ranked, more: Partial<FoundJobs> = {}): FoundJobs =>
-    ({ ...ranked, query, noMatch: null, widenedToDays: null, sameTitle: null, older: null, read, withoutPay: null, warnings, ...more });
+  const answer = (ranked: Ranked & { withoutStage?: number }, more: Partial<FoundJobs> = {}): FoundJobs =>
+    ({ query, noMatch: null, widenedToDays: null, sameTitle: null, older: null, read, withoutPay: null, withoutStage: null, warnings, ...ranked, ...more });
   if (understood.unknownWord) {
     return answer({ jobs: [], total: 0, reachable: 0 }, { noMatch: `No match: we have no job title, company or place with the word “${understood.unknownWord}”.` });
   }
@@ -297,6 +304,16 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
     return all - stated;
   };
 
+  /** Most companies have no known stage, so free places on the first page go to jobs that break no other rule. */
+  const addUnknownStage = async (ranked: Ranked, rules: JobSearchInput) => {
+    if (!query.stage || /^unknown$/i.test(query.stage)) return ranked;
+    const unknown = { ...rules, stage: "unknown" };
+    const free = query.offset ? 0 : query.limit - ranked.jobs.length;
+    const [withoutStage, more] = await Promise.all([
+      context.count(unknown), free > 0 ? rank(context, understood, unknown, { ...options, addCloseMeaning: false }) : null,
+    ]);
+    return { ...ranked, withoutStage, jobs: [...ranked.jobs, ...(more?.jobs || []).slice(0, free).map((job) => ({ ...job, unknownStage: true }))] };
+  };
   const sameTitle = async (rules: JobSearchInput) => {
     const found: FoundJob[] = [];
     const elsewhere = [{ postedSince: null }, ...(rules.location ? [{ location: null, remoteStatus: "Remote" }, { location: null }] : [])];
@@ -314,26 +331,35 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
   const strict = await rank(context, understood, query, options);
   // Two weeks with only loose titles are worse than one month with the exact title.
   const canWiden = query.usedDefaultPeriod && Boolean(options.widerPeriodDays);
-  if (strict.total > 0 && (!canWiden || strict.exactTitle !== false)) return answer(strict, { withoutPay: await withoutPay(), older: await older(strict) });
+  const fits = (ranked: Ranked) => ranked.total > 0 && !ranked.noneSure;
+  if (fits(strict) && (!canWiden || strict.exactTitle !== false)) return answer(await addUnknownStage(strict, query), { withoutPay: await withoutPay(), older: await older(strict) });
 
   let last = query;
   if (canWiden && options.widerPeriodDays) {
     last = { ...query, postedSince: daysBefore(options.widerPeriodDays) };
     const wider = await rank(context, understood, last, options);
-    if (strict.total > 0 && !wider.exactTitle) {
-      return answer(strict, { withoutPay: await withoutPay(), older: await older(strict), sameTitle: query.offset ? null : await sameTitle(last) });
+    if (fits(strict) && !wider.exactTitle) {
+      return answer(await addUnknownStage(strict, query), { withoutPay: await withoutPay(), older: await older(strict), sameTitle: query.offset ? null : await sameTitle(last) });
     }
-    if (wider.total > 0) return answer(wider, { widenedToDays: options.widerPeriodDays, withoutPay: await withoutPay(), older: await older(wider), sameTitle: query.offset || wider.exactTitle !== false ? null : await sameTitle(last) });
+    if (fits(wider)) return answer(await addUnknownStage(wider, last), { widenedToDays: options.widerPeriodDays, withoutPay: await withoutPay(), older: await older(wider), sameTitle: query.offset || wider.exactTitle !== false ? null : await sameTitle(last) });
   }
 
   if (query.offset > 0) return answer(strict);
 
   const close: FoundJob[] = [];
   const add = (jobs: FoundJob[]) => {
-    for (const job of jobs) {
-      if (close.length < query.limit && !close.some(({ id }) => id === job.id)) close.push({ id: job.id });
+    for (const { id, unsureField } of jobs) {
+      if (close.length < query.limit && !close.some((job) => job.id === id)) close.push({ id, ...(unsureField ? { unsureField } : {}) });
     }
   };
+  if (understood.topic && !understood.topicOnly) {
+    // A company that is clearly in the field, in the right place, is closer than one that only meets the other rules.
+    for (const change of smallerRules(last).filter((change) => !("location" in change))) {
+      if (close.length >= query.limit) break;
+      add((await rank(context, understood, { ...last, ...change }, { ...options, addCloseMeaning: false })).jobs.filter((job) => !job.unsureField));
+    }
+    if (strict.noneSure) add(strict.jobs);
+  }
   for (const change of smallerRules(last)) {
     if (close.length >= query.limit) break;
     // Words only: a close meaning on top of a missing rule would be too far from the request.
