@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { AGENT_INSTRUCTION, MCP_URL, SHORT_INSTRUCTION } from "../lib/connect-agent";
+import { AGENT_INSTRUCTION, MCP_URL } from "../lib/connect-agent";
 
 test("a person can copy the instruction, the link and a command for their agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -43,11 +43,19 @@ test("the home page has a short instruction to copy", async ({ page, context, re
   await page.goto("/");
   await expect(async () => {
     await page.getByRole("main").getByRole("button", { name: /^(Copy the line|Copied\. Now paste it)$/ }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SHORT_INSTRUCTION);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AGENT_INSTRUCTION);
   }).toPass();
   await expect(page.getByRole("button", { name: "Copied. Now paste it" })).toBeVisible();
-  // The short text sends the agent to llms.txt, so that file must name the MCP endpoint.
-  expect(await (await request.get("/llms.txt")).text()).toContain("/api/mcp");
+  // The line sends the agent to skill.md. An agent that opens only links it has seen must reach jobs from there.
+  const skill = await request.get("/skill.md");
+  expect(skill.headers()["content-type"]).toContain("text/plain");
+  const text = await skill.text();
+  expect(text).toContain("/api/mcp");
+  const search = text.match(/https?:\/\/\S+\/find\?q=account\+executive/)![0];
+  const found = await request.get(search);
+  expect(found.status()).toBe(200);
+  expect(await found.text()).toMatch(/\/find\?q=account\+executive&location=New\+York/);
+  expect((await request.get("/find?wrong=1")).status()).toBe(400);
   await page.getByRole("link", { name: "Steps for each app" }).click();
   await expect(page).toHaveURL(/\/connect$/);
 });
