@@ -33,6 +33,8 @@ const worker = {
     if (oldSearch) return Response.redirect(new URL(oldSearch, url).href, 301);
     const isPublicAgentRoute =
       url.pathname === "/llms.txt" ||
+      url.pathname === "/skill.md" ||
+      url.pathname === "/find" ||
       url.pathname === "/agent-policy.json" ||
       url.pathname === "/robots.txt" ||
       url.pathname.startsWith("/api/v1/") ||

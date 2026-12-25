@@ -1,10 +1,10 @@
-import { parseQueryMatch, normalizeWords, titleForm } from "./job-query-match";
+import { holdsTitle, normalizeWords, parseQueryMatch, titleForm } from "./job-query-match";
 import { RECENT_RAISE_DAYS, type JobSearchInput } from "./job-search";
 import {
   companyFit, mixRankings, nearestAllowed, readMeaning,
   type MatchedBy, type MeaningModel, type SearchPlan, type VectorCache,
 } from "./meaning-search";
-import { guessRoleOrTopic, titlesForField, widenTopic } from "./search-guide";
+import { guessRoleOrTopic, titlesForField, titlesIn, widenFields, widenTopic } from "./search-guide";
 import { PAY_UNKNOWN } from "./pay-range";
 import { findPlaces, placeCountry } from "./places";
 import { similarities } from "./vectors";
@@ -40,6 +40,8 @@ export type FoundJob = {
   unsureField?: boolean;
   /** Everything fits, but the job is older than the default period or has no posting date. */
   olderJob?: boolean;
+  /** At a company in the field, with similar work, but older or with another title. */
+  similarWork?: boolean;
   /** Everything fits, but we do not know the stage of the company. */
   unknownStage?: boolean;
 };
@@ -91,6 +93,14 @@ const CLOSE_ENOUGH = 0;
 /** Fewer jobs with the exact title than this in two weeks: look at one month. */
 const FEW_TITLES = 3;
 const SAME_TITLE_ROWS = 30;
+/** More than any other part of the score. */
+const SURE_FIRST = 10;
+/** A posting that is open for longer is often not a real opening, so it is no substitute. */
+const SIMILAR_DAYS = 120;
+/** How much less close than the jobs with the title a similar job may be. */
+const SIMILAR_WORK = 0.06;
+/** With this many jobs that fit, weaker ones only make the answer longer. */
+const ENOUGH_JOBS = 5;
 const SAME_TITLE_JOBS = 3;
 /** With this, the second job of a company comes after the first job of a slightly less close one. */
 const NEXT_JOB_OF_COMPANY = 0.02;
@@ -100,7 +110,7 @@ const noWish = (query: JobSearchInput): JobSearchInput => ({ ...query, q: null, 
 /** Only this one filter, on all open and closed jobs: does the name exist here at all? */
 const only = (query: JobSearchInput, part: Partial<JobSearchInput>): JobSearchInput => ({
   ...noWish(query), status: "all", company: null, sector: null, roleFamily: null, location: null, country: null, remoteStatus: null,
-  hasPay: false, employmentType: null, provider: null, investor: null, newSince: null, postedSince: null, stage: null, raisedSince: null, visa: null,
+  hasPay: false, employmentType: null, orEmploymentType: null, provider: null, investor: null, newSince: null, postedSince: null, stage: null, raisedSince: null, visa: null,
   hideNoSponsorship: false, hideUsPersonsOnly: false, maxYears: null, minPay: null, entryLevel: false, excludeCompanies: [], postingKind: null, ...part,
 });
 
@@ -128,9 +138,12 @@ async function understand(context: FindContext, asked: JobSearchInput): Promise<
   const field = query.familyFromWords && !query.q ? titlesForField(query.rankText) : null;
   if (field) return { ...understood, query: { ...query, q: field, wordsIn: "title", roleFamily: null }, topicOnly: false };
   const plainTopic = Boolean(query.topic) && !query.roleFamily && (!query.q || query.q === query.topic);
-  if (plainTopic || !query.q || !context.model || fitsTitle) {
-    return { ...understood, topicOnly: plainTopic };
-  }
+  if (plainTopic || !query.q) return { ...understood, topicOnly: plainTopic };
+  // The names of whole fields first: "writing" is in few titles, "writer" is in many.
+  const widened = widenFields(query.q);
+  const named = widened !== query.q ? widened : fitsTitle ? null : titlesIn(query.q).join(" or ");
+  if (named) return { ...understood, query: { ...query, q: named, rankText: named, wordsIn: "title" }, topicOnly: false };
+  if (fitsTitle || !context.model) return { ...understood, topicOnly: false };
 
   // No title holds these words, so the sentence describes the work or the company.
   const sentence = wish || query.q;
@@ -146,11 +159,6 @@ async function understand(context: FindContext, asked: JobSearchInput): Promise<
     guessed: guess, wish: sentence, topic: query.topic || null, topicOnly: false, warnings,
   };
 }
-
-const holdsTitle = (title: string, names: string[]) => {
-  const words = ` ${normalizeWords(title)} `;
-  return names.flatMap((name) => parseQueryMatch(name)).some(({ groups }) => groups.every((terms) => terms.some((term) => words.includes(term))));
-};
 
 /** True when a title on this page holds the words side by side: "GTM engineer", not "GTM Program Manager, Legal Engineering". */
 const holdsPhrase = (titles: string[], q: string) => {
@@ -192,7 +200,9 @@ function mixOfJobs(rows: OpenJob[]) {
 const namesNoWork = ({ query, guessed, topic }: Understood) =>
   !guessed && !topic && !query.q && !query.roleFamily && !query.company && query.sort === "newest_match";
 
-type Ranked = { jobs: FoundJob[]; total: number; reachable: number; exactTitle?: boolean; exactJobs?: number; noneSure?: boolean };
+type Ranked = { jobs: FoundJob[]; total: number; reachable: number; exactTitle?: boolean; exactJobs?: number; noneSure?: boolean;
+  /** Similar work at companies in the field, any age. Set when too few jobs fit. */
+  similar?: FoundJob[] };
 
 async function rank(context: FindContext, understood: Understood, query: JobSearchInput, options: FindOptions): Promise<Ranked> {
   const { database, plan, cache, model } = context;
@@ -201,8 +211,8 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
   const page = (jobs: FoundJob[], total = jobs.length): Ranked =>
     ({ jobs: jobs.slice(query.offset, query.offset + query.limit), total, reachable: jobs.length });
   const byWords = async (limit = query.limit, offset = query.offset) => {
-    const { dataSql, bindings } = await plan(query, "jobs.id, jobs.title, COUNT(*) OVER () AS total");
-    const rows = (await database.prepare(dataSql).bind(...bindings, limit, offset).all<{ id: string; title: string; total: number }>()).results;
+    const { dataSql, bindings } = await plan(query, "jobs.id, jobs.title, jobs.role_family AS family, COUNT(*) OVER () AS total");
+    const rows = (await database.prepare(dataSql).bind(...bindings, limit, offset).all<{ id: string; title: string; family: string; total: number }>()).results;
     return { rows, total: rows.length || !offset ? Number(rows[0]?.total || 0) : await context.count(query) };
   };
   const inOrder = async (): Promise<Ranked> => {
@@ -218,7 +228,8 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
   }
   if (!best && !topic) return inOrder();
   if (guessed || topic) {
-    const texts = [guessed ? wish || query.q! : null, topic ? `a company in ${topic}` : null].filter((text) => text !== null);
+    const work = topicOnly ? null : guessed ? wish || query.q! : query.q || query.rankText;
+    const texts = [work, topic ? `a company in ${topic}` : null].filter((text) => text !== null);
     const meaning = await readMeaning(database, model, cache, texts);
     if (!meaning) return inOrder();
     const { vectors, wishes } = meaning;
@@ -240,29 +251,49 @@ async function rank(context: FindContext, understood: Understood, query: JobSear
       }
       const [closest, words] = await Promise.all([
         nearestAllowed(database, await plan(noWish(query), "jobs.id"), scores, vectors),
-        plan({ ...query, q: topic, rankText: topic, wordsIn: "all", sort: "newest_match" }, "jobs.id").then(({ dataSql, bindings }) =>
-          database.prepare(dataSql).bind(...bindings, TOPIC_JOBS, 0).all<{ id: string }>()),
+        plan({ ...query, q: topic, rankText: topic, wordsIn: "all", sort: "newest_match" }, "jobs.id, jobs.title").then(({ dataSql, bindings }) =>
+          database.prepare(dataSql).bind(...bindings, TOPIC_JOBS, 0).all<{ id: string; title: string }>()),
       ]);
       const mixed: FoundJob[] = mixRankings(words.results.map((job) => job.id), closest).slice(0, TOPIC_JOBS)
         .map((job) => (job.matchedBy === "meaning" && !sure(job.id) ? { ...job, unsureField: true } : job));
-      if (best) return page(mixed);
+      if (best) {
+        const inTitle = new Set(words.results.filter((job) => holdsTitle(job.title, [topic!])).map((job) => job.id));
+        const clear = (job: FoundJob) => inTitle.has(job.id) || sure(job.id);
+        return page([...mixed.filter(clear), ...mixed.filter((job) => !clear(job))]);
+      }
       const { dataSql, bindings } = await plan({ ...noWish(query), jobIds: mixed.map((job) => job.id) }, "jobs.id");
       const sorted = await database.prepare(dataSql).bind(...bindings, TOPIC_JOBS, 0).all<{ id: string }>();
       return page(sorted.results);
     }
     const { rows, total } = await byWords(RANKED_JOBS, 0);
-    const near = guessed ? similarities(wishes[0], vectors.values) : null;
+    const near = work ? similarities(wishes[0], vectors.values) : null;
     const score = (job: { id: string; title: string }, position: number) => {
       const at = place.get(job.id);
       const role = guessed ? (holdsTitle(job.title, guessed.first) ? 0.5 : 0.42) : (holds.has(job.id) ? 0.2 : 0) + (phrase && normalizeWords(job.title).includes(phrase) ? 0.1 : 0) - position / 1e6;
-      return role + (at === undefined ? 0 : (near?.[at] || 0) + (fit?.[at] || 0));
+      return role + (at === undefined ? 0 : (guessed ? near?.[at] || 0 : 0) + (fit?.[at] || 0));
     };
     const holds = new Set(guessed || !query.q ? [] : rows.filter((job) => holdsTitle(job.title, [query.q!])).map((job) => job.id));
     const phrase = guessed || !query.q ? "" : normalizeWords(query.q);
     // With another sort (newest, for example) that order stays; only the companies in the field come first.
-    const ranked = rows.map((job, position) => ({ id: job.id, score: best ? score(job, position) : Number(sure(job.id)) })).sort((a, b) => b.score - a.score);
+    const ranked = rows.map((job, position) => ({ id: job.id, score: (best ? score(job, position) : 0) + (sure(job.id) ? SURE_FIRST : 0) })).sort((a, b) => b.score - a.score);
+    const sureCount = field ? ranked.filter(({ id }) => sure(id)).length : total;
+    let similar: FoundJob[] | undefined;
+    if (field && near && best && !query.offset && sureCount < query.limit) {
+      // Similar work at a company in the field helps more than the exact title at any other company.
+      const shown = new Set(ranked.filter(({ id }) => sure(id)).map(({ id }) => id));
+      const known = rows.filter(({ id }) => place.has(id)).map(({ id }) => near[place.get(id)!]);
+      const enough = known.length ? known.reduce((sum, value) => sum + value, 0) / known.length - SIMILAR_WORK : 1;
+      const scores = near.map((value, at) => (field.scores[at] >= field.close && value >= enough ? value : -1));
+      const families = new Map<string, number>();
+      for (const { family } of rows) families.set(family, (families.get(family) || 0) + 1);
+      const roleFamily = [...families].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+      const limits = await plan(noWish({ ...query, roleFamily, ...(query.usedDefaultPeriod ? { postedSince: daysBefore(SIMILAR_DAYS) } : {}) }), "jobs.id");
+      similar = (await nearestAllowed(database, limits, scores, vectors)).filter((id) => scores[place.get(id)!] > 0 && !shown.has(id))
+        .slice(0, query.limit).map((id) => ({ id, matchedBy: "meaning", similarWork: true }));
+    }
     return {
-      ...page(ranked.map(({ id }): FoundJob => ({ id, matchedBy: guessed ? "meaning" : "words", ...(sure(id) ? {} : { unsureField: true }) })), total),
+      similar,
+      ...page(ranked.map(({ id }): FoundJob => ({ id, matchedBy: guessed ? "meaning" : "words", ...(sure(id) ? {} : { unsureField: true }) })), sureCount),
       exactTitle: Boolean(guessed) || !query.q || holdsPhrase(rows.map((job) => job.title), query.q),
       // Jobs of the right kind, but none at a company that is clearly in the field: that is no match.
       noneSure: Boolean(topic) && rows.length > 0 && !rows.some((job) => sure(job.id)),
@@ -305,7 +336,7 @@ function describe({ query, guessed, topic, topicOnly }: Understood, asked: JobSe
   const parts: Array<[string, string | null | false | undefined]> = [
     ["role", guessed ? [...guessed.first, ...guessed.second].slice(0, 4).join(", ")
       : asked.familyFromWords && !asked.q ? `${asked.rankText} jobs`
-        : topicOnly ? null : query.q && query.roleFamily ? asked.rankText : query.q || (query.roleFamily && `${query.roleFamily} jobs`)],
+        : topicOnly ? null : query.q && query.roleFamily ? asked.rankText : (query.q && widenFields(asked.q || "") === query.q ? asked.q : query.q) || (query.roleFamily && `${query.roleFamily} jobs`)],
     ["field", topic && `companies close to “${topic.replace(/^(?:makes?|builds?|building|does|do|develops?|uses?|works? (?:on|in|with))\s+/i, "")}”`],
     ["location", query.location && `in ${query.location}`],
     ["country", query.country && COUNTRIES[query.country]],
@@ -314,7 +345,7 @@ function describe({ query, guessed, topic, topicOnly }: Understood, asked: JobSe
     ["raised", query.raisedSince && `at companies that raised money since ${day(query.raisedSince)}`],
     ["min_pay", query.minPay ? `$${query.minPay}K or more a year` : null],
     ["remote", query.remoteStatus],
-    ["type", query.employmentType],
+    ["type", [query.employmentType, query.orEmploymentType].filter(Boolean).join(" or ")],
     ["entry_level", query.entryLevel && "first years of work"],
     ["max_years", query.maxYears !== null && !query.entryLevel && `up to ${query.maxYears} years of experience`],
     ["visa", query.visa === "offered" && "visa sponsorship offered"],
@@ -343,10 +374,12 @@ function smallerRules(query: JobSearchInput): Array<Partial<JobSearchInput>> {
     ...(query.minPay ? [{ minPay: null }] : []),
     ...(query.maxYears !== null ? [{ maxYears: null }] : []),
     samePlace,
+    ...(query.employmentType ? [{ ...samePlace, employmentType: null, orEmploymentType: null }] : []),
+    ...(query.location && query.remoteStatus ? [{ ...samePlace, remoteStatus: null }] : []),
     ...(query.location && !query.remoteStatus ? [{ location: null, remoteStatus: "Remote" }, { ...samePlace, location: null, remoteStatus: "Remote" }] : []),
     ...(query.location ? [{ location: null, country }, { ...samePlace, location: null, country }, { ...samePlace, location: null }] : []),
     ...(query.country && query.remoteStatus ? [{ ...samePlace, remoteStatus: null }] : []),
-    { ...samePlace, location: null, country: null, remoteStatus: null, employmentType: null },
+    { ...samePlace, location: null, country: null, remoteStatus: null, employmentType: null, orEmploymentType: null },
   ];
   return query.entryLevel ? [...steps, ...steps.map((step) => ({ ...step, entryLevel: false }))] : steps;
 }
@@ -382,15 +415,22 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
     ]);
     return { ...ranked, withoutStage, jobs: [...ranked.jobs, ...(more?.jobs || []).slice(0, free).map((job) => ({ ...job, unknownStage: true }))] };
   };
-  /** One or two new jobs with that title: older ones with the same title help more than new ones with another title. */
-  const addOlder = async <T extends Ranked>(ranked: T): Promise<T> => {
-    if (!query.usedDefaultPeriod || query.offset || !query.q || (ranked.exactJobs ?? FEW_TITLES) >= FEW_TITLES) return ranked;
-    const rules = { ...query, postedSince: null, wordsIn: "title" as const };
-    const { jobs } = await rank(context, understood, rules, { ...options, addCloseMeaning: false });
-    const words = ranked.jobs.filter(({ matchedBy }) => matchedBy !== "meaning");
-    const known = new Set(ranked.jobs.map(({ id }) => id));
-    const all = [...words, ...jobs.filter(({ id }) => !known.has(id)).map((job) => ({ ...job, olderJob: true })), ...ranked.jobs.filter(({ matchedBy }) => matchedBy === "meaning")];
-    return { ...ranked, jobs: all.slice(0, query.limit), reachable: Math.min(all.length, query.limit) };
+  /** Older jobs with the right title help more than new ones with another title, and similar work in the field more than any other company. */
+  const fill = async <T extends Ranked>(ranked: T): Promise<T> => {
+    if (query.offset || !query.q || ranked.total >= query.limit) return ranked;
+    // "spacecraft or satellite" names a subject: new jobs with a close meaning are as good there as old ones with the word.
+    const namesRole = Boolean(understood.guessed || query.roleFamily || titlesIn(query.q).length || widenFields(asked.q || "") !== asked.q);
+    if (!namesRole && !understood.topic && (ranked.exactJobs ?? FEW_TITLES) >= FEW_TITLES) return ranked;
+    const weak = ({ matchedBy, unsureField }: FoundJob) => unsureField || (!understood.guessed && matchedBy === "meaning");
+    const jobs = ranked.jobs.filter((job) => !weak(job));
+    const add = (more: FoundJob[]) => jobs.push(...more.filter(({ id }) => !jobs.some((job) => job.id === id)).slice(0, query.limit - jobs.length));
+    if (understood.topic) add(ranked.similar || []);
+    else if (query.usedDefaultPeriod) {
+      const rules = { ...query, postedSince: namesRole ? null : daysBefore(SIMILAR_DAYS), wordsIn: "title" as const };
+      add((await rank(context, understood, rules, { ...options, addCloseMeaning: false })).jobs.map((job) => ({ ...job, olderJob: true })));
+    }
+    if (jobs.length < ENOUGH_JOBS || !namesRole) add(ranked.jobs.filter(weak));
+    return { ...ranked, jobs, reachable: jobs.length };
   };
   const sameTitle = async (rules: JobSearchInput) => {
     const found: FoundJob[] = [];
@@ -411,27 +451,28 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
   const canWiden = query.usedDefaultPeriod && Boolean(options.widerPeriodDays);
   const fits = (ranked: Ranked) => ranked.total > 0 && !ranked.noneSure;
   const few = (strict.exactJobs ?? FEW_TITLES) < FEW_TITLES;
-  if (fits(strict) && (!canWiden || (strict.exactTitle !== false && !few))) return answer(await addUnknownStage(await addOlder(strict), query), { withoutPay: await withoutPay(), older: await older(strict) });
+  if (fits(strict) && (!canWiden || (strict.exactTitle !== false && !few))) return answer(await addUnknownStage(await fill(strict), query), { withoutPay: await withoutPay(), older: await older(strict) });
 
   let last = query;
   if (canWiden && options.widerPeriodDays) {
     last = { ...query, postedSince: daysBefore(options.widerPeriodDays) };
     const wider = await rank(context, understood, last, options);
     if (fits(strict) && (wider.exactJobs || 0) <= (strict.exactJobs || 0) && (strict.exactTitle !== false || !wider.exactTitle)) {
-      return answer(await addUnknownStage(await addOlder(strict), query), { withoutPay: await withoutPay(), older: await older(strict), sameTitle: query.offset || strict.exactTitle !== false ? null : await sameTitle(last) });
+      return answer(await addUnknownStage(await fill(strict), query), { withoutPay: await withoutPay(), older: await older(strict), sameTitle: query.offset || strict.exactTitle !== false ? null : await sameTitle(last) });
     }
-    if (fits(wider)) return answer(await addUnknownStage(await addOlder(wider), last), { widenedToDays: options.widerPeriodDays, inDefaultPeriod: fits(strict) ? strict.exactJobs || 0 : 0, withoutPay: await withoutPay(), older: await older(wider), sameTitle: query.offset || wider.exactTitle !== false ? null : await sameTitle(last) });
+    if (fits(wider)) return answer(await addUnknownStage(await fill(wider), last), { widenedToDays: options.widerPeriodDays, inDefaultPeriod: fits(strict) ? strict.exactJobs || 0 : 0, withoutPay: await withoutPay(), older: await older(wider), sameTitle: query.offset || wider.exactTitle !== false ? null : await sameTitle(last) });
   }
 
   if (query.offset > 0) return answer(strict);
 
   const close: FoundJob[] = [];
   const add = (jobs: FoundJob[]) => {
-    for (const { id, unsureField } of jobs) {
-      if (close.length < query.limit && !close.some((job) => job.id === id)) close.push({ id, ...(unsureField ? { unsureField } : {}) });
+    for (const { id, unsureField, similarWork } of jobs) {
+      if (close.length < query.limit && !close.some((job) => job.id === id)) close.push({ id, ...(unsureField ? { unsureField } : {}), ...(similarWork ? { similarWork } : {}) });
     }
   };
   if (understood.topic && !understood.topicOnly) {
+    add(strict.similar || []);
     // A company that is clearly in the field, in the right place, is closer than one that only meets the other rules.
     for (const change of smallerRules(last).filter((change) => !("location" in change || "country" in change))) {
       if (close.length >= query.limit) break;
@@ -451,7 +492,7 @@ export async function findJobs(context: FindContext, asked: JobSearchInput, opti
   const when = last.usedDefaultPeriod ? ` in the last ${options.widerPeriodDays} days` : last.postedSince ? ` since ${day(last.postedSince)}` : "";
   return answer({ jobs: close, total: 0, reachable: close.length }, {
     noMatch: `No match${where}${when}${what ? ` for: ${what}` : ""}.${onlyOlder
-      ? ` But ${onlyOlder === 1 ? "1 open job fits everything else. It is" : `${onlyOlder.toLocaleString("en-US")} open jobs fit everything else. They are`} older or have no posting date, and come${onlyOlder === 1 ? "s" : ""} first here.`
+      ? ` But ${onlyOlder === 1 ? "1 open job fits everything else. It is" : `${onlyOlder.toLocaleString("en-US")} open jobs fit everything else. They are`} older or ${onlyOlder === 1 ? "has" : "have"} no posting date, and come${onlyOlder === 1 ? "s" : ""} first here.`
       : close.length ? " These jobs are the closest." : ""}`,
     older: onlyOlder || null,
     withoutPay: await withoutPay(),

@@ -1,4 +1,4 @@
-import { normalizeWords } from "./job-query-match";
+import { holdsTitle, normalizeWords } from "./job-query-match";
 import { locationCountries } from "./job-normalization";
 import { SENIOR_TITLE_WORDS, type JobSearchInput } from "./job-search";
 import { PAY_UNKNOWN, yearlyTop } from "./pay-range";
@@ -10,10 +10,11 @@ type JobFacts = {
   location: string; remoteStatus: string; compensation?: string | null; publishedAt?: string | null; minYearsExperience?: number | null;
   company?: { stage?: string | null; latestFundingDate?: string | null } | null;
   title?: string;
+  employmentType?: string | null;
 };
 
 /** The rules of the request that this job breaks, from the facts of the job itself. */
-export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: string, now = Date.now()) {
+export function whyNotFull(job: JobFacts, query: JobSearchInput, { unsureField, similarWork, now = Date.now() }: { unsureField?: string; similarWork?: boolean; now?: number } = {}) {
   const reasons: string[] = [];
   const place = findPlaces(query.location);
   const asked = query.location?.replace(/\s+or\s+remote$/i, "");
@@ -42,8 +43,14 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, unsureField?: s
   const most = query.maxYears ?? (query.entryLevel ? 2 : null);
   if (most !== null && typeof years === "number" && years > most) reasons.push(`asks for ${years} years of experience`);
   if (query.remoteStatus && !job.remoteStatus.toLowerCase().startsWith(query.remoteStatus.toLowerCase())) reasons.push(`not marked as ${query.remoteStatus}`);
+  const types = [query.employmentType, query.orEmploymentType].filter((type) => type != null);
+  // The same places that the search reads: the field of the job board, then the title.
+  const stated = ` ${normalizeWords(job.employmentType || "")} ${normalizeWords(job.title || "")} `.replaceAll(" parttime ", " part time ");
+  if (types.length && !types.some((type) => stated.includes(` ${type === "Internship" ? "intern" : type.toLowerCase().replace("-", " ")}`))) {
+    reasons.push(`not marked as ${types.join(" or ")}`);
+  }
   if (query.entryLevel && SENIOR_TITLE.test(normalizeWords(job.title || ""))) reasons.push("a more senior title");
   if (unsureField) reasons.push(`the company may not work in ${unsureField}`);
-  if (!reasons.length) reasons.push("another type of job");
+  if (!reasons.length || (similarWork && !(query.q && holdsTitle(job.title || "", [query.q])))) reasons.push("similar work with another title");
   return reasons.join("; ");
 }

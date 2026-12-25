@@ -21,16 +21,17 @@ export default function ConnectPage() {
 
         <section className="a-card cn-main" aria-labelledby="cn-paste">
           <div className="cn-main-head">
-            <h2 className="a-h3" id="cn-paste">Copy this and paste it to your agent</h2>
+            <h2 className="a-h3" id="cn-paste">Paste this one line to your agent</h2>
             <CopyButton text={AGENT_INSTRUCTION} label="Copy" targetId="cn-instruction" primary />
           </div>
-          <div className="cn-text" id="cn-instruction">{AGENT_INSTRUCTION.split("\n").map((line) => <p key={line}>{line}</p>)}</div>
-          <p className="cn-note">{PRIVACY_NOTE}</p>
+          <div className="cn-text" id="cn-instruction"><p>{AGENT_INSTRUCTION}</p></div>
+          <p className="cn-note">It works in an agent that can open web links. There is nothing to install. {PRIVACY_NOTE}</p>
         </section>
 
         <div className="cn-grid">
           <section aria-labelledby="cn-link-title">
-            <h2 className="a-h3" id="cn-link-title">Or add the link yourself</h2>
+            <h2 className="a-h3" id="cn-link-title">Keep it connected</h2>
+            <p className="cn-lead">Add this link once, and your agent can search OH SHI in every chat. Use it also when your agent cannot open the line above.</p>
             <div className="cn-line"><code id="cn-link">{MCP_URL}</code><CopyButton text={MCP_URL} label="Copy link" targetId="cn-link" /></div>
             <AppTabs apps={CONNECT_APPS} />
           </section>
