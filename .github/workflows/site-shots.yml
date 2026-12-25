@@ -5,16 +5,13 @@ name: Site pictures
 # checks that the home page really shows them.
 on:
   schedule:
-    - cron: "40 17 * * *"
+    # Four times a day, because GitHub sometimes skips a scheduled run. A run with nothing to do takes a minute.
+    - cron: "40 5,11,17,23 * * *"
+  # Starts by itself when a new version of the job reaches main.
+  push:
+    branches: [main]
+    paths: ["scripts/site-shots/**", ".github/workflows/site-shots.yml"]
   workflow_dispatch:
-    inputs:
-      limit:
-        description: "How many companies at most"
-        default: "40"
-      dry_run:
-        description: "Take the pictures, store nothing"
-        type: boolean
-        default: false
 
   # A change of the job is tried on a few sites, and stores nothing.
   pull_request:
@@ -30,7 +27,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
     steps:
@@ -49,12 +46,40 @@ jobs:
         env:
           DOMAINS: linear.app ramp.com gusto.com rogo.ai cyera.com docker.com clickhouse.com stepful.com abridge.com cognition.ai harvey.ai notion.so
         run: node scripts/site-shots/capture.mjs
+      - name: Trial 0
+        if: github.event_name == 'pull_request'
+        env:
+          PART: 0
+          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+        run: node scripts/site-shots/trial.mjs
+      - name: Trial 1
+        if: github.event_name == 'pull_request'
+        env:
+          PART: 1
+          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+        run: node scripts/site-shots/trial.mjs
+      - name: Trial 2
+        if: github.event_name == 'pull_request'
+        env:
+          PART: 2
+          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+        run: node scripts/site-shots/trial.mjs
+      - name: Trial 3
+        if: github.event_name == 'pull_request'
+        env:
+          PART: 3
+          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+        run: node scripts/site-shots/trial.mjs
+      - name: Trial 4
+        if: github.event_name == 'pull_request'
+        env:
+          PART: 4
+          TRIAL: affiniti.com akidolabs.com ambient.ai arraybc.com careology.health coinflow.cash confidotech.com crux.com echelonos.com giga.ai himarley.com juicebox.ai kinter.ai lattice.com noxmetals.com odeko.com optery.com overstoryhealth.com pave.com podium.com regentcraft.com relling.co solveintelligence.com starburst.ai terac.com tilt.com trulogik.com trmlabs.com tryimmortal.com unlearn.ai vanta.com you.com aiclearing.com autoinference.ai convergeins.com elitehealthsystems.com gaiia.com goaugment.com narrative.co runlayer.com tacit.ai permutive.com jerry.ai swarm.aero motus.com diana.health
+        run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-          SHOTS_LIMIT: ${{ inputs.limit || '40' }}
-          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
         if: always() && github.event_name != 'pull_request'

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { logoColours } from "../lib/home/logo-colour";
 import { readShot, readShotDomains, saveShot, shotUrl, SITE_SHOTS_SCHEMA, validateShot, wantedShots, type SiteShot } from "../lib/home/site-shots";
 
 function database() {
@@ -65,4 +66,12 @@ test("the job asks for early signals first, then large raises, then new jobs, an
 test("migration 0033 is the statement that the code uses", async () => {
   const plain = (sql: string) => sql.replace(/^--.*$/gm, "").replace(/[\s;]+/g, " ").trim();
   assert.equal(plain(await readFile("drizzle/0033_site_shots.sql", "utf8")), plain(SITE_SHOTS_SCHEMA));
+});
+
+test("the logo panel takes the main colour of the logo, and a white logo gets a dark tile", () => {
+  const pixels = (...parts: Array<[number, number, number, number, number]>) => parts.flatMap(([count, ...colour]) => Array.from({ length: count }, () => colour).flat());
+  assert.deepEqual(logoColours(pixels([80, 255, 70, 50, 255], [20, 255, 255, 255, 255])), { panel: "rgb(255 70 50)", darkTile: false });
+  assert.deepEqual(logoColours(pixels([60, 10, 10, 10, 255], [40, 0, 0, 0, 0])), { panel: null, darkTile: false }, "a black logo has no colour of its own");
+  assert.deepEqual(logoColours(pixels([30, 255, 255, 255, 255], [70, 0, 0, 0, 0])), { panel: null, darkTile: true });
+  assert.deepEqual(logoColours([]), { panel: null, darkTile: false });
 });

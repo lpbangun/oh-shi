@@ -1,0 +1,6 @@
+/* The logo panel covers the name panel once the logo has loaded. */
+.site-logo { position: absolute; inset: 0; display: grid; place-items: center; background: inherit; opacity: 0; transition: opacity .2s; }
+.site-logo[data-ready] { opacity: 1; }
+.site-logo > span { display: grid; place-items: center; height: min(62%, 220px); aspect-ratio: 1; background: #fff; }
+.site-logo > span[data-dark] { background: #141313; }
+.site-logo img { width: 64%; height: auto; max-height: 64%; object-fit: contain; }
