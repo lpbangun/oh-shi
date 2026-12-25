@@ -1,3 +1,5 @@
+import { validateRaise } from "../lib/radar/import";
+import { isParkedPage } from "../lib/radar/domain-resolve";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
@@ -201,4 +203,18 @@ test("a one-word name needs the main topic of the stories, not only common softw
     { title: "Nanos: animals, medicine", url: "https://b.com", snippet: "A veterinary company for animals" }];
   assert.equal(onMainTopic(stories, "Nanos", new Set(["agent", "customer", "personal", "software"])), false);
   assert.equal(onMainTopic(stories, "Nanos", new Set(["animal", "medicine", "injection"])), true);
+});
+
+test("a news site, a database or a domain for sale is not the website of a raised company", () => {
+  const raise = (companyName: string, companyDomain: string, evidenceUrl: string) => {
+    const result = validateRaise({ companyName, companyDomain, roundType: "seed", announcedOn: "2026-11-27", sourceKind: "news", sourceUrl: evidenceUrl, evidenceUrl, amountUsd: 6e6, confidence: 70 });
+    return typeof result === "string" ? result : result.companyDomain;
+  };
+  assert.equal(raise("Avra", "theailandscape.com", "https://theailandscape.com/news/avra-raises-6m"), null);
+  assert.equal(raise("Kalepa", "dealroom.co", "https://alleywatch.com/2026/11/kalepa-raises-75m"), null);
+  assert.equal(raise("Blue Origin", "bloomberg.com", "https://bloomberg.com/news/x"), null);
+  assert.equal(raise("Legion Health", "legionhealth.com", "https://legionhealth.com/blog/legion-health-raises-17m"), "legionhealth.com");
+  assert.equal(raise("Avra", "avra.ai", "https://theailandscape.com/news/avra-raises-6m"), "avra.ai");
+  assert.equal(isParkedPage("<title>Bean.com</title><p>Payment goes through a licensed third-party escrow service. Funds are released after the domain is in your registrar account.</p>"), true);
+  assert.equal(isParkedPage("<title>Escrow for homes</title><p>We hold money in escrow until the sale closes.</p>"), false);
 });

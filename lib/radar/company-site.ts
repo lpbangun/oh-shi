@@ -15,7 +15,7 @@
 import { registrableDomain } from "../domain-registry";
 import { discardResponseBody, PublicWebSession } from "../public-web";
 import {
-  candidateDomains, distinctiveName, homepageSiteName, homepageTitle, isParkedPage, nameTokens, NOT_COMPANY_HOST,
+  candidateDomains, distinctiveName, homepageSiteName, homepageTitle, isParkedPage, nameTokens, NOT_COMPANY_HOST, ownsAStory, PROFILE_HOST,
   RESOLVER_USER_AGENT, textNamesCompany,
 } from "./domain-resolve";
 import { fundingMention, isShortOrCommonName, mentionsFunding } from "./free-check/match";
@@ -57,9 +57,6 @@ export function formDContact(xml: string): FormDContact {
     .filter((name) => /^[^\s]{2,} [^\s]{2,}/.test(name));
   return { city: tag(issuer, "city"), state: tag(issuer, "stateOrCountry"), phone: tag(issuer, "issuerPhoneNumber"), people: [...new Set(people)].slice(0, 6) };
 }
-
-/** Sites that write about companies. A result here is a story or a profile, never the company's own site. */
-const PROFILE_HOST = /(?:^|\.)(?:dealroom\.co|pitchbook\.com|cbinsights\.com|tracxn\.com|zoominfo\.com|rocketreach\.co|apollo\.io|signalhire\.com|glassdoor\.[a-z.]+|indeed\.com|wellfound\.com|angel\.co|ycombinator\.com|producthunt\.com|reddit\.com|quora\.com|tiktok\.com|threads\.net|bizapedia\.com|opencorporates\.com|bbb\.org|yelp\.com|mapquest\.com|formds\.com|intelligence360\.news|streetinsider\.com|marketscreener\.com|benzinga\.com|citybiz\.co|vcnewsdaily\.com|thesaasnews\.com|fundz\.net|parsers\.vc|startupintros\.com|eu-startups\.com|tech\.eu|geekwire\.com|siliconangle\.com|pymnts\.com|fintech\.global|theorg\.com|leadiq\.com|f6s\.com|datanyze\.com|growjo\.com|getlatka\.com|owler\.com|craft\.co|clutch\.co|g2\.com|capterra\.com|trustpilot\.com|uspto\.gov|justia\.com|google\.[a-z.]+|bing\.com|npmjs\.com|pypi\.org|huggingface\.co|framer\.website|webflow\.io|notion\.site|docs\.google\.com|amazon\.com|ashbyhq\.com|lever\.co|greenhouse\.io|workable\.com)$/i;
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 const isOther = (host: string) => !host || NOT_COMPANY_HOST.test(host) || PROFILE_HOST.test(host);
@@ -331,6 +328,8 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
   const check = async (domain: string, source: SiteCandidate["from"]) => {
     const candidate: SiteCandidate = { domain, from: source, websiteUrl: `https://${domain}/`, title: "", proofs: [], reject: null };
     candidates.push(candidate);
+    // theailandscape.com wrote the story about Avra: a publisher is not the company.
+    if (raise.sourceKind !== "form_d" && ownsAStory(domain, raise.evidence, raise.companyName)) { candidate.reject = "publisher_of_the_story"; return; }
     const nameInDomain = coreName.length >= 3 && flat(domain.split(".")[0]).includes(coreName);
     try {
       let page = await read(`https://${domain}/`);

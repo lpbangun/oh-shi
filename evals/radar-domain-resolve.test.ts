@@ -213,6 +213,9 @@ test("a one-word raise name gets no guessed domain, only an evidence domain", as
   const guessed = await resolveRaiseDomain({ companyName: "Sterling Inc." }, fetcher);
   assert.equal(guessed.domain, null);
   assert.ok(guessed.tried.every((item) => item.reason === "one_word_name_needs_evidence"));
+  const off = await resolveRaiseDomain({ companyName: "Space 11 Corp." }, fetcher, { evidenceOnly: true });
+  assert.equal(off.domain, null);
+  assert.ok(off.tried.every((item) => item.reason === "guess_is_off"));
   const evidenced = await resolveRaiseDomain({ companyName: "Sterling Inc.", evidence: ["https://www.sterlingbio.com/news"] }, fetcher);
   assert.equal(evidenced.domain, "sterlingbio.com");
 });
