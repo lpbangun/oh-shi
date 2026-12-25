@@ -50,31 +50,31 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PART: 0
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
         run: node scripts/site-shots/trial.mjs
       - name: Trial 1
         if: github.event_name == 'pull_request'
         env:
           PART: 1
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
         run: node scripts/site-shots/trial.mjs
       - name: Trial 2
         if: github.event_name == 'pull_request'
         env:
           PART: 2
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
         run: node scripts/site-shots/trial.mjs
       - name: Trial 3
         if: github.event_name == 'pull_request'
         env:
           PART: 3
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
         run: node scripts/site-shots/trial.mjs
       - name: Trial 4
         if: github.event_name == 'pull_request'
         env:
           PART: 4
-          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai noxmetals.com podium.com goaugment.com jerry.ai affiniti.com harvey.ai tennr.com maymobility.com supertake.com astrocade.com runhoid.com sesame.com cognition.ai imprint.co deepgram.com h1.co
+          TRIAL: ambient.ai crux.com overstoryhealth.com regentcraft.com aiclearing.com solveintelligence.com tacit.ai unlearn.ai podium.com codemetal.ai bobyard.com slide.tech
         run: node scripts/site-shots/trial.mjs
       - name: Take the pictures
         if: github.event_name != 'pull_request'

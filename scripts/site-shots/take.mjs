@@ -63,6 +63,11 @@ export async function take(domain) {
 async function visit(domain) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", locale: "en-US", acceptDownloads: false });
   try {
+    // Some cookie boxes sit in a closed part of the page: open it, so that hideBoxes can see them.
+    await context.addInitScript(() => {
+      const attach = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: "open" }); };
+    });
     const page = await context.newPage();
     const response = await page.goto(`https://${domain}/`, { waitUntil: "domcontentloaded", timeout: 25_000 });
     // Some pages never finish loading: show what they have after 12 seconds.
@@ -70,6 +75,9 @@ async function visit(domain) {
     if (!response || response.status() >= 400) return { why: `status ${response?.status() ?? "none"}` };
     await page.addStyleTag({ content: BANNERS }).catch(() => {});
     await page.waitForTimeout(3_500);
+    await page.evaluate(hideBoxes).catch(() => {});
+    // Some boxes come late, or come back once.
+    await page.waitForTimeout(1_500);
     await page.evaluate(hideBoxes).catch(() => {});
     const text = `${await page.title()} ${await page.evaluate(() => document.body?.innerText.slice(0, 1_500) ?? "")}`;
     if (REFUSED.test(text.slice(0, 600))) return { why: "blocked or not a company page" };
