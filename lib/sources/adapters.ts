@@ -158,6 +158,7 @@ export const hnHiringAdapter: SourceAdapter = {
  * including JS ones. Their apply URLs usually point at the real board.
  * Listed at $0.000016 per hit; waterfall is off so one call bills one provider.
  */
+export const TREG_JOB_INDEX_ENDPOINT = "treg.companies.jobs.search";
 export const tregJobIndexAdapter: SourceAdapter = {
   id: "treg-job-index",
   version: "1.0",
@@ -165,38 +166,37 @@ export const tregJobIndexAdapter: SourceAdapter = {
   tier: "paid",
   estCostUsd: 0.002,
   runtime: "any",
-  // Plain fetch to a routed treg.* endpoint, outside the spend ledger: off unless switched on by hand.
+  // Goes through tregCall (spend ledger and caps); refused while the endpoint is not in TREG_STEPS.
   switchEnv: "SOURCE_TREG_JOB_INDEX",
   canaries: CANARIES["treg-job-index"],
   appliesTo: () => true,
   async find(company, context) {
-    const token = context.env.TREG_TOKEN || context.env.TREG_API_KEY || "";
-    if (!token) return { evidenceUrls: [], note: "TREG_TOKEN not set", costUsd: 0, requests: 0 };
-    const response = await context.fetcher("https://treg.to/call/treg.companies.jobs.search", {
-      method: "POST",
-      headers: {
-        "X-Treg-Token": token,
-        "X-Treg-Route-Waterfall": context.env.SOURCE_TREG_WATERFALL || "0",
-        "X-Treg-Route-Max-Cost": context.env.SOURCE_TREG_MAX_COST || "0.002",
-        "X-Treg-Meta": "job=source-finder",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ domain: company.domain, posted_within_days: 60, limit: 25 }),
-      signal: AbortSignal.timeout(60_000),
-    });
-    const costUsd = Number(response.headers.get("x-treg-cost-micro") || 0) / 1_000_000;
-    if (!response.ok) {
-      return { evidenceUrls: [], note: `treg HTTP ${response.status}`, costUsd, requests: 1 };
+    // Every paid Treg call goes through tregCall, so the step list, the Treg
+    // cap and the shared $5 cap apply (25 Dec 2026: this was the last plain
+    // fetch to Treg). This routed endpoint is not in TREG_STEPS, so tregCall
+    // refuses it until the owner approves a step and a cap for it.
+    if (!context.treg) return { evidenceUrls: [], note: "TREG_TOKEN or spend ledger not set", costUsd: 0, requests: 0 };
+    let data: unknown;
+    let costUsd = 0;
+    try {
+      ({ data, costUsd } = await tregCall(TREG_JOB_INDEX_ENDPOINT, {
+        method: "POST", body: { domain: company.domain, posted_within_days: 60, limit: 25 },
+      }, { ...context.treg, fetcher: context.fetcher }));
+    } catch (error) {
+      if (error instanceof TregBudgetExceeded) {
+        context.spend.capUsd = context.spend.usd;
+        return { evidenceUrls: [], note: `treg-job-index skipped: ${error.message}`, costUsd: 0, requests: 0 };
+      }
+      return { evidenceUrls: [], note: `treg-job-index ${(error as Error).message}`, costUsd: 0, requests: 1 };
     }
-    const body = await response.text();
-    const links = httpsUrlsIn(body.replace(/\\\//g, "/"));
+    const links = httpsUrlsIn(JSON.stringify(data).replace(/\\\//g, "/"));
     const boards = boardLinksForCompany(links, company);
     const ownSite = links.filter((link) => {
       try { return new URL(link).hostname.replace(/^www\./, "").endsWith(company.domain); } catch { return false; }
     });
     return {
       evidenceUrls: [...boards, ...ownSite].slice(0, 30),
-      note: `served by ${response.headers.get("x-treg-served-by") || "?"}; ${boards.length} board links, ${ownSite.length} own-site links`,
+      note: `${boards.length} board links, ${ownSite.length} own-site links`,
       costUsd,
       requests: 1,
     };
