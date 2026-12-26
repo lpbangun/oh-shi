@@ -35,5 +35,10 @@ jobs:
           PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          BENCH_MODELS: ${{ inputs.models }}
-        run: pnpm exec tsx scripts/radar/llm-bench.ts
+          LIST_ONLY: ${{ inputs.models == 'list' && '1' || '' }}
+        run: pnpm exec tsx scripts/decision-test/run.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: decision-test
+          path: decision-test-result.json
