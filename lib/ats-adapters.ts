@@ -93,13 +93,14 @@ function detectionFromLink(link: string): AtsDetection | null {
   let url: URL;
   try { url = new URL(link); } catch { return null; }
   const segments = url.pathname.split("/").filter(Boolean);
-  const safeBoard = (value: string) => {
+  const safeBoard = (value: string, allowed = /^[a-z0-9][a-z0-9._-]{0,119}$/i) => {
     let decoded = "";
     try { decoded = decodeURIComponent(value); } catch { return ""; }
-    return /^[a-z0-9][a-z0-9._-]{0,119}$/i.test(decoded) ? decoded : "";
+    return allowed.test(decoded) ? decoded : "";
   };
   if (url.hostname === "jobs.ashbyhq.com" && segments[0]) {
-    const boardId = safeBoard(segments[0]);
+    // Ashby lets a company put a space in its board name ("Spectral Labs").
+    const boardId = safeBoard(segments[0], /^[a-z0-9][a-z0-9._ -]{0,118}[a-z0-9._-]$/i);
     return boardId ? {
       provider: "ashby",
       boardId,

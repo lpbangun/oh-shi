@@ -77,13 +77,13 @@ async function companiesByName() {
   return names;
 }
 
-async function store(kind: "pool" | "statements", records: unknown[]) {
+async function store(kind: "pool" | "statements", records: unknown[], hold = false) {
   if (dryRun) {
     // GitHub keeps job logs, out of reach of the delete command, so names stay out of them.
     console.log(`[dry-run] would write ${records.length} ${kind}${env.GITHUB_ACTIONS ? "" : `:\n${JSON.stringify(records.slice(0, 5), null, 1)}`}`);
     return;
   }
-  for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, records: records.slice(index, index + 200) });
+  for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, hold, records: records.slice(index, index + 200) });
 }
 
 /** Minimal CSV reader: quoted fields, doubled quotes, newlines inside quotes. */
@@ -204,13 +204,17 @@ async function scan() {
     if (dryRun) for (const post of maybe) console.log(`[dry-run] ${network} ${post.id} ${!labels.has(post.id) ? (retry.has(post.id) ? "no answer" : "not hiring") : checks.get(post.id)?.reason || "no answer"}`);
     if (dryRun) for (const item of found) console.log(`[dry-run] ${network} ${item.id} board: ${item.boardStatus}, ${item.companyDomain || "no site"}, ${item.boardRoleCount ?? "no"} roles read`);
     const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
-    await store("statements", valid);
+    const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
+    await store("statements", valid, !publish);
+    // Posts that passed the check while publishing was off come out now.
+    const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.id);
+    if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: valid.length,
+      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
       board_read: valid.filter((item) => item.boardCheckedAt).length, unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
-    const newest = [...statements, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
+    const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
     if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS * 86_400_000) {
       console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS} days ago.`);
       process.exitCode = 1;

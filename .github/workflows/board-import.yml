@@ -5,7 +5,7 @@ name: Board import (daily)
 # BOARD_IMPORT_DAILY is "on" (Logani approves the rule once).
 # Limits: BOARD_IMPORT_BOARDS boards checked a day (default 300, about 90
 # startups and 2,000 jobs) and no write that takes the site over
-# BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 14000, same as the raise lookup). Free: public board
+# BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 25000, same as the raise lookup). Free: public board
 # feeds, Wikidata and company homepages. The companies go to the discovery
 # queue; the normal refresh checks their boards.
 on:
@@ -79,7 +79,7 @@ jobs:
           order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order \
             --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
-            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '14000' }}" \
+            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '25000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt
       - name: Save the list of checked boards
         if: ${{ steps.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.write == 'on') }}

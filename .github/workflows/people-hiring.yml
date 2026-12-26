@@ -3,7 +3,7 @@ name: People hiring
 # Finds people who said they are hiring, on X and LinkedIn, every day. Searches
 # use only Treg's free calls: 24 for LinkedIn and about 75 for X, from one pool
 # of 200 a day that all free Treg tools share. DeepSeek reads the posts, a second reading checks them, and what
-# passes goes on the site with no person in between. The repository variable
+# passes goes on the site with no person in between, if PEOPLE_PUBLISH names the network. The repository variable
 # PEOPLE_SCAN ("on") is the switch.
 on:
   schedule:
@@ -22,7 +22,9 @@ on:
         default: true
 
   # A change of the scan is tried on real posts, and stores nothing on the site.
+  # Only for live/main: a second test for the copy to main would use up the free searches.
   pull_request:
+    branches: [live/main]
     paths: ["lib/people/**", "scripts/radar/people.ts", ".github/workflows/people-hiring.yml"]
 
 permissions:
@@ -80,6 +82,8 @@ jobs:
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
+          # Networks whose posts go on the site. Empty: what passes is stored but hidden.
+          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH }}
           EVENT: ${{ github.event_name }}
           DAYS: ${{ inputs.days || '2' }}
           DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}

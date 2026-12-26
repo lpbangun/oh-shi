@@ -7,6 +7,7 @@ import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS } from "../peopl
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
 import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
+import { addChecks } from "./raise-checks";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
 import { monthKey, type SpendKind } from "./spend";
@@ -120,7 +121,7 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
     AND (country IS NULL OR country IN ('US','CA'))
     ORDER BY announced_on DESC, company_name, id LIMIT ? OFFSET ?`)
     .bind(since, options.limit, options.offset).all<RaiseRow>();
-  return rows.results.map((row) => {
+  return addChecks(db, rows.results.map((row) => {
     const raise = rowToRaise(row);
     return {
       id: raise.id, company_name: raise.companyName, company_domain: raise.companyDomain,
@@ -130,7 +131,7 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
       country: raise.country, confidence: raise.confidence,
       confirmed_by: raise.confirmedBy ?? null, confirmed_at: raise.confirmedAt ?? null, confirm_status: raise.confirmStatus ?? null,
     };
-  });
+  }));
 }
 
 export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; label: XPostClass; companyDomain: string | null; jobLinks: string[] }>, now = new Date().toISOString()) {

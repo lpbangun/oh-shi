@@ -4,6 +4,7 @@ import {
   CONTEXT_PAGE_LIMIT, contextCompanies, contextCompanyRaises, contextHeadcount, contextJobEvents, contextJobs,
   contextLinkedInDomains, contextLinkedInPostings, contextNextRoleForecasts, contextRaises,
 } from "@/lib/radar/context";
+import { contextRaiseChecks } from "@/lib/radar/raise-checks";
 import { freeCheckHistory, monthSpend } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
     jobs: () => contextJobs(db, offset, limit),
     "job-events": () => contextJobEvents(db, offset, limit),
     raises: () => contextRaises(db, offset, limit),
+    "raise-checks": () => contextRaiseChecks(db, offset, limit),
     "company-raises": () => contextCompanyRaises(db, offset, limit),
     headcount: () => contextHeadcount(db, offset, limit),
     linkedin: () => contextLinkedInDomains(db),

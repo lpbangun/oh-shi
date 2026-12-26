@@ -40,7 +40,7 @@ jobs:
           TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           HEADLESS_CHANNEL: chrome
-        run: pnpm exec tsx scripts/radar/raise-lookup.ts --sample data/raise-lookup/sample-2026-12-23.json --set "$(cat data/raise-lookup/set.txt)"
+        run: pnpm exec tsx scripts/radar/raise-lookup.ts --sample data/raise-lookup/sample-2026-12-26.json --set "$(cat data/raise-lookup/set.txt)"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

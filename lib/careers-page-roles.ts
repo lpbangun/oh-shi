@@ -80,23 +80,44 @@ function applyTarget(href: string, pageUrl: string): string | null {
  * known role word ("Member of the Technical Staff", "Founder's Office").
  */
 function statedRole(href: string, text: string) {
-  const fromText = text.replace(/\s+/g, " ").trim().match(/^apply(?: now)?(?: for)?\s*[:–—-]\s*(.{3,80})$/i)?.[1];
+  const plainText = text.replace(/\s+/g, " ").trim();
+  // WordPress writes "Learn more : Implementation Engineer" under each role. The title must look like a role there.
+  const learnMore = plainText.match(/^(?:learn|read|find out) more\s*[:–—-]\s*(.{3,80})$/i)?.[1];
+  const fromText = plainText.match(/^apply(?: now)?(?: for)?\s*[:–—-]\s*(.{3,80})$/i)?.[1] || (learnMore && looksLikeRoleTitle(learnMore) ? learnMore : undefined);
   const subject = /^mailto:/i.test(href) ? decodeEntities(href).match(/[?&]subject=([^&]*)/i)?.[1] : undefined;
   let fromSubject: string | undefined;
-  try { fromSubject = subject && decodeURIComponent(subject.replace(/\+/g, " ")).trim().match(/^(?:job )?application (?:to|for)(?: the)?\s*:?\s*(.{3,80})$/i)?.[1]; } catch { /* not readable */ }
+  try { fromSubject = subject && decodeURIComponent(subject.replace(/\+/g, " ")).trim().match(/^(?:[\w.&' -]{2,40} )?application(?:\s*:|\s+(?:to|for)(?: the)?\s*:?)\s*(.{3,80})$/i)?.[1]; } catch { /* not readable */ }
   const title = (fromText || fromSubject || "").trim();
   return title && !/\b(?:general|open|spontaneous) application\b|^(?:acme|your|role|position|job)\b/i.test(title) ? title : null;
 }
 
+/** Cloudflare hides email addresses from plain readers: the first byte is the key of the others. */
+export function showHiddenEmails(html: string) {
+  return html.replace(/(?:https?:\/\/[^"'\s/]+)?\/cdn-cgi\/l\/email-protection#((?:[0-9a-f]{2}){6,})/gi, (whole, hex: string) => {
+    const bytes = hex.match(/../g)!.map((pair) => parseInt(pair, 16));
+    const address = String.fromCharCode(...bytes.slice(1).map((byte) => byte ^ bytes[0]));
+    return /^[^\s"'<>]+@[^\s"'<>]+$/.test(address) ? `mailto:${address}` : whole;
+  });
+}
+
+/** "Account Executive Boston" with the title "Account Executive" also gives the line "Boston". */
+const withoutTitle = (lines: string[], title: string) => lines.flatMap((line) => {
+  const rest = line.toLowerCase().startsWith(`${title.toLowerCase()} `) ? line.slice(title.length).replace(/^[\s,|·•–—-]+/, "") : "";
+  return rest ? [title, rest] : [line];
+});
+
 /** Pure: roles on one careers page. Empty when the page is not a careers page. */
-export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] {
+export function rolesFromCareersPage(source: string, pageUrl: string): PageRole[] {
   if (!isCareersPage(pageUrl)) return [];
+  const html = showHiddenEmails(source);
   const body = html.replace(/<(script|style|svg|noscript|nav|footer)\b[\s\S]*?<\/\1>/gi, " ");
   const roles = new Map<string, PageRole>();
   const add = (title: string, applyUrl: string, context: string) => {
     const clean = title.replace(/\s+/g, " ").replace(/\s*[-–|→>]+\s*$/, "").trim();
     const key = `${clean.toLowerCase()}`;
-    if (!roles.has(key)) roles.set(key, { title: clean, applyUrl, context: context.slice(0, 6_000) });
+    const known = roles.get(key);
+    // The same role can have two links ("#role" in a list, then its own section): keep the one that states a place.
+    if (!known || !statedPlace(known.context.split(" · "), clean) && statedPlace(context.split(" · "), clean)) roles.set(key, { title: clean, applyUrl, context: context.slice(0, 6_000) });
   };
   const anchors = [...body.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   // 1. The link itself holds the title (a role card or a plain link).
@@ -109,7 +130,7 @@ export function rolesFromCareersPage(html: string, pageUrl: string): PageRole[] 
       // The row around the link holds the place: from the title down to this link.
       const row = blocks(body.slice(Math.max(after, anchor.index! - 6_000), anchor.index!));
       const at = row.findLastIndex((line) => line.toLowerCase().includes(stated.toLowerCase()));
-      add(stated, target, (at >= 0 ? row.slice(at) : [stated]).join(" · "));
+      add(stated, target, withoutTitle([...(at >= 0 ? row.slice(at) : [stated]), ...blocks(anchor[2])], stated).join(" · "));
       after = anchor.index! + anchor[0].length;
       continue;
     }
@@ -149,4 +170,18 @@ export function openRolesLinks(html: string, pageUrl: string) {
     } catch { /* not a link */ }
   }
   return [...out].slice(0, 3);
+}
+
+/** Most of the page's words are also on the home page: the site answered an unknown address with its home page. */
+export function samePageText(home: string, page: string) {
+  const words = (text: string) => new Set(text.toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+  const known = words(home);
+  const own = [...words(page)];
+  return own.length === 0 || own.filter((word) => !known.has(word)).length < Math.max(4, own.length * 0.05);
+}
+
+/** Job numbers in the links of a company that shows its job system inside its own design ("/careers?ashby_jid=..."). */
+export function embeddedJobIds(roles: Array<{ applyUrl: string }>) {
+  const ids = (name: string) => [...new Set(roles.map((role) => { try { return new URL(role.applyUrl).searchParams.get(name) || ""; } catch { return ""; } }).filter(Boolean))];
+  return { ashby: ids("ashby_jid"), greenhouse: ids("gh_jid") };
 }

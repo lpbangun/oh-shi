@@ -14,8 +14,9 @@ Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentica
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
 Only web links? Read ${origin}/skill.md: it has a ready search link for each kind of work.
 No MCP, but JSON is fine? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
-and change q. format=short gives 10 short records from the last 14 days, best match first; add
-posted_within_days=0 for any age, and offset=10 for the next ones. q takes a plain sentence ("sales
+and change q. format=short gives up to 30 short candidates from the last 14 days, best match first. Some do
+not fit: compare each one with every wish of the person, drop the misfits and show at most 10. Add
+posted_within_days=0 for any age, and offset=30 for the next ones. q takes a plain sentence ("sales
 jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how
 q was read. When no_match is present no job fits: say so to the person first; the jobs are then only
 the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds the full posting text.
