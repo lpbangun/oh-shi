@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const raises = await listRecentRaises(env.DB, { days, limit, offset });
   const payload = apiEnvelope({
     classification: "funding_signal",
-    inclusion_rule: `US and Canada raises announced in the last ${days} days, newest first. round_inferred=true means the round was estimated from the amount (Form D).`,
+    inclusion_rule: `US and Canada raises announced in the last ${days} days, newest first. round_inferred=true means the round was estimated from the amount (Form D). check = when we last looked for open jobs at the company and what we found; null means not checked yet.`,
     raises,
     next_offset: raises.length === limit ? offset + limit : null,
   });

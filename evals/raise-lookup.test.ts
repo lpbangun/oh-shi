@@ -1,11 +1,12 @@
+import { detectAtsCandidatesFromLinks } from "../lib/ats-adapters";
 import { validateRaise } from "../lib/radar/import";
 import { isParkedPage } from "../lib/radar/domain-resolve";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
-import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, statedPlace } from "../lib/careers-page-roles";
+import { embeddedJobIds, looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, samePageText, showHiddenEmails, statedPlace } from "../lib/careers-page-roles";
 import { onMainTopic, guessedBoardIsCompany, linkedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
-import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupRaise } from "../lib/radar/raise-lookup-plan";
+import { boardResult, checkedToday, checkOutcome, domainRecord, knownSite, raisesToLookUp, storedSiteDiffers, withinJobRoom, type CheckFacts, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
 <relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
@@ -102,19 +103,55 @@ test("the live reader takes a plain role only with its own page, a US or Canada 
   assert.deepEqual(jobs.map((job) => [job.title, job.location, job.canonicalUrl]), [["Founding Engineer", "San Francisco, CA", "https://acme.ai/careers/founding-engineer"]]);
 });
 
-test("the daily run takes Seed and Series A first, then later rounds, and skips pre-seed, other countries and companies on the site", () => {
-  const row = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
+const lookupRow = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
+
+test("every raise of the last 30 days is checked once a day, then older ones; not other countries or companies on the site", () => {
+  const row = lookupRow;
   const now = new Date("2026-12-23T00:00:00Z");
   const due = raisesToLookUp([
-    row("old", { announced_on: "2026-11-01" }), row("new", { round_type: "series_a", country: "CA" }),
+    row("old", { announced_on: "2026-11-01" }), row("oldPre", { announced_on: "2026-11-01", round_type: "pre_seed" }), row("new", { round_type: "series_a", country: "CA" }),
     row("pre", { round_type: "pre_seed" }), row("later", { round_type: "series_b" }), row("abroad", { country: "GB" }), row("unstated", { country: null, announced_on: "2026-11-15" }),
-    row("live", { company_domain: "www.live.com" }), row("recent"), row("retry", { announced_on: "2026-10-01" }), row("done", { announced_on: "2026-10-01" }),
+    row("live", { company_domain: "www.live.com" }), row("yesterday"), row("today"), row("failed"),
+    row("retry", { announced_on: "2026-10-01" }), row("lastWeek", { announced_on: "2026-10-01" }),
   ], new Set(["live.com"]), {
-    recent: { at: "2026-12-20T00:00:00Z", tries: 1, outcome: "no_website" },
-    retry: { at: "2026-12-01T00:00:00Z", tries: 1, outcome: "no_roles_found" },
-    done: { at: "2026-10-01T00:00:00Z", tries: 5, outcome: "no_website" },
-  }, 10, now);
-  assert.deepEqual(due.map((item) => item.id), ["new", "unstated", "old", "retry", "later"]);
+    yesterday: { at: "2026-12-22T01:00:00Z", tries: 9, outcome: "no_website" },
+    today: { at: "2026-12-22T20:00:00Z", tries: 1, outcome: "no_open_jobs" },
+    failed: { at: "2026-12-22T20:00:00Z", tries: 1, outcome: "check_failed" },
+    retry: { at: "2026-12-01T00:00:00Z", tries: 1, outcome: "no_website" },
+    lastWeek: { at: "2026-12-16T00:00:00Z", tries: 1, outcome: "no_website" },
+  }, 20, now);
+  assert.deepEqual(due.map((item) => item.id), ["new", "later", "pre", "yesterday", "failed", "unstated", "old", "retry"]);
+});
+
+test("a website from an earlier check needs no new search, unless the raise has another one now", () => {
+  const mark = { at: "2026-12-22T01:00:00Z", tries: 1, outcome: "no_open_jobs", domain: "acme.ai", websiteUrl: "https://www.acme.ai/" };
+  assert.deepEqual(knownSite(lookupRow("a", { company_domain: "acme.ai" }), mark), { domain: "acme.ai", websiteUrl: "https://www.acme.ai/" });
+  assert.equal(knownSite(lookupRow("a", { company_domain: "acme.com" }), mark), null);
+  assert.equal(knownSite(lookupRow("a"), { ...mark, domain: undefined }), null);
+});
+
+test("the share of recent raises with a check from the last 24 hours counts companies on the site", () => {
+  const now = new Date("2026-12-23T12:00:00Z");
+  const raises = [lookupRow("a"), lookupRow("b"), lookupRow("c", { company_domain: "live.com" }), lookupRow("d"), lookupRow("old", { announced_on: "2026-10-01" }), lookupRow("abroad", { country: "GB" })];
+  const mark = (at: string) => ({ at, tries: 1, outcome: "no_website" });
+  assert.deepEqual(checkedToday(raises, new Set(["live.com"]), { a: mark("2026-12-23T01:00:00Z"), b: mark("2026-12-21T01:00:00Z") }, now), { recent: 4, checked: 2 });
+});
+
+test("each check has one plain result, and a failed read is never no jobs", () => {
+  const facts: CheckFacts = { domain: "acme.ai", searchFailed: false, held: false, sent: null, found: false, needsPerson: false, careersUrl: null, rolesSeen: 0, careersError: null, boardNotes: "" };
+  const outcome = (over: Partial<CheckFacts>) => checkOutcome({ ...facts, ...over }).outcome;
+  assert.equal(outcome({ domain: null }), "no_website");
+  assert.equal(outcome({ domain: null, searchFailed: true }), "check_failed");
+  assert.equal(outcome({}), "no_careers_page");
+  assert.equal(outcome({ careersError: "website HTTP 503" }), "check_failed");
+  assert.equal(outcome({ careersUrl: "https://acme.ai/careers" }), "no_open_jobs");
+  assert.equal(outcome({ careersUrl: "https://acme.ai/careers", boardNotes: "site-crawl: gem:acme HTTP 503" }), "check_failed");
+  assert.equal(outcome({ boardNotes: "ats-slug: lever:acme has no US-eligible jobs" }), "no_us_jobs");
+  assert.equal(outcome({ careersUrl: "https://acme.ai/careers", rolesSeen: 3 }), "jobs_not_readable");
+  assert.equal(outcome({ found: true, sent: "activated" }), "open_jobs");
+  assert.equal(outcome({ found: true, sent: "board_owned_elsewhere" }), "jobs_not_readable");
+  assert.equal(outcome({ needsPerson: true, careersUrl: "https://acme.ai/careers" }), "jobs_not_readable");
+  assert.equal(outcome({ found: true, held: true }), "over_job_limit");
 });
 
 test("a website that a raise already has is never replaced", () => {
@@ -250,4 +287,47 @@ test("the board of an investor is not the company's own board", () => {
   // A board under a former or legal name still says who hires.
   assert.equal(fits("leasebird", ["Engineer. Bevado is hiring", "Sales at Bevado"]), true);
   assert.equal(fits("leasebird", []), false);
+});
+
+test("a careers page with the same long menu as the home page is not the home page", () => {
+  const menu = "Product Platform Solutions Customers Pricing Resources Documentation Company About Contact Careers ".repeat(6);
+  const home = `${menu} The analytics suite for modern retail teams.`;
+  assert.equal(samePageText(home, home), true);
+  assert.equal(samePageText(home, `${menu} Join us. Open positions: Senior Quantum Engineer, Sherbrooke. Physicist, Boston.`), false);
+});
+
+test("a role in the subject of an email, with the place in the same card (Copley, Atlas Fusion)", () => {
+  const html = `<a href="mailto:jobs@copley.example?subject=Application%3A%20Account%20Executive"><span>Account Executive</span> <span>Boston</span></a>
+    <h3>Pulsed Power Engineer</h3><p>Boston, MA</p><a href="mailto:info@atlas.example?subject=Atlas%20Fusion%20application%3A%20Pulsed%20Power%20Engineer&amp;body=Hi">Apply</a>`;
+  const roles = rolesFromCareersPage(html, "https://copley.example/careers");
+  assert.deepEqual(roles.map((role) => role.title), ["Account Executive", "Pulsed Power Engineer"]);
+  assert.deepEqual(roles.map((role) => statedPlace(role.context.split(" · "), role.title)), ["Boston", "Boston, MA"]);
+});
+
+test("an email address that Cloudflare hides is still a way to apply, and the link with a place wins (FaceSign)", () => {
+  const hide = (value: string) => [0x2a, ...[...value].map((char) => char.charCodeAt(0) ^ 0x2a)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const link = `/cdn-cgi/l/email-protection#${hide("jobs@acme.example?subject=Application%3A%20Partnerships%20Lead")}`;
+  assert.equal(showHiddenEmails(link), "mailto:jobs@acme.example?subject=Application%3A%20Partnerships%20Lead");
+  const html = `<a href="#partnerships-lead">Partnerships Lead</a><section><h2>Partnerships Lead</h2><p>Remote, US</p><a href="${link}">Apply for Partnerships Lead</a></section>`;
+  const [role, ...others] = rolesFromCareersPage(html, "https://acme.example/careers");
+  assert.equal(others.length, 0);
+  assert.match(role.applyUrl, /^mailto:jobs@acme\.example/);
+  assert.equal(statedPlace(role.context.split(" · "), role.title), "Remote, US");
+});
+
+test("Learn more : Title under each role is a role, and the US one wins (QIZ)", () => {
+  const card = (place: string, link: string) => `<h3>Implementation Engineer</h3><p>${place}</p><p>Full-time</p><a href="/careers/${link}">Learn more : Implementation Engineer</a>`;
+  const roles = rolesFromCareersPage(`${card("Europe", "ie-eu")}${card("North America", "ie-na")}<a href="/careers/story">Learn more : Our culture</a>`, "https://qiz.example/careers/");
+  assert.deepEqual(roles.map((role) => [role.title, role.applyUrl]), [["Implementation Engineer", "https://qiz.example/careers/ie-na"]]);
+});
+
+test("job numbers in the links show which job system the company hides, also with a space in its name (Spectral Labs)", () => {
+  const roles = rolesFromCareersPage('<a href="/careers?ashby_jid=db2466aa-5d44">AI Engineer</a><a href="/careers?gh_jid=77">Data Engineer</a>', "https://spectral.example/careers");
+  assert.deepEqual(embeddedJobIds(roles), { ashby: ["db2466aa-5d44"], greenhouse: ["77"] });
+  assert.equal(detectAtsCandidatesFromLinks(["https://jobs.ashbyhq.com/Spectral%20Labs"])[0]?.boardId, "Spectral Labs");
+});
+
+test("the site that the story links wins over an equal namesake that was stored earlier (Acclaim)", () => {
+  const item = (domain: string, proofs: SiteCandidate["proofs"]): SiteCandidate => ({ domain, from: "search", websiteUrl: `https://${domain}/`, title: "", proofs, reject: null });
+  assert.equal(chooseSite([item("acclaim.example", ["same_business", "exact_domain", "stored_on_raise"]), item("withacclaim.example", ["story_links_site", "same_business"])]).domain, "withacclaim.example");
 });

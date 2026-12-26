@@ -239,6 +239,10 @@ export function chooseSite(candidates: SiteCandidate[]): Pick<SiteOutcome, "doma
   if (!usable.length) return { ...none, reason: "no_candidate" };
   const proven = usable.filter((item) => proofIsEnough(item.proofs)).sort((a, b) => weight(b) - weight(a));
   if (!proven.length) return { ...none, reason: "no_proof" };
+  const strong = (item: SiteCandidate) => item.proofs.some((proof) => STRONG.has(proof));
+  // The site that the story links wins over a namesake that only our own earlier search put on the raise.
+  const strongest = proven.filter(strong);
+  if (proven[1] && weight(proven[1]) === weight(proven[0]) && strongest.length === 1) return { domain: strongest[0].domain, websiteUrl: strongest[0].websiteUrl, proofs: strongest[0].proofs, reason: "accepted" };
   if (proven[1] && weight(proven[1]) === weight(proven[0])) return { ...none, reason: "two_companies" };
   // The story names earthen.energy, which is down: earthen.io with weak proof is a namesake, not a replacement.
   const label = (domain: string) => domain.split(".")[0];

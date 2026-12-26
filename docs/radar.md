@@ -97,13 +97,15 @@ The signals column of the home page, beside today's jobs, names people who said 
 
 ## From a raise to open roles
 
-`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) looks up raises in the US and Canada, or with no stated country: Seed and Series A first, then later rounds, no pre-seed. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
+`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) checks raises in the US and Canada, or with no stated country. It checks every raise of the last 30 days once a day, whatever the round, and then older raises (Seed and Series A first, no pre-seed). A website that an earlier run proved needs no new search. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
 
 1. **Website** (`lib/radar/company-site.ts`). A name match is not proof. The site must name the company, and a fact from the raise must agree with it: the funding story links the site, the Form D phone or a named person is on it, the site reports the round, or two weaker facts agree (place, business, unusual name). Two equal candidates give no answer.
 2. **Job board or careers page.** The free finders in `lib/sources` look for a known job system. If there is none, `lib/careers-page-roles.ts` reads the roles on the plain careers page. A role needs a title and its own apply link.
 3. **Send.** `RAISE_LOOKUP_WRITE=on` (repository variable, off by default) sends the website to `raise-domains` and the board or page to `headless-results`. The Worker reads the board or page again before it publishes. A role from a plain page needs a stated US or Canada place and a description.
 
-The run never replaces a website that a raise already has. It prints a `CHECK` line when the proof points to a different site. A raise with no result is read again after 14 days, five times at most.
+The run never replaces a website that a raise already has. It prints a `CHECK` line when the proof points to a different site. A raise older than 30 days is read again after 14 days, five times at most.
+
+**The saved check.** The table `raise_checks` (`drizzle/0034_raise_checks.sql`, `lib/radar/raise-checks.ts`) holds one row a raise: the result, the time and the number of tries. The first write makes the table. `/api/v1/raises` gives it as `check: { checked_at, outcome }`. For a company on the site, `check` is the last read of its job board. `check: null` means "not checked yet"; `no_open_jobs` means that we read the careers page and it lists no job. The other results are in `CHECK_OUTCOMES`. The run prints how many raises of the last 30 days have a check from the last 24 hours. Below 80% it is red. Deploy the Worker before the runner code reaches `main`: the runner reads this table through the Worker.
 
 `raise-lookup-measure.yml` runs the same code on saved samples (`data/raise-lookup/`, set names in `set.txt`; `none` reads nothing) and prints each result with its proof. It writes nothing. Search has a limit of 500 an hour, shared with news search: run one lookup at a time.
 

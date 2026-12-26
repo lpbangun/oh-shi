@@ -70,6 +70,7 @@ import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";
 import "./raise-lookup.test";
+import "./raise-checks.test";
 import "./posting-kind.test";
 import "./pipeline-watch.test";
 import "./start-missed-jobs.test";
