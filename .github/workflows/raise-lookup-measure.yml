@@ -41,6 +41,15 @@ jobs:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           HEADLESS_CHANNEL: chrome
         run: pnpm exec tsx scripts/radar/raise-lookup.ts --sample data/raise-lookup/sample-2026-12-26.json --set "$(cat data/raise-lookup/set.txt)"
+      - name: Find the companies' own job boards
+        if: always()
+        env:
+          HEADLESS_CHANNEL: chrome
+        run: |
+          file="$(cat data/raise-lookup/own-boards.txt)"
+          [ "$file" = none ] && exit 0
+          pnpm exec tsx scripts/sources/hn-hiring-count.ts "data/raise-lookup/$file"
+          pnpm exec tsx scripts/radar/raise-lookup.ts --own-boards "data/raise-lookup/$file"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

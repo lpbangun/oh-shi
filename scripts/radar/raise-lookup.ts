@@ -14,6 +14,12 @@
  * have a check from the last 24 hours, so the clock starts it again. The site keeps its own checks: the Worker reads
  * the board or careers page again before it publishes a company.
  *
+ *   pnpm exec tsx scripts/radar/raise-lookup.ts --own-boards <file.json>         (reads only)
+ *
+ * --own-boards takes companies whose website we know ({name, domain, websiteUrl})
+ * and finds the board or careers page of each company itself. It never opens a
+ * page of Y Combinator, and it prints the titles of the jobs that it finds.
+ *
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
  *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (400),
@@ -24,7 +30,7 @@ import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
-import { embeddedJobIds, openRolesLinks, rolesFromCareersPage, samePageText, type PageRole } from "../../lib/careers-page-roles";
+import { embeddedJobIds, openRolesLinks, rolesFromCareersPage, samePageText, saysItHires, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
 import { findCompanySite, formDContact, shortName, type SiteOutcome, guessedBoardIsCompany, linkedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -37,7 +43,7 @@ import {
   type CheckFacts, type LookupFinding, type LookupRaise, type LookupState,
 } from "../../lib/radar/raise-lookup-plan";
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, pool, summary, writeReport, ycIdentity } from "../sources/shared";
+import { makeContext, nodeAdapters, pool, summary, writeReport } from "../sources/shared";
 
 
 const env = process.env;
@@ -77,6 +83,13 @@ async function search(query: string): Promise<SearchHit[] | null> {
   }
   return null;
 }
+
+const YC_HOST = /(?:^|\.)(?:ycombinator|workatastartup)\.com$/i;
+/** The terms of Y Combinator do not allow our reading, so this script refuses each request to it. */
+const withoutYc = ((input: string | URL | Request, init?: RequestInit) => {
+  const url = input instanceof Request ? input.url : String(input);
+  return YC_HOST.test(new URL(url).hostname) ? Promise.reject(new Error("Y Combinator pages are not read here")) : fetch(input, init);
+}) as typeof fetch;
 
 async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
   const filing = raise.evidence.find((url) => /sec\.gov\/Archives\/.*primary_doc\.xml/.test(url));
@@ -232,14 +245,21 @@ async function send(findings: LookupFinding[]) {
 
 async function main() {
   const daily = args.includes("--daily");
+  const ownBoards = flag("own-boards");
   const write = daily && (env.RAISE_LOOKUP_WRITE || "").trim().toLowerCase() === "on";
   const state: LookupState = daily ? await readState() : {};
   let raises: Array<LookupRaise & { set?: string }>;
   if (daily) {
     raises = await loadDaily(state);
+  } else if (ownBoards) {
+    const companies = JSON.parse(await readFile(ownBoards, "utf8")) as Array<{ name: string; domain: string; websiteUrl: string }>;
+    raises = companies.map(({ name, domain, websiteUrl }) => {
+      state[domain] = { at: "", tries: 0, outcome: "", domain, websiteUrl };
+      return { id: domain, company_name: name, company_domain: domain, round_type: "unknown", amount_usd: null, announced_on: "", source_kind: "news", evidence: [] };
+    });
   } else {
     const file = flag("sample");
-    if (!file) throw new Error("Pass --daily or --sample <file.json>.");
+    if (!file) throw new Error("Pass --daily, --own-boards <file.json> or --sample <file.json>.");
     const sample = JSON.parse(await readFile(file, "utf8")) as Record<string, LookupRaise[]>;
     raises = (flag("set") || "A").split(",").flatMap((name) => (sample[name.trim()] || []).map((raise) => ({ ...raise, set: name.trim() })));
   }
@@ -248,19 +268,17 @@ async function main() {
   /** A raise with no answer from search is not "no website": it is a failed check, so the next run takes it. */
   const failedSearch = new Set<string>();
   const deadline = Date.now() + (Number(env.LOOKUP_DEADLINE_MIN) || 40) * 60_000;
-  const yc = new Map<string, string>();
-  try { for (const company of await loadYcDirectory()) { const identity = ycIdentity(company); if (identity?.ycSlug) yc.set(identity.domain, identity.ycSlug); } } catch { /* optional */ }
   const { adapters, close } = nodeAdapters();
-  const free = adapters.filter((adapter) => adapter.tier === "free");
-  const context = makeContext();
+  const free = adapters.filter((adapter) => adapter.tier === "free" && adapter.id !== "yc-jobs");
+  const context = { ...makeContext(), fetcher: withoutYc };
   const inner = new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined });
   const driver = new RobotsGuardedDriver(inner);
-  const fetcher = pacedFetcher(fetch, { perHostMs: 800, timeoutMs: 15_000 });
+  const fetcher = pacedFetcher(withoutYc, { perHostMs: 800, timeoutMs: 15_000 });
   const rows: Array<Record<string, unknown>> = [];
   const tally = { raises: 0, site: 0, careers: 0, board: 0, pageRoles: 0, publishable: 0, unreadCareers: 0 };
   await pool(raises, Number(env.LOOKUP_CONCURRENCY) || 6, async (raise) => {
     if (Date.now() > deadline) return;
-    const known = daily ? knownSite(raise, state[raise.id]) : null;
+    const known = daily || ownBoards ? knownSite(raise, state[raise.id]) : null;
     const contact = known ? null : await contactFor(raise).catch(() => null);
     const raiseFacts: RaiseFacts = { companyName: raise.company_name, evidence: raise.evidence, sourceKind: raise.source_kind, roundType: raise.round_type, amountUsd: raise.amount_usd, announcedOn: raise.announced_on, storedDomain: raise.company_domain, contact };
     const hits: SearchHit[] = [];
@@ -269,7 +287,7 @@ async function main() {
     let careers: CareersRead | null = null;
     let refusedBoard: string | undefined;
     if (site.domain && site.websiteUrl) {
-      result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
+      result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl }, free, context, "first");
       if (result.board && !(await boardFits(raise.company_name, site.domain, result.foundBy === "ats-slug", result.board, fetcher).catch(() => false))) {
         refusedBoard = `${result.board.provider}:${result.board.boardId}`;
         result.board = null;
@@ -282,6 +300,8 @@ async function main() {
     if (!result?.board && careers?.url && careers.roles.length) {
       publishable = await fetchCanonicalBoard("structured", careers.url, fetcher).then((board) => board.jobs.map((job) => `${job.title} | ${job.location}`), (error: Error) => [`error: ${error.message.slice(0, 120)}`]);
     }
+    const boardTitles = ownBoards && result?.board
+      ? await fetchCanonicalBoard(result.board.provider, result.board.boardId, fetcher).then((board) => board.jobs.map((job) => `${job.title} | ${job.location}`), () => undefined) : undefined;
     const pageRoles = Boolean(publishable?.length && !publishable[0].startsWith("error:"));
     tally.raises += 1;
     if (pageRoles) tally.publishable += 1;
@@ -293,14 +313,14 @@ async function main() {
     findings.push({ known: Boolean(known), raise, domain: site.domain, websiteUrl: site.websiteUrl, boardUrl: result?.board?.careersUrl || null, pageUrl: result?.structuredUrl || (pageRoles ? careers?.url || null : null), jobs: result?.board?.jobs || publishable?.length || 0 });
     facts.set(raise.id, {
       domain: site.domain, searchFailed: failedSearch.has(raise.id), careersUrl: result?.board?.careersUrl || result?.structuredUrl || careers?.url || null,
-      rolesSeen: careers?.roles.length || 0, careersError: careers?.error || null, boardNotes: result?.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ") || "",
+      rolesSeen: careers?.roles.length || 0, saysItHires: saysItHires(careers?.text || ""), careersError: careers?.error || null, boardNotes: result?.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ") || "",
     });
     const row = {
       set: raise.set,
       company: raise.company_name, stored: raise.company_domain, filing: Boolean(contact), site: site.domain, reason: site.reason, proofs: site.proofs,
       candidates: site.candidates.map((item) => `${item.domain}[${item.from}] ${item.reject || item.proofs.join("+") || "no proof"} "${item.title.slice(0, 70)}"`),
       board: result?.board ? `${result.board.provider}:${result.board.boardId} (${result.board.jobs}) by ${result.foundBy}` : result?.structuredUrl || null,
-      refusedBoard,
+      refusedBoard, boardTitles,
       boardNotes: result && !result.board ? result.runs.map((run) => `${run.adapter}: ${run.error || run.note || "-"}`).join("; ").slice(0, 300) : undefined,
       searches: site.searches, careersUrl: careers?.url, roles: careers?.roles.map((role) => `${role.title} -> ${role.applyUrl}`), publishable, careersText: careers?.url && !careers.roles.length ? excerpt(careers.text) : undefined, careersError: careers?.error || undefined, listLinks: careers?.listLinks.length ? careers.listLinks : undefined,
       hits: hits.slice(0, 40).map((hit) => `${hit.url.slice(0, 90)} | ${hit.title.slice(0, 80)}`).slice(0, 8),

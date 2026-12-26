@@ -21,7 +21,7 @@ export const CHECK_OUTCOMES = [
   "open_jobs",          // a job board or careers page with US or Canada jobs, sent to the site
   "no_open_jobs",       // the board or careers page was read and lists no job
   "no_us_jobs",         // jobs, but none in the US or Canada
-  "jobs_not_readable",  // the careers page shows roles, but not enough facts to publish them (often no place)
+  "jobs_not_readable",  // the careers page speaks of roles, but we could not read them or their place
   "no_careers_page",    // the website was read and has no page for jobs
   "no_website",         // no website with proof yet
   "over_job_limit",     // jobs found, held back by the site's open job limit

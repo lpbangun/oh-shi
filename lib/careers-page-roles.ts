@@ -16,10 +16,10 @@ export const CAREERS_PAGE_ROLES_VERSION = "1.0";
 export type PageRole = { title: string; applyUrl: string; context: string };
 
 const ROLE_WORD = /\b(?:engineers?|developers?|scientists?|researchers?|designers?|managers?|directors?|head of|vp|vice president|lead|analysts?|architects?|recruiters?|associates?|specialists?|representatives?|account executives?|sdr|bdr|coordinators?|technicians?|counsel|accountants?|controllers?|administrators?|assistants?|interns?|internship|fellows?|chief of staff|operations|marketers?|writers?|nurses?|physicians?|therapists?|machinists?|operators?|mechanics?|consultants?|strategists?|generalists?|growth|gtm|devops|sre|founding [a-z]+)\b/i;
-const NOT_ROLE = /\b(?:open (?:roles|positions)|we(?:'|’)?re hiring|our team|meet the|privacy|cookie|learn more|read more|view all|see all|sign up|log ?in|book a|request a|contact|blog|case stud|webinar|podcast|terms|how (?:to|we)|why |what |for (?:engineers|developers|managers|teams))\b/i;
+const NOT_ROLE = /\b(?:open (?:roles|positions)|we(?:'|’)?re hiring|our team|meet the|privacy|cookie|learn more|read more|view all|see all|sign up|log ?in|book a|request a|contact|blog|case stud|webinar|podcast|terms|lead with|how (?:to|we)|why |what |for (?:engineers|developers|managers|teams))\b/i;
 /** "Customer Success Manager" and "Solutions Architect" are roles; "Operations Platform" is a product. */
 const PRODUCT_WORD_LAST = /\b(?:solutions?|platform|customers?|resources)$/i;
-const CAREER_PAGE = /(?:^|\/)(?:careers?|jobs?|join(?:-us|-our-team)?|work-with-us|hiring|openings?|open-roles|positions?)(?:\/|$)/i;
+const CAREER_PAGE = /(?:^|\/)(?:careers?|jobs?|join(?:-us|-our-team)?|work-with-us|hiring|(?:job-|current-)?openings?|open-(?:roles|positions|jobs)|positions?|vacanc(?:y|ies))(?:\/|$)/i;
 const CAREER_HOST = /^(?:careers?|jobs|join|hiring)\./i;
 const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.so|airtable\.com|notion\.site|notion\.so|wellfound\.com|linkedin\.com|dover\.com|polymer\.co|teamtailor\.com|pinpointhq\.com|applytojob\.com|jazz\.co|kula\.ai|comeet\.com|paylocity\.com|trinethire\.com|zohorecruit\.com|freshteam\.com|homerun\.co|join\.com|careerpuck\.com|welcometothejungle\.com|hibob\.com|jobvite\.com|icims\.com|myworkdayjobs\.com|adp\.com|gusto\.com|indeed\.com)$/i;
 
@@ -42,7 +42,7 @@ export function statedPlace(lines: string[], title = "") {
     const line = raw.replace(/\bSF\b/g, "San Francisco");
     const labelled = line.match(/\blocation\s*:\s*([^|·•]{2,80})/i)?.[1]?.trim();
     for (const part of [labelled || "", ...line.split(/\s*[|·•]\s*/)]) {
-      if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$/.test(part) && locationCountries(part).size) {
+      if (part && part.length <= 60 && part.split(" ").length <= 9 && !/[.!?]$|[$€£≈]/.test(part) && locationCountries(part).size) {
         // "Account Executive - Seattle" holds a place, but the page's own location line is better.
         if (title && part.trim().toLowerCase() === title.trim().toLowerCase()) { inTitle ||= part; continue; }
         return part.replace(/^location\s+(?=[A-Z])/i, "");
@@ -184,4 +184,11 @@ export function samePageText(home: string, page: string) {
 export function embeddedJobIds(roles: Array<{ applyUrl: string }>) {
   const ids = (name: string) => [...new Set(roles.map((role) => { try { return new URL(role.applyUrl).searchParams.get(name) || ""; } catch { return ""; } }).filter(Boolean))];
   return { ashby: ids("ashby_jid"), greenhouse: ids("gh_jid") };
+}
+
+/** "View open roles" on a page where we read none: the list is hidden from us, which is not the same as "no open jobs". */
+export function saysItHires(text: string) {
+  const plain = text.replace(/\s+/g, " ");
+  if (/\b(?:no|not any|don(?:'|’)?t have(?: any)?) (?:current(?:ly)? |active |available |open )*(?:roles?|positions?|openings?|vacanc(?:y|ies)|jobs?)\b|\bnot (?:currently |actively )?hiring\b|\bcheck back\b/i.test(plain)) return false;
+  return /\b(?:open|current|available) (?:roles|positions|openings|jobs)\b|\bwe(?:'|’)re hiring\b|\bjob openings\b/i.test(plain);
 }

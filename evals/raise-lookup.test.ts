@@ -4,7 +4,7 @@ import { isParkedPage } from "../lib/radar/domain-resolve";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
-import { embeddedJobIds, looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, samePageText, showHiddenEmails, statedPlace } from "../lib/careers-page-roles";
+import { embeddedJobIds, looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, samePageText, saysItHires, showHiddenEmails, statedPlace } from "../lib/careers-page-roles";
 import { onMainTopic, guessedBoardIsCompany, linkedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, checkedToday, checkOutcome, domainRecord, knownSite, raisesToLookUp, storedSiteDiffers, withinJobRoom, type CheckFacts, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
@@ -138,13 +138,14 @@ test("the share of recent raises with a check from the last 24 hours counts comp
 });
 
 test("each check has one plain result, and a failed read is never no jobs", () => {
-  const facts: CheckFacts = { domain: "acme.ai", searchFailed: false, held: false, sent: null, found: false, needsPerson: false, careersUrl: null, rolesSeen: 0, careersError: null, boardNotes: "" };
+  const facts: CheckFacts = { domain: "acme.ai", searchFailed: false, held: false, sent: null, found: false, needsPerson: false, careersUrl: null, rolesSeen: 0, saysItHires: false, careersError: null, boardNotes: "" };
   const outcome = (over: Partial<CheckFacts>) => checkOutcome({ ...facts, ...over }).outcome;
   assert.equal(outcome({ domain: null }), "no_website");
   assert.equal(outcome({ domain: null, searchFailed: true }), "check_failed");
   assert.equal(outcome({}), "no_careers_page");
   assert.equal(outcome({ careersError: "website HTTP 503" }), "check_failed");
   assert.equal(outcome({ careersUrl: "https://acme.ai/careers" }), "no_open_jobs");
+  assert.equal(outcome({ careersUrl: "https://acme.ai/careers", saysItHires: true }), "jobs_not_readable");
   assert.equal(outcome({ careersUrl: "https://acme.ai/careers", boardNotes: "site-crawl: gem:acme HTTP 503" }), "check_failed");
   assert.equal(outcome({ boardNotes: "ats-slug: lever:acme has no US-eligible jobs" }), "no_us_jobs");
   assert.equal(outcome({ careersUrl: "https://acme.ai/careers", rolesSeen: 3 }), "jobs_not_readable");
@@ -316,9 +317,9 @@ test("an email address that Cloudflare hides is still a way to apply, and the li
 });
 
 test("Learn more : Title under each role is a role, and the US one wins (QIZ)", () => {
-  const card = (place: string, link: string) => `<h3>Implementation Engineer</h3><p>${place}</p><p>Full-time</p><a href="/careers/${link}">Learn more : Implementation Engineer</a>`;
+  const card = (place: string, link: string) => `<h3>Implementation Engineer</h3><p>${place}</p><p>Full-time</p><a href="/open-positions/${link}">Learn more : Implementation Engineer</a>`;
   const roles = rolesFromCareersPage(`${card("Europe", "ie-eu")}${card("North America", "ie-na")}<a href="/careers/story">Learn more : Our culture</a>`, "https://qiz.example/careers/");
-  assert.deepEqual(roles.map((role) => [role.title, role.applyUrl]), [["Implementation Engineer", "https://qiz.example/careers/ie-na"]]);
+  assert.deepEqual(roles.map((role) => [role.title, role.applyUrl]), [["Implementation Engineer", "https://qiz.example/open-positions/ie-na"]]);
 });
 
 test("job numbers in the links show which job system the company hides, also with a space in its name (Spectral Labs)", () => {
@@ -330,4 +331,24 @@ test("job numbers in the links show which job system the company hides, also wit
 test("the site that the story links wins over an equal namesake that was stored earlier (Acclaim)", () => {
   const item = (domain: string, proofs: SiteCandidate["proofs"]): SiteCandidate => ({ domain, from: "search", websiteUrl: `https://${domain}/`, title: "", proofs, reject: null });
   assert.equal(chooseSite([item("acclaim.example", ["same_business", "exact_domain", "stored_on_raise"]), item("withacclaim.example", ["story_links_site", "same_business"])]).domain, "withacclaim.example");
+});
+
+test("a page that speaks of open roles is not a page with no open jobs", () => {
+  assert.equal(saysItHires("Our mission. View open roles. Why Obin"), true);
+  assert.equal(saysItHires("Open positions. There are no open positions right now."), false);
+  assert.equal(saysItHires("We are always happy to meet people."), false);
+});
+
+test("a salary line with a place in it is not the place of the job (Ixana)", () => {
+  assert.equal(statedPlace(["Purchasing-power context ≈ $330k Bay Area equivalent", "Bengaluru, India"]), "");
+});
+
+test("the live reader takes roles from an address with a # part (Copley)", async () => {
+  const html = '<a href="mailto:jobs@copley.example?subject=Application%3A%20Account%20Executive"><span>Account Executive</span> <span>Boston</span></a>';
+  const fetcher = (async (input: string | URL | Request) => {
+    if (new URL(String(input)).pathname !== "/company.html") return new Response("", { status: 404 });
+    return new Response(html, { headers: { "content-type": "text/html" } });
+  }) as typeof fetch;
+  const { jobs } = await fetchStructuredCareerSource("https://copley.example/company.html#roles", fetcher);
+  assert.deepEqual(jobs.map((job) => [job.title, job.location]), [["Account Executive", "Boston"]]);
 });

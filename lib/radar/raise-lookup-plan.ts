@@ -74,7 +74,7 @@ export type CheckFacts = {
   sent: string | null; found: boolean;
   /** Jobs that we may not send: the proven website differs from the one on the raise, so a person must look. */
   needsPerson: boolean;
-  careersUrl: string | null; rolesSeen: number; careersError: string | null; boardNotes: string;
+  careersUrl: string | null; rolesSeen: number; saysItHires: boolean; careersError: string | null; boardNotes: string;
 };
 
 /** Pure: one plain answer for each raise. */
@@ -91,7 +91,7 @@ export function checkOutcome(facts: CheckFacts): { outcome: CheckOutcome; detail
   if (/ has no US-eligible jobs/.test(facts.boardNotes)) return answer("no_us_jobs", facts.boardNotes.match(/[a-z]+:\S+ has no US-eligible jobs/)?.[0] || null);
   const down = facts.boardNotes.match(/\b[a-z]+:\S+ HTTP (?:5\d\d|429)/)?.[0];
   if (down) return answer("check_failed", down);
-  if (facts.careersUrl) return answer("no_open_jobs");
+  if (facts.careersUrl) return facts.saysItHires ? answer("jobs_not_readable", "the page speaks of open roles, but we read none") : answer("no_open_jobs");
   return facts.careersError ? answer("check_failed", facts.careersError) : answer("no_careers_page");
 }
 
