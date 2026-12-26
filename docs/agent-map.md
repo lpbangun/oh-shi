@@ -1,0 +1,102 @@
+# Map for coding agents
+
+Read [`AGENTS.md`](../AGENTS.md) first for the rules. This page says where things
+are. `evals/agent-map.test.ts` fails when a file named here is gone or a
+scheduled job is missing, so keep it up to date in the same change.
+
+## How data flows
+
+```text
+sources                 scheduled GitHub Actions        Worker (protected routes)      D1           readers
+job boards, raises,  →  scripts/ (find, read, judge) →  app/api/internal/**        →  tables  →   pages, /api/v1, /api/mcp,
+news, posts                                             lib/refresh.ts, lib/discovery.ts          exports, llms.txt
+```
+
+1. **Find companies.** Directories, raises and the board list put company domains in a queue (`lib/domain-registry.ts`, `lib/discovery.ts`).
+2. **Find the job board.** `lib/canonical-source-discovery.ts` in the Worker; for hard cases `lib/sources/registry.ts` in a daily job with a browser.
+3. **Read the board.** `lib/refresh.ts` checks each board when it is due (`lib/refresh-schedule.ts`), through one adapter for each provider (`lib/ats-adapters.ts`, `lib/ats-extra.ts`).
+4. **Store the difference.** `lib/canonical-refresh-store.ts` opens, updates and closes jobs, and writes `changes`. An incomplete answer never closes a job.
+5. **Add facts.** Raises, stage, forecasts and posts: `lib/radar/`, `lib/people/`. Pay, visa and experience are read from the posting text: `lib/pay-range.ts`, `lib/job-requirements.ts`.
+6. **Show it.** All readers use the same search: `lib/job-search.ts` (filters and SQL) and `lib/find-jobs.ts` (plain sentences).
+
+The scripts never write to D1. They send results to `app/api/internal/**` with the ingest token, and the Worker checks them again.
+
+## I want to change…
+
+| Change | Files |
+| --- | --- |
+| Home page | `app/page.tsx` lists the sections; each one is a file in `app/home/`, with its data in `lib/home/` |
+| Job row on `/postings` | `app/home/PostingsRows.tsx`, `app/home/postings.css`; data in `lib/home/postings.ts` and `lib/home/postings-shared.ts` |
+| New-jobs card on the home page | `app/home/NewJobsPager.tsx`, `app/home/newjobs.css`; data in `lib/home/new-postings.ts`. It is not the same code as `/postings` |
+| Company, job, raises pages | `app/company/[slug]/page.tsx`, `app/job/[id]/page.tsx`, `app/companies/page.tsx`, `app/raises/page.tsx` |
+| Colours and shared styles | `app/globals.css`, then `app/design-a.css`, then `app/looks.css`: the last one wins |
+| Plain-sentence search | `lib/find-jobs.ts`, `lib/natural-language-job-search.ts`, `lib/job-query-match.ts`; meaning: `lib/meaning-search.ts` |
+| A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
+| Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
+| Text on `/how-it-works` | `app/how-it-works/page.tsx`, `lib/home/methods.ts`. Change it when you change a counting rule |
+
+### Add a job filter
+
+One rule must work everywhere. Do all of these:
+
+1. `lib/job-search.ts`: read and check the parameter, add the SQL.
+2. `lib/intelligence-query.ts`: allow the parameter, or the API answers 400.
+3. `lib/find-jobs.ts` and `lib/why-not-full.ts`: close matches that break the filter must say so.
+4. `lib/radar/mcp.ts`: the MCP tool `search_jobs`.
+5. Descriptions: `app/api/v1/intelligence/route.ts`, `app/llms.txt/route.ts`, `lib/agent-pages.ts`.
+6. Tests: `evals/job-requirements.test.ts`, `evals/find-jobs.test.ts`, `e2e/agent-contract.spec.ts`.
+7. Check that the live data has the field. A filter on an empty field finds nothing.
+
+### Add a stored field
+
+1. `db/schema.ts`: the column.
+2. `drizzle/`: a new numbered SQL file, only additions. Write it by hand; the journal in `drizzle/meta` is not used.
+3. `lib/data.ts`: the same column in the bootstrap (`jobProvenanceColumns` for jobs) **and** in the readiness probe. If the probe misses it, live pages fail with "no such column".
+4. In the pull request, write that the SQL file must run on the live database, once, before the deploy.
+
+### Add a test
+
+Put `evals/<name>.test.ts` next to the others **and import it in `evals/run.ts`**. Without the import nothing runs it. Many evals read source files as text, so a passing eval does not prove that a page works: use `e2e/` for that.
+
+### Change a schedule
+
+The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` and its eval also name some slots. It takes effect after the merge to `main`.
+
+## Scheduled jobs
+
+`pnpm jobs` shows the state of each one. Cron times are in the workflow files. GitHub often starts them hours late.
+
+| Workflow | What it does | Off switch (repository variable) |
+| --- | --- | --- |
+| `daily-refresh.yml` | Finds companies, checks the boards that are due, starts daily jobs that GitHub missed. It starts itself again every 4 hours | `OH_SHI_REFRESH_CHAIN=off` stops the chain |
+| `radar.yml` | Raises, news, X posts, headcount, forecasts: many jobs in one workflow | `PAID_STEPS_OFF` stops paid steps |
+| `daily-funding-discovery.yml` | Raises from official pages | none |
+| `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
+| `raise-lookup.yml` | From a raise to the website and the job board | writes only with `RAISE_LOOKUP_WRITE=on` |
+| `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
+| `board-list.yml` | Our list of public job boards, on branch `board-list-data` | none |
+| `board-import.yml` | Adds startups from that list | runs only with `BOARD_IMPORT_DAILY=on` |
+| `people-hiring.yml` | People who say that they are hiring | runs only with `PEOPLE_SCAN=on` |
+| `site-shots.yml` | Pictures of company websites | none |
+| `sources.yml` | Weekly test of the board finders | none |
+| `repost-check.yml` | Weekly check of jobs posted again | none |
+| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long | none |
+
+When something looks wrong:
+
+- The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
+- A red `pipeline-watch` is an alarm about another job. Read its summary.
+- A red refresh can still have saved data. Look at its alarms before you say that it did not run.
+- The watch does not see every job, and it sees Radar as one job. `pnpm jobs` shows each one.
+- Repository variables cannot always be read from a container. If you cannot read a switch, say so.
+
+## Traps
+
+- `.openai/hosting.json` and `build/sites-vite-plugin.ts` look old, but the build needs them.
+- `lib/data.ts` is large (2,000 lines). Search in it; do not read it all. A query over all jobs must not select `description`: the answer is too big for D1.
+- D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
+- The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
+- `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.
+- Scripts that ran once and are finished: `scripts/import-old-companies.ts`, `scripts/import-old-history.ts`, `scripts/import-old-links.ts`, `scripts/sql/`.
+- In a cloud container, the browser tests use `/opt/pw-browsers/chromium` by themselves. Do not install another browser.

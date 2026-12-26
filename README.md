@@ -196,6 +196,9 @@ pnpm e2e:install   # once, to install Chromium
 pnpm quality:ci
 ```
 
+`pnpm check` runs lint, typecheck, evaluations and build at the same time and
+prints one line for each; `pnpm check --e2e` adds the browser tests.
+
 That adds lint and Playwright coverage for desktop, 320px mobile, keyboard
 navigation, reduced motion, accessibility, pagination, and agent contracts.
 See [`evals/CRITERIA.md`](evals/CRITERIA.md) for the evaluation inventory.
@@ -210,7 +213,7 @@ See [`evals/CRITERIA.md`](evals/CRITERIA.md) for the evaluation inventory.
 | `worker/` | Cloudflare Worker entry point |
 | `evals/`, `e2e/` | Deterministic and browser-level quality gates |
 | `scripts/` | Refresh, audit, discovery, and source verification tools |
-| `docs/` | Architecture, source policy, and release operations |
+| `docs/` | Architecture, [map for coding agents](docs/agent-map.md), source policy, and release operations |
 | `.github/` | CI, scheduled operations, and contribution templates |
 
 ## Contributing
@@ -228,8 +231,7 @@ proposal issue template before implementation.
 
 ## Operations and releases
 
-The production app uses a Cloudflare Sites project with a D1 binding named
-`DB`. Scheduled refreshes require the repository variable `OH_SHI_BASE_URL`,
+The production app is a Cloudflare Worker with a D1 database bound as `DB`. Scheduled refreshes require the repository variable `OH_SHI_BASE_URL`,
 the GitHub Actions secret `OH_SHI_INGEST_TOKEN`, and the deployment secret
 `INGEST_TOKEN`.
 

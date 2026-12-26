@@ -16,6 +16,7 @@ import "./natural-language-job-search.test";
 import "./job-search-relevance.test";
 import "./job-requirements.test";
 import "./hygiene.test";
+import "./agent-map.test";
 import "./ingestion-pipeline.test";
 import "./refresh-contract.test";
 import "./canonical-refresh-d1.test";

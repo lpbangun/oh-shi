@@ -107,16 +107,15 @@ test("normalization deduplicates exact source identities and rejects conflicts",
 
 test("browser URL state and incremental feed contracts are explicit", async () => {
   const root = process.cwd();
-  const [board, feed, route, intelligence, store] = await Promise.all([
-    readFile(path.join(root, "app/components/JobBoard.tsx"), "utf8"),
+  const [explorer, feed, route, intelligence, store] = await Promise.all([
+    readFile(path.join(root, "app/home/PostingsExplorer.tsx"), "utf8"),
     readFile(path.join(root, "lib/change-feed.ts"), "utf8"),
     readFile(path.join(root, "app/api/v1/changes/route.ts"), "utf8"),
     readFile(path.join(root, "app/api/v1/intelligence/route.ts"), "utf8"),
     readFile(path.join(root, "lib/canonical-refresh-store.ts"), "utf8"),
   ]);
-  assert.match(board, /popstate/);
-  assert.match(board, /history\.pushState/);
-  assert.match(board, /View posting/);
+  assert.match(explorer, /popstate/);
+  assert.match(explorer, /pushState/);
   assert.match(feed, /occurred_at > \? OR \(occurred_at = \? AND id > \?\)/);
   assert.match(feed, /ORDER BY occurred_at ASC, id ASC/);
   assert.match(route, /checkpoint_expired|error\.code/);

@@ -167,10 +167,9 @@ test("canonical refresh is protected", async () => {
 });
 
 test("daily funding discovery is protected, idempotent, and scheduled", async () => {
-  const [route, workflow, board] = await Promise.all([
+  const [route, workflow] = await Promise.all([
     read("app/api/internal/funding/refresh/route.ts"),
     read(".github/workflows/daily-funding-discovery.yml"),
-    read("app/components/JobBoard.tsx"),
   ]);
   assert.match(route, /export async function POST/);
   assert.match(route, /authorization/i);
@@ -181,8 +180,6 @@ test("daily funding discovery is protected, idempotent, and scheduled", async ()
   assert.match(route, /company_leads_added/);
   assert.match(workflow, /cron:\s*["']20 11 \* \* \*["']/);
   assert.match(workflow, /run-funding-discovery\.mjs/);
-  assert.match(board, /movement\.type === "funding"/);
-  assert.match(board, /movement-source/);
 });
 
 test("manual discovery import is protected by the ingestion credential", async () => {
@@ -275,22 +272,17 @@ test("signal promotion is protected and requires canonical re-verification", asy
   assert.match(publicRoute, /listOffBoardVerifiedOpenings/);
 });
 
-test("off-board signals remain distinct public API surfaces without an empty homepage section", async () => {
-  const [route, board] = await Promise.all([
-    read("app/api/v1/signals/route.ts"),
-    read("app/components/JobBoard.tsx"),
-  ]);
+test("off-board signals remain distinct public API surfaces", async () => {
+  const route = await read("app/api/v1/signals/route.ts");
   assert.match(route, /hiring_signal_not_verified_opening/);
   assert.match(route, /listActiveHiringSignals/);
-  assert.doesNotMatch(board, />Off the radar</);
-  assert.doesNotMatch(board, /offBoardOpenings/);
 });
 
 test("all public job surfaces use the shared bounded server query", async () => {
-  const [data, intelligence, board, dashboard, compatibility, search] = await Promise.all([
+  const [data, intelligence, explorer, dashboard, compatibility, search] = await Promise.all([
     read("lib/data.ts"),
     read("app/api/v1/intelligence/route.ts"),
-    read("app/components/JobBoard.tsx"),
+    read("app/home/PostingsExplorer.tsx"),
     read("app/api/v1/dashboard/jobs/route.ts"),
     read("app/api/v1/jobs/route.ts"),
     read("lib/job-search.ts"),
@@ -303,8 +295,7 @@ test("all public job surfaces use the shared bounded server query", async () => 
   assert.match(search, /jobs\.id ASC/);
   assert.match(search, /natural\?\.filters\.status \|\| "verified_open"/);
   assert.match(search, /includeClosedRaw !== null/);
-  assert.doesNotMatch(board, /const rows = jobs\.filter\(/);
-  assert.match(board, /\/api\/v1\/dashboard\/jobs\?/);
+  assert.match(explorer, /\/api\/v1\/dashboard\/postings\?/);
 });
 
 test("an agent that opens only links it has seen gets from skill.md to a job", () => {

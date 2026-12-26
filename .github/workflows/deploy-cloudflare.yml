@@ -6,7 +6,8 @@ name: Deploy to Cloudflare (workers.dev)
 # The D1 schema is created lazily by the app on first request.
 
 # Manual only: live deploys come from branch live/main through one owner-approved
-# step (see AGENTS.md), so a push to main must not deploy by itself.
+# step ("How a change gets live" in AGENTS.md), so a push to main must not deploy
+# by itself. This workflow has never deployed: do not use it unless the owner says so.
 on:
   workflow_dispatch:
 

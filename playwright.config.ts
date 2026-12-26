@@ -1,7 +1,13 @@
-import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { chromium, defineConfig, devices } from "@playwright/test";
 
 const ci = Boolean(process.env.CI);
 const port = Number(process.env.PLAYWRIGHT_PORT || 3000);
+// Cloud containers bring their own Chromium, often another build than the one
+// this Playwright version downloads. Use it when the expected one is missing.
+const containerChromium = "/opt/pw-browsers/chromium";
+const executablePath = !existsSync(chromium.executablePath()) && existsSync(containerChromium)
+  ? containerChromium : undefined;
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -17,6 +23,7 @@ export default defineConfig({
     : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
+    launchOptions: { executablePath },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

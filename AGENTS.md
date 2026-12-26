@@ -1,5 +1,39 @@
 # Agent rules for OH SHI
 
+OH SHI is a public list of startup jobs in the US and Canada, for people (website) and for agents (API and MCP). Jobs come only from the employer's own job board. The code is one Cloudflare Worker with a D1 database; scheduled GitHub Actions feed it.
+
+**To find where something is, read [`docs/agent-map.md`](docs/agent-map.md) first.** It lists the files for each kind of change, the traps and the scheduled jobs.
+
+## Start and check
+
+```bash
+corepack enable && pnpm install --frozen-lockfile
+pnpm check                                          # lint, typecheck, evals, build together: about 40 s
+pnpm check --e2e                                    # also the browser tests: for page, API or MCP changes
+node scripts/run-evals.mjs evals/pay-range.test.ts  # one test file
+pnpm dev                                            # local site with sample data, no secrets needed
+pnpm jobs                                           # every scheduled job: last good run, failures (read-only)
+```
+
+A change is done when `pnpm check` passes. If a check cannot run, say so; do not report it as passed.
+
+## How a change gets live
+
+1. Start from **`live/main`**, not `main`. The live site runs `live/main`; `main` is behind it.
+2. Open the pull request **into `live/main`** and stop there. CI runs on it.
+3. **Only the deploy owner merges to `live/main` and deploys**: one agent session that the project owner named. The project owner approves each deploy in writing. Tell the project owner that the branch is ready, with its commit id. If you are not the deploy owner, do not merge, run `wrangler deploy` or start `deploy-cloudflare.yml` (it has never worked).
+4. New `drizzle/*.sql` files run on the live database **before** the deploy. A deploy does not run them. Name them in the pull request.
+5. The change is live when `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is your commit or a later one. `ohshi.work` still shows the old site.
+
+**Scheduled jobs are different.** GitHub runs them from `main`. A change to `.github/workflows/` or `scripts/` works only after `live/main` is also merged into `main`, which the project owner does. If the Worker and a script change together, say which one must go first.
+
+## Always
+
+- **This repository is public.** Do not write secrets, names of private people, server details or unpublished methods in code, documents, commits or pull requests.
+- **No invented facts.** A value that we do not know stays empty or "not stated". Only an employer's own board proves that a job is open, and a job closes only after complete checks miss it.
+- Do not run a script against the live site if it writes (`OH_SHI_INGEST_TOKEN`), unless the owner asked for that run.
+- Read a file before you trust an old document. `docs/old/` is history, not instructions.
+
 ## Cost: cheapest option first
 
 Use this order for every data or AI need. Do not skip a step.
