@@ -600,6 +600,15 @@ export const aiFreeUsage = sqliteTable("ai_free_usage", {
   neurons: real("neurons").notNull(),
 });
 
+/** The field that a decision model chose for a company in "Other" (lib/company-fields.ts). */
+export const companyFields = sqliteTable("company_fields", {
+  companyId: text("company_id").primaryKey(),
+  sector: text("sector"),
+  probability: real("probability"),
+  model: text("model").notNull(),
+  decidedAt: text("decided_at").notNull(),
+});
+
 /** Job ids of the first ohshi.work site (lib/old-links.ts). */
 export const oldJobLinks = sqliteTable("old_job_links", {
   oldId: text("old_id").primaryKey(),
