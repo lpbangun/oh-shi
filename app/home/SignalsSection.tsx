@@ -33,7 +33,7 @@ const card = (item: SignalCompany): DeckItem => {
   const [person] = item.people;
   return {
     key: item.key, company: item.company, domain: item.domain, shot: item.shot, unposted: item.unposted, tag: boardTag(item), listed: item.listed, says: statement(item.roles, person.place),
-    person: person.name, title: person.title, handle: person.handle, date: person.date, iso: person.iso, post: person.url,
+    person: person.name, title: person.title, handle: person.handle, date: person.date, iso: person.iso, why: person.why, post: person.url,
     network: person.network, contact: contactLink(person),
   };
 };

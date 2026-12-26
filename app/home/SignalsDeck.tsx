@@ -8,7 +8,7 @@ import { SitePicture } from "./SitePicture";
 
 export type DeckItem = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean; /** What we know about the job board, and the posting of a listed role. */ tag: string; listed: string | null; says: string;
-  person: string; title: string; handle: string; date: string; iso: string; post: string;
+  person: string; title: string; handle: string; date: string; iso: string; why: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
 const SIZE = 5;
@@ -38,6 +38,7 @@ function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void
           ? <a className="sg-tag sg-quiet" data-short={item.tag} href={item.listed} target="_blank" rel="noreferrer" aria-label={`Also listed: see the posting of ${item.company}`}>{item.tag}</a>
           : <b className={item.unposted ? "sg-tag" : "sg-tag sg-quiet"} data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b>}</p>
         <p className="sg-role">{item.says}</p>
+        {item.why ? <p className="sg-why">{item.why}</p> : null}
         <div className="sg-foot">
           <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> <span className="sg-on">on {item.network}</span> <a className="sg-see" href={item.post} target="_blank" rel="noreferrer" aria-label={`See the post by ${item.person}`} onClick={here(() => onSee(item))}>See the post</a></p>
           <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
@@ -129,7 +130,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
             {items.map((item) => (
               <li key={item.key}>
                 <HeroLogo domain={item.domain} name={item.company} size={34} />
-                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{`, ${item.unposted ? item.tag.toLowerCase() : item.listed ? "also listed" : "job board not checked"}`}</span></p>
+                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.why ? `, ${item.why.toLowerCase().replace(". ", ", ")}` : ""}{`, ${item.unposted ? item.tag.toLowerCase() : item.listed ? "also listed" : "job board not checked"}`}</span></p>
                 <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
               </li>
             ))}
