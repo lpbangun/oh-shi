@@ -48,7 +48,6 @@ jobs:
         run: |
           file="$(cat data/raise-lookup/own-boards.txt)"
           [ "$file" = none ] && exit 0
-          pnpm exec tsx scripts/sources/hn-hiring-count.ts "data/raise-lookup/$file"
           pnpm exec tsx scripts/radar/raise-lookup.ts --own-boards "data/raise-lookup/$file"
       - uses: actions/upload-artifact@v7
         if: always()

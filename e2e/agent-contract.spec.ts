@@ -346,7 +346,7 @@ test.describe("unified agent contract", () => {
     ).toBe(true);
   });
 
-  test("job records make description availability and preview truncation explicit", async ({ request }) => {
+  test("job records give facts and the link, never the employer's text", async ({ request }) => {
     const response = await request.get(
       "/api/v1/intelligence?view=jobs&q=workplace&limit=1"
     );
@@ -355,15 +355,10 @@ test.describe("unified agent contract", () => {
     expect(payload.data).toHaveLength(1);
     const job = payload.data[0];
     expect(job.descriptionUrl).toBe(job.canonicalUrl);
-    expect(typeof job.descriptionAvailable).toBe("boolean");
-    expect(typeof job.summaryTruncated).toBe("boolean");
-    if (job.descriptionAvailable) {
-      expect(job.description).toBeTruthy();
-      expect(job.summaryTruncated).toBe(job.summary.length < job.description.length);
-    } else {
-      expect(job.description).toBeNull();
-      expect(job.summaryTruncated).toBe(true);
-    }
+    expect(job.description).toBeNull();
+    expect(job.descriptionAvailable).toBe(false);
+    expect(job.summary).toContain(job.title);
+    expect(Array.isArray(job.skills)).toBe(true);
   });
 
   test("market movements expose aggregates and standalone funding evidence", async ({

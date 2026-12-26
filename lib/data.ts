@@ -6,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
+import { jobSummary, skillsNamed } from "./job-facts";
 import { DISCOVERY_PIPELINE_VERSION } from "./discovery-version";
 import { discoveryPermissionSql, discoveryRunnableSql } from "./discovery-policy";
 import {
@@ -1323,7 +1324,7 @@ async function listStoredJobs(includeClosed = false): Promise<Job[]> {
   const result = await env.DB.prepare(
     `SELECT ${jobColumns} FROM jobs ${where} ORDER BY first_seen_at DESC`
   ).all<Job>();
-  return result.results.map(withDescriptionContract);
+  return result.results;
 }
 
 export async function listDashboardJobs(limit?: number, includeClosed = false): Promise<DashboardJob[]> {
@@ -1334,7 +1335,7 @@ export async function listDashboardJobs(limit?: number, includeClosed = false): 
   }`;
   const statement = env.DB.prepare(query);
   const result = await (limit ? statement.bind(limit) : statement).all<DashboardJob>();
-  return result.results;
+  return result.results.map((job) => ({ ...job, summary: jobSummary(job) }));
 }
 
 export type JobSearchResult = {
@@ -1465,22 +1466,26 @@ async function getHomepageCoverageMetrics(now: Date): Promise<HomepageCoverageMe
 function attachCompaniesToJobs(jobs: Job[], companies: Company[]) {
   const companiesById = new Map(companies.map((company) => [company.id, company]));
   return jobs.map((storedJob) => ({
-    ...withDescriptionContract(storedJob),
+    ...publicJob(storedJob, companiesById.get(storedJob.companyId)?.name),
     company: companiesById.get(storedJob.companyId),
   }));
 }
 
-function withDescriptionContract(job: Job): Job {
-  const description = typeof job.description === "string" && job.description.trim()
-    ? job.description.trim()
-    : null;
+/**
+ * Every job that leaves this file goes through here. The employer's text is
+ * read for the facts and then dropped: we show and send facts and a link.
+ */
+function publicJob(job: Job, companyName?: string): Job {
+  const skills = skillsNamed(job.description, companyName);
   return {
     ...job,
-    description,
-    descriptionAvailable: description !== null,
+    description: null,
+    descriptionAvailable: false,
     descriptionUrl: job.canonicalUrl,
     market: jobMarket(job),
-    summaryTruncated: description === null || job.summary.length < description.length,
+    skills,
+    summary: jobSummary(job, skills),
+    summaryTruncated: true,
   };
 }
 
@@ -1503,7 +1508,7 @@ export async function* exportJobPages(includeClosed = true, pageSize = 400) {
     const result = await retryWhenOverloaded(() => statement.all<Job>());
     const rows = result.results;
     if (!rows.length) return;
-    yield rows.map((row) => ({ ...withDescriptionContract(row), company: companiesById.get(row.companyId) }));
+    yield rows.map((row) => ({ ...publicJob(row, companiesById.get(row.companyId)?.name), company: companiesById.get(row.companyId) }));
     if (rows.length < pageSize) return;
     after = rows[rows.length - 1].id;
   }
@@ -1733,7 +1738,7 @@ export async function getJobsForCompany(companyId: string): Promise<Job[]> {
   const result = await env.DB.prepare(
     `SELECT ${jobColumns} FROM jobs WHERE company_id = ? ORDER BY first_seen_at DESC`
   ).bind(companyId).all<Job>();
-  return result.results.map(withDescriptionContract);
+  return result.results.map((job) => publicJob(job));
 }
 
 export async function getChangesForCompany(companyId: string): Promise<ChangeEvent[]> {
@@ -1750,9 +1755,8 @@ export async function getJobById(id: string): Promise<Job | null> {
   const job = await env.DB.prepare(`SELECT ${jobColumns} FROM jobs WHERE id = ?`)
     .bind(id).first<Job>();
   if (!job) return null;
-  const contracted = withDescriptionContract(job);
-  contracted.company = (await getCompanyById(job.companyId)) || undefined;
-  return contracted;
+  const company = (await getCompanyById(job.companyId)) || undefined;
+  return { ...publicJob(job, company?.name), company };
 }
 
 /**

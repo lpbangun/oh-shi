@@ -391,7 +391,10 @@ official API, which its owner offers so that others do not need to scrape. It
 gives a permitted way to read, but no clear right to publish the text of a user.
 The owner of this project asked for the monthly thread as an early signal. If it
 is built, it takes facts in our own words and a link to the post, never the text.
-`scripts/sources/hn-hiring-count.ts` counts what the thread would add; it stores nothing.
+A one-time count of the December 2026 thread (official API, nothing stored): 224 posts, 131 with
+a US or Canada place. For the 20 companies whose own job board we could read, 52 of 56 roles were
+already on that board. For 58 more companies we found no readable board, so their 114 roles are
+unknown. The source is not built; the owner decides.
 
 Official references:
 

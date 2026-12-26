@@ -7,13 +7,16 @@ import { getJobById, getJobListingDates } from "@/lib/data";
 import type { OldJob } from "@/lib/old-link-store";
 import { getOldJob } from "@/lib/old-links";
 import { jobMeta } from "@/lib/page-meta";
-import { postingPlainText } from "@/lib/pay-range";
+import { describeRequirements } from "@/lib/job-requirements";
+import { jobType } from "@/lib/job-facts";
 import "@/app/home/postings.css";
 
 export const dynamic = "force-dynamic";
 
 const dateFmt = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { timeZone: "America/New_York", day: "numeric", month: "long", year: "numeric" });
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -36,6 +39,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const first = new Date(dates.firstListedAt ?? job.firstSeenAt);
   const end = job.closedAt ? new Date(job.closedAt) : new Date();
   const days = Number.isNaN(first.valueOf()) ? null : Math.max(0, Math.floor((end.valueOf() - first.valueOf()) / 86_400_000));
+  const rules = describeRequirements(job);
   const tiles: Array<[string, React.ReactNode]> = [
     ["Location", job.location || "Not stated"],
     ["Country", countryMark(job.location) || "Not stated"],
@@ -47,8 +51,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       : []),
     [open ? "Days open" : "Days it was open", days === null ? "Unknown" : `${days.toLocaleString("en-US")} ${days === 1 ? "day" : "days"}`],
     ["Work", job.remoteStatus || "See posting"],
-    ["Type", job.employmentType || "See posting"],
+    ["Type", jobType(job.employmentType) || "See posting"],
     ["Compensation", job.compensation || "Not stated"],
+    ["Experience", job.minYearsExperience ? `${job.minYearsExperience}+ years` : "Not stated"],
+    ["Visa sponsorship", sentence(rules.visa_sponsorship)],
+    ["Who can apply", sentence(rules.citizenship_rule)],
     ["Source", <a key="s" href={job.canonicalUrl} target="_blank" rel="noreferrer">Read on the company&apos;s careers page</a>],
   ];
   return (
@@ -74,9 +81,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </section>
       <div className="po-job-grid">
         <section className="a-card">
-          <h2 className="a-h3">About the role</h2>
-          {job.description ? <div className="po-desc" style={{ marginTop: 14 }}>{postingPlainText(job.description)}</div>
-            : <p className="a-lede" style={{ marginTop: 14 }}>{job.summary}</p>}
+          <h2 className="a-h3">Tools and skills in the posting</h2>
+          {job.skills?.length ? <ul className="po-skills">{job.skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+            : <p style={{ marginTop: 14 }}>We found none that we know by name.</p>}
+          <p style={{ marginTop: 14 }}>We show facts from the posting. {job.company.name} describes the work, the team and the benefits on its own page.</p>
           <div className="po-cta">
             <a href={job.canonicalUrl} target="_blank" rel="noreferrer" className="a-btn">Read on the company&apos;s careers page</a>
             <Link href={`/api/v1/jobs/${job.id}`} className="a-link">Machine-readable record</Link>

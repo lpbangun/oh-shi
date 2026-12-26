@@ -37,13 +37,13 @@ export function ownBoards(evidence: string[], company: CompanyIdentity) {
   return [...own];
 }
 
-export function createRenderAdapter(env: Record<string, string | undefined> = process.env) {
+export function createRenderAdapter(env: Record<string, string | undefined> = process.env, chromeArgs: string[] = []) {
   let browser: Browser | null = null;
   const robotsAllowed = makeRobotsChecker();
   const launch = async () => {
     browser ??= await chromium.launch(env.HEADLESS_EXECUTABLE
-      ? { executablePath: env.HEADLESS_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"] }
-      : { channel: env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage"] });
+      ? { executablePath: env.HEADLESS_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage", ...chromeArgs] }
+      : { channel: env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage", ...chromeArgs] });
     return browser;
   };
 

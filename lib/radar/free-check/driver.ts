@@ -34,7 +34,7 @@ export class FetchDriver implements PageDriver {
   }
 }
 
-export type PlaywrightOptions = { channel?: string; executablePath?: string; userAgent?: string };
+export type PlaywrightOptions = { channel?: string; executablePath?: string; userAgent?: string; /** Extra Chrome switches. */ args?: string[] };
 
 /** Headless Chrome. In Actions use channel "chrome" (like headless-detect); locally pass an executable. */
 export class PlaywrightDriver implements PageDriver {
@@ -45,8 +45,8 @@ export class PlaywrightDriver implements PageDriver {
     if (this.browser) return this.browser;
     const { chromium } = await import("playwright-core");
     this.browser = await chromium.launch(this.options.executablePath
-      ? { executablePath: this.options.executablePath, args: ["--no-sandbox"] }
-      : { channel: this.options.channel || "chrome", args: ["--disable-dev-shm-usage"] });
+      ? { executablePath: this.options.executablePath, args: ["--no-sandbox", ...(this.options.args || [])] }
+      : { channel: this.options.channel || "chrome", args: ["--disable-dev-shm-usage", ...(this.options.args || [])] });
     return this.browser;
   }
   async get(url: string): Promise<PageResult> {

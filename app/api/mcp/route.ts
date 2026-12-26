@@ -25,7 +25,7 @@ function tools() {
         db.prepare("SELECT change_type AS type, occurred_at AS at, description AS what FROM changes WHERE entity_id=? ORDER BY occurred_at DESC LIMIT 20")
           .bind(job.id).all<{ type: string; at: string; what: string }>(),
       ]);
-      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, last_verified_at: job.lastVerifiedAt, history: jobHistory({ job, dates, events: events.results }), description: job.description };
+      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, last_verified_at: job.lastVerifiedAt, history: jobHistory({ job, dates, events: events.results }), skills_named: job.skills, summary: job.summary };
     },
     async getCompany(key) {
       const normalized = key.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
