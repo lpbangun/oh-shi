@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { searchJobs } from "@/lib/data";
 import { worthChecking } from "@/lib/home/postings-shared";
 import { parseJobSearch } from "@/lib/job-search";
-import { findMisfits, MAX_CHECKED_JOBS } from "@/lib/search-check";
+import { findMisfits, MAX_CHECKED_JOBS, visitorMayCheck } from "@/lib/search-check";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ export async function POST(request: Request) {
   if (!worthChecking(q) || q.length > 300 || !ids.length || ids.length > MAX_CHECKED_JOBS) {
     return Response.json({ error: "invalid_request", message: `Send q (3 words to 300 characters) and 1 to ${MAX_CHECKED_JOBS} ids.` }, { status: 400, headers });
   }
+  if (!visitorMayCheck(request.headers.get("cf-connecting-ip") || "unknown")) return Response.json({ checked: false, misfits: [] }, { headers });
   try {
     const { jobs } = await searchJobs({ ...parseJobSearch(new URLSearchParams({ status: "all" })), jobIds: ids, limit: ids.length });
     const misfits = await findMisfits({ database: env.DB, env: env as unknown as Record<string, string | undefined> }, q, jobs);

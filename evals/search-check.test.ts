@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { DECISION_MODEL } from "../lib/decision-model";
 import { worthChecking } from "../lib/home/postings-shared";
 import { recordSpend } from "../lib/radar/store";
-import { bookCheck, DAY_LIMIT_USD, findMisfits, jobFacts, MONTH_LIMIT_USD } from "../lib/search-check";
+import { bookCheck, DAY_LIMIT_USD, findMisfits, jobFacts, MONTH_LIMIT_USD, VISITOR_CHECKS, visitorMayCheck } from "../lib/search-check";
 import type { Job } from "../lib/types";
 
 const env = { LLM_API_KEY: "sk-or-test" };
@@ -75,6 +75,14 @@ test("the limits of the day, the month and all AI calls hold, also for searches 
   assert.equal(await bookCheck(db, 0.01, limits, new Date("2027-01-01T00:00:00Z")), true, "a new month starts at zero");
   await recordSpend(db, "radar:other-job", [{ kind: "llm", provider: "deepseek", usd: 2.995, units: 1 }], new Date("2027-02-01T00:00:00Z"));
   assert.equal(await bookCheck(db, 0.01, limits, new Date("2027-02-01T00:00:00Z")), false, "money of other AI jobs counts");
+});
+
+test("one visitor cannot use the checks of everybody", () => {
+  const day = new Date("2026-12-26T10:00:00Z");
+  for (let call = 0; call < VISITOR_CHECKS; call += 1) assert.equal(visitorMayCheck("1.1.1.1", day), true);
+  assert.equal(visitorMayCheck("1.1.1.1", day), false);
+  assert.equal(visitorMayCheck("2.2.2.2", day), true);
+  assert.equal(visitorMayCheck("1.1.1.1", new Date("2026-12-27T00:00:00Z")), true);
 });
 
 test("an unknown fact is left out, and short searches are not checked", () => {
