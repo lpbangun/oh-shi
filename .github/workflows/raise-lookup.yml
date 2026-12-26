@@ -28,6 +28,8 @@ jobs:
   lookup:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -68,5 +70,37 @@ jobs:
         if: always()
         with:
           name: raise-lookup
+          path: artifacts/raise-lookup/
+          if-no-files-found: ignore
+
+  # The companies on the site that have only their Y Combinator page as a source: find their own
+  # board or careers page. It reads no page of Y Combinator. No search, $0.
+  companies:
+    needs: lookup
+    if: ${{ !cancelled() && needs.lookup.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Look for own job boards
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          HEADLESS_CHANNEL: chrome
+          RAISE_LOOKUP_WRITE: ${{ vars.RAISE_LOOKUP_WRITE }}
+          LOOKUP_DEADLINE_MIN: "45"
+        run: pnpm exec tsx scripts/radar/raise-lookup.ts --companies
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: company-boards
           path: artifacts/raise-lookup/
           if-no-files-found: ignore

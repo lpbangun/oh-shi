@@ -20,9 +20,14 @@
  * and finds the board or careers page of each company itself. It never opens a
  * page of Y Combinator, and it prints the titles of the jobs that it finds.
  *
+ *   pnpm exec tsx scripts/radar/raise-lookup.ts --companies                      (daily, after --daily)
+ *
+ * --companies does the same for the companies on the site that have only their Y Combinator
+ * page as a source, each one every 14 days, and sends what it finds like --daily.
+ *
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
- *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (400),
+ *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (400; --companies 150),
  *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (25000, the owner's limit of 26 Dec 2026; board imports add jobs too), RADAR_CACHE_DIR (.radar-cache)
  */
 import { readFile } from "node:fs/promises";
@@ -30,6 +35,7 @@ import path from "node:path";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
+import { isNotReadHost, NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { embeddedJobIds, openRolesLinks, rolesFromCareersPage, samePageText, saysItHires, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
 import { findCompanySite, formDContact, shortName, type SiteOutcome, guessedBoardIsCompany, linkedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
@@ -39,7 +45,7 @@ import { htmlToText } from "../../lib/radar/free-check/text";
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
 import { MAX_CHECKS, type RaiseCheck, type StoredCheck } from "../../lib/radar/raise-checks";
 import {
-  boardResult, checkedToday, checkOutcome, domainRecord, knownSite, raiseKey, raisesToLookUp, storedSiteDiffers, withinJobRoom,
+  boardResult, checkedToday, checkOutcome, companiesWithoutOwnBoard, domainRecord, knownSite, raiseKey, raisesToLookUp, storedSiteDiffers, withinJobRoom,
   type CheckFacts, type LookupFinding, type LookupRaise, type LookupState,
 } from "../../lib/radar/raise-lookup-plan";
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
@@ -84,12 +90,8 @@ async function search(query: string): Promise<SearchHit[] | null> {
   return null;
 }
 
-const YC_HOST = /(?:^|\.)(?:ycombinator|workatastartup)\.com$/i;
-/** The terms of Y Combinator do not allow our reading, so this script refuses each request to it. */
-const withoutYc = ((input: string | URL | Request, init?: RequestInit) => {
-  const url = input instanceof Request ? input.url : String(input);
-  return YC_HOST.test(new URL(url).hostname) ? Promise.reject(new Error("Y Combinator pages are not read here")) : fetch(input, init);
-}) as typeof fetch;
+/** The terms of Y Combinator do not allow our reading, so this script opens none of its pages. */
+const allowedFetch = withoutNotReadHosts();
 
 async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
   const filing = raise.evidence.find((url) => /sec\.gov\/Archives\/.*primary_doc\.xml/.test(url));
@@ -135,12 +137,14 @@ async function readCareers(websiteUrl: string, driver: RobotsGuardedDriver): Pro
     if (home.status >= 400) { out.error = `website HTTP ${home.status}`; return out; }
     const anchors = [...home.html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((match) => ({ href: match[1], text: htmlToText(match[2]) }));
     const linked = pickCareersLink(anchors, home.finalUrl);
-    for (const url of [...new Set([linked, new URL("/careers", home.finalUrl).href, new URL("/jobs", home.finalUrl).href].filter((value): value is string => Boolean(value)))]) {
-      const page = await driver.get(url);
+    for (const url of [...new Set([linked, new URL("/careers", home.finalUrl).href, new URL("/jobs", home.finalUrl).href].filter((value): value is string => Boolean(value) && !isNotReadHost(new URL(value!).hostname)))]) {
+      const page = await driver.get(url).catch((error: Error) => { out.error = error.message.slice(0, 120); return null; });
+      if (!page) continue;
       if (page.status >= 400 || page.text.length < 80) continue;
       // Many sites answer an unknown address with their home page.
       if (samePageText(home.text, page.text)) continue;
       if (/\b(?:404|page not found|page (?:doesn|does no)t exist)\b/i.test(page.text.slice(0, 600))) continue;
+      out.error = null;
       out.url = page.finalUrl;
       out.text = page.text;
       out.roles = rolesFromCareersPage(page.html, page.finalUrl);
@@ -226,6 +230,24 @@ async function loadDaily(state: LookupState) {
   return due;
 }
 
+/** Companies on the site with no source of their own yet. Their website is known, so this needs no search. */
+async function loadCompanies(state: LookupState) {
+  if (!baseUrl || !env.OH_SHI_INGEST_TOKEN) throw new Error("Set OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN.");
+  const companies: Array<{ id: string; name: string; domain: string; openJobCount: number | null }> = [];
+  for (let offset = 0; ; offset += 1_000) {
+    const { rows } = await api<{ rows: typeof companies }>(`/api/internal/radar/context?part=companies&limit=1000&offset=${offset}`);
+    companies.push(...rows);
+    if (rows.length < 1_000) break;
+  }
+  const { data } = await api<{ data: { boards: Array<{ companyId: string; provider: string; enabled: boolean }> } }>("/api/v1/boards");
+  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 25_000) - companies.reduce((sum, row) => sum + (Number(row.openJobCount) || 0), 0);
+  const due = companiesWithoutOwnBoard(companies, data.boards, state, Number(env.LOOKUP_LIMIT) || 150);
+  for (const { id, company_domain } of due) state[id] = { ...(state[id] || { at: "", tries: 0, outcome: "" }), domain: company_domain!, websiteUrl: `https://${company_domain}/` };
+  allRaises = due;
+  console.log(`companies on the site=${companies.length} to look up today=${due.length} room before the job limit=${jobRoom}`);
+  return due;
+}
+
 /** Sends proven websites, then boards and careers pages. Returns the site's answer for each domain. */
 async function send(findings: LookupFinding[]) {
   const outcomes = new Map<string, string>();
@@ -244,12 +266,15 @@ async function send(findings: LookupFinding[]) {
 }
 
 async function main() {
-  const daily = args.includes("--daily");
+  const companies = args.includes("--companies");
+  const daily = args.includes("--daily") || companies;
   const ownBoards = flag("own-boards");
   const write = daily && (env.RAISE_LOOKUP_WRITE || "").trim().toLowerCase() === "on";
   const state: LookupState = daily ? await readState() : {};
   let raises: Array<LookupRaise & { set?: string }>;
-  if (daily) {
+  if (companies) {
+    raises = await loadCompanies(state);
+  } else if (daily) {
     raises = await loadDaily(state);
   } else if (ownBoards) {
     const companies = JSON.parse(await readFile(ownBoards, "utf8")) as Array<{ name: string; domain: string; websiteUrl: string }>;
@@ -268,14 +293,18 @@ async function main() {
   /** A raise with no answer from search is not "no website": it is a failed check, so the next run takes it. */
   const failedSearch = new Set<string>();
   const deadline = Date.now() + (Number(env.LOOKUP_DEADLINE_MIN) || 40) * 60_000;
-  const { adapters, close } = nodeAdapters();
+  const { adapters, close } = nodeAdapters(env, NOT_READ_CHROME_ARGS);
   const free = adapters.filter((adapter) => adapter.tier === "free" && adapter.id !== "yc-jobs");
-  const context = { ...makeContext(), fetcher: withoutYc };
-  const inner = new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined });
-  const driver = new RobotsGuardedDriver(inner);
-  const fetcher = pacedFetcher(withoutYc, { perHostMs: 800, timeoutMs: 15_000 });
+  const context = { ...makeContext(), fetcher: allowedFetch };
+  const inner = new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined, args: NOT_READ_CHROME_ARGS });
+  const driver = new RobotsGuardedDriver(inner, { fetcher: allowedFetch });
+  const fetcher = pacedFetcher(allowedFetch, { perHostMs: 800, timeoutMs: 15_000 });
   const rows: Array<Record<string, unknown>> = [];
   const tally = { raises: 0, site: 0, careers: 0, board: 0, pageRoles: 0, publishable: 0, unreadCareers: 0 };
+  const finish = () => {
+    writeReport("artifacts/raise-lookup/report.json", JSON.stringify(rows, null, 1));
+    summary(`raise lookup: ${JSON.stringify(tally)} searchErrors=${JSON.stringify(Object.fromEntries(searchErrors))}`);
+  };
   await pool(raises, Number(env.LOOKUP_CONCURRENCY) || 6, async (raise) => {
     if (Date.now() > deadline) return;
     const known = daily || ownBoards ? knownSite(raise, state[raise.id]) : null;
@@ -357,6 +386,7 @@ async function main() {
       }
       for (const group of chunks(checks, MAX_CHECKS)) await api("/api/internal/radar/raise-checks", { checks: group });
       summary(`raise checks saved: ${JSON.stringify(counts)}`);
+      if (companies) { finish(); return; }
       const { recent, checked } = checkedToday(allRaises, liveDomains, state);
       summary(`raises of the last 30 days: ${recent}, checked in the last 24 hours: ${checked} (${Math.round((checked / Math.max(1, recent)) * 100)}%)`);
       if (checked < recent * 0.8) {
@@ -367,8 +397,7 @@ async function main() {
       console.log(`dry run (RAISE_LOOKUP_WRITE is not "on"): would send ${findings.filter((item) => domainRecord(item)).length} websites and ${findings.filter((item) => boardResult(item)).length} boards or careers pages`);
     }
   }
-  writeReport("artifacts/raise-lookup/report.json", JSON.stringify(rows, null, 1));
-  summary(`raise lookup: ${JSON.stringify(tally)} searchErrors=${JSON.stringify(Object.fromEntries(searchErrors))}`);
+  finish();
 }
 
 main().then(() => process.exit(), (error) => { console.error(error); process.exit(1); });

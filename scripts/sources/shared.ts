@@ -48,8 +48,8 @@ export function makeContext(env = process.env): SourceContext {
 }
 
 /** Web adapters plus the browser renderer, filtered by env flags. Free ones first, paid ones last. */
-export function nodeAdapters(env = process.env) {
-  const render = createRenderAdapter(env);
+export function nodeAdapters(env = process.env, chromeArgs: string[] = []) {
+  const render = createRenderAdapter(env, chromeArgs);
   const all = [...WEB_ADAPTERS, render.adapter];
   const ordered = [...all.filter((adapter) => adapter.tier === "free"), ...all.filter((adapter) => adapter.tier === "paid")];
   const adapters: SourceAdapter[] = enabledAdapters(ordered, env, "node");
