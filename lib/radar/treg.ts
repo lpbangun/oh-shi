@@ -136,9 +136,12 @@ export async function tregCall<T = unknown>(
   }
   const headers: Record<string, string> = {
     "X-Treg-Token": deps.config.token,
-    "X-Treg-Meta": `customer=${deps.config.customer}`,
     Accept: "application/json",
   };
+  // Treg refuses a free call that carries tags: "A free call cannot carry tags: send it
+  // without X-Treg-Meta" (400 sponsored_unsupported, laptop test 26 Dec 2026). The tag
+  // only matters for Treg's own cap on paid calls.
+  if (!free) headers["X-Treg-Meta"] = `customer=${deps.config.customer}`;
   if (!free) headers["X-Treg-Route-Max-Cost"] = String(Math.min(deps.config.perCallMaxUsd, Math.max(expected * 3, 0.001)));
   if (request.idempotencyKey) headers["Idempotency-Key"] = request.idempotencyKey;
   if (request.body) headers["Content-Type"] = "application/json";
