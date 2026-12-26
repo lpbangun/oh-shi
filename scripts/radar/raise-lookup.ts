@@ -23,7 +23,7 @@ import { ashbyOrganization } from "../../lib/ats-slug-probe";
 import { registrableDomain } from "../../lib/domain-registry";
 import { openRolesLinks, rolesFromCareersPage, type PageRole } from "../../lib/careers-page-roles";
 import { pickCareersLink } from "../../lib/headless-detect";
-import { findCompanySite, formDContact, guessedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
+import { findCompanySite, formDContact, guessedBoardIsCompany, linkedBoardIsCompany, type FormDContact, type RaiseFacts, type SearchHit } from "../../lib/radar/company-site";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
 import { htmlToText } from "../../lib/radar/free-check/text";
@@ -79,11 +79,14 @@ async function contactFor(raise: LookupRaise): Promise<FormDContact | null> {
   return formDContact(await response.text());
 }
 
-/** Only for boards found by guessing the address; other finders follow a link from the company. */
-async function guessedBoardFits(domain: string, board: NonNullable<ResolveResult["board"]>, fetcher: typeof fetch) {
+/** A guessed address must name the company's website; a board that the company links must not be its investor's board. */
+async function boardFits(companyName: string, domain: string, guessed: boolean, board: NonNullable<ResolveResult["board"]>, fetcher: typeof fetch) {
+  if (!guessed && linkedBoardIsCompany({ companyName, siteDomain: domain, boardId: board.boardId, jobTexts: [] })) return true;
   const jobs = await fetchCanonicalBoard(board.provider, board.boardId, fetcher);
+  const jobTexts = jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`);
+  if (!guessed) return linkedBoardIsCompany({ companyName, siteDomain: domain, boardId: board.boardId, jobTexts });
   const organization = board.provider === "ashby" ? await ashbyOrganization(board.boardId, fetcher) : null;
-  return guessedBoardIsCompany({ siteDomain: domain, boardWebsite: organization?.website || null, jobTexts: jobs.jobs.map((job) => `${job.title} ${htmlToText(job.description)}`) });
+  return guessedBoardIsCompany({ siteDomain: domain, boardWebsite: organization?.website || null, jobTexts });
 }
 
 type CareersRead = { url: string | null; roles: PageRole[]; text: string; error: string | null; listLinks: string[] };
@@ -225,7 +228,7 @@ async function main() {
     let refusedBoard: string | undefined;
     if (site.domain && site.websiteUrl) {
       result = await resolveCompany({ name: raise.company_name, domain: site.domain, websiteUrl: site.websiteUrl, ycSlug: yc.get(site.domain) || null }, free, context, "first");
-      if (result.board && result.foundBy === "ats-slug" && !(await guessedBoardFits(site.domain, result.board, fetcher).catch(() => false))) {
+      if (result.board && !(await boardFits(raise.company_name, site.domain, result.foundBy === "ats-slug", result.board, fetcher).catch(() => false))) {
         refusedBoard = `${result.board.provider}:${result.board.boardId}`;
         result.board = null;
       }

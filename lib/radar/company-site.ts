@@ -418,6 +418,18 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
 }
 
 /**
+ * A company can link a role on its investor's board: Bevado links to Pear VC's
+ * board, which holds the jobs of 60 companies. A board with another name is the
+ * company's own only when at least half of its jobs name the company.
+ */
+export function linkedBoardIsCompany(input: { companyName: string; siteDomain: string; boardId: string; jobTexts: string[] }) {
+  const board = flat(input.boardId);
+  const names = [flat(input.siteDomain.split(".")[0]), distinctiveName(input.companyName).core.join("")].filter((name) => name.length >= 3);
+  if (names.some((name) => board.includes(name) || (board.length >= 4 && name.includes(board)))) return true;
+  return input.jobTexts.length > 0 && input.jobTexts.filter((text) => textNamesCompany(text, input.companyName)).length * 2 >= input.jobTexts.length;
+}
+
+/**
  * A board found by guessing its address ("greenhouse:newton" for Newton
  * Research) can belong to another company with that name, also in the same field:
  * greenhouse:manifest is Manifest Cyber, not the Manifest that raised. So the board

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, statedPlace } from "../lib/careers-page-roles";
-import { onMainTopic, guessedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
+import { onMainTopic, guessedBoardIsCompany, linkedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
 import { boardResult, domainRecord, raisesToLookUp, storedSiteDiffers, withinJobRoom, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
@@ -241,4 +241,13 @@ test("one country with two names is shown once", async () => {
   }) as typeof fetch;
   const { jobs } = await fetchStructuredCareerSource("https://acme.ai/careers/founding-engineer", fetcher);
   assert.deepEqual(jobs.map((job) => job.location), ["New York, NY, US"]);
+});
+
+test("the board of an investor is not the company's own board", () => {
+  const fits = (boardId: string, jobTexts: string[]) => linkedBoardIsCompany({ companyName: "Bevado", siteDomain: "bevado.com", boardId, jobTexts });
+  assert.equal(fits("Pear-VC", ["Head of Content. Bevado is hiring", "Account Executive - Piston", "Founding Engineer - Takt"]), false);
+  assert.equal(fits("bevado-careers", ["Account Executive"]), true);
+  // A board under a former or legal name still says who hires.
+  assert.equal(fits("leasebird", ["Engineer. Bevado is hiring", "Sales at Bevado"]), true);
+  assert.equal(fits("leasebird", []), false);
 });
