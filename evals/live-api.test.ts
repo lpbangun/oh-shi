@@ -148,8 +148,9 @@ test("live role-family aliases and job descriptions satisfy the agent contract",
   assert.equal(invalid.status, 400);
 
   const job = canonical.data[0];
-  assert.equal(job.descriptionAvailable, true);
-  assert.ok(job.description && job.description.length > job.summary.length);
+  assert.equal(job.descriptionAvailable, false);
+  assert.equal(job.description, null);
+  assert.ok(job.summary);
   assert.match(job.descriptionUrl, /^https:\/\//);
   assert.equal(job.summaryTruncated, true);
 });

@@ -124,3 +124,27 @@ export function withinJobRoom(findings: LookupFinding[], room: number) {
     return true;
   });
 }
+
+/** The key in raise_checks of a company that has no raise of its own there. */
+export const companyCheckId = (domain: string) => `company:${domain}`;
+
+/**
+ * Companies whose only source is their Y Combinator page: we look for their own board or careers
+ * page, the ones that nobody looked at yet first, each one every 14 days. A disabled source is no source.
+ */
+export function companiesWithoutOwnBoard(
+  companies: Array<{ id: string; name: string; domain: string }>, boards: Array<{ companyId: string; provider: string; enabled: boolean }>,
+  state: LookupState, limit: number, now = new Date(),
+): LookupRaise[] {
+  const fromYc = new Set(boards.filter((board) => board.provider === "yc").map((board) => board.companyId));
+  const own = new Set(boards.filter((board) => board.provider !== "yc" && board.enabled).map((board) => board.companyId));
+  const pause = (domain: string) => (state[companyCheckId(domain)]?.outcome === "check_failed" ? DAILY_HOURS : RETRY_DAYS * 24) * HOUR;
+  const lastLook = (domain: string) => Date.parse(state[companyCheckId(domain)]?.at || "") || 0;
+  return companies
+    .filter(({ id, domain }) => fromYc.has(id) && !own.has(id) && now.getTime() - lastLook(domain) >= pause(domain))
+    .sort((a, b) => lastLook(a.domain) - lastLook(b.domain) || a.domain.localeCompare(b.domain))
+    .slice(0, limit)
+    .map(({ name, domain }) => ({
+      id: companyCheckId(domain), company_name: name, company_domain: domain, round_type: "unknown", amount_usd: null, announced_on: "", source_kind: "news", evidence: [`https://${domain}/`],
+    }));
+}

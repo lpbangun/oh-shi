@@ -575,6 +575,7 @@ export type Job = {
   linkedInPresenceState: "confirmed" | "not_observed" | "unknown";
   linkedInEvidenceUrl: string | null;
   linkedInCheckedAt: string | null;
+  /** The employer's text. Always null in what the site and the API give: read it at descriptionUrl. */
   description: string | null;
   descriptionAvailable: boolean;
   descriptionUrl: string;
@@ -585,6 +586,8 @@ export type Job = {
   workEligibility?: "us_citizens_only" | "us_persons_only" | "us_persons_or_licence" | "not_stated" | "not_checked";
   /** Lowest number of years the posting asks for; null when it states none. */
   minYearsExperience?: number | null;
+  /** Tools and skills that the posting names (lib/job-facts.ts). */
+  skills?: string[];
   /** lib/posting-kind.ts: one real role, an open application, or a pool for one role. */
   postingKind?: "role" | "open_application" | "role_pool";
   company?: Company;
