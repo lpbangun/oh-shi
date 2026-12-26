@@ -35,8 +35,8 @@ Also inspect the README links and image, the first viewport at desktop and
 2. Confirm the deployment secret `INGEST_TOKEN`, repository variable
    `OH_SHI_BASE_URL`, and GitHub Actions secret `OH_SHI_INGEST_TOKEN` exist.
 3. Review every migration since the last release. Migrations must be additive
-   and forward-only; never replace or recreate the production D1 database. Run
-   each new `drizzle/*.sql` file on it before the deploy: a deploy does not.
+   and forward-only; never replace or recreate the production D1 database. The
+   deploy workflow runs each new `drizzle/*.sql` file before the new code.
 4. Deploy the exact reviewed source revision.
 5. Check `/api/v1/coverage` and confirm existing company and job counts remain
    present. Confirm each discovery population reconciles

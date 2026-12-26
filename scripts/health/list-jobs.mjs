@@ -84,8 +84,8 @@ async function main() {
       console.log(`| ${group.label} | ${workflow.file} | ${good ? ago(good.created_at) : runs.length < 100 ? "never" : "not in the last 100 runs"} | ${recent.filter((run) => run.conclusion === "success").length} | ${bad.length} | ${bad[0]?.html_url || ""} | ${watch} |`);
     }
   });
-  console.log("\nWatched = pipeline-watch.mjs turns red when the workflow has no good run for too long. It sees Radar as one job.");
-  console.log("GitHub starts scheduled runs late or skips them. A job with an off switch runs only when its repository variable is on (docs/agent-map.md).");
+  console.log("\nWatched = pipeline-watch.mjs turns red when the workflow has no good run for too long. In radar.yml it watches the X and LinkedIn jobs by name, and the rest as one job.");
+  console.log("GitHub starts scheduled runs late or skips them; the refresh chain (start-missed-jobs.mjs) then starts most of them. A job with an off switch runs only when its repository variable is on (docs/agent-map.md).");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

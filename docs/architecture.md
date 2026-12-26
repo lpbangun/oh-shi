@@ -89,8 +89,8 @@ flowchart TD
 | Funding | Funding movement records in the migrations and data layer | Dated, idempotent funding announcements and score recomputation |
 
 The schema is evolved through additive SQL files in [`drizzle/`](../drizzle/).
-A deploy does not run them: each new file is run on the live database first (see
-"Add a stored field" in [`agent-map.md`](agent-map.md)). The runtime also creates
+The deploy workflow runs each new file on the live database once, before the new
+code (see "Add a stored field" in [`agent-map.md`](agent-map.md)). The runtime also creates
 missing tables and columns when its readiness probe in `lib/data.ts` fails.
 
 ## Public read path
