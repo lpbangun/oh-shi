@@ -82,8 +82,9 @@ jobs:
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
-          # Networks whose posts go on the site. Empty: what passes is stored but hidden.
-          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH }}
+          # Networks whose posts go on the site. "none": what passes is stored but hidden, until
+          # the check has passed its test on real posts. Then this default becomes "x,linkedin".
+          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH || 'none' }}
           EVENT: ${{ github.event_name }}
           DAYS: ${{ inputs.days || '2' }}
           DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}
