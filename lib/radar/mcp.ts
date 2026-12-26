@@ -18,7 +18,7 @@ export type McpTool = {
 
 type SearchedJob = {
   id: string; title: string; location: string; remoteStatus: string; compensation: string; canonicalUrl: string;
-  firstSeenAt: string; publishedAt?: string | null; sourceUpdatedAt?: string | null;
+  employmentType?: string | null; firstSeenAt: string; publishedAt?: string | null; sourceUpdatedAt?: string | null;
   visaSponsorship?: string | null; workEligibility?: string | null; minYearsExperience?: number | null;
   company?: { name: string; domain: string; stage: string; latestFundingLabel?: string | null; latestFundingDate?: string | null };
 };
@@ -26,7 +26,7 @@ const known = (value: string | null | undefined) =>
   value && !/^(?:not published|unknown|see posting)$/i.test(value) ? value : null;
 
 /**
- * One search result in about 150 tokens. The full record holds the posting
+ * One search result, without the first words of the posting, in about 150 tokens. The full record holds the posting
  * text (about 9 KB), so 20 of them would fill an agent's context.
  */
 export function compactJob(job: SearchedJob, now = Date.now()) {
@@ -41,6 +41,7 @@ export function compactJob(job: SearchedJob, now = Date.now()) {
     latest_raise: known(job.company?.latestFundingLabel),
     location: job.location,
     arrangement: known(job.remoteStatus),
+    employment_type: known(job.employmentType),
     pay: known(job.compensation),
     posted_on: job.publishedAt?.slice(0, 10) ?? null,
     posted_days_ago: Number.isFinite(posted) ? Math.max(0, Math.floor((now - posted) / 86_400_000)) : null,
@@ -103,7 +104,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match; a job that is only older is still open and can be a good answer. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role, choose the best jobs yourself and say why each one fits. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for the full text and the history of the posting before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
+      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match; a job that is only older is still open and can be a good answer. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role. An answer holds up to 30 candidates, and some do not fit: compare each one with every wish of the person (posting_starts gives the first words of the posting), drop the misfits, show at most 10 and say why each one fits. If few fit, show few. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for the full text and the history of the posting before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
       inputSchema: { type: "object", properties: {
         q: str("A plain sentence, or job titles separated by 'or'. No personal details"), company: str("Company slug"), role_family: str("Role family"),
         location: str("City, state or province, for example 'New York'. More than one: 'New York or San Francisco'; 'New York or Remote' also gives remote jobs"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"),
@@ -117,7 +118,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
         exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
         posting_kind: str("role (one real opening) | open_application ('General application', 'Create your own role': the person pitches what they want to do) | role_pool (standing pool for one role or team) | pitch (both of the last two). Default: all kinds"),
         sort: str("newest_match (default: best match first, then newest) | signal (one job per company first) | posted (newest posting first) | listed | comp_high"),
-        limit: int("Results, default 10", 100),
+        limit: int("Candidates to check, default 30", 100),
         offset: { type: "integer", minimum: 0, description: "next_offset from the previous answer, for more results" },
       } },
       run: (args) => {
@@ -128,7 +129,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
           const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
           if (["string", "number", "boolean"].includes(typeof value) && value !== "") params.set(key, String(value));
         }
-        params.set("limit", String(clampInt(args.limit, 10, 100)));
+        params.set("limit", String(clampInt(args.limit, 30, 100)));
         return handlers.searchJobs(params);
       },
     },
