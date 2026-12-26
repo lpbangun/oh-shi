@@ -384,6 +384,15 @@ requests, concise factual extraction without comment bodies or personal
 contact details, and signal-only classification pending exact canonical
 verification.
 
+Review of 26 December 2026: the terms did not change. They cover every
+ycombinator.com subdomain, so Hacker News and the job pages of Y Combinator have
+the same owner and the same rule against automated reading. The difference is the
+official API, which its owner offers so that others do not need to scrape. It
+gives a permitted way to read, but no clear right to publish the text of a user.
+The owner of this project asked for the monthly thread as an early signal. If it
+is built, it takes facts in our own words and a link to the post, never the text.
+`scripts/sources/hn-hiring-count.ts` counts what the thread would add; it stores nothing.
+
 Official references:
 
 - https://www.ycombinator.com/blog/hacker-news-api
