@@ -247,7 +247,10 @@ test("X signals: removal covers them, and after 14 days the person is gone but t
     const old = [await db.prepare("SELECT * FROM x_posts WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_statements WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_post_place").all()].map((result) => result.results);
     assert.equal((await db.prepare("SELECT * FROM x_posts WHERE text<>''").all()).results.length, 0, "the words of a post are never stored");
     assert.deepEqual(old.map((rows) => rows.length), [1, 1, 0]);
-    assert.ok(!/dee|x\.com|10007/i.test(JSON.stringify(old)), "no name, handle, link or post id stays");
+    // The new random row id is hex and can hold "dee" by chance, so it is left out of this check.
+    const withoutIds = old.map((rows) => rows.map((row) => ({ ...row, id: "" })));
+    assert.ok(!/dee|x\.com|10007/i.test(JSON.stringify(withoutIds)), "no name, handle, link or post id stays");
+    assert.ok(old.flat().every((row) => /^old-[0-9a-f]+$/.test(String(row.id))), "the old post id is replaced by a new random id");
     assert.ok(old[1][0].company_name === "Northwind" && /Head of Design/.test(String(old[1][0].roles_json)));
     assert.deepEqual((await readStatements(db, 14, now)).map((row) => row.id), ["10008"], "newer posts do not change");
   } finally { await mf.dispose(); }
