@@ -8,13 +8,21 @@ export function byCompany(rows: HiringStatement[]) {
 }
 
 /**
- * One row per person and company, and at most two people per company. Unposted
- * roles come first, then named roles, then general statements, each newest
- * first: a named role helps a job seeker more than "we are hiring".
+ * How useful the contact is: a person who can decide, asks for messages, works
+ * at a small company, wrote lately and has few replies. Only an order for the
+ * cards. We have no data on real answers, so the site never shows it.
  */
-export function pickStatements(rows: HiringStatement[]) {
-  const rank = (row: HiringStatement) => (row.boardStatus === "unposted" ? 0 : row.roles.length ? 1 : 2);
-  const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || b.postedAt.localeCompare(a.postedAt));
+export function contactValue(row: HiringStatement, now = new Date()) {
+  const runsIt = row.poster === "founder" || row.poster === "manager" || (!row.poster && /\bfounder\b|\bceo\b/i.test(row.personTitle || ""));
+  const asks = row.contact === "dm" || row.contact === "email" || row.contact === "comment";
+  const days = Math.max(0, (now.getTime() - Date.parse(row.postedAt)) / 86_400_000);
+  return (row.boardStatus === "unposted" ? 4 : 0) + (row.roles.length ? 3 : 0) + (runsIt ? 2 : 0) + (asks ? 2 : 0)
+    - ((row.boardRoleCount || 0) >= 50 ? 2 : 0) - ((row.replies || 0) > 30 ? 1 : 0) - days / 4;
+}
+
+/** One row per person and company, and at most two people per company, the most useful contact first. */
+export function pickStatements(rows: HiringStatement[], now = new Date()) {
+  const sorted = [...rows].sort((a, b) => contactValue(b, now) - contactValue(a, now) || b.postedAt.localeCompare(a.postedAt));
   const people = new Set<string>();
   const companies = new Map<string, number>();
   return sorted.filter((row) => {

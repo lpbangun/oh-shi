@@ -1,0 +1,60 @@
+name: Company fields
+
+# Picks a field (healthcare, developer tools...) for the companies that our rules
+# leave in "Other": lib/company-fields.ts. One pass, approved on 2026-12-26 at
+# about $0.05. It runs once, when this file reaches main, after the new code is
+# live. A company is never read twice, so a later run by hand reads only new ones.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/company-fields.yml]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the choices for 100 companies"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-fields
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait until the new code is live
+        if: ${{ github.event_name == 'push' }}
+        env:
+          BASE: ${{ vars.OH_SHI_BASE_URL }}
+        run: |
+          for _ in $(seq 1 60); do
+            curl -sf -m 30 "$BASE/api/v1/coverage" | grep -q "$GITHUB_SHA" && exit 0
+            sleep 30
+          done
+          echo "::error::This commit is not live after 30 minutes, so nothing was read. Run this workflow again after the deploy."
+          exit 1
+      - name: Read the companies
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          # Keeps money for the daily X and LinkedIn post scans (about $0.07 a day).
+          LLM_RESERVE_USD_PER_DAY: "0.07"
+        run: pnpm exec tsx scripts/radar/company-fields.ts ${{ inputs.dry_run && '--dry-run' || '' }}

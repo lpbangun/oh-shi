@@ -30,7 +30,7 @@ import {
   discoveryRetryAt,
   discoveryRunnableSql,
 } from "./discovery-policy";
-import { normalizeSector } from "./types";
+import { choiceFor, sectorOrChoice } from "./company-fields";
 
 export type Candidate = {
   id: string;
@@ -282,10 +282,10 @@ export async function activateDiscoveredCandidate(
   // but use strong labels in the already-persisted company name/domain as
   // context so an AI, fintech, or robotics startup is not stranded in Other.
   const discoveredIndustry = "Not published";
-  const discoveredSector = normalizeSector(discoveredIndustry, {
+  const discoveredSector = sectorOrChoice(discoveredIndustry, {
     name: candidate.companyName,
     domain: candidate.normalizedDomain,
-  });
+  }, await choiceFor(env.DB, companyId));
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO companies (
       id, slug, name, domain, description, founded_year, headquarters, employee_range,

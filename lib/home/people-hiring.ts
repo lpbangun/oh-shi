@@ -1,6 +1,6 @@
 /**
  * Read model for the signals column of the home page: people who said they are hiring in
- * the last 14 days, unposted roles first. When there are too few, companies
+ * the last 14 days, the most useful contact first. When there are too few, companies
  * with a recent raise and live jobs fill the space. Old statements never do.
  */
 import { cache } from "react";
@@ -26,7 +26,7 @@ export type PeopleHiring = {
 export const getPeopleHiring = cache(async (db: D1Database): Promise<PeopleHiring> => {
   await ensureDatabase();
   const now = new Date();
-  const picked = pickStatements(await readStatements(db, WINDOW_DAYS, now));
+  const picked = pickStatements(await readStatements(db, WINDOW_DAYS, now), now);
   const shown = picked.slice(0, MAX_PEOPLE);
   let raises: BandRaise[] = [];
   if (shown.length < FILL_TO) {

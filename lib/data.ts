@@ -33,9 +33,9 @@ import {
 } from "./signal-store";
 import { promoteHiringSignal } from "./signal-promotion";
 import { isBoardTracked } from "./tracked-boards";
+import { COMPANY_FIELDS_SCHEMA, sectorOrChoice } from "./company-fields";
 import { COMPANY_SOURCE_SEEDS, INVESTOR_SOURCE_SEEDS, sourceKey } from "./source-registry";
 import {
-  normalizeSector,
   type ChangeEvent,
   type HomepageChangeEvent,
   type Company,
@@ -113,14 +113,16 @@ async function batchInChunks(statements: D1PreparedStatement[], size = 50) {
  * schema migration.
  */
 async function backfillCompanySectors() {
-  const companies = await env.DB.prepare(`SELECT id, name, domain, description,
-    industry, sector FROM companies`).all<{
+  await env.DB.prepare(COMPANY_FIELDS_SCHEMA).run();
+  const companies = await env.DB.prepare(`SELECT id, name, domain, description, industry, companies.sector,
+    company_fields.sector AS choice FROM companies LEFT JOIN company_fields ON company_fields.company_id = companies.id`).all<{
     id: string;
     name: string;
     domain: string;
     description: string;
     industry: string;
     sector: string;
+    choice: string | null;
   }>();
   const statements = companies.results.flatMap((company) => {
     const discoveredPlaceholder =
@@ -129,7 +131,7 @@ async function backfillCompanySectors() {
         "profile discovered from an official investor portfolio"
       );
     const industry = discoveredPlaceholder ? "Not published" : company.industry;
-    const normalized = normalizeSector(industry, company);
+    const normalized = sectorOrChoice(industry, company, company.choice);
     return company.industry === industry && company.sector === normalized
       ? []
       : [env.DB.prepare("UPDATE companies SET industry=?, sector=? WHERE id=?")

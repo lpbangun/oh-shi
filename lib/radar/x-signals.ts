@@ -23,6 +23,8 @@ export type XPost = {
   postedAt: string;
   links: string[];
   isReply: boolean;
+  /** How many replies or comments the post has, when the search says so. */
+  replies?: number | null;
 };
 
 export type XPostClass = {
@@ -50,6 +52,12 @@ export function confidence100(value: unknown, fallback = 50) {
 export function outsideUsCanada(country: string | null | undefined) {
   return Boolean(country) && !/^(US|CA)$/i.test(country!);
 }
+
+/** A count from a search result, or null when the provider gives none. */
+export const countOf = (...values: unknown[]) => {
+  const value = values.find((item) => typeof item === "number" && Number.isInteger(item) && item >= 0);
+  return typeof value === "number" ? value : null;
+};
 
 /** A founder's personal site is not the company's domain. */
 export function domainMatchesCompany(domain: string | null, companyName: string | null) {
@@ -107,7 +115,7 @@ export function parseGetXApiSearch(payload: unknown): { posts: XPost[]; nextCurs
 }
 
 type RoutedPost = {
-  id?: string | number; url?: string; text?: string; created?: string; created_at?: string; is_reply?: boolean; is_repost?: boolean;
+  id?: string | number; url?: string; text?: string; created?: string; created_at?: string; is_reply?: boolean; is_repost?: boolean; replies?: number; reply_count?: number;
   author?: string | { username?: string; userName?: string; name?: string; description?: string; website?: string | null };
   author_name?: string; author_description?: string; author_website?: string | null; urls?: string[]; links?: string[];
 };
@@ -123,7 +131,7 @@ export function parseRoutedXSearch(payload: unknown): { posts: XPost[]; nextCurs
   for (const raw of output?.posts || []) {
     const author = typeof raw?.author === "object" && raw.author ? raw.author : null;
     const handle = String((typeof raw?.author === "string" ? raw.author : author?.userName || author?.username) || "").replace(/^@/, "");
-    if (!raw?.id || !raw.text || !handle || raw.is_repost) continue;
+    if (!raw?.id || !raw.text || !handle || raw.is_repost || /^RT @/.test(raw.text)) continue;
     const posted = Date.parse(raw.created || raw.created_at || "");
     const links = [...(raw.urls || []), ...(raw.links || []), ...(raw.text.match(/https:\/\/[^\s)]+/g) || [])];
     posts.push({
@@ -137,6 +145,7 @@ export function parseRoutedXSearch(payload: unknown): { posts: XPost[]; nextCurs
       postedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : new Date(0).toISOString(),
       links: [...new Set(links.filter((link) => /^https:\/\//.test(link) && !/^https:\/\/t\.co\//.test(link)))],
       isReply: Boolean(raw.is_reply),
+      replies: countOf(raw.replies, raw.reply_count),
     });
   }
   return { posts, nextCursor: output?.next_cursor || null };
