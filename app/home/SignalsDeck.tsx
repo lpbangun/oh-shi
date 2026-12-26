@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { HeroLogo } from "./HeroLogo";
 import { Hint } from "./Hint";
+import { PostView } from "./PostView";
 import { SitePicture } from "./SitePicture";
 
 export type DeckItem = {
   key: string; company: string; domain: string; shot: string | null; /** Says how many of the roles no job board shows. */ tag: string; says: string;
-  person: string; title: string; handle: string; date: string; iso: string; words: string; post: string;
+  person: string; title: string; handle: string; date: string; iso: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
 const SIZE = 5;
@@ -18,23 +19,18 @@ function Network({ name }: { name: DeckItem["network"] }) {
     : <svg viewBox="0 0 24 24" width="18" height="18" aria-label="LinkedIn" role="img"><path d="M3 3h18v18H3zm3 7v8h2.6v-8zm1.3-4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10.700 10v8h2.600v-4.200c0-1.200.6-1.800 1.500-1.800s1.300.7 1.300 1.900V18h2.600v-4.700c0-2.200-1.200-3.400-2.900-3.400-1.200 0-2 .6-2.500 1.300V10z" /></svg>;
 }
 
-/** The title opens the post, and it covers the card. The button is a second, separate thing to do. */
-function Face({ item }: { item: DeckItem }) {
+/** "See the post" covers the card. The button is a second, separate thing to do. */
+function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void }) {
   return (
     <div className="sg-face">
       <div className="sg-pic">
         <SitePicture src={item.shot} name={item.company} domain={item.domain} />
-        <div className="sg-post">
-          <p className="sg-post-head"><b>{item.person}</b>{item.network === "X" ? <span>@{item.handle}</span> : null}<Network name={item.network} /></p>
-          {item.words ? <p className="sg-words">{item.words}</p> : null}
-        </div>
       </div>
       <div className="sg-body">
         <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.tag ? <b className="sg-tag" data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b> : null}</p>
-        <a className="sg-role" href={item.post} target="_blank" rel="noreferrer">{item.says}</a>
-        {item.words ? <p className="sg-quote" aria-hidden="true">{item.words}</p> : null}
+        <p className="sg-role">{item.says}</p>
         <div className="sg-foot">
-          <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> on {item.network}</p>
+          <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> <span className="sg-on">on {item.network}</span> <button type="button" className="sg-see" aria-label={`See the post by ${item.person}`} onClick={() => onSee(item)}>See the post</button></p>
           <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
         </div>
       </div>
@@ -43,7 +39,7 @@ function Face({ item }: { item: DeckItem }) {
 }
 
 /** One place of the board. A new signal folds down over the old one, like the flaps of a departure board. */
-function Slot({ item, active, onActive }: { item: DeckItem; active: boolean; onActive: (active: boolean) => void }) {
+function Slot({ item, active, onActive, onSee }: { item: DeckItem; active: boolean; onActive: (active: boolean) => void; onSee: (item: DeckItem) => void }) {
   const [shown, setShown] = useState(item);
   const [old, setOld] = useState<DeckItem | null>(null);
   if (item.key !== shown.key) { setOld(shown); setShown(item); }
@@ -51,12 +47,12 @@ function Slot({ item, active, onActive }: { item: DeckItem; active: boolean; onA
     <li className="sg-card" data-on={active || undefined}
       onPointerMove={(event) => { if (event.pointerType === "mouse" && (event.movementX || event.movementY)) onActive(true); }}
       onPointerLeave={() => onActive(false)} onFocus={() => onActive(true)} onBlur={() => onActive(false)}>
-      <Face item={shown} />
+      <Face item={shown} onSee={onSee} />
       {old ? (
         <div className="fl" key={shown.key} aria-hidden="true" inert>
-          <div className="fl-rest"><Face item={old} /></div>
-          <div className="fl-down"><Face item={old} /></div>
-          <div className="fl-land" onAnimationEnd={(event) => { if (event.target === event.currentTarget) setOld(null); }}><Face item={shown} /></div>
+          <div className="fl-rest"><Face item={old} onSee={onSee} /></div>
+          <div className="fl-down"><Face item={old} onSee={onSee} /></div>
+          <div className="fl-land" onAnimationEnd={(event) => { if (event.target === event.currentTarget) setOld(null); }}><Face item={shown} onSee={onSee} /></div>
         </div>
       ) : null}
     </li>
@@ -72,6 +68,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
   const [paused, setPaused] = useState(false);
   const [seen, setSeen] = useState(false);
   const [active, setActive] = useState<number | null>(null);
+  const [view, setView] = useState<DeckItem | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const all = useRef<HTMLDialogElement>(null);
   const idle = useRef(0);
@@ -94,7 +91,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
     if (on) idle.current = window.setTimeout(() => setActive(null), 15_000);
   }
   const go = (step: number) => { setPage((page + step + pages) % pages); setTurns(turns + 1); };
-  const still = paused || !seen || active !== null;
+  const still = paused || !seen || active !== null || view !== null;
   const first = page * SIZE + 1, last = Math.min(items.length, first + SIZE - 1);
 
   return (
@@ -113,7 +110,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
         ) : null}
       </header>
       <ul className={`sg-grid sg-${Math.min(SIZE, items.length)}`}>
-        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} />)}
+        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} onSee={setView} />)}
       </ul>
       {more ? <i className="sg-time" key={turns} data-hold={still || undefined} onAnimationEnd={() => go(1)} aria-hidden="true" /> : null}
       <dialog className="sg-list" ref={all} aria-label="All early signals" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
@@ -123,7 +120,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
             {items.map((item) => (
               <li key={item.key}>
                 <HeroLogo domain={item.domain} name={item.company} size={34} />
-                <p><a href={item.post} target="_blank" rel="noreferrer"><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.tag ? `, ${item.tag.toLowerCase()}` : ""}</span></p>
+                <p><button type="button" className="sg-open" onClick={() => setView(item)}><b>{item.company}</b> {item.says}</button><span>{item.person}, {item.date}{item.tag ? `, ${item.tag.toLowerCase()}` : ""}</span></p>
                 <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
               </li>
             ))}
@@ -131,6 +128,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
           <p className="sg-remove">From public posts. <a href={removeUrl} target="_blank" rel="noreferrer">Remove my post</a></p>
         </div>
       </dialog>
+      <PostView item={view} onClose={() => setView(null)} />
     </div>
   );
 }

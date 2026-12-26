@@ -8,7 +8,7 @@ export type SignalCompany = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean;
   /** All roles that the posts name; the ones that no job board shows come first. */
   roles: string[]; hidden: number;
-  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; contact: ContactAsk | null; handle: string; excerpt: string; network: "X" | "LinkedIn" }>;
+  people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; contact: ContactAsk | null; handle: string; place: string | null; network: "X" | "LinkedIn" }>;
 };
 
 /** The one clear thing to do on a card. It says only what the link really opens. */
@@ -38,7 +38,7 @@ export function signalCompanies(rows: HiringStatement[], unposted: boolean, shot
     roles: [...new Set([...hidden, ...group.flatMap((row) => row.roles)])].map(roleName), hidden: hidden.length,
     people: group.map((row) => ({
       id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, contact: row.contact,
-      handle: row.personHandle, excerpt: row.excerpt || "", network: row.url.includes("linkedin.com") ? "LinkedIn" as const : "X" as const,
+      handle: row.personHandle, place: row.place ?? null, network: row.url.includes("linkedin.com") ? "LinkedIn" as const : "X" as const,
     })),
     };
   });

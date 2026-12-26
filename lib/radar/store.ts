@@ -145,7 +145,7 @@ export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; l
       company_name=COALESCE(excluded.company_name, x_posts.company_name),
       classifier=excluded.classifier, confidence=excluded.confidence`).bind(
     post.id, post.url, post.authorHandle, companyDomain, label.companyName, post.postedAt,
-    post.text.slice(0, 2000), label.kind, JSON.stringify(label.roles), JSON.stringify(jobLinks),
+    "", label.kind, JSON.stringify(label.roles), JSON.stringify(jobLinks),
     label.classifier, Math.round(label.confidence), now, await handleHash(post.authorHandle),
   )));
   for (const group of chunks(statements, 50)) await db.batch(group);

@@ -9,7 +9,7 @@
 import { completeJson, type LlmDeps } from "../radar/llm";
 import { classifyByRules, outsideUsCanada, type XPost } from "../radar/x-signals";
 import { pointsToJob, type LinkedInPost } from "./linkedin";
-import { EXCERPT_MAX, type BoardStatus, type ContactAsk, type HiringStatement, type PoolPerson } from "./store";
+import type { BoardStatus, ContactAsk, HiringStatement, PoolPerson } from "./store";
 
 /** Statements older than this are never shown or checked again. */
 export const WINDOW_DAYS = 14;
@@ -49,6 +49,7 @@ export type StatementLabel = {
   id: string;
   company: string;
   title: string | null;
+  place: string | null;
   roles: string[];
   contact: ContactAsk | null;
   confidence: number;
@@ -62,6 +63,12 @@ const LINKEDIN_SYSTEM = SYSTEM.replace("X posts by startup founders and operator
   .replace("[] when the post names no role.", "Name every opening. When the post names only teams, such as marketing and sales, give the teams. [] when it names neither.")
   .replace(" country =", " employer = startup for a venture-backed or young technology or product company of any size, public for a stock-listed company, agency for recruiting, staffing, marketing or consulting services, other for the rest (local business, clinic, school, bank, retailer, non-profit, government). country =");
 
+/** The place, only when the post really has those words, so the model cannot add one. */
+export function placeInPost(value: unknown, post: string) {
+  const place = typeof value === "string" ? value.trim() : "";
+  return place && place.length <= 60 && !/^null$/i.test(place) && post.toLowerCase().includes(place.toLowerCase()) ? place : null;
+}
+
 /** Labels for the posts that are real statements. `failed` lists posts the LLM did not answer for. */
 export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x" | "linkedin" = "x") {
   const linkedin = network === "linkedin";
@@ -71,10 +78,10 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
     const batch = posts.slice(index, index + 15);
     const ids = new Set(batch.map((post) => post.id));
     const reply = await completeJson<Array<Record<string, unknown>>>({
-      task: linkedin ? "people_hiring_linkedin_v1" : "people_hiring_v1",
+      task: linkedin ? "people_hiring_linkedin_v2" : "people_hiring_v2",
       system: linkedin ? LINKEDIN_SYSTEM : SYSTEM,
       user: JSON.stringify({
-        schema: `{"posts":[{"id":"","hiring":true,"is_person":true,"company":"","title":"","roles":[""],"contact":"dm|email|form|comment|null",${linkedin ? '"employer":"startup|public|agency|other",' : ""}"country":"US|null","confidence":0}]}`,
+        schema: `{"posts":[{"id":"","hiring":true,"is_person":true,"company":"","title":"","roles":[""],"contact":"dm|email|form|comment|null",${linkedin ? '"employer":"startup|public|agency|other",' : ""}"country":"US|null","place":"city, region or remote, as written in the post|null","confidence":0}]}`,
         posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle})`, bio: post.authorBio.slice(0, 300), text: post.text.slice(0, linkedin ? 2000 : 1200) })),
       }),
       maxTokens: 1800,
@@ -97,6 +104,7 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
         title: typeof item.title === "string" && item.title.trim() && !/^null$/i.test(item.title) ? item.title.trim().slice(0, 60) : null,
         roles: Array.isArray(item.roles) ? [...new Set(item.roles.map((role) => String(role).trim().slice(0, 80)).filter(Boolean))].slice(0, linkedin ? 8 : 6) : [],
         contact: ["dm", "email", "form", "comment"].includes(String(item.contact)) ? item.contact as ContactAsk : null,
+        place: placeInPost(item.place, batch.find((post) => post.id === id)!.text),
         confidence,
       });
     }
@@ -167,7 +175,7 @@ export function toStatement(post: XPost, label: StatementLabel, person: PoolPers
     personName: cleanName(post.authorName || person?.name || post.authorHandle), personHandle: post.authorHandle, personTitle: label.title,
     companyName: label.company, companyDomain: null, roles: label.roles, unpostedRoles: [], contact: label.contact,
     postedAt: post.postedAt, boardStatus: "unknown", boardUrl: null, boardRoleCount: null, boardCheckedAt: null,
-    excerpt: post.text.trim().slice(0, EXCERPT_MAX),
+    place: label.place,
   };
 }
 
