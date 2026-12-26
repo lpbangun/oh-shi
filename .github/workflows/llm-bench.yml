@@ -1,19 +1,42 @@
 name: LLM bench
-# Prints the saved answers of the decision test. No model is called.
+
+# Compares cheap OpenRouter models on the radar's labeling tasks against hand
+# labels (evals/fixtures/llm-bench.json). Costs a few cents per run.
 on:
   push:
     branches: [claude/project-thread-j3t0j5]
-    paths: [.github/workflows/llm-bench.yml]
+    paths: [scripts/decision-test/live.ts, .github/workflows/llm-bench.yml]
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Optional BENCH_MODELS override: label=regex@effort,..."
+        required: false
+        default: ""
+
 permissions:
   contents: read
-  actions: read
+
 jobs:
-  print:
+  bench:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
         with:
-          name: decision-test
-          run-id: 51927364495
-          github-token: ${{ github.token }}
-      - run: gzip -9c decision-test-result.json | base64 -w 4000 | sed 's/^/DATA:/'
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run bench
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LIST_ONLY: ""
+        run: pnpm exec tsx scripts/decision-test/live.ts
