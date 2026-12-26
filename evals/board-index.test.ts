@@ -61,3 +61,14 @@ test("agencies, investors and workforce firms on Ashby are not startups", () => 
   }
   assert.equal(classifyBoard({ provider: "ashby", name: "Form Energy, Inc", domain: "formenergy.com", northAmericaJobs: 169 }), "startup");
 });
+
+test("the size rule is a setting; a parent company stays large", async () => {
+  const { classifyBoard, sizeLimitsFromEnv } = await import("../lib/board-index");
+  const big = { name: "Anduril Industries", domain: "anduril.com", provider: "greenhouse", northAmericaJobs: 2525, employees: 6000 };
+  assert.equal(classifyBoard(big), "large");
+  const off = sizeLimitsFromEnv({ BOARD_INDEX_LARGE_JOBS: "0", BOARD_INDEX_LARGE_EMPLOYEES: "0" });
+  assert.notEqual(classifyBoard(big, off), "large");
+  assert.equal(classifyBoard({ ...big, hasParent: true }, off), "large");
+  assert.deepEqual(sizeLimitsFromEnv({}), { maxJobs: 250, maxEmployees: 2000 });
+  assert.deepEqual(sizeLimitsFromEnv({ BOARD_INDEX_LARGE_JOBS: "x" }).maxJobs, 250);
+});

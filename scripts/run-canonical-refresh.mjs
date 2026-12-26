@@ -1,6 +1,7 @@
 import {
   REFRESH_CONTRACT_VERSION,
   runVersionedRefresh,
+  preflightRefresh,
   shouldContinueDrain,
   verifiedCoverageTimestamp,
 } from "../lib/refresh-client.mjs";
@@ -124,12 +125,22 @@ if (discoveryRun) {
 }
 
 const refreshUrl = new URL("/api/internal/refresh?phase=canonical", baseUrl);
-const canonicalRun = await runVersionedRefresh(
-  refreshUrl,
-  headers,
-  runKey,
-  requestOptions
-);
+const firstCallAlarms = [];
+let canonicalRun;
+try {
+  canonicalRun = await runVersionedRefresh(refreshUrl, headers, runKey, requestOptions);
+} catch (error) {
+  // The Worker answers 502 when a call raised an alarm, but it still checked its
+  // boards. Dead boards alone (gem 503s, 25-26 Dec 2026) stopped every run after
+  // its first 40 boards, so go on; any other alarm still stops the run.
+  const body = error?.body;
+  const alarms = Array.isArray(body?.canonical?.alarms) ? body.canonical.alarms : [];
+  if (!body?.canonical || !Number.isFinite(body.canonical.boards) || !alarms.length ||
+      alarms.some((alarm) => alarm.code !== "board_broken")) throw error;
+  console.warn(`First canonical call raised only broken-board alarms; board checks go on. ${error.message}`);
+  firstCallAlarms.push(...alarms);
+  canonicalRun = { preflight: await preflightRefresh(refreshUrl, headers, requestOptions), result: body };
+}
 if (
   discoveryRun &&
   discoveryRun.preflight.deployed_sha !== canonicalRun.preflight.deployed_sha
@@ -150,6 +161,7 @@ if (
 // = 2,400 checks a day, above the ~1,800 that new and recently raised hot boards need).
 const canonicalCallLimit = Math.min(40, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
 const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
+const extraAlarms = [...firstCallAlarms];
 let lastCanonicalBoards = canonicalRun.result.canonical.boards;
 // A call can come back short of 40 when one provider's per-call cap is hit
 // while more boards are still due, so keep going until a call finds none.
@@ -180,9 +192,27 @@ while (lastCanonicalBoards > 0 && extraCanonical.calls + 1 < canonicalCallLimit)
     console.warn(
       `Extra canonical call ${extraCanonical.calls} failed: ${error instanceof Error ? error.message : String(error)}`
     );
+    // The Worker answers 502 when a call raised an alarm, but it still checked
+    // its boards. One dead board (ashby:infinite, 404, 25 Dec 2026) must not
+    // stop the other board checks, so count the call and go on.
+    const c = error?.body?.canonical;
+    if (c && Number.isFinite(c.boards)) {
+      lastCanonicalBoards = c.boards;
+      extraCanonical.boards += c.boards;
+      extraCanonical.successful += c.successful_sources || 0;
+      extraCanonical.opened += c.opened || 0;
+      extraCanonical.closed += c.closed || 0;
+      for (const alarm of c.alarms || []) extraAlarms.push(alarm);
+      continue;
+    }
     break;
   }
 }
+// A broken board is reported (and the board backs off) but does not make the
+// run red; any other alarm does (for example the canary check).
+const redAlarms = extraAlarms.filter((alarm) => alarm.code !== "board_broken");
+for (const alarm of extraAlarms) console.error(`Refresh alarm in an extra call (${alarm.code}): ${alarm.detail}`);
+if (redAlarms.length) process.exitCode = 1;
 
 // Search by meaning: each canonical call above reads up to 200 new jobs. After a
 // large import more are left, so go on until none is left or today's free

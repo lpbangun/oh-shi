@@ -8,7 +8,9 @@ export const CHECK_TIERS = {
   hot: 8,
   normal: 12,
   quiet: 24,
-  dormant: 24 * 7,
+  // 3 days, not 7: a board read wrong once (Conduct, 20 Dec 2026) hid its jobs
+  // for a week. Few boards are dormant, so this costs little.
+  dormant: 24 * 3,
 } as const;
 
 export type CheckTier = keyof typeof CHECK_TIERS;

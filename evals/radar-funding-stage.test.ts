@@ -63,6 +63,8 @@ test("funding stage: who gets looked up", () => {
   assert.deepEqual(stageTargets([company, known], [], { company_acme: "2026-12-20" }, now), []);
   const raise = { companyName: "Kay", companyDomain: "k.ai", roundType: "series_a", roundInferred: 0, amountUsd: 1e7, announcedOn: "2026-12-21", sourceUrl: "https://x.test", sourceKind: "news" };
   assert.deepEqual(stageTargets([known], [raise], { k: "2026-12-20" }, now).map((row) => row.id), ["k"]);
+  // A new raise goes before an old gap, so a small daily limit reaches it first.
+  assert.deepEqual(stageTargets([company, known], [raise], { k: "2026-12-20" }, now).map((row) => row.id), ["k", "company_acme"]);
 });
 
 test("funding stage: storing never replaces a newer round", async () => {

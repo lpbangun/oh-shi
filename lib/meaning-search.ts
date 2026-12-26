@@ -1,4 +1,5 @@
 import { postingPlainText } from "./pay-range";
+import { spreadCompanies } from "./spread-companies";
 import { DIMENSIONS, packVector, similarities, unpackVectors } from "./vectors";
 
 export { packVector };
@@ -117,7 +118,12 @@ async function companiesOf(database: D1Database, ids: string[]) {
  * the field. Read by eye on 15 fields and 617 companies: most names above it
  * are right, and below it right and wrong names are mixed.
  */
-const CLOSE_COMPANY = 2;
+const CLOSE_COMPANY = 1.7;
+
+function averageAndSpread(values: Float32Array) {
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return [average, Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / values.length)];
+}
 const ENOUGH_COMPANIES = 30;
 
 /**
@@ -139,6 +145,9 @@ export function companyFit(topic: Float32Array, { ids, values, companies, compan
     }
   }
   const fit = new Float32Array(companyCount);
+  const all: number[][] = Array.from({ length: companyCount }, () => []);
+  for (let job = 0; job < ids.length; job += 1) all[companies[job]].push(scores[job]);
+  const usual = Float32Array.from(all, (list) => list.sort((a, b) => a - b)[list.length >> 1] ?? -1);
   for (let company = 0; company < companyCount; company += 1) {
     let dot = 0;
     let square = 0;
@@ -150,8 +159,14 @@ export function companyFit(topic: Float32Array, { ids, values, companies, compan
     const top = Array.from(best.subarray(company * 3, company * 3 + 3)).filter((score) => score > -1);
     fit[company] = (square ? dot / Math.sqrt(square) : 0) + top.reduce((sum, score) => sum + score, 0) / (top.length || 1);
   }
-  const average = fit.reduce((sum, score) => sum + score, 0) / companyCount;
-  const spread = Math.sqrt(fit.reduce((sum, score) => sum + (score - average) ** 2, 0) / companyCount);
+  const [average, spread] = averageAndSpread(fit);
+  // A company with many clients or products has three close postings in nearly
+  // every field. Its usual posting shows that it does not work in this one, so
+  // the lower one of the two numbers counts.
+  const [usualAverage, usualSpread] = averageAndSpread(usual);
+  if (usualSpread) for (let company = 0; company < companyCount; company += 1) {
+    fit[company] = Math.min(fit[company], average + spread * (usual[company] - usualAverage) / usualSpread);
+  }
   return {
     scores: Float32Array.from(companies, (company) => fit[company]),
     close: companyCount < ENOUGH_COMPANIES ? -Infinity : average + CLOSE_COMPANY * spread,
@@ -177,18 +192,21 @@ const orderOf = (scores: Float32Array) => Uint32Array.from(scores.keys()).sort((
  */
 export async function nearestAllowed(database: D1Database, plan: SearchPlan, scores: Float32Array, vectors: JobVectors) {
   const order = orderOf(scores);
-  const nearest = Array.from(order.subarray(0, NEAREST), (job) => vectors.ids[job]);
+  const nearest = Array.from(order.subarray(0, NEAREST));
   const { results } = await database.prepare(`${plan.idsSql} AND +jobs.id IN (SELECT value FROM json_each(?))`)
-    .bind(...plan.bindings, JSON.stringify(nearest)).all<{ id: string }>();
+    .bind(...plan.bindings, JSON.stringify(nearest.map((job) => vectors.ids[job]))).all<{ id: string }>();
   const passed = new Set(results.map((job) => job.id));
-  if (passed.size >= MATCHES || order.length <= NEAREST) return nearest.filter((id) => passed.has(id)).slice(0, MATCHES);
+  // A company that could take all the places alone is spread out; no other one is.
+  const several = (jobs: number[]) =>
+    spreadCompanies([jobs], (job) => vectors.companies?.[job] ?? job, MATCHES, MATCHES).slice(0, MATCHES).map((job) => vectors.ids[job]);
+  if (passed.size >= MATCHES || order.length <= NEAREST) return several(nearest.filter((job) => passed.has(vectors.ids[job])));
   const all = new Set((await database.prepare(plan.idsSql).bind(...plan.bindings).all<{ id: string }>()).results.map((job) => job.id));
-  const matches: string[] = [];
+  const matches: number[] = [];
   for (const job of order) {
-    if (all.has(vectors.ids[job])) matches.push(vectors.ids[job]);
-    if (matches.length === MATCHES) break;
+    if (all.has(vectors.ids[job])) matches.push(job);
+    if (matches.length === NEAREST) break;
   }
-  return matches;
+  return several(matches);
 }
 
 async function embed(model: MeaningModel, texts: string[]) {

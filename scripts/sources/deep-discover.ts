@@ -113,19 +113,6 @@ async function main() {
   if (ledger && process.env.DEEP_DRY_RUN !== "1") {
     await ledger.save().catch((error) => console.warn(`spend save failed: ${(error as Error).message}`));
   }
-  // treg-job-index calls Treg with a plain fetch (off by default); record its cost under its own run key.
-  const indexRuns = results.flatMap((result) => result.runs).filter((run) => run.adapter === "treg-job-index" && run.costUsd > 0);
-  if (indexRuns.length && process.env.DEEP_DRY_RUN !== "1") {
-    const response = await fetch(`${baseUrl}/api/internal/radar/import`, {
-      method: "POST", headers,
-      body: JSON.stringify({ kind: "spend", run_key: `deep-discover-job-index:${runId}`, records: [{
-        kind: "treg", provider: "treg.companies.jobs.search",
-        usd: indexRuns.reduce((sum, run) => sum + run.costUsd, 0), units: indexRuns.length,
-      }] }),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!response.ok) console.warn(`spend record failed: HTTP ${response.status}`);
-  }
   const byAdapter: Record<string, number> = {};
   for (const result of results) if (result.foundBy) byAdapter[result.foundBy] = (byAdapter[result.foundBy] || 0) + 1;
   summary(`deep-discover: checked=${results.length}/${rows.length} found=${results.filter((result) => result.board).length} ` +

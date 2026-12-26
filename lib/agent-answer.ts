@@ -33,7 +33,9 @@ export async function findFullJobs(query: JobSearchInput, options: FindOptions) 
     ...found,
     jobs: full.jobs.filter((job) => order.has(job.id)).map((job) => {
       const place = order.get(job.id)!;
-      const whyClose = found.noMatch ? whyNotFull(job, found.query, place.unsureField ? field : undefined) : place.unknownStage ? "the stage of the company is not known" : place.unsureField ? `the company may not work in ${field}` : undefined;
+      const { similarWork } = place;
+      const whyClose = found.noMatch ? whyNotFull(job, found.query, { unsureField: place.unsureField ? field : undefined, similarWork })
+        : place.olderJob || similarWork ? whyNotFull(job, { ...found.query, stage: null }, { similarWork }) : place.unknownStage ? "the stage of the company is not known" : place.unsureField ? `the company may not work in ${field}` : undefined;
       return { job, ...place, ...(whyClose ? { whyClose } : {}) };
     }).sort((a, b) => a.index - b.index),
     sameTitle: found.sameTitle && elsewhere.flatMap((id) => byId.get(id) || []).map((job) => ({ job, whyClose: whyNotFull(job, found.query) })),
@@ -56,9 +58,11 @@ export async function answerJobSearch(params: URLSearchParams) {
   const nextOffset = query.offset + found.jobs.length;
   return {
     total: found.total,
-    ...(found.noMatch ? { no_match: found.noMatch, note: "No job fits everything that was asked. Tell the person this first. Then show the jobs below as the closest ones, each with why_not_a_full_match and its age. Do not present them as matches." } : {}),
+    ...(found.noMatch ? { no_match: found.noMatch, note: found.older
+      ? "Tell the person that sentence. The jobs without why_not_a_full_match reasons other than their age are good answers: they are still open. Show them first with their age, then the others as the closest ones."
+      : "No job fits everything that was asked. Tell the person this first. Then show the jobs below as the closest ones, each with why_not_a_full_match and its age. Do not present them as matches." } : {}),
     ...(query.usedDefaultPeriod && !found.noMatch ? { period: `posted in the last ${days} days` } : {}),
-    ...(found.widenedToDays ? { note: `No exact match in the last ${AGENT_POSTED_DAYS} days, so this shows the last ${found.widenedToDays} days. Say so to the person.` } : {}),
+    ...(found.widenedToDays ? { note: `${found.inDefaultPeriod ? `Only ${found.inDefaultPeriod}` : "No"} exact ${found.inDefaultPeriod && found.inDefaultPeriod > 1 ? "matches" : "match"} in the last ${AGENT_POSTED_DAYS} days, so this shows the last ${found.widenedToDays} days. Say so to the person.` } : {}),
     ...(found.older ? { older_or_undated_jobs: found.older } : {}),
     ...(query.usedDefaultPeriod && !found.noMatch ? { to_see_older_jobs: "Send posted_within_days=0" } : {}),
     ...(found.read.length ? { understood_as: found.read.map(({ label }) => label).join(" · ") } : {}),

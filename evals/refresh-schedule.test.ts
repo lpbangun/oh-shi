@@ -133,7 +133,7 @@ test("D1: only due boards are picked, unchanged boards skip job writes, failures
     last_successful_at as ok FROM company_sources WHERE id='recruitee:acme'`).first<{ tier: string; next: string; ok: string }>();
   assert.equal(acmeRow?.tier, "dormant");
   assert.equal(acmeRow?.ok, NOW);
-  assert.ok(hours(NOW, acmeRow!.next) > 24 * 6);
+  assert.ok(hours(NOW, acmeRow!.next) > 24 * 2.5);
 
   const broken = due.find((source) => source.id === "recruitee:broken")!;
   const failed = await checkScheduledSource(database, broken, NOW, "run-1",

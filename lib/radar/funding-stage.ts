@@ -135,16 +135,26 @@ export function raiseEvidence(raise: StageRaise): StageEvidence {
 }
 
 /** Companies to look up: no stage or date yet, or we hold a newer raise than the one shown. */
+/**
+ * Companies to look up, those with a raise newer than the stored one first, so that a
+ * small daily limit (FUNDING_STAGE_MAX) still reaches new raises before old gaps.
+ */
 export function stageTargets(companies: StageCompany[], raises: StageRaise[], lookedUp: Record<string, string>, now: Date, retryDays = 30) {
-  return companies.filter((company) => {
+  const hasNewRaise = (company: StageCompany) => {
     const newest = raisesFor(company, raises).map((raise) => raise.announcedOn).sort().pop();
     const last = lookedUp[company.id];
-    if (newest && newest > (company.latestFundingDate || "") && (!last || newest > last)) return true;
+    return Boolean(newest && newest > (company.latestFundingDate || "") && (!last || newest > last));
+  };
+  const picked = companies.filter((company) => {
+    const last = lookedUp[company.id];
+    if (hasNewRaise(company)) return true;
     if (last && now.getTime() - Date.parse(last) < retryDays * 86_400_000) return false;
     // A round older than 9 months may no longer be the latest one.
     return NO_STAGE.has(company.stage.trim().toLowerCase()) || !company.latestFundingDate
       || now.getTime() - Date.parse(company.latestFundingDate) > 270 * 86_400_000;
   });
+  const fresh = picked.filter(hasNewRaise);
+  return [...fresh, ...picked.filter((company) => !fresh.includes(company))];
 }
 
 /** Discovery stores this text when it knows nothing about the company yet. */

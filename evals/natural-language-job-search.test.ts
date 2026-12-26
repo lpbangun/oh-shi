@@ -45,7 +45,7 @@ test("natural-language search accepts a bare relative date phrase", () => {
   );
   assert.equal(parsed.filters.role_family, "Engineering");
   assert.equal(parsed.filters.remote_status, "Remote");
-  assert.equal(parsed.filters.new_since, "2026-09-14T00:00:00.000Z");
+  assert.equal(parsed.filters.posted_since, "2026-09-14T00:00:00.000Z");
   assert.equal(parsed.filters.q, null);
 });
 

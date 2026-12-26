@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { getOverviewStats, formatEt, GROUP_ORDER, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
 import { getShots } from "@/lib/home/load-shots";
 import { shotUrl } from "@/lib/home/site-shots";
-import { SHORT_INSTRUCTION } from "@/lib/connect-agent";
+import { AGENT_INSTRUCTION } from "@/lib/connect-agent";
 import { CopyButton } from "../connect/CopyButton";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
@@ -21,7 +21,7 @@ type ShownTile = HeroTile & { shot: string | null };
 function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
   return (
     <Link href={tile.kind === "role" ? `/job/${tile.id}` : tile.slug ? `/company/${tile.slug}` : "/raises"} className={`hero-tile hero-tile-${tile.kind}`} tabIndex={copy ? -1 : undefined}>
-      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} /></span>
+      <span className="hero-shot"><SitePicture src={tile.shot} name={tile.company} domain={tile.domain} /></span>
       <span className="hero-card">
         <span className="hero-tile-head"><HeroLogo domain={tile.domain} name={tile.company} size={26} /><span className="hero-tile-name">{tile.company}</span></span>
         {tile.kind === "raise" ? (
@@ -106,8 +106,8 @@ export async function HeroSection() {
           </div>
           <p className="hero-agent-how">Copy this line and paste it in Claude, ChatGPT or another agent.</p>
           <div className="hero-agent-line">
-            <p id="hero-instruction">{SHORT_INSTRUCTION}</p>
-            <CopyButton text={SHORT_INSTRUCTION} label="Copy the line" done="Copied. Now paste it" targetId="hero-instruction" primary />
+            <p id="hero-instruction">{AGENT_INSTRUCTION}</p>
+            <CopyButton text={AGENT_INSTRUCTION} label="Copy the line" done="Copied. Now paste it" targetId="hero-instruction" primary />
             <Link href="/connect">Steps for each app</Link>
           </div>
         </div>

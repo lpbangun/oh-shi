@@ -50,7 +50,10 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-        run: node scripts/site-shots/capture.mjs
+        run: |
+          # The pictures in retake.txt are taken again only when a new version of the job arrives.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then RETAKE="$(grep -v '^#' scripts/site-shots/retake.txt)"; export RETAKE; fi
+          node scripts/site-shots/capture.mjs
       - name: Check the pictures on the site
         if: always() && github.event_name != 'pull_request'
         run: node scripts/site-shots/check.mjs

@@ -23,6 +23,8 @@ export const DAILY_JOBS = [
   { file: "radar.yml", slot: "12:15", inputs: { job: "all-free" }, title: /^Radar (all-free|15 12 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:00", inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar (free-check|30 14 \* \* \*)$/ },
+  // Site pictures run four times a day; each slot is checked on its own.
+  ...["05:40", "11:40", "17:40", "23:40"].map((slot) => ({ file: "site-shots.yml", slot, inputs: {} })),
 ];
 export const GRACE_HOURS = 1;
 export const WINDOW_HOURS = 20;
@@ -98,6 +100,8 @@ async function main() {
         body: JSON.stringify({ ref: "main", inputs: job.inputs }),
       });
     }
+    // A later slot of the same job (site pictures) must not start it a second time.
+    if (!job.title) cache.get(job.file).push({ id: "started", created_at: new Date(now).toISOString(), status: "queued", conclusion: null });
   }
 }
 

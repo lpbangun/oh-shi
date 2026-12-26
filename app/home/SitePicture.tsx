@@ -1,20 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { logoColours, type LogoColours } from "@/lib/home/logo-colour";
+import { logoUrl } from "@/lib/site-icon";
+import { useCallback, useEffect, useRef, useState } from "react";
+import "./site-picture.css";
 
-/** The company's name on a colour, and the picture of its site on top. When the picture is missing or does not load, the name stays. */
-export function SitePicture({ src, name }: { src: string | null; name: string }) {
+type Ready = LogoColours & { width: number };
+
+function readLogo(image: HTMLImageElement): Ready {
+  // An SVG without a size has a natural width of 0 in some browsers.
+  const width = image.naturalWidth || 128;
+  try {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 32, height: 32 });
+    const draw = canvas.getContext("2d", { willReadFrequently: true })!;
+    draw.drawImage(image, 0, 0, 32, 32);
+    return { ...logoColours(draw.getImageData(0, 0, 32, 32).data), width };
+  } catch {
+    return { panel: null, darkTile: false, width };
+  }
+}
+
+/** The company's real logo, large, on the main colour of that logo. It stays hidden until the logo has loaded. */
+function LogoPanel({ domain }: { domain: string }) {
+  const [ready, setReady] = useState<Ready | null>(null);
+  const [failed, setFailed] = useState(false);
+  // A logo that loads before the page is ready never reaches onLoad: check once it is there.
+  const image = useCallback((element: HTMLImageElement | null) => {
+    if (!element?.complete) return;
+    if (element.naturalWidth) setReady(readLogo(element)); else setFailed(true);
+  }, []);
+  if (failed) return null;
+  return (
+    <span className="site-logo" data-ready={ready ? "" : undefined} style={ready?.panel ? { background: ready.panel } : undefined} aria-hidden="true">
+      <span data-dark={ready?.darkTile ? "" : undefined}>
+        {/* A small logo is shown at twice its size at most, so it stays sharp. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img ref={image} src={logoUrl(domain)} alt="" width={128} height={128} decoding="async" style={ready ? { maxWidth: ready.width * 2 } : undefined}
+          onLoad={(event) => setReady(readLogo(event.currentTarget))} onError={() => setFailed(true)} />
+      </span>
+    </span>
+  );
+}
+
+/** The picture of the company's site. Without one: its logo on its colour. Without a logo: its name on a colour. */
+export function SitePicture({ src, name, domain }: { src: string | null; name: string; domain: string | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   const image = useRef<HTMLImageElement>(null);
   // An error before the page is ready never reaches onError: check once it is.
   useEffect(() => {
     if (image.current?.complete && image.current.naturalWidth === 0) setFailed(src);
   }, [src]);
+  const shown = src && failed !== src ? src : null;
   return (
     <>
       <span className="site-name" aria-hidden="true">{name}</span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src && failed !== src ? <img ref={image} src={src} alt="" width={1600} height={1000} decoding="async" onError={() => setFailed(src)} /> : null}
+      {shown ? <img ref={image} src={shown} alt="" width={1600} height={1000} decoding="async" onError={() => setFailed(shown)} />
+        : domain ? <LogoPanel key={domain} domain={domain} /> : null}
     </>
   );
 }

@@ -4,7 +4,9 @@
 // parallel under the refresh's overall concurrency.
 
 export const HOST_GAP_MS: Record<string, number> = {
-  yc: 1_500,
+  // 105 YC pages answered 429 at 1.5 s and 12 a call once a run made 35 calls
+  // (25 Dec 2026), so YC gets a longer gap and fewer pages a call.
+  yc: 3_000,
   workable: 1_500,
   structured: 1_000,
   smartrecruiters: 1_000,
@@ -16,7 +18,7 @@ export const DEFAULT_HOST_GAP_MS = 250;
  * picked first next run (selection is oldest-verified first).
  */
 export const PROVIDER_RUN_CAPS: Record<string, number> = {
-  yc: 12,
+  yc: 6,
   workable: 10,
   structured: 10,
 };

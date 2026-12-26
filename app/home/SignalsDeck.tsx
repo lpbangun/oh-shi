@@ -23,7 +23,7 @@ function Face({ item }: { item: DeckItem }) {
   return (
     <div className="sg-face">
       <div className="sg-pic">
-        <SitePicture src={item.shot} name={item.company} />
+        <SitePicture src={item.shot} name={item.company} domain={item.domain} />
         <div className="sg-post">
           <p className="sg-post-head"><b>{item.person}</b>{item.network === "X" ? <span>@{item.handle}</span> : null}<Network name={item.network} /></p>
           {item.words ? <p className="sg-words">{item.words}</p> : null}

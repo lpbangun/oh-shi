@@ -12,7 +12,8 @@ Claude: Customize > Connectors > Add custom connector, then paste that address.
 ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
 Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentication question)
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp
-No MCP? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
+Only web links? Read ${origin}/skill.md: it has a ready search link for each kind of work.
+No MCP, but JSON is fine? Open ${origin}/api/v1/intelligence?view=jobs&format=short&q=chief+of+staff+in+New+York
 and change q. format=short gives 10 short records from the last 14 days, best match first; add
 posted_within_days=0 for any age, and offset=10 for the next ones. q takes a plain sentence ("sales
 jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how

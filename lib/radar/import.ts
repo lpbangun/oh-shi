@@ -2,6 +2,7 @@
  * Validation for the runner's batched writes. Rejects the whole batch on any
  * invalid record so a partial write never happens silently.
  */
+import { isNotCompanySite } from "./domain-resolve";
 import type { RaiseRecord } from "./raises";
 
 const ROUNDS = new Set(["pre_seed", "seed", "series_a", "series_b", "series_c", "series_d_plus", "growth", "ipo", "unknown"]);
@@ -29,7 +30,8 @@ export function validateRaise(value: unknown): RaiseRecord | string {
   if (status !== undefined && status !== null && !["confirmed", "conflicting", "not_found"].includes(String(status))) return "confirmStatus";
   return {
     companyName: item.companyName.trim(),
-    companyDomain: (item.companyDomain as string | null) || null,
+    // The site that wrote the story (dealroom.co, theailandscape.com) is not the company's website.
+    companyDomain: item.companyDomain && !isNotCompanySite(item.companyDomain as string, [item.sourceUrl as string, item.evidenceUrl as string], item.companyName) ? item.companyDomain as string : null,
     roundType: item.roundType as RaiseRecord["roundType"],
     roundInferred: Boolean(item.roundInferred),
     amountUsd: item.amountUsd === null ? null : Math.round(Number(item.amountUsd)),
