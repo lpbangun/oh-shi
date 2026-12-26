@@ -158,7 +158,11 @@ export async function tregCall<T = unknown>(
   if (!response.ok) {
     const refusal = response.headers.get("x-treg-error") === "1";
     const code = response.headers.get("x-treg-error-code") || `http_${response.status}`;
-    try { await response.body?.cancel(); } catch { /* released */ }
+    // Keep the first part of Treg's answer: the code alone ("sponsored_unsupported",
+    // 25 Dec 2026) did not say why a free call was refused.
+    let detail = "";
+    try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 300); } catch { /* no body */ }
+    if (detail) console.warn(`Treg ${endpointId} refused (${response.status} ${code}): ${detail}`);
     throw new TregCallError(response.status, code, refusal);
   }
   return { data: await response.json() as T, costUsd, callId };

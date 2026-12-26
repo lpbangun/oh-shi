@@ -103,7 +103,9 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
-          LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
+          # At max, DeepSeek 1017 spent all 26,400 tokens on reasoning and gave no answer
+          # (25 Dec 2026). High reasons less, so it answers and costs less.
+          LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'high' }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           SEC_UA_SOURCE: ${{ vars.SEC_USER_AGENT != '' && 'var' || (secrets.SEC_USER_AGENT != '' && 'secret' || 'none') }}
           # Free checks: playwright uses the runner's Chrome. Paid fallback only follows AVIATO_CONFIRM / HEADCOUNT_PROVIDER above.
