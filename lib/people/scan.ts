@@ -37,6 +37,14 @@ export function poolQueries(handles: string[], sinceDate: string, perQuery = PEO
   return queries;
 }
 
+/** Broad searches for founders who are not in the pool yet. One page holds 20 posts, so each has its own words. */
+const OPEN_X = [
+  `"I'm hiring" (founder OR startup OR cofounder)`, `"we're hiring" (dm OR dms) (founder OR startup)`, `"hiring our first" (dm OR startup OR founder)`, `"looking for a founding" (engineer OR designer OR gtm OR marketer)`,
+  `"founding engineer" (dm OR "reach out") -"open to"`, `"my startup" (hiring OR "looking for someone")`, `"our first hire" OR "first marketing hire" OR "first sales hire"`, `"know anyone" hiring (startup OR founding)`,
+  `"join me" (founding OR startup) (hire OR hiring OR role)`, `"chief of staff" (hiring OR "looking for") (startup OR founder)`, `"we're looking for" (founding OR "early team") dm`, `"hiring" "no job description" OR "haven't posted" OR "not posted yet"`,
+];
+export const openXQueries = (sinceDate: string) => OPEN_X.map((words) => `${words} lang:en -filter:replies -filter:retweets since:${sinceDate}`);
+
 const LOOKING = /\b(looking for|we need|need an?|seeking|come (join|work|build)|work with (us|me))\b/i;
 
 /** Free first pass: drop posts that cannot be a hiring statement. */

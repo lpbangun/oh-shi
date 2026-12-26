@@ -2,7 +2,7 @@
  * Scan for people who said they are hiring, on X and LinkedIn, every day.
  *
  * Usage: tsx scripts/radar/people.ts <command> [--dry-run]
- *   scan [--network=all] [--days=7] [--max-calls=40]   read posts, then check job boards
+ *   scan [--network=all] [--days=7] [--max-calls=<searches a network>]   read posts, then check job boards
  *                                       network: x | linkedin | all
  *   import-pool <file.csv>              columns: handle, name, bio
  *   import-statements <file.json>       reviewed statements (HiringStatement[])
@@ -27,7 +27,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
-import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
+import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, openXQueries, poolQueries, toStatement } from "../../lib/people/scan";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -196,10 +196,12 @@ async function scan() {
       const handles = [...people.keys()].filter((handle) => !handle.startsWith("in/"));
       const all = poolQueries(handles, since);
       const part = Math.floor(now.getTime() / 86_400_000) % X_PARTS;
-      const queries = all.filter((_, index) => index % X_PARTS === part).slice(0, flag("max-calls") || 40).map((q) => ({ q }));
+      const ofPool = all.filter((_, index) => index % X_PARTS === part);
+      const open = openXQueries(new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10));
+      const limit = flag("max-calls");
+      const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => ({ q }));
       result = await searchAll({ endpoint: FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20 }, treg);
-      result.posts = result.posts.filter((post) => people.has(post.authorHandle.toLowerCase()))
-        .map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())!.bio }));
+      result.posts = result.posts.map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())?.bio || "" }));
     } else {
       // Always the last week: LinkedIn has no exact start date, and posts we already read cost nothing.
       const queries = LINKEDIN_QUERIES.slice(0, flag("max-calls") || LINKEDIN_QUERIES.length).map((q) => ({ q, date_posted: "last-week", sort: "date" }));
@@ -225,11 +227,15 @@ async function scan() {
     const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
     const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
     await store("statements", valid, !publish);
+    // A founder who hired once on X hires there again: the next scans follow this person.
+    const passed = new Set(valid.map((item) => item.id));
+    const newPeople = network === "x" ? labelled.filter((post) => passed.has(post.id) && !people.has(post.authorHandle.toLowerCase())) : [];
+    await store("pool", newPeople.map((post) => ({ handle: post.authorHandle, name: post.authorName, bio: post.authorBio })));
     // Posts that passed the check while publishing was off come out now.
     const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.id);
     if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      ...result.report, new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
       board_read: valid.filter((item) => item.boardCheckedAt).length, unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;

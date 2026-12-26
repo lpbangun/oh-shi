@@ -634,7 +634,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   let calls = 0;
   let failures = 0;
   // Treg's free searches first. The 200 a day are one pool for all free Treg tools, and
-  // the people scan needs about 99 of them later in the day, so this job takes 90 at most. When
+  // the people scan uses about 86 of them at 00:10 UTC, so this job takes 90 at most. When
   // they are used up or refused, getxapi ($0.00033) with spacing and backoff:
   // every Dec 14-19 run died on HTTP 429 from firing queries back to back.
   let useFree = true;

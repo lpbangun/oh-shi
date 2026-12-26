@@ -7,7 +7,7 @@ import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
@@ -155,6 +155,12 @@ test("a free web search finds a site with another address, and the browser reads
   assert.equal(checked.boardStatus, "unposted");
   assert.equal(checked.boardUrl, "https://nw-freight.com/careers");
   assert.equal(typeof validateStatement(checked), "object");
+});
+
+test("the broad X searches are different, short enough and leave out replies", () => {
+  const queries = openXQueries("2026-12-20");
+  assert.equal(new Set(queries).size, queries.length);
+  for (const query of queries) assert.ok(query.length <= QUERY_LIMIT && query.endsWith("-filter:replies -filter:retweets since:2026-12-20"), query);
 });
 
 test("statements are validated", () => {
