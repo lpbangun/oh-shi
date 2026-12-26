@@ -1,5 +1,39 @@
 # Agent rules for OH SHI
 
+OH SHI is a public list of startup jobs in the US and Canada, for people (website) and for agents (API and MCP). Jobs come only from the employer's own job board. The code is one Cloudflare Worker with a D1 database; scheduled GitHub Actions feed it.
+
+**To find where something is, read [`docs/agent-map.md`](docs/agent-map.md) first.** It lists the files for each kind of change, the traps and the scheduled jobs.
+
+## Start and check
+
+```bash
+corepack enable && pnpm install --frozen-lockfile
+pnpm check                                          # lint, typecheck, evals, build together: about 40 s
+pnpm check --e2e                                    # also the browser tests: for page, API or MCP changes
+node scripts/run-evals.mjs evals/pay-range.test.ts  # one test file
+pnpm dev                                            # local site with sample data, no secrets needed
+pnpm jobs                                           # every scheduled job: last good run, failures (read-only)
+```
+
+A change is done when `pnpm check` passes. If a check cannot run, say so; do not report it as passed.
+
+## How a change gets live
+
+1. Start from **`live/main`**, not `main`. The live site runs `live/main`; `main` is behind it.
+2. Open the pull request **into `live/main`** and stop there. CI runs on it.
+3. **Only the deploy owner merges to `live/main`**: one agent session that the project owner named. The deploy owner opens one pull request from `live/main` into `main`, with every SQL file and data change named in plain words.
+4. **The project owner's merge into `main` is the approval and the deploy.** `deploy-cloudflare.yml` then runs by itself: new `drizzle/*.sql` and `scripts/sql/once/*.sql` files first (once each, recorded in the table `ohshi_applied_sql`; a file that drops or renames a table or column is refused), then `wrangler deploy`, then the live checks (`scripts/deploy/check-live.mjs`). When a check fails, it rolls back to the version before. Do not start it by hand, and do not run `wrangler deploy` yourself.
+5. The change is live when `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is your commit or a later one. `ohshi.work` still shows the old site.
+
+**Scheduled jobs are different.** GitHub runs them from `main`. A change to `.github/workflows/` or `scripts/` works only after `live/main` is merged into `main`, which the project owner does; the same merge deploys the Worker. If the Worker and a script change together, say which one must go first.
+
+## Always
+
+- **This repository is public.** Do not write secrets, names of private people, server details or unpublished methods in code, documents, commits or pull requests.
+- **No invented facts.** A value that we do not know stays empty or "not stated". Only an employer's own board proves that a job is open, and a job closes only after complete checks miss it.
+- Do not run a script against the live site if it writes (`OH_SHI_INGEST_TOKEN`), unless the owner asked for that run.
+- Read a file before you trust an old document. `docs/old/` is history, not instructions.
+
 ## Cost: cheapest option first
 
 Use this order for every data or AI need. Do not skip a step.

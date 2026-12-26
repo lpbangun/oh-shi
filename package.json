@@ -25,10 +25,12 @@
     "verify:personio": "tsx scripts/verify-personio-source.ts",
     "verify:smartrecruiters": "tsx scripts/verify-smartrecruiters-source.ts",
     "audit:live-quality": "tsx scripts/audit-live-data-quality.ts",
+    "check": "node scripts/check.mjs",
+    "jobs": "node scripts/health/list-jobs.mjs",
     "quality": "pnpm run typecheck && pnpm run eval && pnpm run build",
     "quality:ci": "pnpm run lint && pnpm run typecheck && pnpm run eval && pnpm run build && pnpm run e2e",
     "test": "pnpm run eval",
-    "lint": "eslint . --ignore-pattern artifacts --ignore-pattern dist --ignore-pattern .next --ignore-pattern playwright-report --ignore-pattern test-results",
+    "lint": "eslint . --ignore-pattern artifacts --ignore-pattern .check --ignore-pattern dist --ignore-pattern .next --ignore-pattern playwright-report --ignore-pattern test-results",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
