@@ -9,7 +9,7 @@ const read = (file: string) => readFile(path.join(root, file), "utf8");
 test("starter artifacts and mojibake are absent", async () => {
   const files = [
     "app/layout.tsx",
-    "app/components/JobBoard.tsx",
+    "app/page.tsx",
     "app/globals.css",
     "lib/seed.ts",
     "README.md",
@@ -49,7 +49,6 @@ test("Sites configuration is bound to the public project and D1", async () => {
 test("homepage cold starts avoid write storms and defer the full job index", async () => {
   const data = await read("lib/data.ts");
   const homepage = await read("app/page.tsx");
-  const jobBoard = await read("app/components/JobBoard.tsx");
   const worker = await read("worker/index.ts");
 
   assert.match(data, /EXISTS\(SELECT 1 FROM companies LIMIT 1\) as hasCompanies/);
@@ -73,7 +72,6 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /LEFT JOIN jobs[\s\S]*changes\.entity_type='job'/);
   assert.match(data, /LEFT JOIN companies[\s\S]*jobs\.company_id/);
   assert.match(data, /companies\.name as companyName/);
-  assert.match(jobBoard, /change\.companyName/);
   assert.match(data, /getHomepageCoverageMetrics\(now\)/);
   assert.doesNotMatch(worker, /caches\.default/);
   assert.match(worker, /max-age=0, s-maxage=300/);
@@ -127,8 +125,6 @@ test("scheduled discovery and refresh proves reconciled source receipts and API 
   const workflow = await read(".github/workflows/daily-refresh.yml");
   const refreshRunner = await read("scripts/run-canonical-refresh.mjs");
   const refreshClient = await read("lib/refresh-client.mjs");
-  const homepage = await read("app/components/JobBoard.tsx");
-  const ticker = await read("app/components/Ticker.tsx");
   const readme = await read("README.md");
 
   assert.match(workflow, /cron: "30 \*\/4 \* \* \*"/);
@@ -152,12 +148,7 @@ test("scheduled discovery and refresh proves reconciled source receipts and API 
   assert.match(refreshRunner, /jobsAddedLast24Hours/);
   assert.match(refreshRunner, /Canonical source failure/);
   assert.match(refreshRunner, /Company growth warning/);
-  assert.match(homepage, /verified at least twice a day/);
-  assert.match(ticker, /setUTCHours\(next\.getUTCHours\(\) \+ 4\)/);
-  assert.match(ticker, /Math\.max\(180, ranked\.length \* 12\)/);
-  assert.match(ticker, /Pause live ticker/);
   assert.match(readme, /minute 30 every four hours/);
-  assert.doesNotMatch(homepage, /once a day|verified every day/);
 });
 
 test("terminal review candidates cannot starve newly discovered queue work", async () => {

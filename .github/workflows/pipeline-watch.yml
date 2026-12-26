@@ -2,6 +2,8 @@ name: Pipeline watch
 
 # Fails (red) when a scheduled job has not run, has not succeeded, or has
 # added nothing for too long. Free. Read the run summary for the table.
+# When red, it opens (or updates) the issue "OH SHI pipeline is red" and assigns
+# it to the owner; when green again, it closes that issue.
 on:
   schedule:
     - cron: "40 */6 * * *"
@@ -14,6 +16,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # The alarm: one issue "OH SHI pipeline is red", assigned to the owner (email + phone notice, $0).
+  issues: write
 
 jobs:
   watch:
@@ -27,5 +31,11 @@ jobs:
       - name: Check the live site and the scheduled jobs
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Reads the month's spend, so the alarm can name a reached money limit.
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
           WATCH_REPORT_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: node scripts/health/pipeline-watch.mjs

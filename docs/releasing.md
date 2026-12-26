@@ -1,6 +1,7 @@
 # Release guide
 
-This checklist is for maintainers preparing a tagged OH SHI release. Releases
+This checklist is for maintainers preparing a tagged OH SHI release. For a normal
+change, read "How a change gets live" in [`AGENTS.md`](../AGENTS.md). Releases
 use semantic versions such as `v0.1.0`; the package version omits the `v`.
 
 ## 1. Prepare
@@ -30,11 +31,12 @@ Also inspect the README links and image, the first viewport at desktop and
 
 ## 3. Deploy safely
 
-1. Preserve the existing Cloudflare Sites project and D1 binding named `DB`.
+1. Keep the existing Cloudflare Worker and its D1 binding named `DB`.
 2. Confirm the deployment secret `INGEST_TOKEN`, repository variable
    `OH_SHI_BASE_URL`, and GitHub Actions secret `OH_SHI_INGEST_TOKEN` exist.
 3. Review every migration since the last release. Migrations must be additive
-   and forward-only; never replace or recreate the production D1 database.
+   and forward-only; never replace or recreate the production D1 database. The
+   deploy workflow runs each new `drizzle/*.sql` file before the new code.
 4. Deploy the exact reviewed source revision.
 5. Check `/api/v1/coverage` and confirm existing company and job counts remain
    present. Confirm each discovery population reconciles

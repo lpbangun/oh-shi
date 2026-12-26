@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+/**
+ * Checks the live site after a deploy, one request at a time (parallel requests
+ * overload D1). Exits 1 on the first failed check, so the deploy job rolls back.
+ * Usage: node scripts/deploy/check-live.mjs <base url> <expected sha>
+ */
+const base = (process.argv[2] || "https://ohshi.lpbangun.workers.dev").replace(/\/+$/, "");
+const sha = process.argv[3] || process.env.EXPECTED_SHA || "";
+
+async function get(path, timeout = 60_000) {
+  const started = Date.now();
+  const response = await fetch(`${base}${path}`, { headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(timeout) });
+  return { response, ms: Date.now() - started };
+}
+
+/** The checks in order: each returns a short result line or throws. */
+export const CHECKS = [
+  ["deployed code", async () => {
+    // The new version can take a few seconds to reach every Cloudflare place.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const body = await (await get("/api/v1/coverage")).response.json();
+      if (!sha || body.deployed_sha === sha) return `${body.deployed_sha}, ${body.data.verifiedOpenJobs} open jobs`;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+    throw new Error(`coverage still shows another sha, not ${sha}`);
+  }],
+  ["selftest", async () => {
+    const body = await (await get("/api/v1/pipeline/selftest")).response.json();
+    if (!body.passed) throw new Error("selftest did not pass");
+    return "passed";
+  }],
+  ...["/", "/postings", "/companies", "/raises", "/connect", "/how-it-works", "/skill.md", "/llms.txt", "/logo/ramp.com"].map((path) => [`page ${path}`, async () => {
+    const { response, ms } = await get(path);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await response.arrayBuffer();
+    return `200 in ${ms} ms`;
+  }]),
+  ["agent check (MCP)", async () => {
+    const { execFileSync } = await import("node:child_process");
+    execFileSync("node", ["scripts/agent-check.mjs", base], { stdio: "inherit" });
+    return "passed";
+  }],
+  ["one job", async () => {
+    const jobs = await (await get("/api/v1/jobs?limit=1")).response.json();
+    const job = Array.isArray(jobs.data) ? jobs.data[0] : jobs.data?.jobs?.[0];
+    if (!job?.id) throw new Error("no job in /api/v1/jobs");
+    const one = await get(`/api/v1/jobs/${encodeURIComponent(job.id)}`);
+    if (!one.response.ok) throw new Error(`job ${job.id}: HTTP ${one.response.status}`);
+    return job.id;
+  }],
+  ...["software engineer", "product designer, remote US, over $150K", "first software job in Toronto, new CS graduate"].map((q) => [`search "${q}"`, async () => {
+    const { response, ms } = await get(`/api/v1/jobs?q=${encodeURIComponent(q)}&limit=20`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    const jobs = Array.isArray(body.data) ? body.data : body.data?.jobs || [];
+    if (!jobs.length) throw new Error("no jobs");
+    const find = await get(`/find?q=${encodeURIComponent(q)}`);
+    const text = await find.response.text();
+    if (!find.response.ok || text.length < 200) throw new Error(`/find: HTTP ${find.response.status}, ${text.length} characters`);
+    return `${jobs.length} jobs in ${ms} ms; /find ${text.length} characters`;
+  }]),
+];
+
+async function main() {
+  let failed = 0;
+  for (const [name, check] of CHECKS) {
+    try { console.log(`ok   ${name}: ${await check()}`); }
+    catch (error) { failed += 1; console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  if (failed) { console.error(`${failed} checks failed.`); process.exit(1); }
+  console.log("All checks passed.");
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) await main();

@@ -23,7 +23,7 @@
  * Env: TINYFISH_API_KEY, SEC_USER_AGENT, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE,
  *   LOOKUP_CONCURRENCY (6), LOOKUP_DEADLINE_MIN (40)
  *   --daily: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, RAISE_LOOKUP_WRITE, LOOKUP_LIMIT (400),
- *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (14000: search gets slow above about 20,000, and board imports add jobs too), RADAR_CACHE_DIR (.radar-cache)
+ *   LOOKUP_DAYS (100), LOOKUP_MAX_OPEN_JOBS (25000, the owner's limit of 26 Dec 2026; board imports add jobs too), RADAR_CACHE_DIR (.radar-cache)
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -216,7 +216,7 @@ async function loadDaily(state: LookupState) {
   }
   // A new company has no jobs until the next refresh reads its board: count what earlier runs sent.
   const waiting = Object.values(state).reduce((sum, mark) => sum + ((mark.outcome === "open_jobs" || mark.outcome === "activated") && mark.domain && !counted.has(registrableDomain(mark.domain)) ? mark.jobs || 0 : 0), 0);
-  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 14_000) - openJobs - waiting;
+  jobRoom = (Number(env.LOOKUP_MAX_OPEN_JOBS) || 25_000) - openJobs - waiting;
   console.log(`open jobs=${openJobs}, waiting for a refresh=${waiting}, room before the cap=${jobRoom}`);
   allRaises = raises;
   liveDomains = live;

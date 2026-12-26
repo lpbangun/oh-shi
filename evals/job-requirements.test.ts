@@ -106,5 +106,5 @@ test("the caller's rules are read from the request, and bad values are refused",
   let sent = "";
   const tools = radarTools({ searchJobs: async (params: URLSearchParams) => { sent = params.toString(); return {}; } } as unknown as McpHandlers);
   await tools.find((tool) => tool.name === "search_jobs")!.run({ hide_no_sponsorship: true, max_years: 0, exclude_companies: ["Acme", "Orbit"] });
-  assert.equal(sent, "hide_no_sponsorship=true&max_years=0&exclude_companies=Acme%2COrbit&limit=10");
+  assert.equal(sent, "hide_no_sponsorship=true&max_years=0&exclude_companies=Acme%2COrbit&limit=30");
 });

@@ -17,3 +17,54 @@ test("a scheduled job that never ran turns red after its limit", async () => {
   assert.equal(lateHours("2026-12-25T12:30:00Z", "2026-12-24T00:31:09Z", now), 0.5);
   assert.equal(lateHours(undefined, undefined, now), Infinity);
 });
+
+test("the deploy job runs each new SQL file once: schema first, then data fixes", async () => {
+  const { pendingFiles } = await import("../scripts/deploy/apply-sql.mjs");
+  const available = ["scripts/sql/once/2026-12-26-bevado.sql", "drizzle/0034_new.sql", "drizzle/0001_a.sql"];
+  assert.deepEqual(pendingFiles(available, ["drizzle/0001_a.sql"]), ["drizzle/0034_new.sql", "scripts/sql/once/2026-12-26-bevado.sql"]);
+  assert.deepEqual(pendingFiles(available, available), []);
+  const { notAdditive } = await import("../scripts/deploy/apply-sql.mjs");
+  assert.equal(notAdditive("CREATE TABLE a (id TEXT);\nALTER TABLE jobs ADD COLUMN b TEXT;"), false);
+  assert.equal(notAdditive("ALTER TABLE jobs DROP COLUMN b;"), true);
+  assert.equal(notAdditive("-- DROP TABLE x is not done here\nCREATE INDEX i ON jobs(id);"), false);
+});
+
+test("the alarm opens one issue, comments only on new problems, and closes when green", async () => {
+  const { issueAction } = await import("../scripts/health/pipeline-watch.mjs");
+  const issue = { number: 1 };
+  assert.equal(issueAction([], undefined, ""), "none");
+  assert.equal(issueAction(["Refresh late"], undefined, ""), "open");
+  assert.equal(issueAction(["Refresh late"], issue, "Refresh late"), "none");
+  assert.equal(issueAction(["Refresh late", "X posts late"], issue, "Refresh late"), "comment");
+  assert.equal(issueAction([], issue, "Refresh late"), "close");
+});
+
+test("radar jobs are watched one by one, not by any radar run", async () => {
+  const { WATCHED_WORKFLOWS, runsOfJob } = await import("../scripts/health/pipeline-watch.mjs");
+  const x = WATCHED_WORKFLOWS.find((workflow: { name: string }) => workflow.name === "X posts");
+  const runs = [
+    { display_title: "Radar 50 */3 * * 1-5", conclusion: "success" },
+    { display_title: "Radar 0 13 * * *", conclusion: "failure" },
+    { display_title: "Radar x", conclusion: "failure" },
+  ];
+  // 25 Dec 2026: news search every 3 h was green, so a dead X search looked fine.
+  assert.deepEqual(runsOfJob(x, runs).map((run: { conclusion: string }) => run.conclusion), ["failure", "failure"]);
+  assert.ok(WATCHED_WORKFLOWS.some((workflow: { file: string }) => workflow.file === "people-hiring.yml"));
+});
+
+test("the alarm names a reached money limit, with text that stays the same from run to run", async () => {
+  const { moneyProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  assert.deepEqual(moneyProblems({ llm: 2.9, treg: 1.2 }, {}), []);
+  assert.match(moneyProblems({ llm: 3.01, treg: 1.2 }, {})[0], /\$3 for AI.*LinkedIn post scans/);
+  assert.match(moneyProblems({ llm: 1, treg: 2 }, {})[0], /\$2 for paid data/);
+  assert.match(moneyProblems({ llm: 3.1, treg: 2 }, {})[0], /\$5 for all/);
+  assert.deepEqual(moneyProblems({ llm: 3.01, treg: 0 }, {}), moneyProblems({ llm: 3.2, treg: 0 }, {}));
+});
+
+test("other AI jobs leave money for the post scans, for each day left in the month", async () => {
+  const { llmConfigFromEnv } = await import("../lib/radar/llm");
+  const budget = (reserve: string, day: string) => llmConfigFromEnv({ LLM_API_KEY: "k", LLM_RESERVE_USD_PER_DAY: reserve }, new Date(`${day}T12:00:00Z`))!.monthlyBudgetUsd;
+  assert.equal(budget("", "2027-01-01"), 3, "the scans keep the full limit");
+  assert.ok(Math.abs(budget("0.07", "2027-01-01") - 0.83) < 1e-9);
+  assert.ok(Math.abs(budget("0.07", "2027-01-31") - 2.93) < 1e-9);
+});

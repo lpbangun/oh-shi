@@ -1,5 +1,8 @@
 # OH SHI architecture
 
+For a task-first guide ("I want to change X, where is it?"), read
+[`agent-map.md`](agent-map.md).
+
 This page is the backend-oriented companion to the root [README](../README.md).
 It describes the path from permitted evidence to a verified opening and the
 public interfaces that expose the result.
@@ -15,11 +18,11 @@ flowchart LR
   end
 
   subgraph Automation["GitHub Actions"]
-    DISCOVERY["Two-hour discovery and canonical refresh"]
+    DISCOVERY["Four-hour discovery and canonical refresh"]
     FUNDING["Daily funding discovery"]
   end
 
-  subgraph Runtime["Cloudflare Sites runtime"]
+  subgraph Runtime["Cloudflare Worker runtime"]
     WORKER["Cloudflare Worker"]
     ROUTES["Vinext app, pages, and API routes"]
     D1[("Cloudflare D1")]
@@ -85,9 +88,10 @@ flowchart TD
 | Signals | `hiring_signals`, `hiring_signal_promotions` | Off-board leads kept separate from verified openings |
 | Funding | Funding movement records in the migrations and data layer | Dated, idempotent funding announcements and score recomputation |
 
-The schema is evolved through additive Drizzle migrations in
-[`drizzle/`](../drizzle/). The runtime also applies safe idempotent table and
-column creation for an existing Sites D1 binding.
+The schema is evolved through additive SQL files in [`drizzle/`](../drizzle/).
+The deploy workflow runs each new file on the live database once, before the new
+code (see "Add a stored field" in [`agent-map.md`](agent-map.md)). The runtime also creates
+missing tables and columns when its readiness probe in `lib/data.ts` fails.
 
 ## Public read path
 
@@ -118,7 +122,7 @@ expired checkpoints return HTTP 410 and require a fresh initial query.
 
 | Concern | Primary files |
 | --- | --- |
-| Human UI | `app/page.tsx`, `app/components/JobBoard.tsx`, `app/components/RecordModal.tsx` |
+| Human UI | `app/page.tsx` and `app/home/` (home sections, also `/postings`), `app/companies/`, `app/company/`, `app/job/`, `app/raises/` |
 | Public API | `app/api/v1/**`, `app/exports/**`, `app/llms.txt/route.ts` |
 | Ingestion entry points | `app/api/internal/refresh/route.ts`, `app/api/internal/funding/refresh/route.ts`, `app/api/internal/discovery/**` |
 | Discovery and refresh | `lib/discovery.ts`, `lib/refresh.ts`, `lib/canonical-refresh-store.ts` |

@@ -1,13 +1,15 @@
 name: Deploy to Cloudflare (workers.dev)
 
-# Standalone deploy of the web app to a Cloudflare Worker on workers.dev,
-# separate from the ohshi.work Sites hosting. Needs repository secret
-# CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, D1: Edit, Account Settings: Read).
-# The D1 schema is created lazily by the app on first request.
-
-# Manual only: live deploys come from branch live/main through one owner-approved
-# step (see AGENTS.md), so a push to main must not deploy by itself.
+# Deploys the site when the owner merges a pull request into main, with no laptop:
+# new SQL files first (scripts/deploy/apply-sql.mjs), then the Worker, then the live
+# checks; when a check fails, it goes back to the version before.
+# Needs repository secrets CLOUDFLARE_API_TOKEN (account token: Workers Scripts Edit,
+# D1 Edit, nothing else) and CLOUDFLARE_ACCOUNT_ID. Merging into main is the owner's
+# approval of the code and of each SQL file that the pull request adds.
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md", "data/**", "evals/**", "e2e/**"]
   workflow_dispatch:
 
 permissions:
@@ -59,7 +61,27 @@ jobs:
       - name: Build
         env:
           DEPLOYED_SHA: ${{ github.sha }}
-        run: pnpm run build
+        run: |
+          pnpm run build
+          grep -q '"ai"' dist/server/wrangler.json || { echo "::error::The AI binding is missing from the build."; exit 1; }
+
+      - name: Note the live version (to go back to)
+        id: before
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          version=$(pnpm exec wrangler deployments status --name "$CLOUDFLARE_WORKER_NAME" --json \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=JSON.parse(s);console.log(d?.versions?.[0]?.version_id||"")})')
+          echo "Live version before this deploy: ${version:-none}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run new SQL files on the live database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE: ${{ env.CLOUDFLARE_D1_DATABASE_NAME }}
+        run: node scripts/deploy/apply-sql.mjs
 
       - name: Deploy worker
         env:
@@ -67,14 +89,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy
 
-      - name: Set ingest token on the worker
+      - name: Check the live site
+        id: check
+        run: node scripts/deploy/check-live.mjs https://ohshi.lpbangun.workers.dev "${{ github.sha }}"
+
+      - name: Go back to the version before
+        if: failure() && steps.before.outputs.version != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
         run: |
-          if [ -z "$OH_SHI_INGEST_TOKEN" ]; then
-            echo "::warning::OH_SHI_INGEST_TOKEN is not set; data jobs cannot write to this deploy."
-            exit 0
-          fi
-          printf '%s' "$OH_SHI_INGEST_TOKEN" | pnpm exec wrangler secret put INGEST_TOKEN --name "$CLOUDFLARE_WORKER_NAME"
+          pnpm exec wrangler rollback "${{ steps.before.outputs.version }}" --name "$CLOUDFLARE_WORKER_NAME" \
+            --message "Checks failed on ${{ github.sha }}" -y
+          echo "::error::Checks failed, so the site went back to version ${{ steps.before.outputs.version }}. New SQL files stay applied."
