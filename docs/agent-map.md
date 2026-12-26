@@ -53,7 +53,9 @@ One rule must work everywhere. Do all of these:
 1. `db/schema.ts`: the column.
 2. `drizzle/`: a new numbered SQL file, only additions. Open pull requests can already use the next number: look there first. Write it by hand; the journal in `drizzle/meta` is not used.
 3. `lib/data.ts`: the same column in the bootstrap (`jobProvenanceColumns` for jobs) **and** in the readiness probe. If the probe misses it, live pages fail with "no such column".
-4. In the pull request, write that the SQL file must run on the live database, once, before the deploy.
+4. Name the SQL file in the pull request: the owner's merge into `main` runs it on the live database (`scripts/deploy/apply-sql.mjs`), once, before the new code. It must work with the old code too: the script refuses to drop or rename.
+
+A one-time correction of live data goes in `scripts/sql/once/`; read the README there. It runs at the same merge, so treat it as a write to the live database.
 
 ### Add a test
 
@@ -61,15 +63,15 @@ Put `evals/<name>.test.ts` next to the others **and import it in `evals/run.ts`*
 
 ### Change a schedule
 
-The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` and its eval also name some slots. The news search and the raise lookup share one free search key, so do not start them together. A new schedule takes effect after the merge to `main`.
+The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` has its own list of daily slots, with an eval, and the watch has the longest gaps. Change them together. The news search and the raise lookup share one free search key, so do not start them together. A new schedule takes effect after the merge to `main`.
 
 ## Scheduled jobs
 
-`pnpm jobs` shows the state of each one. Cron times are in the workflow files. GitHub often starts them hours late.
+`pnpm jobs` shows the state of each one. Cron times are in the workflow files. GitHub often starts them hours late, so the refresh chain is the real clock: `scripts/health/start-missed-jobs.mjs` starts a daily job that is late, and tries a failed one again.
 
 | Workflow | What it does | Off switch (repository variable) |
 | --- | --- | --- |
-| `daily-refresh.yml` | Finds companies, checks the boards that are due, starts daily jobs that GitHub missed. It starts itself again every 4 hours | `OH_SHI_REFRESH_CHAIN=off` stops the chain |
+| `daily-refresh.yml` | Finds companies, checks the boards that are due, starts late or failed daily jobs. It starts itself again every 4 hours | `OH_SHI_REFRESH_CHAIN=off` stops the chain |
 | `radar.yml` | Raises, news, X posts, headcount, forecasts: many jobs in one workflow | `PAID_STEPS_OFF` stops paid steps |
 | `daily-funding-discovery.yml` | Raises from official pages | none |
 | `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
@@ -81,14 +83,16 @@ The cron text is in the workflow twice when one workflow runs several jobs: unde
 | `site-shots.yml` | Pictures of company websites | none |
 | `sources.yml` | Weekly test of the board finders | none |
 | `repost-check.yml` | Weekly check of jobs posted again | none |
-| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long | none |
+| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well | none |
 
 When something looks wrong:
 
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
-- The watch does not see every job, and it sees Radar as one job. `pnpm jobs` shows each one.
+- The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
+- Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
+- A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.
 - Repository variables cannot always be read from a container. If you cannot read a switch, say so.
 
 ## Traps
@@ -99,5 +103,5 @@ When something looks wrong:
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.
-- Scripts that ran once and are finished: `scripts/import-old-companies.ts`, `scripts/import-old-history.ts`, `scripts/import-old-links.ts`, `scripts/sql/`.
+- Scripts that ran once and are finished: `scripts/import-old-companies.ts`, `scripts/import-old-history.ts`, `scripts/import-old-links.ts`, and the files directly in `scripts/sql/` (not `scripts/sql/once/`).
 - In a cloud container, the browser tests use `/opt/pw-browsers/chromium` by themselves. Do not install another browser.

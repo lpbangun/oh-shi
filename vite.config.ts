@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
 import { sites } from "./build/sites-vite-plugin";
+import { WORKER_CRONS } from "./lib/worker-clock";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -35,6 +36,8 @@ const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   vars: localVars,
+  // The timer runs only on the standalone Worker.
+  ...(workerName ? { triggers: { crons: WORKER_CRONS } } : {}),
   // Search by meaning. Without it, the search uses words only.
   ...(process.env.CLOUDFLARE_AI === "1" ? { ai: { binding: "AI" } } : {}),
   d1_databases: d1

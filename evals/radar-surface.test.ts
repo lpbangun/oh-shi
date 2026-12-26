@@ -33,7 +33,7 @@ test("MCP server initializes, lists tools and clamps tool arguments", async () =
   assert.equal(call.result.isError, false);
   assert.deepEqual(calls.at(-1), ["listRaises", [365, 50]]);
   await handleMcpHttp(post({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_jobs", arguments: { q: "founding engineer", evil: "x" } } }), tools);
-  assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=10"]);
+  assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=30"]);
   const unknown = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "drop_tables" } }), tools));
   assert.equal(unknown.error.code, -32602);
   const bad = await handleMcpHttp(new Request("https://ohshi.work/api/mcp", { method: "POST", body: "{" }), tools);

@@ -19,13 +19,13 @@ A change is done when `pnpm check` passes. If a check cannot run, say so; do not
 
 ## How a change gets live
 
-1. Start from **`live/main`**, not `main`. The live site runs `live/main`; `main` is behind it.
+1. Start from **`live/main`**, not `main`. It holds the next release; `main` can be behind it.
 2. Open the pull request **into `live/main`** and stop there. CI runs on it.
-3. **Only the deploy owner merges to `live/main` and deploys**: one agent session that the project owner named. The project owner approves each deploy in writing. Tell the project owner that the branch is ready, with its commit id. If you are not the deploy owner, do not merge, run `wrangler deploy` or start `deploy-cloudflare.yml` (it has never worked).
-4. New `drizzle/*.sql` files run on the live database **before** the deploy. A deploy does not run them. Name them in the pull request.
-5. The change is live when `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is your commit or a later one. `ohshi.work` still shows the old site.
+3. One release session, named by the project owner, collects branches on `live/main` and keeps the pull request from `live/main` to `main` ready. If you are not that session, do not push to `live/main`.
+4. **Only the project owner merges into `main`. That merge is the deploy**: `deploy-cloudflare.yml` runs new SQL files on the live database, deploys the Worker, checks the live site, and goes back if a check fails. Do not merge into `main`, start that workflow or run `wrangler deploy` yourself.
+5. The change is live when that run is green and `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is the merge commit on `main`. `ohshi.work` still shows the old site.
 
-**Scheduled jobs are different.** GitHub runs them from `main`. A change to `.github/workflows/` or `scripts/` works only after `live/main` is also merged into `main`, which the project owner does. If the Worker and a script change together, say which one must go first.
+Scheduled jobs also run from `main`, so a change to `.github/workflows/` or `scripts/` starts to work at the same merge, a few minutes before the new Worker is live.
 
 ## Always
 

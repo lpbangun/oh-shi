@@ -16,7 +16,7 @@ test("search leads the home page; the people who said they are hiring and the ne
     headers: { Authorization: `Bearer ${token}` },
     data: { kind: "statements", records: [
       statement("900000000000000001", "e2e_posted", "Pia Posted"),
-      statement("900000000000000002", "e2e_unposted", "Uma Unposted", { boardStatus: "unposted", unpostedRoles: ["Product engineer"], postedAt: daysAgo(9) }),
+      statement("900000000000000002", "e2e_unposted", "Uma Unposted", { boardStatus: "unposted", unpostedRoles: ["Product engineer"], postedAt: daysAgo(9), place: "New York" }),
       statement("900000000000000003", "e2e_old", "Otto Old", { postedAt: daysAgo(20) }),
     ] },
   });
@@ -34,7 +34,21 @@ test("search leads the home page; the people who said they are hiring and the ne
   const cards = signals.locator(".sg-card");
   await expect(cards.first()).toContainText("Uma Unposted");
   await expect(cards.first()).toContainText("Not on the job board");
-  await expect(cards.first().getByRole("link", { name: "Hiring: Product engineer" })).toHaveAttribute("href", "https://x.com/e2e_unposted/status/900000000000000002");
+  await expect(cards.first()).toContainText("Hiring: Product engineer in New York");
+  await expect(cards.first().getByRole("link", { name: "Message Uma on X" })).toHaveAttribute("href", "https://x.com/e2e_unposted");
+
+  // X's script loads only after the visitor asks for the post, and a blocked script still leaves the link.
+  let asked = 0;
+  await page.route("https://platform.twitter.com/**", (route) => { asked += 1; return route.abort(); });
+  expect(await page.locator('script[src*="twitter"], iframe[src*="linkedin"]').count()).toBe(0);
+  await page.waitForLoadState("networkidle"); // before the script is ready, the link opens the post itself
+  await cards.first().getByRole("link", { name: "See the post by Uma Unposted" }).click();
+  const view = page.getByRole("dialog", { name: "The post by Uma Unposted" });
+  await expect(view.getByRole("status")).toContainText("did not load");
+  await expect(view.getByRole("link", { name: "Open the post on X" })).toHaveAttribute("href", "https://x.com/e2e_unposted/status/900000000000000002");
+  expect(asked).toBe(1);
+  await view.getByRole("button", { name: "Close" }).click();
+  await expect(view).toBeHidden();
   const pia = cards.filter({ hasText: "Pia Posted" });
   await expect(pia).toHaveCount(1);
   await expect(pia).not.toContainText("Not on the job board");

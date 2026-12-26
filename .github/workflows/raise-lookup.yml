@@ -1,7 +1,8 @@
 name: Raise lookup
 
-# Daily and free: for new Seed and Series A raises, finds the website with proof,
-# then the job board or careers page. It sends results to the site only when the
+# Daily and free: for every raise of the last 30 days, and then older ones, finds
+# the website with proof, then the job board or careers page, and saves the result
+# with its time (table raise_checks). It sends results to the site only when the
 # repository variable RAISE_LOOKUP_WRITE is "on"; without it, the run is a report.
 # The hour avoids the news search runs, which use the same free search key.
 on:
@@ -10,13 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: Raises to look up (1-250; about 16 seconds each)
+        description: Raises to look up (at most 400; a new raise takes about 18 seconds, a known website 2)
         required: false
-        default: "100"
+        default: "400"
         type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: raise-lookup-daily
@@ -36,13 +38,22 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Restore the list of raises already looked up
+      # The clock (start-missed-jobs.mjs) starts this job soon after its slot, and
+      # GitHub's own late schedule can still fire hours later: one run a slot.
+      - name: Skip when this slot already ran
+        id: guard
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/health/start-missed-jobs.mjs --guard raise-lookup.yml | tee guard.txt && tail -1 guard.txt >> "$GITHUB_OUTPUT"
+      - name: Restore the results from before the table raise_checks
         uses: actions/cache/restore@v4
         with:
           path: .radar-cache/raise-lookup.json
           key: raise-lookup-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: raise-lookup-
       - name: Look up new raises
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
@@ -50,15 +61,9 @@ jobs:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           HEADLESS_CHANNEL: chrome
           RAISE_LOOKUP_WRITE: ${{ vars.RAISE_LOOKUP_WRITE }}
-          LOOKUP_LIMIT: ${{ inputs.limit || '100' }}
+          LOOKUP_LIMIT: ${{ inputs.limit || '400' }}
           LOOKUP_DEADLINE_MIN: "75"
         run: pnpm exec tsx scripts/radar/raise-lookup.ts --daily
-      - name: Save the list of raises already looked up
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: .radar-cache/raise-lookup.json
-          key: raise-lookup-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
