@@ -26,6 +26,15 @@ export function pendingFiles(available, applied) {
   return [...schema, ...fixes].filter((file) => !done.has(file));
 }
 
+/**
+ * A schema file must only add (tables, columns, indexes; dropping an index is fine): then the code before it
+ * still works, and a rollback of the code after a failed check is safe.
+ */
+export function notAdditive(sql) {
+  const code = sql.replace(/--.*$/gm, "");
+  return /\b(DROP\s+(TABLE|COLUMN|VIEW|TRIGGER)|RENAME\s+(TO|COLUMN))\b/i.test(code);
+}
+
 function d1(args) {
   return execFileSync("pnpm", ["exec", "wrangler", "d1", "execute", database, "--remote", "--json", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 }
@@ -50,6 +59,9 @@ async function main() {
   ];
   const pending = pendingFiles(available, applied);
   if (!pending.length) { console.log("No new SQL file."); return; }
+  // Check every file before the first one runs.
+  const risky = pending.filter((file) => file.startsWith("drizzle/") && notAdditive(readFileSync(file, "utf8")));
+  if (risky.length) throw new Error(`Not additive (drop or rename), so a rollback would break: ${risky.join(", ")}. Deploy this one by hand.`);
   for (const file of pending) {
     console.log(`${dry ? "Would run" : "Running"} ${file}.`);
     if (dry) continue;

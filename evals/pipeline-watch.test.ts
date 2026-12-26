@@ -23,4 +23,8 @@ test("the deploy job runs each new SQL file once: schema first, then data fixes"
   const available = ["scripts/sql/once/2026-12-26-bevado.sql", "drizzle/0034_new.sql", "drizzle/0001_a.sql"];
   assert.deepEqual(pendingFiles(available, ["drizzle/0001_a.sql"]), ["drizzle/0034_new.sql", "scripts/sql/once/2026-12-26-bevado.sql"]);
   assert.deepEqual(pendingFiles(available, available), []);
+  const { notAdditive } = await import("../scripts/deploy/apply-sql.mjs");
+  assert.equal(notAdditive("CREATE TABLE a (id TEXT);\nALTER TABLE jobs ADD COLUMN b TEXT;"), false);
+  assert.equal(notAdditive("ALTER TABLE jobs DROP COLUMN b;"), true);
+  assert.equal(notAdditive("-- DROP TABLE x is not done here\nCREATE INDEX i ON jobs(id);"), false);
 });
