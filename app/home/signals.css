@@ -34,6 +34,9 @@
 .sg-co > span:not(.a-logo) { overflow: hidden; text-overflow: ellipsis; }
 .sn .a-logo { flex: none; border-color: transparent; color: #141313; }
 .sg-tag { flex: none; margin-left: auto; padding: 2px 7px; background: #ffb64e; color: #141313; font-size: 13px; font-weight: 600; }
+.sg-quiet { background: #45403d; color: #fff; }
+a.sg-quiet { position: relative; z-index: 1; text-decoration: underline; text-underline-offset: 3px; }
+a.sg-quiet:hover { background: #fff; color: #141313; }
 .sg-role { display: -webkit-box; overflow: hidden; padding-bottom: .1em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 7px 0 clamp(8px, 1.2svh, 12px); font-family: var(--font-display); font-weight: 500; font-size: clamp(18px, 1.45vw, 23px); line-height: 1.12; letter-spacing: -0.025em; }
 .sg-see { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .sg-see::after { content: ""; position: absolute; inset: 0; }

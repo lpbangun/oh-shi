@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { getPeopleHiring, type PeopleHiring } from "@/lib/home/people-hiring";
 import { getShots } from "@/lib/home/load-shots";
 import { getRaisesBand } from "@/lib/home/raises-band";
-import { contactLink, deckOrder, signalCompanies, type SignalCompany } from "@/lib/home/signal-cards";
+import { boardTag, contactLink, deckOrder, signalCompanies, type SignalCompany } from "@/lib/home/signal-cards";
 import { SignalsDeck, type DeckItem } from "./SignalsDeck";
 import "./signals.css";
 
@@ -32,7 +32,7 @@ export const loadSignals = async () => {
 const card = (item: SignalCompany): DeckItem => {
   const [person] = item.people;
   return {
-    key: item.key, company: item.company, domain: item.domain, shot: item.shot, tag: !item.unposted ? "" : item.hidden < item.roles.length ? `${item.hidden} of ${item.roles.length} not on the job board` : "Not on the job board", says: statement(item.roles, person.place),
+    key: item.key, company: item.company, domain: item.domain, shot: item.shot, unposted: item.unposted, tag: boardTag(item), listed: item.listed, says: statement(item.roles, person.place),
     person: person.name, title: person.title, handle: person.handle, date: person.date, iso: person.iso, post: person.url,
     network: person.network, contact: contactLink(person),
   };
@@ -44,7 +44,7 @@ export async function SignalsSection() {
   const items = deckOrder(unposted, others).map(card);
   if (!items.length) return null;
   const networks = [...new Set(items.map((item) => item.network))].sort().reverse().join(" and ");
-  const hidden = items.filter((item) => item.tag).length;
+  const hidden = items.filter((item) => item.unposted).length;
   return (
     <section className="sn" id="signals" data-screen="Early signals" aria-label="Early signals">
       <SignalsDeck items={items} removeUrl={REMOVE_URL}

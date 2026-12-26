@@ -7,7 +7,7 @@ import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement, worthShowing } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
@@ -62,11 +62,12 @@ test("labels drop companies, other countries and unsure answers", async () => {
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
   const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
-  const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
+  const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, poster: "founder", quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");
 
-  assert.deepEqual(await reason({}), { publish: true, reason: "ok" });
+  assert.deepEqual(await reason({}), { publish: true, reason: "ok", poster: "founder" });
+  assert.equal((await reason({ poster: "boss" }))!.poster, "other");
   assert.equal((await reason({ own_company: false }))!.publish, false);
   assert.equal((await reason({ open_now: "true" }))!.publish, false, "only a clear yes counts");
   assert.equal((await reason({ company_type: "agency" }))!.reason, "company is agency");
@@ -76,6 +77,16 @@ test("the check before publishing needs a named company, a yes on each point and
   const none = await check(null);
   assert.deepEqual([none.checks.size, none.failed], [0, ["1"]], "no answer: nothing is published and the post is read again");
   assert.ok(companyIsNamed("North Wind, Inc.", post()) && !companyIsNamed("X", post()));
+});
+
+test("a role that is not listed always counts; a listed or unchecked one needs a founder or the manager, and a named role", () => {
+  const unposted = statement({ boardStatus: "unposted", roles: ["Head of Design"], unpostedRoles: ["Head of Design"] });
+  assert.ok(worthShowing(unposted, "other"));
+  for (const boardStatus of ["posted", "unknown"] as const) {
+    const named = statement({ boardStatus, roles: ["Head of Design"] });
+    assert.deepEqual((["founder", "manager", "recruiter", "other"] as const).map((poster) => worthShowing(named, poster)), [true, true, false, false]);
+    assert.ok(!worthShowing(statement({ boardStatus, roles: [] }), "founder"));
+  }
 });
 
 test("a role is matched to board titles by its words", () => {

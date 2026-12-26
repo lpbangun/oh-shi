@@ -16,7 +16,7 @@ import { guessedBoardIsCompany } from "../radar/company-site";
 import { candidateDomains, domainsFromEvidence, NOT_COMPANY_HOST, PROFILE_HOST, scoreHomepage, RESOLVER_USER_AGENT } from "../radar/domain-resolve";
 import { homepageProfile } from "../radar/funding-stage";
 import { completeJson, type LlmDeps } from "../radar/llm";
-import { compareWithBoard, mentionedHandles } from "./scan";
+import { compareWithBoard, mentionedHandles, roleOnBoard } from "./scan";
 import type { BoardStatus, HiringStatement } from "./store";
 
 /** `text` holds the links to follow. `post` is the full post, only for the AI and for email addresses. */
@@ -184,9 +184,11 @@ export async function checkBoard(statement: HiringStatement, evidence: Evidence,
       if (read) return read;
     }
     const status = compared.status === "unposted" && partial ? "unknown" : compared.status;
+    // The card of a listed role links to its posting. A match that only the AI saw links to the whole board.
+    const posting = status === "posted" ? jobs.find((job) => statement.roles.some((role) => roleOnBoard(role, [job.title]))) : undefined;
     return {
       ...result, boardStatus: status, unpostedRoles: status === "unposted" ? compared.unposted : [],
-      boardUrl: board.careersUrl, boardRoleCount: jobs.length, boardCheckedAt: deps.now.toISOString(),
+      boardUrl: posting?.canonicalUrl || board.careersUrl, boardRoleCount: jobs.length, boardCheckedAt: deps.now.toISOString(),
     };
   } catch { return result; }
 }

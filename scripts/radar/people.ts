@@ -27,7 +27,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
-import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, openXQueries, poolQueries, toStatement } from "../../lib/people/scan";
+import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, openXQueries, poolQueries, toStatement, worthShowing } from "../../lib/people/scan";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -223,8 +223,10 @@ async function scan() {
     }
     // Post ids and reasons only: names and words of a post stay out of the public log.
     if (dryRun) for (const post of maybe) console.log(`[dry-run] ${network} ${post.id} ${!labels.has(post.id) ? (retry.has(post.id) ? "no answer" : "not hiring") : checks.get(post.id)?.reason || "no answer"}`);
-    if (dryRun) for (const item of found) console.log(`[dry-run] ${network} ${item.id} board: ${item.boardStatus}, ${item.companyDomain || "no site"}, ${item.boardRoleCount ?? "no"} roles read`);
-    const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
+    const posterOf = (item: HiringStatement) => checks.get(item.id)!.poster;
+    const worth = found.filter((item) => worthShowing(item, posterOf(item)));
+    if (dryRun) for (const item of found) console.log(`[dry-run] ${network} ${item.id} ${worth.includes(item) ? "shown" : "left out"}: ${posterOf(item)}, ${item.roles.length} roles named, board: ${item.boardStatus}, ${item.companyDomain || "no site"}, ${item.boardRoleCount ?? "no"} roles read`);
+    const valid = worth.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
     const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
     await store("statements", valid, !publish);
     // A founder who hired once on X hires there again: the next scans follow this person.
@@ -236,7 +238,7 @@ async function scan() {
     if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
       ...result.report, new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
-      board_read: valid.filter((item) => item.boardCheckedAt).length, unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
+      left_out: found.length - worth.length, not_listed: valid.filter((item) => item.boardStatus === "unposted").length, also_listed: valid.filter((item) => item.boardStatus === "posted").length, not_checked: valid.filter((item) => item.boardStatus === "unknown").length,
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();

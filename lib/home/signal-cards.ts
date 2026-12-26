@@ -8,6 +8,8 @@ export type SignalCompany = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean;
   /** All roles that the posts name; the ones that no job board shows come first. */
   roles: string[]; hidden: number;
+  /** The posting of a listed role, or the board that shows it. Null when we could not check, or when no post names a role. */
+  listed: string | null;
   people: Array<{ id: string; name: string; title: string; url: string; date: string; iso: string; contact: ContactAsk | null; handle: string; place: string | null; network: "X" | "LinkedIn" }>;
 };
 
@@ -19,6 +21,12 @@ export function contactLink(person: SignalCompany["people"][number]) {
   // On LinkedIn, a request to connect with a short note is the usual first step.
   if (person.network === "LinkedIn") return { text: `Connect with ${first}`, where: " on LinkedIn", href: `https://www.linkedin.com/${person.handle}` };
   return person.contact === "dm" ? { text: `Message ${first}`, where: " on X", href: `https://x.com/${person.handle}` } : { text: `Reply to ${first}`, where: " on X", href: person.url };
+}
+
+/** What a card says about the job board. "Not checked" is never shown as "not listed". */
+export function boardTag(item: Pick<SignalCompany, "unposted" | "hidden" | "roles" | "listed">) {
+  if (item.unposted) return item.hidden < item.roles.length ? `${item.hidden} of ${item.roles.length} not on the job board` : "Not on the job board";
+  return item.listed ? "Also listed" : "Not checked";
 }
 
 /** The order of the deck: roles that no job board shows, then named roles, then general statements. A picture helps inside each part. */
@@ -36,6 +44,7 @@ export function signalCompanies(rows: HiringStatement[], unposted: boolean, shot
     return {
     key: group[0].id, company: group[0].companyName, domain: group[0].companyDomain || "", shot: shotUrl(shots, group[0].companyDomain), unposted,
     roles: [...new Set([...hidden, ...group.flatMap((row) => row.roles)])].map(roleName), hidden: hidden.length,
+    listed: unposted ? null : group.find((row) => row.boardStatus === "posted" && row.boardUrl && row.roles.length)?.boardUrl ?? null,
     people: group.map((row) => ({
       id: row.id, name: row.personName, title: row.personTitle || "", url: row.url, date: dayMonth(row.postedAt), iso: row.postedAt, contact: row.contact,
       handle: row.personHandle, place: row.place ?? null, network: row.url.includes("linkedin.com") ? "LinkedIn" as const : "X" as const,

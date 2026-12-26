@@ -7,7 +7,7 @@ import { PostView } from "./PostView";
 import { SitePicture } from "./SitePicture";
 
 export type DeckItem = {
-  key: string; company: string; domain: string; shot: string | null; /** Says how many of the roles no job board shows. */ tag: string; says: string;
+  key: string; company: string; domain: string; shot: string | null; unposted: boolean; /** What we know about the job board, and the posting of a listed role. */ tag: string; listed: string | null; says: string;
   person: string; title: string; handle: string; date: string; iso: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
@@ -34,7 +34,9 @@ function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void
         <SitePicture src={item.shot} name={item.company} domain={item.domain} />
       </div>
       <div className="sg-body">
-        <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.tag ? <b className="sg-tag" data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b> : null}</p>
+        <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.listed
+          ? <a className="sg-tag sg-quiet" data-short={item.tag} href={item.listed} target="_blank" rel="noreferrer" aria-label={`Also listed: see the posting of ${item.company}`}>{item.tag}</a>
+          : <b className={item.unposted ? "sg-tag" : "sg-tag sg-quiet"} data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b>}</p>
         <p className="sg-role">{item.says}</p>
         <div className="sg-foot">
           <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> <span className="sg-on">on {item.network}</span> <a className="sg-see" href={item.post} target="_blank" rel="noreferrer" aria-label={`See the post by ${item.person}`} onClick={here(() => onSee(item))}>See the post</a></p>
@@ -104,7 +106,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
   return (
     <div className="sg" ref={box}>
       <header className="a-wrap sg-head">
-        <h2 className="a-h2">Early signals <Hint label="What is an early signal?">A founder or an employee wrote in public that they are hiring. Some of these roles are not on the job board of the company, and the card says so. You can write to the person before you apply. Most posts do not state the pay.</Hint></h2>
+        <h2 className="a-h2">Early signals <Hint label="What is an early signal?">A founder or an employee wrote in public that they are hiring. Each card says if the role is not on the job board of the company, is also listed there, or was not checked. You can write to the person before you apply. Most posts do not state the pay.</Hint></h2>
         <p>{summary}</p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
@@ -127,7 +129,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
             {items.map((item) => (
               <li key={item.key}>
                 <HeroLogo domain={item.domain} name={item.company} size={34} />
-                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.tag ? `, ${item.tag.toLowerCase()}` : ""}</span></p>
+                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{`, ${item.unposted ? item.tag.toLowerCase() : item.listed ? "also listed" : "job board not checked"}`}</span></p>
                 <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
               </li>
             ))}
