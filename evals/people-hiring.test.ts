@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
 import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
-import { checkBoard } from "../lib/people/board";
+import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
 import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
@@ -129,6 +129,32 @@ test("a site found by name alone needs the AI to confirm it, and an email addres
   assert.equal(confirmed.companyDomain, "northwind.com");
   assert.equal(confirmed.boardStatus, "unposted");
   assert.equal((await check(null, "Head of Design wanted. ann@northwind.com")).companyDomain, "northwind.com");
+});
+
+test("a careers page denies a role only when it lists all of its openings", async () => {
+  const page = (reply: object, roles = ["Head of Design"], text = "Open roles: Backend Engineer") => compareWithPage(roles, text, llm(reply));
+  assert.deepEqual(await page({ lists: true, complete: true, roles: { "Head of Design": false } }), { status: "unposted", unposted: ["Head of Design"] });
+  assert.equal(await page({ lists: true, complete: false, roles: { "Head of Design": false } }), null, "a page with a 'view all' button");
+  assert.equal(await page({ lists: false, complete: true, roles: { "Head of Design": false } }), null, "a culture page is no job board");
+  assert.equal(await page({ lists: true, complete: true, roles: { "Head of Design": false } }, ["Head of Design"], "x".repeat(20_000)), null, "a page that was cut");
+  assert.deepEqual(await page({ lists: true, complete: false, roles: { "Head of Design": true } }), { status: "posted", unposted: [] });
+  assert.equal(await page({ lists: true, complete: true, roles: {} }, []), null, "a general statement is never unposted");
+});
+
+test("a free web search finds a site with another address, and the browser reads its careers page", async () => {
+  const site = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    return url.hostname === "nw-freight.com" && url.pathname === "/" ? new Response(`<html><head><title>Northwind | Freight software</title></head></html>`, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const reply = { domain: "nw-freight.com", lists: true, complete: true, roles: { "Head of Design": false } };
+  const checked = await checkBoard(statement(), { bio: "CEO", text: "", post: "We build freight software and hire a Head of Design" }, {
+    fetcher: site, llm: llm(reply), now, search: async () => [{ url: "https://www.linkedin.com/company/northwind" }, { url: "https://nw-freight.com/" }],
+    readCareers: async (url) => ({ url: `${url}careers`, text: "Open roles: Backend Engineer" }),
+  });
+  assert.equal(checked.companyDomain, "nw-freight.com");
+  assert.equal(checked.boardStatus, "unposted");
+  assert.equal(checked.boardUrl, "https://nw-freight.com/careers");
+  assert.equal(typeof validateStatement(checked), "object");
 });
 
 test("statements are validated", () => {
@@ -274,7 +300,7 @@ test("LinkedIn posts: full text, profile handle and links; no company pages or g
   assert.equal(parseLinkedInSearch(linkedInPayload({ authorUrl: "https://www.linkedin.com/company/northwind" })).length, 0);
   assert.equal(parseLinkedInSearch(linkedInPayload({ url: "https://www.linkedin.com/feed/update/urn:li:groupPost:8178837-7539330013909716992" })).length, 0);
   assert.equal(parseLinkedInSearch(null).length, 0);
-  assert.ok(LINKEDIN_QUERIES.length <= 40 && new Set(LINKEDIN_QUERIES).size === LINKEDIN_QUERIES.length);
+  assert.ok(LINKEDIN_QUERIES.length <= 50 && new Set(LINKEDIN_QUERIES).size === LINKEDIN_QUERIES.length);
 });
 
 test("LinkedIn free rules drop recruiters, job seekers and other countries", () => {

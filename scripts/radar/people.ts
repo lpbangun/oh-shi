@@ -2,7 +2,7 @@
  * Scan for people who said they are hiring, on X and LinkedIn, every day.
  *
  * Usage: tsx scripts/radar/people.ts <command> [--dry-run]
- *   scan [--network=all] [--days=2] [--max-calls=120]   read posts, then check job boards
+ *   scan [--network=all] [--days=7] [--max-calls=40]   read posts, then check job boards
  *                                       network: x | linkedin | all
  *   import-pool <file.csv>              columns: handle, name, bio
  *   import-statements <file.json>       reviewed statements (HiringStatement[])
@@ -12,7 +12,7 @@
  *   delete <handle>                     delete a person and their statements for good, and refuse them later
  *
  * No person reads the posts. checkBeforePublish (lib/people/scan.ts) decides, and
- * what passes goes on the site at once. "review" and "decide" stay for statements
+ * what passes goes on the site when PEOPLE_PUBLISH names its network. "review" and "decide" stay for statements
  * that an import held back.
  * For a person on LinkedIn, <handle> is "in/name".
  *
@@ -29,12 +29,16 @@ import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
 import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
+import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
+import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
+import { parseTinyfishSearch } from "../../lib/radar/news-search";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
 import { openRunLedger } from "./ledger";
+import { readCareers } from "./read-careers";
 
 const env = process.env;
 const args = process.argv.slice(2);
@@ -46,7 +50,9 @@ const now = new Date();
 const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
 type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
 /** A network with no new statement for this long is broken, even when every search works. */
-const SILENT_DAYS = 3;
+const SILENT_DAYS: Record<Network, number> = { linkedin: 3, x: 5 };
+/** The pool is read in parts, one a day: the free searches that this saves find more on LinkedIn. */
+const X_PARTS = 3;
 const FREE_SEARCH = "treg.x.search.posts:free";
 
 function required(name: string) {
@@ -116,6 +122,16 @@ const listOf = (value: string | undefined) => NETWORKS.filter((network) => (valu
 const networksToRead = (value: string | undefined): Network[] => (!value || value === "all" ? NETWORKS : listOf(value));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Free web search (TinyFish, 30 a minute) for the website of a company. No key means no search. */
+async function searchWeb(query: string) {
+  if (!env.TINYFISH_API_KEY) return [];
+  await sleep(2_100);
+  const url = new URL("https://api.search.tinyfish.ai");
+  url.search = new URLSearchParams({ query, language: "en", location: "US" }).toString();
+  const response = await fetch(url, { headers: { "X-API-Key": env.TINYFISH_API_KEY, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  return response.ok ? parseTinyfishSearch(await response.json(), new Date()) : [];
+}
+
 type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number };
 
 /** Runs free searches one by one. It waits for the next hour of free calls, and stops when the day's are used up. */
@@ -163,7 +179,9 @@ async function scan() {
   const llm: LlmDeps = { config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`) };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
   const treg = { config: tregConfig, ledger };
-  const fetcher = pacedFetcher(fetch, { timeoutMs: 15_000 });
+  const reader = withoutNotReadHosts();
+  const fetcher = pacedFetcher(reader, { timeoutMs: 15_000 });
+  const browser = new RobotsGuardedDriver(new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined, args: NOT_READ_CHROME_ARGS }), { fetcher: reader });
   const companies = await companiesByName().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return new Map<string, string[]>(); });
   const read: string[] = [];
   const report: Record<string, unknown> = {};
@@ -171,13 +189,13 @@ async function scan() {
   for (const network of networks) {
     let result: { posts: XPost[]; report: Record<string, unknown> };
     if (network === "x") {
-      // Two days of overlap give each post a second chance, because one search misses about 1 post in 8.
-      const since = new Date(now.getTime() - (flag("days") || 2) * 86_400_000).toISOString().slice(0, 10);
-      // The raise job shares the 200 free searches a day. Start at a new place each day, so a short run does not always skip the same people.
+      // A week back, so that a missed turn or a week with no scan loses no post. Posts that we already read cost nothing.
+      const days = flag("days") || 7;
+      const since = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
       const handles = [...people.keys()].filter((handle) => !handle.startsWith("in/"));
       const all = poolQueries(handles, since);
-      const start = all.length ? (Math.floor(now.getTime() / 86_400_000) * 37) % all.length : 0;
-      const queries = [...all.slice(start), ...all.slice(0, start)].slice(0, flag("max-calls") || 120).map((q) => ({ q }));
+      const part = Math.floor(now.getTime() / 86_400_000) % X_PARTS;
+      const queries = all.filter((_, index) => index % X_PARTS === part).slice(0, flag("max-calls") || 40).map((q) => ({ q }));
       result = await searchAll({ endpoint: FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20 }, treg);
       result.posts = result.posts.filter((post) => people.has(post.authorHandle.toLowerCase()))
         .map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())!.bio }));
@@ -197,7 +215,7 @@ async function scan() {
     for (const post of labelled.filter((item) => checks.get(item.id)?.publish)) {
       const statement = toStatement(post, labels.get(post.id)!, people.get(post.authorHandle.toLowerCase()));
       const text = network === "x" ? post.text : post.links.join(" ");
-      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, { fetcher, llm, now, companies });
+      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, { fetcher, llm, now, companies, search: searchWeb, readCareers: (url) => readCareers(url, browser) });
       found.push(network === "x" ? checked : limitUnposted(checked, post as LinkedInPost));
     }
     // Post ids and reasons only: names and words of a post stay out of the public log.
@@ -215,8 +233,8 @@ async function scan() {
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
-    if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS * 86_400_000) {
-      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS} days ago.`);
+    if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS[network] * 86_400_000) {
+      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago.`);
       process.exitCode = 1;
     }
   }
@@ -230,6 +248,7 @@ async function scan() {
   }
   await store("statements", again.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string"));
 
+  await Promise.race([browser.close?.(), sleep(10_000)]);
   const spend = summarizeSpend(ledger.entries);
   // Paid use counts against the monthly caps in a dry run too.
   await ledger.save();
@@ -268,4 +287,4 @@ async function main() {
   throw new Error("Usage: people.ts scan | import-pool <csv> | import-statements <json> | review <json> | decide <json> | hide <handle> | delete <handle>");
 }
 
-main().catch((error) => { console.error(error); process.exit(1); });
+main().then(() => process.exit(), (error) => { console.error(error); process.exit(1); });

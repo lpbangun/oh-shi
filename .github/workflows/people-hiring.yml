@@ -1,18 +1,18 @@
 name: People hiring
 
 # Finds people who said they are hiring, on X and LinkedIn, every day. Searches
-# use only Treg's free calls: 24 for LinkedIn and about 75 for X, from one pool
+# use only Treg's free calls: 49 for LinkedIn and about 25 for X, from one pool
 # of 200 a day that all free Treg tools share. DeepSeek reads the posts, a second reading checks them, and what
 # passes goes on the site with no person in between, if PEOPLE_PUBLISH names the network. The repository variable
 # PEOPLE_SCAN ("on") is the switch.
 on:
   schedule:
-    - cron: "20 16 * * *"   # after the radar jobs, DeepSeek's off-peak hours
+    - cron: "10 0 * * *"   # the free searches of the day start at 00:00 UTC, so the scan gets them first
   workflow_dispatch:
     inputs:
       days:
-        description: "How many days back to read"
-        default: "2"
+        description: "X: how many days back to read (empty: since the newest post)"
+        default: ""
       network:
         description: "x, linkedin or all"
         default: "all"
@@ -86,15 +86,17 @@ jobs:
           # the check has passed its test on real posts. Then this default becomes "x,linkedin".
           PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH || 'none' }}
           EVENT: ${{ github.event_name }}
-          DAYS: ${{ inputs.days || '2' }}
+          DAYS: ${{ inputs.days }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          HEADLESS_CHANNEL: chrome
           DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}
           NETWORK: ${{ inputs.network || 'all' }}
         run: |
-          [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "bad days"; exit 1; }
+          [[ "$DAYS" =~ ^[0-9]*$ ]] || { echo "bad days"; exit 1; }
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=24"; fi
+          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=4"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()

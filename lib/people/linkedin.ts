@@ -16,6 +16,12 @@ export const LINKEDIN_QUERIES = [
   "hiring founding GTM", "I'm hiring a founding account executive", "hiring recruiter for our team startup first recruiter", "I'm the founder and we're hiring our first",
   "hiring first marketing hire", "hiring GTM engineer our team startup", "hiring operations generalist startup", "I'm hiring my team startup", "hiring Toronto startup founder join our team",
   "raised seed we're hiring", "I'm hiring product designer startup", "I'm hiring product manager startup", "I'm hiring Vancouver startup", "I'm hiring Austin startup", "I'm hiring Boston startup",
+  // Roles that are often not on a job board yet: the writer asks people to come to them.
+  "I'm hiring DM me founder", "hiring not posted yet DM me", "haven't posted this role yet", "before we post the job description hiring", "know anyone hiring our first engineer",
+  "looking for a founding engineer DM me", "who should I talk to hiring first", "hiring chief of staff founder DM", "I'm looking for my first hire", "our first sales hire DM me",
+  "looking for a founding designer", "hiring founding product designer", "first operations hire startup", "looking for a head of growth startup", "hiring head of marketing our startup DM me",
+  "building the founding team join us", "hiring forward deployed engineer our team", "hiring founding AI engineer", "hiring machine learning engineer our startup DM", "hiring backend engineer our startup DM me",
+  "I'm hiring Seattle startup", "I'm hiring Los Angeles startup", "I'm hiring Chicago startup", "I'm hiring Montreal startup", "I'm hiring remote startup founder",
 ];
 
 export type LinkedInPost = XPost & {
