@@ -183,6 +183,7 @@ async function scan() {
   const fetcher = pacedFetcher(reader, { timeoutMs: 15_000 });
   const browser = new RobotsGuardedDriver(new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined, args: NOT_READ_CHROME_ARGS }), { fetcher: reader });
   const companies = await companiesByName().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return new Map<string, string[]>(); });
+  const boardDeps = { fetcher, llm, now, companies, search: searchWeb, readCareers: (url: string) => readCareers(url, browser) };
   const read: string[] = [];
   const report: Record<string, unknown> = {};
 
@@ -215,7 +216,7 @@ async function scan() {
     for (const post of labelled.filter((item) => checks.get(item.id)?.publish)) {
       const statement = toStatement(post, labels.get(post.id)!, people.get(post.authorHandle.toLowerCase()));
       const text = network === "x" ? post.text : post.links.join(" ");
-      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, { fetcher, llm, now, companies, search: searchWeb, readCareers: (url) => readCareers(url, browser) });
+      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, boardDeps);
       found.push(network === "x" ? checked : limitUnposted(checked, post as LinkedInPost));
     }
     // Post ids and reasons only: names and words of a post stay out of the public log.
@@ -242,7 +243,8 @@ async function scan() {
   // Earlier statements again: a role can reach the board days after the post.
   const again: HiringStatement[] = [];
   for (const statement of stored.filter((item) => item.boardStatus !== "posted")) {
-    const checked = await checkBoard(statement, { bio: people.get(statement.personHandle)?.bio || "", text: "" }, { fetcher, llm, now });
+    const checked = await checkBoard(statement, { bio: people.get(statement.personHandle)?.bio || "", text: "" }, boardDeps);
+    if (dryRun) console.log(`[dry-run] again ${statement.id} board: ${statement.boardStatus} -> ${checked.boardStatus}, ${checked.companyDomain || "no site"}, ${checked.boardUrl || "no board"}`);
     // The links of the LinkedIn post are not stored, so a later check can only find the role, not deny it.
     again.push(statement.personHandle.startsWith("in/") ? limitUnposted(checked, null) : checked);
   }
