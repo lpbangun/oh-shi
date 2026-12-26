@@ -9,7 +9,7 @@ import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, post
 import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJsonReply } from "../lib/radar/llm";
 import { memorySpendLedger, totalCapFromEnv } from "../lib/radar/spend";
 import { openRunLedger } from "../scripts/radar/ledger";
-import { TregBudgetExceeded, tregCall, tregConfigFromEnv } from "../lib/radar/treg";
+import { TregBudgetExceeded, tregCall, tregConfigFromEnv, freeCallsAgainAt, TregCallError, waitForFreeCalls } from "../lib/radar/treg";
 import { buildTimingModel, expectedTracker, ghostTracker } from "../lib/radar/trackers";
 import { RADAR_SCHEMA_STATEMENTS } from "../lib/radar/schema-sql";
 import { listRecentRaises, monthSpend, persistRaises, persistTrackers, readTracker, recordSpend, listTrackers } from "../lib/radar/store";
@@ -189,6 +189,22 @@ test("Treg client sends ceilings, records cost and refuses past the monthly cap"
   assert.equal(freeSeen!.get("x-treg-meta"), null);
   assert.equal(freeSeen!.get("x-treg-route-max-cost"), null);
   assert.equal(freeSeen!.get("x-treg-token"), "tok");
+});
+
+test("the hourly limit of free calls gives a time to wait for", async () => {
+  const now = new Date("2026-12-26T23:47:00Z");
+  const answer = (time: string) => `{"message":"Your team has used its free calls for this hour. More at ${time} UTC (13m from now); do not retry"}`;
+  assert.equal(freeCallsAgainAt(answer("23:59"), now)?.toISOString(), "2026-12-26T23:59:00.000Z");
+  const next = freeCallsAgainAt(answer("00:00"), now)!;
+  assert.equal(next.toISOString(), "2026-12-27T00:00:00.000Z");
+  assert.equal(freeCallsAgainAt("used its free calls for today"), null);
+  const waits: number[] = [];
+  const sleep = async (ms: number) => { waits.push(ms); };
+  const error = new TregCallError(429, "sponsored_refused", true, next);
+  assert.equal(await waitForFreeCalls(error, next.getTime() + 60_000, sleep, now.getTime()), true);
+  assert.deepEqual(waits, [13 * 60_000 + 20_000]);
+  assert.equal(await waitForFreeCalls(error, next.getTime(), sleep, now.getTime()), false, "never past the deadline");
+  assert.equal(await waitForFreeCalls(new TregCallError(429, "x", true), Infinity, sleep), false);
 });
 
 test("Paid calls stop at the shared cap, at the step cap and at an off switch", async () => {

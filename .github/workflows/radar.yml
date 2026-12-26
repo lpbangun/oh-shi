@@ -39,14 +39,15 @@ permissions:
   actions: read
 
 concurrency:
-  group: radar
+  # The X job can wait hours for free searches, so it must not hold back the others.
+  group: radar${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && '-x' || '' }}
   cancel-in-progress: false
 
 jobs:
   run:
     runs-on: ubuntu-latest
     # The backfill reads ~90 days of Form D filings and news; everything else is short.
-    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || 45 }}
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 240 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -62,8 +63,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .radar-cache
-          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: radar-llm-
+          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-
       - name: Pick job
         id: pick
         env:
@@ -145,4 +146,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .radar-cache
-          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
+          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}

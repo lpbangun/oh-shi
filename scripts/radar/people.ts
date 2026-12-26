@@ -32,7 +32,7 @@ import { validateStatement, type HiringStatement, type PoolPerson } from "../../
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
-import { tregCall, tregConfigFromEnv, TregCallError } from "../../lib/radar/treg";
+import { tregCall, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
 import { openRunLedger } from "./ledger";
 
@@ -96,7 +96,10 @@ function parseCsv(source: string) {
 }
 
 type Network = "x" | "linkedin";
-const NETWORKS: Network[] = ["x", "linkedin"];
+/** LinkedIn first: it needs fewer searches and finds more posts. */
+const NETWORKS: Network[] = ["linkedin", "x"];
+/** 99 searches need three or four hours of free calls. The job stops at 330 minutes. */
+const SEARCH_DEADLINE = now.getTime() + 285 * 60_000;
 const listOf = (value: string | undefined) => NETWORKS.filter((network) => (value || "").toLowerCase().split(/[\s,]+/).includes(network));
 
 const networksToRead = (value: string | undefined): Network[] => (!value || value === "all" ? NETWORKS : listOf(value));
@@ -104,11 +107,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number };
 
-/** Runs free searches one by one. It stops when the daily allowance is used up. */
+/** Runs free searches one by one. It waits for the next hour of free calls, and stops when the day's are used up. */
 async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
   const posts = new Map<string, P>();
   let calls = 0, full = 0, failures = 0, stopped: string | null = null;
-  for (const query of plan.queries) {
+  for (let index = 0; index < plan.queries.length; index += 1) {
+    const query = plan.queries[index];
     try {
       calls += 1;
       const { data } = await tregCall(plan.endpoint, { method: "POST", body: query }, deps);
@@ -117,6 +121,7 @@ async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<
       for (const post of found) posts.set(post.id, post);
       failures = 0;
     } catch (error) {
+      if (await waitForFreeCalls(error, SEARCH_DEADLINE, sleep)) { calls -= 1; index -= 1; continue; }
       failures += 1;
       console.warn(`search failed: ${(error as Error).message}`);
       if (error instanceof TregCallError && error.tregRefusal && [402, 429].includes(error.status)) { stopped = "free allowance used up"; break; }

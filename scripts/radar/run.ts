@@ -30,7 +30,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
-import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
+import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps, waitForFreeCalls } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
 import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
@@ -633,7 +633,8 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   const posts = new Map<string, XPost>();
   let calls = 0;
   let failures = 0;
-  // Treg's free daily X searches first (200 a day, shared with the account). When
+  // Treg's free searches first. The 200 a day are one pool for all free Treg tools, and
+  // the people scan needs about 99 of them later in the day, so this job takes 90 at most. When
   // they are used up or refused, getxapi ($0.00033) with spacing and backoff:
   // every Dec 14-19 run died on HTTP 429 from firing queries back to back.
   let useFree = true;
@@ -643,6 +644,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
     calls += 1;
     let done = false;
     for (let attempt = 0; attempt < 3 && !done; attempt += 1) {
+      if (xCalls.free >= 90) useFree = false;
       const endpoint = useFree ? "treg.x.search.posts:free" : "getxapi.x.search.posts";
       try {
         const request = useFree ? { method: "GET" as const, query: { q: query } } : { method: "GET" as const, query: { q: query, product: "Latest" } };
@@ -654,6 +656,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
       } catch (error) {
         if (refused(error)) { calls -= 1; failures = 5; break; } // a cap or switch, not an empty source
         const message = (error as Error).message;
+        if (useFree && await waitForFreeCalls(error, now.getTime() + 180 * 60_000, sleep)) { attempt -= 1; continue; }
         if (useFree) {
           console.warn(`x free search refused (${message}); switching to getxapi`);
           useFree = false;

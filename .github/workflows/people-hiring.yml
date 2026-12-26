@@ -1,8 +1,8 @@
 name: People hiring
 
 # Finds people who said they are hiring, on X and LinkedIn, every day. Searches
-# use only Treg's free daily allowances (about 75 of 200 for X, 24 of 200 for
-# LinkedIn). DeepSeek reads the posts, a second reading checks them, and what
+# use only Treg's free calls: 24 for LinkedIn and about 75 for X, from one pool
+# of 200 a day that all free Treg tools share. DeepSeek reads the posts, a second reading checks them, and what
 # passes goes on the site with no person in between. The repository variable
 # PEOPLE_SCAN ("on") is the switch.
 on:
@@ -30,15 +30,17 @@ permissions:
   actions: read
 
 concurrency:
-  group: people-hiring
-  cancel-in-progress: false
+  # A pull request's test must not hold back the daily scan.
+  group: people-hiring-${{ github.event_name == 'pull_request' && github.ref || 'daily' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scan:
     # A fork has no secrets, so its pull request skips the job.
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'schedule' && vars.PEOPLE_SCAN == 'on')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Free searches have an hourly limit, so a full scan waits for three or four hours of them.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -78,6 +80,7 @@ jobs:
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
+          EVENT: ${{ github.event_name }}
           DAYS: ${{ inputs.days || '2' }}
           DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}
           NETWORK: ${{ inputs.network || 'all' }}
@@ -86,6 +89,7 @@ jobs:
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
+          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=24"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()

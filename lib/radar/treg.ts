@@ -93,9 +93,31 @@ export class TregBudgetExceeded extends Error {
 }
 
 export class TregCallError extends Error {
-  constructor(public status: number, public code: string, public tregRefusal: boolean) {
+  constructor(public status: number, public code: string, public tregRefusal: boolean, public retryAt: Date | null = null) {
     super(`treg_call_failed:${code}`);
   }
+}
+
+/**
+ * Free calls also have a limit each hour, shared by the whole team (about 32 on
+ * 26 Dec 2026). Treg then answers "used its free calls for this hour. More at
+ * 08:00 UTC". This gives that time, or null when the answer names none.
+ */
+export function freeCallsAgainAt(answer: string, now = new Date()) {
+  const match = answer.match(/free calls for this hour\. More at (\d{2}):(\d{2}) UTC/);
+  if (!match) return null;
+  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), Number(match[1]), Number(match[2])));
+  return at.getTime() < now.getTime() - 60_000 ? new Date(at.getTime() + 86_400_000) : at;
+}
+
+/** Waits for the next hour of free calls when it comes before the deadline. False = do not wait. */
+export async function waitForFreeCalls(error: unknown, deadline: number, sleep: (ms: number) => Promise<unknown>, now = Date.now()) {
+  const at = error instanceof TregCallError ? error.retryAt?.getTime() : undefined;
+  // 20 seconds more, because the two clocks differ.
+  if (!at || at + 20_000 > deadline) return false;
+  console.log(`Free calls of this hour are used. Waiting until ${new Date(at).toISOString().slice(11, 16)} UTC.`);
+  await sleep(Math.max(0, at - now) + 20_000);
+  return true;
 }
 
 export type TregDeps = {
@@ -168,7 +190,7 @@ export async function tregCall<T = unknown>(
     let detail = "";
     try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 300); } catch { /* no body */ }
     if (detail) console.warn(`Treg ${endpointId} refused (${response.status} ${code}): ${detail}`);
-    throw new TregCallError(response.status, code, refusal);
+    throw new TregCallError(response.status, code, refusal, freeCallsAgainAt(detail));
   }
   return { data: await response.json() as T, costUsd, callId };
 }
