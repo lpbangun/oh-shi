@@ -19,7 +19,7 @@ not fit: compare each one with every wish of the person, drop the misfits and sh
 posted_within_days=0 for any age, and offset=30 for the next ones. q takes a plain sentence ("sales
 jobs in New York over $120K") or job titles separated by "or", with a place. understood_as shows how
 q was read. When no_match is present no job fits: say so to the person first; the jobs are then only
-the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds the full posting text.
+the closest ones, each with why_not_a_full_match. Do not send a resume or personal details. Without format=short each job holds all its facts. The posting text is only on the employer's page (url).
 OH SHI does not know the person. It gives facts and links; it does not apply or contact people. Match jobs to them with what you know: search once per
 target role (or ask one question if you know nothing about them), and send their visa, citizenship, experience and
 excluded-company rules as filters (see "Visa, citizenship and experience" below).
@@ -207,10 +207,9 @@ parserVersion, snapshotRunId, firstSeenAt, lastSeenAt, sourceUpdatedAt, and
 lastVerifiedAt. linkedInPresenceState is confirmed, not_observed, or unknown;
 not_observed is not a claim that a role is absent from LinkedIn and must be
 interpreted only with its evidence URL and check timestamp.
-Job records retain summary as a short preview. description contains the normalized
-canonical posting body when stored; descriptionAvailable reports whether it is
-present, descriptionUrl is the canonical fallback, and summaryTruncated prevents
-consumers from treating the preview as complete scoring evidence.
+OH SHI gives facts about a job, not the employer's text. summary is written by OH SHI
+from those facts, and skills lists tools and skills that the posting names. description
+is always null and descriptionAvailable is false; read the full posting at descriptionUrl.
 Hiring signal is a directional momentum score, not a probability.
 Evidence confidence measures source completeness and verification freshness.
 Off-board hiring signals are a separate, expiring evidence class. They are not
