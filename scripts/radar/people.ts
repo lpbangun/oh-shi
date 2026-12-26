@@ -172,6 +172,8 @@ async function scan() {
   const { pool, statements, held } = await api<Stored>("/api/internal/people");
   const stored = [...statements, ...held];
   for (const statement of stored) known.add(statement.id);
+  // A hidden post with no poster was read before the contact rule. It is read again, so that only the rule can bring it out.
+  for (const statement of held) if (!statement.poster) known.delete(statement.id);
   const people = new Map(pool.map((person) => [person.handle.toLowerCase(), person]));
 
   // Opens with this month's spend. If that is unknown, the ledger stops all paid calls.
@@ -243,7 +245,7 @@ async function scan() {
     const newPeople = network === "x" ? labelled.filter((post) => passed.has(post.id) && !people.has(post.authorHandle.toLowerCase())) : [];
     await store("pool", newPeople.map((post) => ({ handle: post.authorHandle, name: post.authorName, bio: post.authorBio })));
     // Posts that passed the check while publishing was off come out now.
-    const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.id);
+    const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin") && (item.poster || passed.has(item.id))).map((item) => item.id);
     if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
       ...result.report, new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
