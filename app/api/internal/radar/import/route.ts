@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { expirePosts } from "@/lib/people/store";
 import { ingestDenied } from "@/lib/radar/auth";
 import { IMPORT_BATCH_LIMIT, IMPORT_KINDS, validateRaise, type ImportKind } from "@/lib/radar/import";
 import {
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     stored = await persistCompanyFunding(db, parsed as CompanyFundingRecord[]);
   } else if (kind === "x_posts") {
     stored = await persistXPosts(db, records as Parameters<typeof persistXPosts>[1]);
+    await expirePosts(db);
   } else if (kind === "linkedin") {
     stored = await persistLinkedInPostings(db, records as Parameters<typeof persistLinkedInPostings>[1]);
   } else if (kind === "headcount") {

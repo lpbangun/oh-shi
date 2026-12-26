@@ -1,10 +1,13 @@
 /** D1 persistence for the pool of people we read and their hiring statements. */
+import { ensureRadarSchema } from "../radar/store";
 import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
 
 export type PoolPerson = { handle: string; name: string; bio: string };
 export type BoardStatus = "posted" | "unposted" | "unknown";
 export type ContactAsk = "dm" | "email" | "form" | "comment";
 export const EXCERPT_MAX = 280;
+/** Public posts are shown for 14 days. After that we keep the company, roles and date, but not the person. */
+export const POST_DAYS = 14;
 export type HiringStatement = {
   /** The post id. */
   id: string;
@@ -104,13 +107,13 @@ async function inBatches(db: D1Database, statements: D1PreparedStatement[]) {
 const handleKey = (handle: string) => handle.replace(/^@/, "").toLowerCase();
 
 /** SHA-256 of the handle: enough to refuse a deleted person later without keeping who it was in plain text. */
-async function handleHash(handle: string) {
+export async function handleHash(handle: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handleKey(handle)));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Part of each insert, so a delete that lands during an import still wins. */
-const NOT_REMOVED = "WHERE NOT EXISTS (SELECT 1 FROM people_removed WHERE handle_hash = ?)";
+export const NOT_REMOVED = "WHERE NOT EXISTS (SELECT 1 FROM people_removed WHERE handle_hash = ?)";
 
 export async function persistPool(db: D1Database, people: PoolPerson[], now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
@@ -180,15 +183,38 @@ export async function hidePerson(db: D1Database, handle: string, now = new Date(
  */
 export async function deletePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
+  await ensureRadarSchema(db);
   const key = handleKey(handle);
-  const [, , statements, pool] = await db.batch([
+  const [, , statements, pool, , signals] = await db.batch([
     db.prepare("INSERT INTO people_removed (handle_hash, removed_at) VALUES (?, ?) ON CONFLICT(handle_hash) DO NOTHING").bind(await handleHash(key), now),
     db.prepare("DELETE FROM hiring_review WHERE statement_id IN (SELECT id FROM hiring_statements WHERE person_handle=?)").bind(key),
     db.prepare("DELETE FROM hiring_statements WHERE person_handle=?").bind(key),
     db.prepare("DELETE FROM people_pool WHERE handle=?").bind(key),
     db.prepare("DELETE FROM hiring_post_text WHERE person_handle=?").bind(key),
+    db.prepare("DELETE FROM x_posts WHERE LOWER(author_handle)=?").bind(key),
   ]);
-  return { statements: statements.meta.changes, pool: pool.meta.changes };
+  return { statements: statements.meta.changes, pool: pool.meta.changes, signals: signals.meta.changes };
+}
+
+/**
+ * Take the person out of every post older than POST_DAYS: no name, handle, title, words, link or post id.
+ * The company, the roles and the date stay, so our own history of who was hiring stays too.
+ */
+export async function expirePosts(db: D1Database, now = new Date()) {
+  await ensurePeopleSchema(db);
+  await ensureRadarSchema(db);
+  const before = new Date(now.getTime() - POST_DAYS * 86_400_000).toISOString();
+  const old = "SELECT id FROM hiring_statements WHERE posted_at < ?";
+  const newId = "'old-' || LOWER(HEX(RANDOMBLOB(12)))";
+  await db.batch([
+    db.prepare(`DELETE FROM hiring_post_text WHERE statement_id IN (${old})`).bind(before),
+    db.prepare(`DELETE FROM hiring_review WHERE statement_id IN (${old})`).bind(before),
+    db.prepare(`UPDATE hiring_statements SET id=${newId}, url='', person_name='', person_handle='', person_title=NULL, contact=NULL
+      WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
+    db.prepare("DELETE FROM x_posts WHERE posted_at < ? AND kind='other'").bind(before),
+    db.prepare(`UPDATE x_posts SET id=${newId}, url='', author_handle='', text='', job_links_json='[]'
+      WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
+  ]);
 }
 
 export async function readPool(db: D1Database): Promise<PoolPerson[]> {
