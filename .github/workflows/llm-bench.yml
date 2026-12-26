@@ -38,7 +38,7 @@ jobs:
           PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LIST_ONLY: "1"
+          LIST_ONLY: ""
         run: pnpm exec tsx scripts/decision-test/run.ts
       - uses: actions/upload-artifact@v4
         if: always()
