@@ -74,3 +74,4 @@ import "./posting-kind.test";
 import "./pipeline-watch.test";
 import "./start-missed-jobs.test";
 import "./cost-rule.test";
+import "./posting-start.test";

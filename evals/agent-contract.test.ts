@@ -315,12 +315,12 @@ test("an agent that opens only links it has seen gets from skill.md to a job", (
   assert.ok(links(skill).length > READY_SEARCHES.flatMap(({ searches }) => searches).length);
 
   const job = { id: "a b", title: "Account Executive", company: "Acme", stage: null, latest_raise: null, location: "Boston", arrangement: "Hybrid", pay: "$90K", posted_days_ago: 3,
-    visa_sponsorship: "not stated", citizenship_rule: "not stated", min_years_experience: "not stated", url: "https://jobs.example.com/1", why_not_a_full_match: "in Boston, not in New York",
+    visa_sponsorship: "not stated", citizenship_rule: "not stated", min_years_experience: "not stated", url: "https://jobs.example.com/1", employment_type: "Contract", posting_starts: "Acme sells maps.", why_not_a_full_match: "in Boston, not in New York",
     company_past_h1b: "4 approved, latest in fiscal 2026 (Acme Inc)" };
   const answer = { total: 0, no_match: "No match in New York.", understood_as: "account executive · in New York", next_offset: 10, jobs: [job] } as unknown as Parameters<typeof findPage>[2];
   const page = findPage(origin, new URLSearchParams("q=account executive&offset=10"), answer);
   assert.match(page, /No match in New York\.\nSearch read as: account executive · in New York\./);
-  assert.match(page, /11\. Account Executive at Acme\n {3}Place: Boston \(Hybrid\)\n {3}Facts: pay \$90K; posted 3 days ago\n {3}Not a full match: in Boston, not in New York/);
+  assert.match(page, /11\. Account Executive at Acme\n {3}Place: Boston \(Hybrid\)\n {3}Facts: pay \$90K; type of contract: Contract; posted 3 days ago\n {3}The posting starts: “Acme sells maps\.”\n {3}Not a full match: in Boston, not in New York/);
   assert.match(page, /https:\/\/jobs\.example\.com\/1[\s\S]*\/job\/a%20b/);
   assert.ok(links(page).includes(`${origin}/find?q=account+executive&location=New+York`), "a new place starts at the first job again");
   const sponsor = findPage(origin, new URLSearchParams("q=account executive&hide_no_sponsorship=true"), answer);
