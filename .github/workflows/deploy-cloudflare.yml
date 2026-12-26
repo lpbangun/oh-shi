@@ -87,7 +87,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy
+          # The search check (lib/search-check.ts) pays from the shared limits, so the Worker needs the same settings as the jobs.
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+        run: |
+          node scripts/deploy/worker-settings.mjs "$RUNNER_TEMP/worker-settings.json"
+          pnpm exec wrangler deploy --secrets-file "$RUNNER_TEMP/worker-settings.json"
 
       - name: Check the live site
         id: check

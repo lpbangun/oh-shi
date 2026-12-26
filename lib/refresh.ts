@@ -6,7 +6,7 @@ import {
 import { ensureDatabase } from "./data";
 import { GROWTH_WINDOW_DAYS, computeEvidenceConfidence, computeHiringScore } from "./hiring-score";
 import { groupSourcesByCompany } from "./ingestion-core";
-import { normalizeSector } from "./types";
+import { choiceFor, sectorOrChoice } from "./company-fields";
 import { checkScheduledSource, selectDueSources } from "./refresh-schedule-store";
 import {
   CANARY_BOARDS,
@@ -103,7 +103,7 @@ async function rescoreCompanies(
     });
     await database.prepare(`UPDATE companies SET sector=?, open_job_count=?,
       last_verified_at=?, hiring_score=?, evidence_confidence=? WHERE id=?`)
-      .bind(normalizeSector(company.industry, company), openJobCount, lastVerifiedAt,
+      .bind(sectorOrChoice(company.industry, company, await choiceFor(database, company.id)), openJobCount, lastVerifiedAt,
         hiringScore, evidenceConfidence, company.id).run();
   }
   return profiles.results.length;

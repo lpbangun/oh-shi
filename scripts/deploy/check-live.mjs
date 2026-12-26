@@ -59,6 +59,17 @@ export const CHECKS = [
     if (!find.response.ok || text.length < 200) throw new Error(`/find: HTTP ${find.response.status}, ${text.length} characters`);
     return `${jobs.length} jobs in ${ms} ms; /find ${text.length} characters`;
   }]),
+  ["search check", async () => {
+    // The paid check can be off or at its limit; then the list stays as it is, and that is no reason to roll back.
+    const q = "software engineer at a healthcare startup";
+    const list = await (await get(`/api/v1/dashboard/postings?q=${encodeURIComponent(q)}&limit=10&sort=best`)).response.json();
+    const response = await fetch(`${base}/api/v1/dashboard/postings/check`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, ids: list.data.map((job) => job.id) }), signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { checked, misfits } = await response.json();
+    return checked ? `${misfits.length} of ${list.data.length} jobs hidden` : "not checked: no key, switched off, or a limit is reached";
+  }],
 ];
 
 async function main() {
