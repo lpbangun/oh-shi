@@ -5,7 +5,7 @@ const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">
 export function decodeEntities(value: string) {
   return value
     .replace(/&(?:amp|lt|gt|quot|apos|nbsp|rsquo|#39|#8217);/g, (entity) => ENTITIES[entity] ?? entity)
-    .replace(/&#(\d{2,5});/g, (_, code) => String.fromCodePoint(Math.min(Number(code), 0x10ffff)));
+    .replace(/&#(?:(\d{2,5})|x([0-9a-f]{2,5}));/gi, (_, code, hex) => String.fromCodePoint(Math.min(code ? Number(code) : parseInt(hex, 16), 0x10ffff)));
 }
 
 export function htmlToText(html: string) {

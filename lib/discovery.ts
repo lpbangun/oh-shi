@@ -308,6 +308,10 @@ export async function activateDiscoveredCandidate(
     ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, 0, 'Automatically detected and canonically verified')`)
       .bind(canonicalSourceId, companyId, detection.provider, detection.boardId,
         detection.careersUrl, options.sourceEnabled === false ? 0 : 1, now),
+    // The company's own board takes the place of a Y Combinator page as the careers link.
+    env.DB.prepare(`UPDATE companies SET careers_url=? WHERE id=? AND ?<>'yc'
+      AND careers_url LIKE 'https://www.ycombinator.com/%'`)
+      .bind(detection.careersUrl, companyId, detection.provider),
     env.DB.prepare(`INSERT OR IGNORE INTO company_investors (
       company_id, investor_source_id, first_discovered_at, evidence_url
     ) SELECT ?, investor_source_id, first_discovered_at, evidence_url

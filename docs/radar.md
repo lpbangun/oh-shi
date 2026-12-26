@@ -109,6 +109,8 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 
 **The saved check.** The table `raise_checks` (`drizzle/0034_raise_checks.sql`, `lib/radar/raise-checks.ts`) holds one row a raise: the result, the time and the number of tries. The first write makes the table. `/api/v1/raises` gives it as `check: { checked_at, outcome }`. For a company on the site, `check` is the last read of its job board. `check: null` means "not checked yet"; `no_open_jobs` means that we read the careers page and it lists no job. The other results are in `CHECK_OUTCOMES`. The run prints how many raises of the last 30 days have a check from the last 24 hours. Below 80% it is red. Deploy the Worker before the runner code reaches `main`: the runner reads this table through the Worker.
 
+**Companies that have only a Y Combinator page.** The second job of `raise-lookup.yml` (`--companies`) looks for the own board or careers page of each company on the site whose only source is its Y Combinator page, 150 a day, each one every 14 days. The result is in `raise_checks` with the key `company:<domain>`. `lib/not-read-hosts.ts` stops every request of the lookup to Y Combinator: plain requests, redirects and the browser.
+
 `raise-lookup-measure.yml` runs the same code on saved samples (`data/raise-lookup/`, set names in `set.txt`; `none` reads nothing) and prints each result with its proof. It writes nothing. Search has a limit of 500 an hour, shared with news search: run one lookup at a time.
 
 ## Trackers

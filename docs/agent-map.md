@@ -75,7 +75,7 @@ The cron text is in the workflow twice when one workflow runs several jobs: unde
 | `radar.yml` | Raises, news, X posts, headcount, forecasts: many jobs in one workflow | `PAID_STEPS_OFF` stops paid steps |
 | `daily-funding-discovery.yml` | Raises from official pages | none |
 | `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
-| `raise-lookup.yml` | From a raise to the website and the job board | writes only with `RAISE_LOOKUP_WRITE=on` |
+| `raise-lookup.yml` | From a raise to the website and the job board; then the own boards of companies that have only a Y Combinator page | writes only with `RAISE_LOOKUP_WRITE=on` |
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | Our list of public job boards, on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list | runs only with `BOARD_IMPORT_DAILY=on` |
