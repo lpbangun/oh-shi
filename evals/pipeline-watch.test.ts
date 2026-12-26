@@ -40,3 +40,20 @@ test("radar jobs are watched one by one, not by any radar run", async () => {
   assert.deepEqual(runsOfJob(x, runs).map((run: { conclusion: string }) => run.conclusion), ["failure", "failure"]);
   assert.ok(WATCHED_WORKFLOWS.some((workflow: { file: string }) => workflow.file === "people-hiring.yml"));
 });
+
+test("the alarm names a reached money limit, with text that stays the same from run to run", async () => {
+  const { moneyProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  assert.deepEqual(moneyProblems({ llm: 2.9, treg: 1.2 }, {}), []);
+  assert.match(moneyProblems({ llm: 3.01, treg: 1.2 }, {})[0], /\$3 for AI.*LinkedIn post scans/);
+  assert.match(moneyProblems({ llm: 1, treg: 2 }, {})[0], /\$2 for paid data/);
+  assert.match(moneyProblems({ llm: 3.1, treg: 2 }, {})[0], /\$5 for all/);
+  assert.deepEqual(moneyProblems({ llm: 3.01, treg: 0 }, {}), moneyProblems({ llm: 3.2, treg: 0 }, {}));
+});
+
+test("other AI jobs leave money for the post scans, for each day left in the month", async () => {
+  const { llmConfigFromEnv } = await import("../lib/radar/llm");
+  const budget = (reserve: string, day: string) => llmConfigFromEnv({ LLM_API_KEY: "k", LLM_RESERVE_USD_PER_DAY: reserve }, new Date(`${day}T12:00:00Z`))!.monthlyBudgetUsd;
+  assert.equal(budget("", "2027-01-01"), 3, "the scans keep the full limit");
+  assert.ok(Math.abs(budget("0.07", "2027-01-01") - 0.83) < 1e-9);
+  assert.ok(Math.abs(budget("0.07", "2027-01-31") - 2.93) < 1e-9);
+});

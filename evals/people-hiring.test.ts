@@ -4,13 +4,15 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
 import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
+import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
-import { deletePerson, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
+import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
+import { persistXPosts, recentXSignals } from "../lib/radar/store";
 import type { XPost } from "../lib/radar/x-signals";
 import { tregCall, tregConfigFromEnv } from "../lib/radar/treg";
 
@@ -59,7 +61,7 @@ test("labels drop companies, other countries and unsure answers", async () => {
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
-  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
+  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
   const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");
@@ -124,6 +126,18 @@ test("names lose emoji and slogans", () => {
   assert.equal(cleanName("Niko McCarty."), "Niko McCarty");
 });
 
+test("the place of a role must stand in the post", () => {
+  assert.equal(placeInPost("New York", "Head of Design in new york. DM me"), "New York");
+  assert.equal(placeInPost("Boston", "Head of Design in New York"), null);
+  assert.equal(placeInPost("null", "null"), null);
+});
+
+test("a LinkedIn post opens in LinkedIn's own frame", () => {
+  assert.equal(linkedInEmbed("https://www.linkedin.com/posts/ann-lee_hiring-activity-7541211460715257857-c_ui"), "https://www.linkedin.com/embed/feed/update/urn:li:activity:7541211460715257857");
+  assert.equal(linkedInEmbed("https://www.linkedin.com/feed/update/urn:li:share:7541211460715257857"), "https://www.linkedin.com/embed/feed/update/urn:li:share:7541211460715257857");
+  assert.equal(linkedInEmbed("https://x.com/ann/status/1"), null);
+});
+
 test("one row per person and company: unposted, then a named role, then the newest", () => {
   const rows = [
     statement({ id: "10001", roles: [], postedAt: "2026-12-21T00:00:00.000Z" }),
@@ -154,12 +168,12 @@ test("new jobs: one group per company, offices merged, and the shortest window w
 });
 
 test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {
-  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0032_hiring_post_text", "0031_hiring_review"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
+  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0032_hiring_post_text", "0031_hiring_review", "0035_hiring_post_place"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
   for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
   try {
     const db = await mf.getD1Database("DB") as unknown as D1Database;
-    const unposted = statement({ boardStatus: "unposted", unpostedRoles: ["Head of Design"], boardRoleCount: 7, excerpt: "We look for a Head of Design." });
+    const unposted = statement({ boardStatus: "unposted", unpostedRoles: ["Head of Design"], boardRoleCount: 7, place: "New York" });
     await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }, { handle: "Bo", name: "Bo", bio: "" }]);
     await persistStatements(db, [unposted, statement({ id: "10002", postedAt: "2026-12-08T11:59:00.000Z" })]);
     const read = async () => readStatements(db, 14, now);
@@ -167,7 +181,7 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
 
     await persistStatements(db, [statement()]);
     assert.equal((await read())[0].boardStatus, "unposted", "an unreadable board changes nothing");
-    assert.equal((await read())[0].excerpt, unposted.excerpt, "the words of the post stay when a later check brings none");
+    assert.equal((await read())[0].place, "New York", "the place stays when a later check brings none");
     await persistStatements(db, [statement({ boardStatus: "posted" })]);
     assert.equal((await read())[0].boardStatus, "posted");
     assert.deepEqual((await read())[0].unpostedRoles, []);
@@ -182,14 +196,43 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
     assert.deepEqual(await read(), [], "a new import does not bring a hidden person back");
 
     await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10005", url: "https://x.com/cy/status/10005", personHandle: "cy", personName: "Cy" })]);
-    assert.deepEqual(await deletePerson(db, "@BO"), { statements: 1, pool: 1 });
-    assert.deepEqual(await deletePerson(db, "ann"), { statements: 3, pool: 1 }, "a hidden person can be deleted");
+    assert.deepEqual(await deletePerson(db, "@BO"), { statements: 1, pool: 1, signals: 0 });
+    assert.deepEqual(await deletePerson(db, "ann"), { statements: 3, pool: 1, signals: 0 }, "a hidden person can be deleted");
     await persistPool(db, [{ handle: "Bo", name: "Bo Ray", bio: "" }, { handle: "cy", name: "Cy", bio: "" }]);
     await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10006", personHandle: "BO", personName: "Bo Ray" })]);
     assert.deepEqual((await readPool(db)).map((person) => person.handle), ["cy"], "a deleted person stays out of the pool, others still import");
     assert.deepEqual((await read()).map((row) => row.id), ["10005"]);
-    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all(), await db.prepare("SELECT * FROM hiring_post_text").all()].map((result) => result.results));
+    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all(), await db.prepare("SELECT * FROM hiring_post_place").all()].map((result) => result.results));
     assert.ok(!/bo ray|"bo"|ann/i.test(kept), "no name or handle of a deleted person stays");
+  } finally { await mf.dispose(); }
+});
+
+test("X signals: removal covers them, and after 14 days the person is gone but the company stays", async () => {
+  const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "signals" } });
+  try {
+    const db = await mf.getD1Database("DB") as unknown as D1Database;
+    const signal = (id: string, authorHandle: string, postedAt = "2026-12-20T10:00:00.000Z") => ({
+      post: post({ id, authorHandle, postedAt, url: `https://x.com/${authorHandle}/status/${id}` }), companyDomain: "northwind.ai", jobLinks: [],
+      label: { kind: "hiring", companyName: "Northwind", roles: ["Head of Design"], classifier: "rules", confidence: 90 } as unknown as Parameters<typeof persistXPosts>[1][number]["label"],
+    });
+    const ids = async () => (await recentXSignals(db, { limit: 10, now })).map((row) => (row as { id: string }).id).sort();
+    await persistXPosts(db, [signal("1", "Ann"), signal("2", "Bo"), signal("3", "cy"), signal("4", "Dee", "2026-12-08T11:59:00.000Z")]);
+    assert.deepEqual(await ids(), ["1", "2", "3"], "older than 14 days is never returned");
+    await hidePerson(db, "bo");
+    assert.deepEqual(await ids(), ["1", "3"]);
+    assert.equal((await deletePerson(db, "@ann")).signals, 1);
+    await persistXPosts(db, [signal("1", "Ann"), signal("5", "ANN")]);
+    assert.deepEqual(await ids(), ["3"], "a deleted person does not come back");
+
+    await persistStatements(db, [statement({ id: "10007", personHandle: "Dee", personName: "Dee Fox", postedAt: "2026-12-08T11:59:00.000Z", place: "Austin" }), statement({ id: "10008", personHandle: "cy" })]);
+    await expirePosts(db, now);
+    await expirePosts(db, now);
+    const old = [await db.prepare("SELECT * FROM x_posts WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_statements WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_post_place").all()].map((result) => result.results);
+    assert.equal((await db.prepare("SELECT * FROM x_posts WHERE text<>''").all()).results.length, 0, "the words of a post are never stored");
+    assert.deepEqual(old.map((rows) => rows.length), [1, 1, 0]);
+    assert.ok(!/dee|x\.com|10007/i.test(JSON.stringify(old)), "no name, handle, link or post id stays");
+    assert.ok(old[1][0].company_name === "Northwind" && /Head of Design/.test(String(old[1][0].roles_json)));
+    assert.deepEqual((await readStatements(db, 14, now)).map((row) => row.id), ["10008"], "newer posts do not change");
   } finally { await mf.dispose(); }
 });
 
@@ -259,7 +302,7 @@ test("review: new statements wait, an approved one shows, a refused one never re
     await persistStatements(db, rows, undefined, true);
     assert.deepEqual([await ids(false), await ids(true)], [["10001", "10002"], []]);
     await persistStatements(db, [row("10004", "in/ann-lee")], undefined, true);
-    assert.deepEqual(await deletePerson(db, "in/Ann-Lee"), { statements: 2, pool: 0 });
+    assert.deepEqual(await deletePerson(db, "in/Ann-Lee"), { statements: 2, pool: 0, signals: 0 });
     await persistStatements(db, [row("10005", "in/ann-lee")], undefined, true);
     assert.deepEqual([await ids(false), await ids(true)], [["10002"], []], "a deleted person does not return");
     assert.equal((await db.prepare("SELECT * FROM hiring_review").all()).results.length, 0);

@@ -1,10 +1,12 @@
 /** D1 persistence for the pool of people we read and their hiring statements. */
+import { ensureRadarSchema } from "../radar/store";
 import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
 
 export type PoolPerson = { handle: string; name: string; bio: string };
 export type BoardStatus = "posted" | "unposted" | "unknown";
 export type ContactAsk = "dm" | "email" | "form" | "comment";
-export const EXCERPT_MAX = 280;
+/** Public posts are shown for 14 days. After that we keep the company, roles and date, but not the person. */
+export const POST_DAYS = 14;
 export type HiringStatement = {
   /** The post id. */
   id: string;
@@ -24,8 +26,8 @@ export type HiringStatement = {
   boardUrl: string | null;
   boardRoleCount: number | null;
   boardCheckedAt: string | null;
-  /** The first words of the post, exactly as written. Shown on the card, next to the link. */
-  excerpt?: string | null;
+  /** The place that the post names. We never store the words of a post. */
+  place?: string | null;
 };
 
 const ready = new WeakSet<object>();
@@ -92,7 +94,7 @@ export function validateStatement(value: unknown): HiringStatement | string {
     contact: (item.contact as ContactAsk | null) ?? null, postedAt,
     boardStatus: item.boardStatus as BoardStatus, boardUrl: (item.boardUrl as string | null) ?? null,
     boardRoleCount: count as number | null, boardCheckedAt: isoTime(item.boardCheckedAt),
-    excerpt: text(item.excerpt, EXCERPT_MAX),
+    place: text(item.place, 60),
   };
 }
 
@@ -104,13 +106,13 @@ async function inBatches(db: D1Database, statements: D1PreparedStatement[]) {
 const handleKey = (handle: string) => handle.replace(/^@/, "").toLowerCase();
 
 /** SHA-256 of the handle: enough to refuse a deleted person later without keeping who it was in plain text. */
-async function handleHash(handle: string) {
+export async function handleHash(handle: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handleKey(handle)));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Part of each insert, so a delete that lands during an import still wins. */
-const NOT_REMOVED = "WHERE NOT EXISTS (SELECT 1 FROM people_removed WHERE handle_hash = ?)";
+export const NOT_REMOVED = "WHERE NOT EXISTS (SELECT 1 FROM people_removed WHERE handle_hash = ?)";
 
 export async function persistPool(db: D1Database, people: PoolPerson[], now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
@@ -150,9 +152,9 @@ export async function persistStatements(db: D1Database, rows: HiringStatement[],
     row.boardUrl, row.boardRoleCount, row.boardCheckedAt, now, now,
     await handleHash(row.personHandle),
   ))));
-  await inBatches(db, await Promise.all(rows.filter((row) => row.excerpt).map(async (row) => db.prepare(`INSERT INTO hiring_post_text (statement_id, person_handle, excerpt)
-    SELECT ?, ?, ? ${NOT_REMOVED} ON CONFLICT(statement_id) DO UPDATE SET excerpt=excluded.excerpt`)
-    .bind(row.id, handleKey(row.personHandle), row.excerpt, await handleHash(row.personHandle)))));
+  await inBatches(db, await Promise.all(rows.filter((row) => row.place).map(async (row) => db.prepare(`INSERT INTO hiring_post_place (statement_id, person_handle, place)
+    SELECT ?, ?, ? ${NOT_REMOVED} ON CONFLICT(statement_id) DO UPDATE SET place=excluded.place`)
+    .bind(row.id, handleKey(row.personHandle), row.place, await handleHash(row.personHandle)))));
   return stored;
 }
 
@@ -180,15 +182,42 @@ export async function hidePerson(db: D1Database, handle: string, now = new Date(
  */
 export async function deletePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
+  await ensureRadarSchema(db);
   const key = handleKey(handle);
-  const [, , statements, pool] = await db.batch([
+  const [, , statements, pool, , , signals] = await db.batch([
     db.prepare("INSERT INTO people_removed (handle_hash, removed_at) VALUES (?, ?) ON CONFLICT(handle_hash) DO NOTHING").bind(await handleHash(key), now),
     db.prepare("DELETE FROM hiring_review WHERE statement_id IN (SELECT id FROM hiring_statements WHERE person_handle=?)").bind(key),
     db.prepare("DELETE FROM hiring_statements WHERE person_handle=?").bind(key),
     db.prepare("DELETE FROM people_pool WHERE handle=?").bind(key),
     db.prepare("DELETE FROM hiring_post_text WHERE person_handle=?").bind(key),
+    db.prepare("DELETE FROM hiring_post_place WHERE person_handle=?").bind(key),
+    db.prepare("DELETE FROM x_posts WHERE LOWER(author_handle)=?").bind(key),
   ]);
-  return { statements: statements.meta.changes, pool: pool.meta.changes };
+  return { statements: statements.meta.changes, pool: pool.meta.changes, signals: signals.meta.changes };
+}
+
+/**
+ * Take the person out of every post older than POST_DAYS: no name, handle, title, link or post id.
+ * The company, the roles and the date stay, so our own history of who was hiring stays too.
+ * It also deletes the words of every post: an older version stored them.
+ */
+export async function expirePosts(db: D1Database, now = new Date()) {
+  await ensurePeopleSchema(db);
+  await ensureRadarSchema(db);
+  const before = new Date(now.getTime() - POST_DAYS * 86_400_000).toISOString();
+  const old = "SELECT id FROM hiring_statements WHERE posted_at < ?";
+  const newId = "'old-' || LOWER(HEX(RANDOMBLOB(12)))";
+  await db.batch([
+    db.prepare("DELETE FROM hiring_post_text"),
+    db.prepare("UPDATE x_posts SET text='' WHERE text<>''"),
+    db.prepare(`DELETE FROM hiring_post_place WHERE statement_id IN (${old})`).bind(before),
+    db.prepare(`DELETE FROM hiring_review WHERE statement_id IN (${old})`).bind(before),
+    db.prepare(`UPDATE hiring_statements SET id=${newId}, url='', person_name='', person_handle='', person_title=NULL, contact=NULL
+      WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
+    db.prepare("DELETE FROM x_posts WHERE posted_at < ? AND kind='other'").bind(before),
+    db.prepare(`UPDATE x_posts SET id=${newId}, url='', author_handle='', text='', job_links_json='[]'
+      WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
+  ]);
 }
 
 export async function readPool(db: D1Database): Promise<PoolPerson[]> {
@@ -200,15 +229,15 @@ type StatementRow = {
   id: string; url: string; person_name: string; person_handle: string; person_title: string | null;
   company_name: string; company_domain: string | null; roles_json: string; unposted_roles_json: string;
   contact: ContactAsk | null; posted_at: string; board_status: BoardStatus; board_url: string | null;
-  board_role_count: number | null; board_checked_at: string | null; excerpt: string | null;
+  board_role_count: number | null; board_checked_at: string | null; place: string | null;
 };
 
 /** Statements from the last `days` days, never older: the visible ones, or the ones that wait for review. */
 export async function readStatements(db: D1Database, days: number, now = new Date(), held = false): Promise<HiringStatement[]> {
   await ensurePeopleSchema(db);
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const rows = await db.prepare(`SELECT s.*, t.excerpt FROM hiring_statements s
-    LEFT JOIN hiring_post_text t ON t.statement_id = s.id
+  const rows = await db.prepare(`SELECT s.*, t.place FROM hiring_statements s
+    LEFT JOIN hiring_post_place t ON t.statement_id = s.id
     LEFT JOIN people_pool p ON p.handle = s.person_handle
     WHERE s.hidden=0 AND COALESCE(p.hidden, 0)=0 AND ${held ? "" : "NOT "}EXISTS (SELECT 1 FROM hiring_review r WHERE r.statement_id = s.id) AND s.posted_at >= ? AND s.posted_at <= ?
     ORDER BY s.posted_at DESC, s.id DESC LIMIT 300`).bind(since, now.toISOString()).all<StatementRow>();
@@ -217,6 +246,6 @@ export async function readStatements(db: D1Database, days: number, now = new Dat
     companyName: row.company_name, companyDomain: row.company_domain, roles: JSON.parse(row.roles_json),
     unpostedRoles: JSON.parse(row.unposted_roles_json), contact: row.contact, postedAt: row.posted_at,
     boardStatus: row.board_status, boardUrl: row.board_url, boardRoleCount: row.board_role_count, boardCheckedAt: row.board_checked_at,
-    excerpt: row.excerpt,
+    place: row.place,
   }));
 }

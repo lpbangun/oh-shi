@@ -3,6 +3,7 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
+import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS } from "../people/store";
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
 import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
@@ -134,18 +135,19 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
 
 export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; label: XPostClass; companyDomain: string | null; jobLinks: string[] }>, now = new Date().toISOString()) {
   await ensureRadarSchema(db);
-  const statements = rows.map(({ post, label, companyDomain, jobLinks }) => db.prepare(`INSERT INTO x_posts (
+  await ensurePeopleSchema(db);
+  const statements = await Promise.all(rows.map(async ({ post, label, companyDomain, jobLinks }) => db.prepare(`INSERT INTO x_posts (
       id, url, author_handle, company_domain, company_name, posted_at, text, kind, roles_json,
       job_links_json, classifier, confidence, observed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ${NOT_REMOVED}
     ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, roles_json=excluded.roles_json,
       company_domain=COALESCE(excluded.company_domain, x_posts.company_domain),
       company_name=COALESCE(excluded.company_name, x_posts.company_name),
       classifier=excluded.classifier, confidence=excluded.confidence`).bind(
     post.id, post.url, post.authorHandle, companyDomain, label.companyName, post.postedAt,
-    post.text.slice(0, 2000), label.kind, JSON.stringify(label.roles), JSON.stringify(jobLinks),
-    label.classifier, Math.round(label.confidence), now,
-  ));
+    "", label.kind, JSON.stringify(label.roles), JSON.stringify(jobLinks),
+    label.classifier, Math.round(label.confidence), now, await handleHash(post.authorHandle),
+  )));
   for (const group of chunks(statements, 50)) await db.batch(group);
   return statements.length;
 }
@@ -279,13 +281,15 @@ export async function listTrackers(db: D1Database, options: { view: "expected" |
   return rows.results.map(trackerRow);
 }
 
-export async function recentXSignals(db: D1Database, options: { companyDomain?: string; limit: number }) {
+/** Posts of the last POST_DAYS days, without the people who asked us to hide them. */
+export async function recentXSignals(db: D1Database, options: { companyDomain?: string; limit: number; now?: Date }) {
   await ensureRadarSchema(db);
-  const rows = options.companyDomain
-    ? await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
-        FROM x_posts WHERE company_domain=? AND kind<>'other' ORDER BY posted_at DESC LIMIT ?`).bind(options.companyDomain, options.limit).all()
-    : await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
-        FROM x_posts WHERE kind<>'other' ORDER BY posted_at DESC LIMIT ?`).bind(options.limit).all();
+  await ensurePeopleSchema(db);
+  const since = new Date((options.now || new Date()).getTime() - POST_DAYS * 86_400_000).toISOString();
+  const rows = await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
+    FROM x_posts WHERE kind<>'other' AND posted_at >= ? ${options.companyDomain ? "AND company_domain=?" : ""}
+      AND LOWER(author_handle) NOT IN (SELECT handle FROM people_pool WHERE hidden=1)
+    ORDER BY posted_at DESC LIMIT ?`).bind(since, ...(options.companyDomain ? [options.companyDomain] : []), options.limit).all();
   return rows.results;
 }
 

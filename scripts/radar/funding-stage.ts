@@ -100,6 +100,10 @@ async function lookUp() {
   const ledger = await openRunLedger({ runKey, env });
   const config = llmConfigFromEnv(env);
   if (!config) throw new Error("LLM_API_KEY is required");
+  if (await ledger.spentThisMonth("llm") >= config.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd) {
+    console.log(`Money limit: the AI money left this month is kept for the daily post scans (this job may use $${config.monthlyBudgetUsd.toFixed(2)}). Nothing was looked up.`);
+    return;
+  }
   const errors: Record<string, number> = {};
   const count = (reason: string) => { errors[reason.slice(0, 120)] = (errors[reason.slice(0, 120)] || 0) + 1; };
   const llm: LlmDeps = { config, cache: memoryLlmCache(), ledger, onError: count };
