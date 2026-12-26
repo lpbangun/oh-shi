@@ -178,11 +178,14 @@ test("Treg client sends ceilings, records cost and refuses past the monthly cap"
   await assert.rejects(tregCall("treg.x.search.posts", { method: "GET" }, { config, ledger, fetcher }), /routed/);
   // A free call carries no tag and no cost ceiling (Treg answers 400 sponsored_unsupported otherwise).
   let freeSeen: Headers | null = null;
-  const freeFetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+  let freeRequest: unknown = null;
+  const freeFetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    freeRequest = { url: String(url), method: init?.method, body: JSON.parse(String(init?.body)) };
     freeSeen = new Headers(init?.headers);
     return new Response(JSON.stringify({ output: { posts: [] } }), { headers: { "x-treg-cost-micro": "0", "content-type": "application/json" } });
   }) as typeof fetch;
   await tregCall("treg.x.search.posts:free", { method: "GET", query: { q: "hiring" } }, { config, ledger, fetcher: freeFetcher });
+  assert.deepEqual(freeRequest, { url: "https://treg.to/call/treg.x.search.posts:free", method: "POST", body: { q: "hiring" } }, "a routed id reads only a JSON body");
   assert.equal(freeSeen!.get("x-treg-meta"), null);
   assert.equal(freeSeen!.get("x-treg-route-max-cost"), null);
   assert.equal(freeSeen!.get("x-treg-token"), "tok");

@@ -131,9 +131,11 @@ export async function tregCall<T = unknown>(
     if (spent + expected > cap) throw new TregBudgetExceeded(spent, cap, reason);
   }
   const url = new URL(`${deps.config.baseUrl}/call/${endpointId}`);
-  for (const [key, value] of Object.entries(request.query || {})) {
-    if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
-  }
+  const query = Object.entries(request.query || {}).filter(([, value]) => value !== undefined && value !== "");
+  // A routed id takes its input only as a JSON body ("needs exactly one identity variant in
+  // the JSON body", 26 Dec 2026). So a free call is always a POST, however the caller wrote it.
+  const body = free ? { ...Object.fromEntries(query), ...request.body } : request.body;
+  if (!free) for (const [key, value] of query) url.searchParams.set(key, String(value));
   const headers: Record<string, string> = {
     "X-Treg-Token": deps.config.token,
     Accept: "application/json",
@@ -144,12 +146,12 @@ export async function tregCall<T = unknown>(
   if (!free) headers["X-Treg-Meta"] = `customer=${deps.config.customer}`;
   if (!free) headers["X-Treg-Route-Max-Cost"] = String(Math.min(deps.config.perCallMaxUsd, Math.max(expected * 3, 0.001)));
   if (request.idempotencyKey) headers["Idempotency-Key"] = request.idempotencyKey;
-  if (request.body) headers["Content-Type"] = "application/json";
+  if (body) headers["Content-Type"] = "application/json";
   const fetcher = deps.fetcher || fetch;
   const response = await fetcher(url, {
-    method: request.method,
+    method: free ? "POST" : request.method,
     headers,
-    body: request.body ? JSON.stringify(request.body) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(45_000),
   });
   const micro = Number(response.headers.get("x-treg-cost-micro"));

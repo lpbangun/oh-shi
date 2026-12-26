@@ -766,6 +766,7 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
   const targets = [...fallback, ...dates];
   const rows = [];
   let calls = 0;
+  let failures = 0;
   let rejected = 0;
   for (const company of targets) {
     try {
@@ -777,9 +778,11 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
       for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
     } catch (error) {
       if (refused(error)) break;
+      failures += 1;
+      console.warn(`linkedin query failed: ${(error as Error).message}`);
     }
   }
-  if (calls > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length };
+  if (calls > 0 || failures > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length, ...(calls ? {} : { error: "every LinkedIn search failed" }) };
   return { calls, companies: targets.length, listing_date_companies: dates.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
 }
 

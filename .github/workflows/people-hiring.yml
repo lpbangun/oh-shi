@@ -1,10 +1,10 @@
 name: People hiring
 
-# Finds people who said they are hiring. X every day, LinkedIn every
-# second day. Searches use only Treg's free daily allowances (about 75 of 200 for
-# X, 24 of 200 for LinkedIn). The LLM costs a few cents a week, so the scheduled
-# run stays OFF until the repository variable PEOPLE_SCAN is "on". New statements
-# wait for review until the variable PEOPLE_PUBLISH names their network.
+# Finds people who said they are hiring, on X and LinkedIn, every day. Searches
+# use only Treg's free daily allowances (about 75 of 200 for X, 24 of 200 for
+# LinkedIn). DeepSeek reads the posts, a second reading checks them, and what
+# passes goes on the site with no person in between. The repository variable
+# PEOPLE_SCAN ("on") is the switch.
 on:
   schedule:
     - cron: "20 16 * * *"   # after the radar jobs, DeepSeek's off-peak hours
@@ -14,15 +14,20 @@ on:
         description: "How many days back to read"
         default: "2"
       network:
-        description: "x, linkedin, x,linkedin or due"
-        default: "due"
+        description: "x, linkedin or all"
+        default: "all"
       dry_run:
         description: "Print the result, write nothing"
         type: boolean
         default: true
 
+  # A change of the scan is tried on real posts, and stores nothing on the site.
+  pull_request:
+    paths: ["lib/people/**", "scripts/radar/people.ts", ".github/workflows/people-hiring.yml"]
+
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: people-hiring
@@ -30,7 +35,8 @@ concurrency:
 
 jobs:
   scan:
-    if: github.event_name == 'workflow_dispatch' || vars.PEOPLE_SCAN == 'on'
+    # A fork has no secrets, so its pull request skips the job.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'schedule' && vars.PEOPLE_SCAN == 'on')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -43,6 +49,14 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The clock (start-missed-jobs.mjs) starts this job soon after its slot, and
+      # GitHub's own late schedule can still fire hours later: one run a slot.
+      - name: Skip when this slot already ran
+        id: guard
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/health/start-missed-jobs.mjs --guard people-hiring.yml | tee guard.txt && tail -1 guard.txt >> "$GITHUB_OUTPUT"
       - name: Restore the list of posts already read
         uses: actions/cache/restore@v4
         with:
@@ -50,6 +64,7 @@ jobs:
           key: people-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: people-
       - name: Scan
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
@@ -64,12 +79,11 @@ jobs:
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
           DAYS: ${{ inputs.days || '2' }}
-          DRY: ${{ inputs.dry_run }}
-          NETWORK: ${{ inputs.network || 'due' }}
-          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH }}
+          DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}
+          NETWORK: ${{ inputs.network || 'all' }}
         run: |
           [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "bad days"; exit 1; }
-          [[ "$NETWORK" =~ ^(x|linkedin|x,linkedin|due)$ ]] || { echo "bad network"; exit 1; }
+          [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
