@@ -5,6 +5,9 @@ import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
 export type PoolPerson = { handle: string; name: string; bio: string };
 export type BoardStatus = "posted" | "unposted" | "unknown";
 export type ContactAsk = "dm" | "email" | "form" | "comment";
+/** Who wrote the post, seen from the job: a founder, the manager of the role or leader of that team, a recruiter, or anyone else. */
+export const POSTERS = ["founder", "manager", "recruiter", "other"] as const;
+export type Poster = (typeof POSTERS)[number];
 /** Public posts are shown for 14 days. After that we keep the company, roles and date, but not the person. */
 export const POST_DAYS = 14;
 export type HiringStatement = {
@@ -28,6 +31,9 @@ export type HiringStatement = {
   boardCheckedAt: string | null;
   /** The place that the post names. We never store the words of a post. */
   place?: string | null;
+  poster?: Poster | null;
+  /** Replies to the post when we read it. Null when the search does not give a number. */
+  replies?: number | null;
 };
 
 const ready = new WeakSet<object>();
@@ -83,6 +89,8 @@ export function validateStatement(value: unknown): HiringStatement | string {
   if (item.boardUrl != null && !httpsUrl(item.boardUrl)) return "boardUrl";
   const count = item.boardRoleCount ?? null;
   if (count !== null && !(Number.isInteger(count) && Number(count) >= 0)) return "boardRoleCount";
+  if (item.poster != null && !POSTERS.includes(item.poster as Poster)) return "poster";
+  if (item.replies != null && !(Number.isInteger(item.replies) && Number(item.replies) >= 0)) return "replies";
   const roles = roleList(item.roles);
   const unpostedRoles = roleList(item.unpostedRoles).filter((role) => roles.includes(role));
   // "Unposted" is a claim about a named role, never about a general "we are hiring".
@@ -94,7 +102,7 @@ export function validateStatement(value: unknown): HiringStatement | string {
     contact: (item.contact as ContactAsk | null) ?? null, postedAt,
     boardStatus: item.boardStatus as BoardStatus, boardUrl: (item.boardUrl as string | null) ?? null,
     boardRoleCount: count as number | null, boardCheckedAt: isoTime(item.boardCheckedAt),
-    place: text(item.place, 60),
+    place: text(item.place, 60), poster: (item.poster as Poster | null) ?? null, replies: (item.replies as number | null) ?? null,
   };
 }
 
@@ -155,6 +163,9 @@ export async function persistStatements(db: D1Database, rows: HiringStatement[],
   await inBatches(db, await Promise.all(rows.filter((row) => row.place).map(async (row) => db.prepare(`INSERT INTO hiring_post_place (statement_id, person_handle, place)
     SELECT ?, ?, ? ${NOT_REMOVED} ON CONFLICT(statement_id) DO UPDATE SET place=excluded.place`)
     .bind(row.id, handleKey(row.personHandle), row.place, await handleHash(row.personHandle)))));
+  await inBatches(db, await Promise.all(rows.filter((row) => row.poster).map(async (row) => db.prepare(`INSERT INTO hiring_post_contact (statement_id, person_handle, poster, replies)
+    SELECT ?, ?, ?, ? ${NOT_REMOVED} ON CONFLICT(statement_id) DO UPDATE SET poster=excluded.poster, replies=excluded.replies`)
+    .bind(row.id, handleKey(row.personHandle), row.poster, row.replies ?? null, await handleHash(row.personHandle)))));
   return stored;
 }
 
@@ -192,6 +203,7 @@ export async function deletePerson(db: D1Database, handle: string, now = new Dat
     db.prepare("DELETE FROM hiring_post_text WHERE person_handle=?").bind(key),
     db.prepare("DELETE FROM hiring_post_place WHERE person_handle=?").bind(key),
     db.prepare("DELETE FROM x_posts WHERE LOWER(author_handle)=?").bind(key),
+    db.prepare("DELETE FROM hiring_post_contact WHERE person_handle=?").bind(key),
   ]);
   return { statements: statements.meta.changes, pool: pool.meta.changes, signals: signals.meta.changes };
 }
@@ -211,6 +223,7 @@ export async function expirePosts(db: D1Database, now = new Date()) {
     db.prepare("DELETE FROM hiring_post_text"),
     db.prepare("UPDATE x_posts SET text='' WHERE text<>''"),
     db.prepare(`DELETE FROM hiring_post_place WHERE statement_id IN (${old})`).bind(before),
+    db.prepare(`DELETE FROM hiring_post_contact WHERE statement_id IN (${old})`).bind(before),
     db.prepare(`DELETE FROM hiring_review WHERE statement_id IN (${old})`).bind(before),
     db.prepare(`UPDATE hiring_statements SET id=${newId}, url='', person_name='', person_handle='', person_title=NULL, contact=NULL
       WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
@@ -229,15 +242,16 @@ type StatementRow = {
   id: string; url: string; person_name: string; person_handle: string; person_title: string | null;
   company_name: string; company_domain: string | null; roles_json: string; unposted_roles_json: string;
   contact: ContactAsk | null; posted_at: string; board_status: BoardStatus; board_url: string | null;
-  board_role_count: number | null; board_checked_at: string | null; place: string | null;
+  board_role_count: number | null; board_checked_at: string | null; place: string | null; poster: Poster | null; replies: number | null;
 };
 
 /** Statements from the last `days` days, never older: the visible ones, or the ones that wait for review. */
 export async function readStatements(db: D1Database, days: number, now = new Date(), held = false): Promise<HiringStatement[]> {
   await ensurePeopleSchema(db);
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const rows = await db.prepare(`SELECT s.*, t.place FROM hiring_statements s
+  const rows = await db.prepare(`SELECT s.*, t.place, c.poster, c.replies FROM hiring_statements s
     LEFT JOIN hiring_post_place t ON t.statement_id = s.id
+    LEFT JOIN hiring_post_contact c ON c.statement_id = s.id
     LEFT JOIN people_pool p ON p.handle = s.person_handle
     WHERE s.hidden=0 AND COALESCE(p.hidden, 0)=0 AND ${held ? "" : "NOT "}EXISTS (SELECT 1 FROM hiring_review r WHERE r.statement_id = s.id) AND s.posted_at >= ? AND s.posted_at <= ?
     ORDER BY s.posted_at DESC, s.id DESC LIMIT 300`).bind(since, now.toISOString()).all<StatementRow>();
@@ -246,6 +260,6 @@ export async function readStatements(db: D1Database, days: number, now = new Dat
     companyName: row.company_name, companyDomain: row.company_domain, roles: JSON.parse(row.roles_json),
     unpostedRoles: JSON.parse(row.unposted_roles_json), contact: row.contact, postedAt: row.posted_at,
     boardStatus: row.board_status, boardUrl: row.board_url, boardRoleCount: row.board_role_count, boardCheckedAt: row.board_checked_at,
-    place: row.place,
+    place: row.place, poster: row.poster, replies: row.replies,
   }));
 }

@@ -634,7 +634,7 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   let calls = 0;
   let failures = 0;
   // Treg's free searches first. The 200 a day are one pool for all free Treg tools, and
-  // the people scan needs about 99 of them later in the day, so this job takes 90 at most. When
+  // the people scan uses about 86 of them at 00:10 UTC, so this job takes 90 at most. When
   // they are used up or refused, getxapi ($0.00033) with spacing and backoff:
   // every Dec 14-19 run died on HTTP 429 from firing queries back to back.
   let useFree = true;
@@ -682,23 +682,24 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   for (const row of rows.filter((item) => item.guessedDomain && item.label.kind !== "other")) {
     try {
       if (!homepageNamesCompany(await getText(`https://${row.companyDomain}/`), row.label.companyName || row.post.authorName)) {
-        counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName} (@${row.post.authorHandle})`);
+        counters.domainsRejected!.push(`${row.companyDomain} for post ${row.post.id}`);
         row.companyDomain = null;
       }
     } catch {
-      counters.domainsRejected!.push(`${row.companyDomain} for ${row.label.companyName || row.post.authorName}: homepage unreachable`);
+      counters.domainsRejected!.push(`${row.companyDomain} for post ${row.post.id}: homepage unreachable`);
       row.companyDomain = null;
     }
   }
   for (const row of rows) {
-    if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}]${row.label.companyName ? ` {${row.label.companyName}}` : ""} @${row.post.authorHandle}: ${row.post.text}`);
+    if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}] post ${row.post.id}`);
   }
   // US/Canada focus: drop signals the model places elsewhere. Weak hiring
   // leads (mistake #2: operators or recruiters posting for others, vague
   // "DM me" posts) are held back and listed for review instead of shown.
   const located = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
   for (const row of located.filter((item) => item.label.kind === "hiring")) {
-    const line = `@${row.post.authorHandle}${row.label.companyName ? ` {${row.label.companyName}}` : ""}: ${row.post.text.slice(0, 160)} :: ${row.label.leadReason || row.label.lead || "?"} | ${row.post.url}`;
+    // This list goes in the public log, where a person who asks to be deleted cannot be deleted. The post id is enough to find it.
+    const line = `post ${row.post.id} :: ${row.label.lead || "?"}`;
     (row.label.lead === "strong" ? counters.strongLeads! : counters.weakLeads!).push(line);
   }
   const signals = located.filter((row) => row.label.kind !== "hiring" || row.label.lead === "strong");

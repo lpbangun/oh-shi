@@ -8,6 +8,7 @@ import {
 } from "@/lib/radar/store";
 import type { FrozenForecast, ModelScore } from "@/lib/radar/next-roles";
 import type { RaiseRecord } from "@/lib/radar/raises";
+import { saveCompanyFields, validateCompanyField, type CompanyField } from "@/lib/company-fields";
 import { validateCompanyFunding, type CompanyFundingRecord } from "@/lib/radar/funding-stage";
 import { persistCompanyFunding } from "@/lib/funding-store";
 
@@ -50,6 +51,11 @@ export async function POST(request: Request) {
     const errors = parsed.flatMap((result, index) => typeof result === "string" ? [{ index, field: result }] : []);
     if (errors.length) return Response.json({ error: "Invalid company funding; nothing written.", errors }, { status: 400, headers });
     stored = await persistCompanyFunding(db, parsed as CompanyFundingRecord[]);
+  } else if (kind === "company_fields") {
+    const parsed = records.map(validateCompanyField);
+    const errors = parsed.flatMap((result, index) => typeof result === "string" ? [{ index, field: result }] : []);
+    if (errors.length) return Response.json({ error: "Invalid company fields; nothing written.", errors }, { status: 400, headers });
+    stored = await saveCompanyFields(db, parsed as CompanyField[]);
   } else if (kind === "x_posts") {
     stored = await persistXPosts(db, records as Parameters<typeof persistXPosts>[1]);
     await expirePosts(db);

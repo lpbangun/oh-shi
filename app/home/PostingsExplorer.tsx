@@ -3,13 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, MIN_PAY_OPTIONS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel,
+  COUNTRY_OPTIONS, FAMILY_LABELS, MIN_PAY_OPTIONS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
 import { PostingLogo } from "./PostingLogo";
 import { PostingRows } from "./PostingsRows";
 
 const LIMIT = 40;
+/** Typing must stop for this long before the check, so that half a sentence is not checked. */
+const CHECK_WAIT = 900;
+/** When fewer jobs than this share of a page fit, the list does not load more by itself. */
+const FEW_FIT = 0.25;
+type Check = { misfits: ReadonlySet<string>; checked: number; busy: boolean; fewFit: boolean };
+const NO_CHECK: Check = { misfits: new Set(), checked: 0, busy: false, fewFit: false };
 const NONE = readPostingsFilters(new URLSearchParams());
 
 export function PostingsExplorer({ initial, initialFilters, facets }: { initial: PostingsPage; initialFilters: PostingsFilters; facets: PostingsFacets }) {
@@ -22,6 +28,11 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(Boolean(initial.failed));
   const [showFilters, setShowFilters] = useState(false);
+  const [check, setCheck] = useState(NO_CHECK);
+  const [showAll, setShowAll] = useState(false);
+  const asked = useRef(new Set<string>());
+  /** Counts the lists, so that a late check of the list before is dropped. */
+  const list = useRef(0);
   const loaded = useRef(initial.failed ? "" : postingsHref(initialFilters));
   // A page that came without its list asks once more after a short wait.
   const firstWait = useRef(initial.failed ? 3000 : 0);
@@ -42,6 +53,12 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       if (!res.ok) throw new Error(String(res.status));
       const body = (await res.json()) as PostingsApiBody;
       if (g !== gen.current) return;
+      if (page === 1) {
+        list.current += 1;
+        asked.current = new Set();
+        setCheck(NO_CHECK);
+        setShowAll(false);
+      }
       setRows((prev) => (page === 1 ? body.data : [...prev, ...body.data]));
       setTotal(body.page.total);
       setUnderstood(body.understood || null);
@@ -88,17 +105,42 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [href, load]);
 
+  // The list shows at once. Then a model compares its jobs with the sentence, and the ones that do not fit are hidden.
+  const canCheck = worthChecking(filters.q) && filters.sort === "best" && !noMatch && !error;
+  useEffect(() => {
+    const ids = rows.map(({ id }) => id).filter((id) => !asked.current.has(id)).slice(0, LIMIT);
+    if (!canCheck || !ids.length || href !== loaded.current) return;
+    const timer = setTimeout(async () => {
+      const mine = list.current;
+      for (const id of ids) asked.current.add(id);
+      setCheck((before) => ({ ...before, busy: true }));
+      const answer = await fetch("/api/v1/dashboard/postings/check", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: filters.q.trim(), ids }),
+      }).then((res) => (res.ok ? res.json() as Promise<{ checked: boolean; misfits: string[] }> : null)).catch(() => null);
+      if (mine !== list.current) return;
+      setCheck((before) => (answer?.checked ? {
+        misfits: new Set([...before.misfits, ...answer.misfits]), checked: before.checked + ids.length, busy: false,
+        fewFit: answer.misfits.length > ids.length * (1 - FEW_FIT),
+      } : { ...before, busy: false }));
+    }, CHECK_WAIT);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, href, canCheck]);
+  const fitting = rows.filter(({ id }) => !check.misfits.has(id));
+  const noneFit = check.misfits.size > 0 && fitting.length === 0;
+  const visible = showAll || noneFit ? rows : fitting;
+
   // Infinite scroll; the Load more button below is the fallback.
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !nextPage || typeof IntersectionObserver === "undefined") return;
+    if (!el || !nextPage || check.fewFit || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver((entries) => {
       if (entries[0]?.isIntersecting && !loading.current && href === loaded.current) void load(filters, nextPage);
     }, { rootMargin: "400px" });
     io.observe(el);
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, nextPage, rows.length, href]);
+  }, [load, nextPage, rows.length, href, check.fewFit]);
 
   const places = useMemo(() => facets.places.map((p) => ({ value: p.label, label: p.label, count: p.open })), [facets]);
   const companies = useMemo(() => facets.companies.map((c) => ({
@@ -169,13 +211,21 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
         </label>
       </div>
       {understood && filters.q.trim() ? <p className="po-read" data-testid="postings-understood">{noMatch ? understood : `We read “${filters.q.trim()}” as: ${understood}.`}</p> : null}
+      {check.busy || check.misfits.size ? (
+        <p className="po-read" data-testid="postings-check" aria-live="polite">
+          {check.busy ? "An AI model is comparing these jobs with your words…"
+            : noneFit ? `An AI model compared ${check.checked} jobs with your words and found none that fits them all. These are the closest.`
+            : <>An AI model compared {check.checked} jobs with your words. {check.misfits.size} {check.misfits.size === 1 ? "does" : "do"} not fit{showAll ? "" : check.misfits.size === 1 ? " and is hidden" : " and are hidden"}. It can be wrong.{" "}
+              <button type="button" className="a-link po-reset" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Hide them" : "Show them"}</button></>}
+        </p>
+      ) : null}
       <div className="po-list" aria-busy={busy}>
         {error ? (
           <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}
             <button type="button" className="a-link po-reset" onClick={() => void load(filters, 1)}>Try again</button></p>
         )
           : rows.length === 0 && !busy ? <p className="po-empty-list">No postings match those filters.</p>
-          : <PostingRows rows={rows} detail />}
+          : <PostingRows rows={visible} detail />}
       </div>
       <div className="po-sentinel" ref={sentinel} />
       {nextPage ? (

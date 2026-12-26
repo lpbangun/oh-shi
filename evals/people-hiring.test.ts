@@ -5,9 +5,9 @@ import { Miniflare } from "miniflare";
 import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
 import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
-import { checkBoard } from "../lib/people/board";
+import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, placeInPost, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
@@ -62,11 +62,12 @@ test("labels drop companies, other countries and unsure answers", async () => {
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
   const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
-  const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
+  const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, poster: "founder", asks: "dm", own_words: true, large_company: false, quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");
 
-  assert.deepEqual(await reason({}), { publish: true, reason: "ok" });
+  assert.deepEqual(await reason({}), { publish: true, reason: "ok", poster: "founder", asks: "dm", ownWords: true, large: false });
+  assert.equal((await reason({ asks: "phone" }))!.asks, null);
   assert.equal((await reason({ own_company: false }))!.publish, false);
   assert.equal((await reason({ open_now: "true" }))!.publish, false, "only a clear yes counts");
   assert.equal((await reason({ company_type: "agency" }))!.reason, "company is agency");
@@ -76,6 +77,30 @@ test("the check before publishing needs a named company, a yes on each point and
   const none = await check(null);
   assert.deepEqual([none.checks.size, none.failed], [0, ["1"]], "no answer: nothing is published and the post is read again");
   assert.ok(companyIsNamed("North Wind, Inc.", post()) && !companyIsNamed("X", post()));
+});
+
+test("only a contact that can help is kept, and each other post has a reason", () => {
+  const why = (over: object = {}, check: object = {}, context: object = {}) => whyLeftOut(statement({ boardStatus: "posted", roles: ["Head of Design"], contact: "dm", ...over }),
+    { poster: "founder", ownWords: true, large: false, ...check }, { postsThisWeek: 1, onlyWayIsPerson: false, ...context });
+  const unposted = { boardStatus: "unposted" as const, unpostedRoles: ["Head of Design"] };
+  assert.equal(why(), null, "a listed role is no reason to leave a founder out");
+  assert.equal(why({}, { poster: "manager" }), null);
+  assert.equal(why(unposted, { poster: "recruiter" }), "recruiter");
+  assert.equal(why({ roles: [] }), "no clear role");
+  assert.equal(why({}, { ownWords: false }), "no own words");
+  assert.equal(why({}, { poster: "manager" }, { postsThisWeek: 4 }), "many job posts");
+  assert.equal(why({}, { poster: "other" }), "poster does not run the team");
+  assert.equal(why(unposted, { poster: "other" }), null, "a colleague can refer to a role that has no posting");
+  assert.equal(why({ contact: "form" }), "asks for no contact");
+  assert.equal(why({ ...unposted, contact: "form" }), null);
+  assert.equal(why({ contact: null }, {}, { onlyWayIsPerson: true }), null);
+  assert.equal(why({ contact: null, boardRoleCount: 80 }, {}, { onlyWayIsPerson: true }), "large company, asks for no contact");
+  assert.equal(why({ boardRoleCount: 80 }), null);
+});
+
+test("a clear job title decides who the poster is, before the AI", () => {
+  assert.deepEqual([["Co-Founder & CTO", "other"], ["Talent Partner", "manager"], ["Founder\u2019s associate", "other"], ["VP Sales", "manager"], [null, "boss"]].map(([title, answer]) => posterKind(title, answer)),
+    ["founder", "recruiter", "other", "manager", "other"]);
 });
 
 test("a role is matched to board titles by its words", () => {
@@ -129,6 +154,38 @@ test("a site found by name alone needs the AI to confirm it, and an email addres
   assert.equal(confirmed.companyDomain, "northwind.com");
   assert.equal(confirmed.boardStatus, "unposted");
   assert.equal((await check(null, "Head of Design wanted. ann@northwind.com")).companyDomain, "northwind.com");
+});
+
+test("a careers page denies a role only when it lists all of its openings", async () => {
+  const page = (reply: object, roles = ["Head of Design"], text = "Open roles: Backend Engineer") => compareWithPage(roles, text, llm(reply));
+  assert.deepEqual(await page({ lists: true, complete: true, roles: { "Head of Design": false } }), { status: "unposted", unposted: ["Head of Design"] });
+  assert.equal(await page({ lists: true, complete: false, roles: { "Head of Design": false } }), null, "a page with a 'view all' button");
+  assert.equal(await page({ lists: false, complete: true, roles: { "Head of Design": false } }), null, "a culture page is no job board");
+  assert.equal(await page({ lists: true, complete: true, roles: { "Head of Design": false } }, ["Head of Design"], "x".repeat(20_000)), null, "a page that was cut");
+  assert.deepEqual(await page({ lists: true, complete: false, roles: { "Head of Design": true } }), { status: "posted", unposted: [] });
+  assert.equal(await page({ lists: true, complete: true, roles: {} }, []), null, "a general statement is never unposted");
+});
+
+test("a free web search finds a site with another address, and the browser reads its careers page", async () => {
+  const site = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    return url.hostname === "nw-freight.com" && url.pathname === "/" ? new Response(`<html><head><title>Northwind | Freight software</title></head></html>`, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const reply = { domain: "nw-freight.com", lists: true, complete: true, roles: { "Head of Design": false } };
+  const checked = await checkBoard(statement(), { bio: "CEO", text: "", post: "We build freight software and hire a Head of Design" }, {
+    fetcher: site, llm: llm(reply), now, search: async () => [{ url: "https://www.linkedin.com/company/northwind" }, { url: "https://nw-freight.com/" }],
+    readCareers: async (url) => ({ url: `${url}careers`, text: "Open roles: Backend Engineer" }),
+  });
+  assert.equal(checked.companyDomain, "nw-freight.com");
+  assert.equal(checked.boardStatus, "unposted");
+  assert.equal(checked.boardUrl, "https://nw-freight.com/careers");
+  assert.equal(typeof validateStatement(checked), "object");
+});
+
+test("the broad X searches are different, short enough and leave out replies", () => {
+  const queries = openXQueries("2026-12-20");
+  assert.equal(new Set(queries).size, queries.length);
+  for (const query of queries) assert.ok(query.length <= QUERY_LIMIT && query.endsWith("-filter:replies -filter:retweets since:2026-12-20"), query);
 });
 
 test("statements are validated", () => {
@@ -185,7 +242,7 @@ test("new jobs: one group per company, offices merged, and the shortest window w
 });
 
 test("storage: 14-day window, one-way board status, hidden and deleted people", async () => {
-  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0032_hiring_post_text", "0031_hiring_review", "0035_hiring_post_place"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
+  const migration = (await Promise.all(["0020_people_hiring", "0021_people_removed", "0032_hiring_post_text", "0031_hiring_review", "0035_hiring_post_place", "0037_hiring_post_contact"].map((name) => readFile(`drizzle/${name}.sql`, "utf8")))).join("\n");
   for (const sql of PEOPLE_SCHEMA_STATEMENTS) assert.ok(migration.includes(sql));
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "people" } });
   try {
@@ -219,7 +276,7 @@ test("storage: 14-day window, one-way board status, hidden and deleted people", 
     await persistStatements(db, [statement({ id: "10004", personHandle: "Bo", personName: "Bo Ray" }), statement({ id: "10006", personHandle: "BO", personName: "Bo Ray" })]);
     assert.deepEqual((await readPool(db)).map((person) => person.handle), ["cy"], "a deleted person stays out of the pool, others still import");
     assert.deepEqual((await read()).map((row) => row.id), ["10005"]);
-    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all(), await db.prepare("SELECT * FROM hiring_post_place").all()].map((result) => result.results));
+    const kept = JSON.stringify([await db.prepare("SELECT * FROM people_removed").all(), await db.prepare("SELECT * FROM people_pool").all(), await db.prepare("SELECT * FROM hiring_statements").all(), await db.prepare("SELECT * FROM hiring_post_place").all(), await db.prepare("SELECT * FROM hiring_post_contact").all()].map((result) => result.results));
     assert.ok(!/bo ray|"bo"|ann/i.test(kept), "no name or handle of a deleted person stays");
   } finally { await mf.dispose(); }
 });
@@ -241,12 +298,12 @@ test("X signals: removal covers them, and after 14 days the person is gone but t
     await persistXPosts(db, [signal("1", "Ann"), signal("5", "ANN")]);
     assert.deepEqual(await ids(), ["3"], "a deleted person does not come back");
 
-    await persistStatements(db, [statement({ id: "10007", personHandle: "Dee", personName: "Dee Fox", postedAt: "2026-12-08T11:59:00.000Z", place: "Austin" }), statement({ id: "10008", personHandle: "cy" })]);
+    await persistStatements(db, [statement({ id: "10007", personHandle: "Dee", personName: "Dee Fox", postedAt: "2026-12-08T11:59:00.000Z", place: "Austin", poster: "founder" }), statement({ id: "10008", personHandle: "cy" })]);
     await expirePosts(db, now);
     await expirePosts(db, now);
-    const old = [await db.prepare("SELECT * FROM x_posts WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_statements WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_post_place").all()].map((result) => result.results);
+    const old = [await db.prepare("SELECT * FROM x_posts WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_statements WHERE posted_at < '2026-12-09'").all(), await db.prepare("SELECT * FROM hiring_post_place").all(), await db.prepare("SELECT * FROM hiring_post_contact").all()].map((result) => result.results);
     assert.equal((await db.prepare("SELECT * FROM x_posts WHERE text<>''").all()).results.length, 0, "the words of a post are never stored");
-    assert.deepEqual(old.map((rows) => rows.length), [1, 1, 0]);
+    assert.deepEqual(old.map((rows) => rows.length), [1, 1, 0, 0]);
     // The new random row id is hex and can hold "dee" by chance, so it is left out of this check.
     const withoutIds = old.map((rows) => rows.map((row) => ({ ...row, id: "" })));
     assert.ok(!/dee|x\.com|10007/i.test(JSON.stringify(withoutIds)), "no name, handle, link or post id stays");
@@ -274,7 +331,7 @@ test("LinkedIn posts: full text, profile handle and links; no company pages or g
   assert.equal(parseLinkedInSearch(linkedInPayload({ authorUrl: "https://www.linkedin.com/company/northwind" })).length, 0);
   assert.equal(parseLinkedInSearch(linkedInPayload({ url: "https://www.linkedin.com/feed/update/urn:li:groupPost:8178837-7539330013909716992" })).length, 0);
   assert.equal(parseLinkedInSearch(null).length, 0);
-  assert.ok(LINKEDIN_QUERIES.length <= 40 && new Set(LINKEDIN_QUERIES).size === LINKEDIN_QUERIES.length);
+  assert.ok(LINKEDIN_QUERIES.length <= 50 && new Set(LINKEDIN_QUERIES).size === LINKEDIN_QUERIES.length);
 });
 
 test("LinkedIn free rules drop recruiters, job seekers and other countries", () => {
