@@ -41,7 +41,8 @@ test("search leads the home page; the people who said they are hiring and the ne
   let asked = 0;
   await page.route("https://platform.twitter.com/**", (route) => { asked += 1; return route.abort(); });
   expect(await page.locator('script[src*="twitter"], iframe[src*="linkedin"]').count()).toBe(0);
-  await cards.first().getByRole("button", { name: "See the post by Uma Unposted" }).click();
+  await page.waitForLoadState("networkidle"); // before the script is ready, the link opens the post itself
+  await cards.first().getByRole("link", { name: "See the post by Uma Unposted" }).click();
   const view = page.getByRole("dialog", { name: "The post by Uma Unposted" });
   await expect(view.getByRole("status")).toContainText("did not load");
   await expect(view.getByRole("link", { name: "Open the post on X" })).toHaveAttribute("href", "https://x.com/e2e_unposted/status/900000000000000002");

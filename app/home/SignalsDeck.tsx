@@ -19,6 +19,13 @@ function Network({ name }: { name: DeckItem["network"] }) {
     : <svg viewBox="0 0 24 24" width="18" height="18" aria-label="LinkedIn" role="img"><path d="M3 3h18v18H3zm3 7v8h2.6v-8zm1.3-4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10.700 10v8h2.600v-4.200c0-1.200.6-1.800 1.500-1.800s1.300.7 1.300 1.900V18h2.600v-4.700c0-2.200-1.200-3.400-2.900-3.400-1.200 0-2 .6-2.500 1.300V10z" /></svg>;
 }
 
+/** Opens the post on this page. A click with a key, or before the script is ready, follows the link to the post. */
+const here = (open: () => void) => (event: React.MouseEvent) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  open();
+};
+
 /** "See the post" covers the card. The button is a second, separate thing to do. */
 function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void }) {
   return (
@@ -30,7 +37,7 @@ function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void
         <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.tag ? <b className="sg-tag" data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b> : null}</p>
         <p className="sg-role">{item.says}</p>
         <div className="sg-foot">
-          <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> <span className="sg-on">on {item.network}</span> <button type="button" className="sg-see" aria-label={`See the post by ${item.person}`} onClick={() => onSee(item)}>See the post</button></p>
+          <p className="sg-by"><b>{item.person}</b>{item.title ? <span>, {item.title}</span> : null}<br /><time dateTime={item.iso}>{item.date}</time> <span className="sg-on">on {item.network}</span> <a className="sg-see" href={item.post} target="_blank" rel="noreferrer" aria-label={`See the post by ${item.person}`} onClick={here(() => onSee(item))}>See the post</a></p>
           <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
         </div>
       </div>
@@ -120,7 +127,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
             {items.map((item) => (
               <li key={item.key}>
                 <HeroLogo domain={item.domain} name={item.company} size={34} />
-                <p><button type="button" className="sg-open" onClick={() => setView(item)}><b>{item.company}</b> {item.says}</button><span>{item.person}, {item.date}{item.tag ? `, ${item.tag.toLowerCase()}` : ""}</span></p>
+                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.tag ? `, ${item.tag.toLowerCase()}` : ""}</span></p>
                 <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
               </li>
             ))}
