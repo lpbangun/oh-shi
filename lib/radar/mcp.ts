@@ -82,7 +82,7 @@ const int = (description: string, maximum = 100) => ({ type: "integer", minimum:
 
 export type McpHandlers = {
   searchJobs(params: URLSearchParams): Promise<unknown>;
-  /** Optional: one job with the full posting text. */
+  /** Optional: one job with all its facts and its history. */
   getJob?(id: string): Promise<unknown>;
   getCompany(key: string): Promise<unknown>;
   listRaises(days: number, limit: number): Promise<unknown>;
@@ -135,7 +135,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     ...(handlers.getJob ? [{
       name: "get_job",
-      description: "One job by id from search_jobs, with the full posting text and its history: when it was first listed, when an update made it look new again, when it closed, and each change that OH SHI saw. The dates are facts, not proof that a job is real or not. Use it to check the visa, citizenship and experience rules in the employer's own words.",
+      description: "One job by id from search_jobs, with its facts (pay, experience, visa and citizenship rules, tools and skills that the posting names) and its history: when it was first listed, when an update made it look new again, when it closed, and each change that OH SHI saw. The dates are facts, not proof that a job is real or not. The employer's own text is only at url: open that page to check a rule or to read about the work.",
       inputSchema: { type: "object", required: ["id"], properties: { id: str("Job id") } },
       run: (args: Record<string, unknown>) => handlers.getJob!(String(args.id || "")),
     }] : []),

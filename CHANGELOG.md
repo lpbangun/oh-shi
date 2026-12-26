@@ -6,6 +6,12 @@ Notable changes to OH SHI are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The site, the API, the job export and the agent tools give facts about a job and the link, and no
+  longer the employer's text. `description` is always null and `descriptionAvailable` false; `summary`
+  is written by OH SHI from the stored facts; the new `skills` lists tools that the posting names.
+
 ### Added
 
 - Next-role forecast on company pages, in the API and in MCP: the 3 most probable roles for new
