@@ -61,7 +61,7 @@ test("labels drop companies, other countries and unsure answers", async () => {
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
-  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
+  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", roles: ["Head of Design"], contact: "dm" as const, confidence: 90, place: null });
   const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");

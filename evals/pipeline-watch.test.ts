@@ -27,6 +27,8 @@ test("the deploy job runs each new SQL file once: schema first, then data fixes"
   assert.equal(notAdditive("CREATE TABLE a (id TEXT);\nALTER TABLE jobs ADD COLUMN b TEXT;"), false);
   assert.equal(notAdditive("ALTER TABLE jobs DROP COLUMN b;"), true);
   assert.equal(notAdditive("-- DROP TABLE x is not done here\nCREATE INDEX i ON jobs(id);"), false);
+});
+
 test("the alarm opens one issue, comments only on new problems, and closes when green", async () => {
   const { issueAction } = await import("../scripts/health/pipeline-watch.mjs");
   const issue = { number: 1 };
