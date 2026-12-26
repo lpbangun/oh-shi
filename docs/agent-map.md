@@ -51,7 +51,7 @@ One rule must work everywhere. Do all of these:
 ### Add a stored field
 
 1. `db/schema.ts`: the column.
-2. `drizzle/`: a new numbered SQL file, only additions. Write it by hand; the journal in `drizzle/meta` is not used.
+2. `drizzle/`: a new numbered SQL file, only additions. Open pull requests can already use the next number: look there first. Write it by hand; the journal in `drizzle/meta` is not used.
 3. `lib/data.ts`: the same column in the bootstrap (`jobProvenanceColumns` for jobs) **and** in the readiness probe. If the probe misses it, live pages fail with "no such column".
 4. In the pull request, write that the SQL file must run on the live database, once, before the deploy.
 
@@ -61,7 +61,7 @@ Put `evals/<name>.test.ts` next to the others **and import it in `evals/run.ts`*
 
 ### Change a schedule
 
-The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` and its eval also name some slots. It takes effect after the merge to `main`.
+The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` and its eval also name some slots. The news search and the raise lookup share one free search key, so do not start them together. A new schedule takes effect after the merge to `main`.
 
 ## Scheduled jobs
 
@@ -95,6 +95,7 @@ When something looks wrong:
 
 - `.openai/hosting.json` and `build/sites-vite-plugin.ts` look old, but the build needs them.
 - `lib/data.ts` is large (2,000 lines). Search in it; do not read it all. A query over all jobs must not select `description`: the answer is too big for D1.
+- `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.

@@ -51,6 +51,13 @@ async function get(path) {
   return response.json();
 }
 
+/** A run can stay open for hours after its work failed (the refresh waits to start the next one). */
+async function settle(run) {
+  if (run.status !== "in_progress") return run;
+  const { jobs } = await get(`repos/${repo}/actions/runs/${run.id}/jobs`);
+  return jobs.some((job) => job.conclusion === "failure") ? { ...run, conclusion: "failure" } : run;
+}
+
 async function main() {
   const now = Date.now();
   const watched = new Set(WATCHED_WORKFLOWS.map((workflow) => workflow.file));
@@ -58,7 +65,8 @@ async function main() {
   const workflows = scheduledWorkflows();
   const lists = await Promise.all(workflows.map(async ({ file }) => {
     try {
-      return (await get(`repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`)).workflow_runs;
+      const { workflow_runs: runs } = await get(`repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`);
+      return await Promise.all(runs.map(settle));
     } catch (error) {
       return String(error.message).trim();
     }
