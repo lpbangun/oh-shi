@@ -36,16 +36,18 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: radar
+  # The X job can wait hours for free searches, so it must not hold back the others.
+  group: radar${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && '-x' || '' }}
   cancel-in-progress: false
 
 jobs:
   run:
     runs-on: ubuntu-latest
     # The backfill reads ~90 days of Form D filings and news; everything else is short.
-    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || 45 }}
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 240 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -61,14 +63,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .radar-cache
-          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: radar-llm-
+          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-
       - name: Pick job
         id: pick
         env:
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_JOB: ${{ inputs.job }}
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           case "$SCHEDULE" in
             "0 13 * * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
@@ -79,7 +82,16 @@ jobs:
             "") if [ "$EVENT" = "push" ]; then echo "job=backfill" >> "$GITHUB_OUTPUT"; else echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT"; fi ;;
             *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
           esac
+          # The clock (start-missed-jobs.mjs) may have done this slot hours ago.
+          job=$(tail -1 "$GITHUB_OUTPUT" | cut -d= -f2)
+          if [ -n "$SCHEDULE" ]; then
+            case "$job" in all-free|x|linkedin|free-check)
+              node scripts/health/start-missed-jobs.mjs --guard radar.yml --job "$job" | tee guard.txt
+              tail -1 guard.txt >> "$GITHUB_OUTPUT" ;;
+            esac
+          fi
       - name: Run radar job
+        if: ${{ steps.pick.outputs.skip != 'true' }}
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
@@ -104,6 +116,9 @@ jobs:
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
+          # Reasoning stays at max (owner, 11 Dec 2026). 20 X posts in one call used all
+          # 13,200 tokens on reasoning (25 Dec), so a call has fewer posts and more room.
+          LLM_REASONING_MAX_TOKENS: "28000"
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           SEC_UA_SOURCE: ${{ vars.SEC_USER_AGENT != '' && 'var' || (secrets.SEC_USER_AGENT != '' && 'secret' || 'none') }}
           # Free checks: playwright uses the runner's Chrome. Paid fallback only follows AVIATO_CONFIRM / HEADCOUNT_PROVIDER above.
@@ -131,4 +146,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .radar-cache
-          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
+          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}

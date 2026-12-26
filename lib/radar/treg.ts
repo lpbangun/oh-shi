@@ -93,9 +93,31 @@ export class TregBudgetExceeded extends Error {
 }
 
 export class TregCallError extends Error {
-  constructor(public status: number, public code: string, public tregRefusal: boolean) {
+  constructor(public status: number, public code: string, public tregRefusal: boolean, public retryAt: Date | null = null) {
     super(`treg_call_failed:${code}`);
   }
+}
+
+/**
+ * Free calls also have a limit each hour, shared by the whole team (about 32 on
+ * 26 Dec 2026). Treg then answers "used its free calls for this hour. More at
+ * 08:00 UTC". This gives that time, or null when the answer names none.
+ */
+export function freeCallsAgainAt(answer: string, now = new Date()) {
+  const match = answer.match(/free calls for this hour\. More at (\d{2}):(\d{2}) UTC/);
+  if (!match) return null;
+  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), Number(match[1]), Number(match[2])));
+  return at.getTime() < now.getTime() - 60_000 ? new Date(at.getTime() + 86_400_000) : at;
+}
+
+/** Waits for the next hour of free calls when it comes before the deadline. False = do not wait. */
+export async function waitForFreeCalls(error: unknown, deadline: number, sleep: (ms: number) => Promise<unknown>, now = Date.now()) {
+  const at = error instanceof TregCallError ? error.retryAt?.getTime() : undefined;
+  // 20 seconds more, because the two clocks differ.
+  if (!at || at + 20_000 > deadline) return false;
+  console.log(`Free calls of this hour are used. Waiting until ${new Date(at).toISOString().slice(11, 16)} UTC.`);
+  await sleep(Math.max(0, at - now) + 20_000);
+  return true;
 }
 
 export type TregDeps = {
@@ -131,22 +153,27 @@ export async function tregCall<T = unknown>(
     if (spent + expected > cap) throw new TregBudgetExceeded(spent, cap, reason);
   }
   const url = new URL(`${deps.config.baseUrl}/call/${endpointId}`);
-  for (const [key, value] of Object.entries(request.query || {})) {
-    if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
-  }
+  const query = Object.entries(request.query || {}).filter(([, value]) => value !== undefined && value !== "");
+  // A routed id takes its input only as a JSON body ("needs exactly one identity variant in
+  // the JSON body", 26 Dec 2026). So a free call is always a POST, however the caller wrote it.
+  const body = free ? { ...Object.fromEntries(query), ...request.body } : request.body;
+  if (!free) for (const [key, value] of query) url.searchParams.set(key, String(value));
   const headers: Record<string, string> = {
     "X-Treg-Token": deps.config.token,
-    "X-Treg-Meta": `customer=${deps.config.customer}`,
     Accept: "application/json",
   };
+  // Treg refuses a free call that carries tags: "A free call cannot carry tags: send it
+  // without X-Treg-Meta" (400 sponsored_unsupported, laptop test 26 Dec 2026). The tag
+  // only matters for Treg's own cap on paid calls.
+  if (!free) headers["X-Treg-Meta"] = `customer=${deps.config.customer}`;
   if (!free) headers["X-Treg-Route-Max-Cost"] = String(Math.min(deps.config.perCallMaxUsd, Math.max(expected * 3, 0.001)));
   if (request.idempotencyKey) headers["Idempotency-Key"] = request.idempotencyKey;
-  if (request.body) headers["Content-Type"] = "application/json";
+  if (body) headers["Content-Type"] = "application/json";
   const fetcher = deps.fetcher || fetch;
   const response = await fetcher(url, {
-    method: request.method,
+    method: free ? "POST" : request.method,
     headers,
-    body: request.body ? JSON.stringify(request.body) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(45_000),
   });
   const micro = Number(response.headers.get("x-treg-cost-micro"));
@@ -158,8 +185,12 @@ export async function tregCall<T = unknown>(
   if (!response.ok) {
     const refusal = response.headers.get("x-treg-error") === "1";
     const code = response.headers.get("x-treg-error-code") || `http_${response.status}`;
-    try { await response.body?.cancel(); } catch { /* released */ }
-    throw new TregCallError(response.status, code, refusal);
+    // Keep the first part of Treg's answer: the code alone ("sponsored_unsupported",
+    // 25 Dec 2026) did not say why a free call was refused.
+    let detail = "";
+    try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 300); } catch { /* no body */ }
+    if (detail) console.warn(`Treg ${endpointId} refused (${response.status} ${code}): ${detail}`);
+    throw new TregCallError(response.status, code, refusal, freeCallsAgainAt(detail));
   }
   return { data: await response.json() as T, costUsd, callId };
 }

@@ -25,7 +25,64 @@ export const WATCHED_WORKFLOWS = [
   { file: "board-list.yml", name: "Board list", maxHours: 30 },
   { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
   { file: "board-import.yml", name: "Board import", maxHours: 30 },
+  // radar.yml runs news search every 3 h, so only the runs of one job count.
+  { file: "radar.yml", name: "X posts", maxHours: 30, title: /^Radar (x|0 13 \* \* \*)$/ },
+  { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30 },
+  { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
 ];
+
+/** Runs of the watched job only (for radar.yml: one job by its run name). */
+export function runsOfJob(workflow, runs) {
+  return workflow.title ? runs.filter((run) => workflow.title.test(run.display_title || run.name || "")) : runs;
+}
+
+export const ISSUE_TITLE = "OH SHI pipeline is red";
+
+/**
+ * What to do with the alarm issue: open one when red, add a comment when the
+ * problems change, close it when green. One issue per fault, not one per run.
+ */
+export function issueAction(problems, openIssue, lastProblems) {
+  const key = problems.join("\n");
+  if (!problems.length) return openIssue ? "close" : "none";
+  if (!openIssue) return "open";
+  return key === lastProblems ? "none" : "comment";
+}
+
+const PROBLEMS_MARK = /<!-- problems\n([\s\S]*?)\n-->/;
+
+async function github(path, init = {}) {
+  const response = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    ...init,
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  if (!response.ok) throw new Error(`GitHub ${path}: HTTP ${response.status}`);
+  return response.status === 204 ? null : response.json();
+}
+
+// The alarm: a GitHub issue assigned to the owner sends an email and a phone
+// notice at no cost (red for 15 h unseen, 25-26 Dec 2026).
+async function syncIssue(problems, text) {
+  const open = (await github(`/issues?state=open&per_page=100`)).find((issue) => issue.title === ISSUE_TITLE && !issue.pull_request);
+  let last = open ? open.body?.match(PROBLEMS_MARK)?.[1] ?? "" : "";
+  if (open && open.comments) {
+    const comments = await github(`/issues/${open.number}/comments?per_page=100`);
+    const marked = comments.map((comment) => comment.body?.match(PROBLEMS_MARK)?.[1]).filter((value) => value !== undefined);
+    if (marked.length) last = marked[marked.length - 1];
+  }
+  const action = issueAction(problems, open, last);
+  const run = process.env.GITHUB_RUN_ID ? `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}` : "";
+  const body = `${text}\n\n${run ? `Run: ${run}\n` : ""}<!-- problems\n${problems.join("\n")}\n-->`;
+  const assignee = process.env.WATCH_ASSIGNEE || repo.split("/")[0];
+  if (action === "open") await github(`/issues`, { method: "POST", body: JSON.stringify({ title: ISSUE_TITLE, body, assignees: [assignee] }) });
+  if (action === "comment") await github(`/issues/${open.number}/comments`, { method: "POST", body: JSON.stringify({ body: `The problems changed.\n\n${body}` }) });
+  if (action === "close") {
+    await github(`/issues/${open.number}/comments`, { method: "POST", body: JSON.stringify({ body: `Green again: no problems.${run ? ` Run: ${run}` : ""}` }) });
+    await github(`/issues/${open.number}`, { method: "PATCH", body: JSON.stringify({ state: "closed", state_reason: "completed" }) });
+  }
+  console.log(`Alarm issue: ${action}${open ? ` (#${open.number})` : ""}.`);
+}
 
 /** Limits on the live numbers. */
 export function coverageProblems(coverage, nowMs = now) {
@@ -41,7 +98,7 @@ export function coverageProblems(coverage, nowMs = now) {
 }
 
 async function lastRuns(file) {
-  const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=10`, {
+  const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`, {
     headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   if (response.status === 404) return null;
@@ -83,7 +140,7 @@ async function main() {
     let runs;
     try { runs = await lastRuns(workflow.file); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
-    const done = runs.filter((run) => run.status === "completed");
+    const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
     const success = done.find((run) => run.conclusion === "success");
     const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file));
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
@@ -97,8 +154,10 @@ async function main() {
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  // On a pull request this is a test of the script: report, do not fail.
-  if (problems.length && process.env.WATCH_REPORT_ONLY !== "1") process.exit(1);
+  // On a pull request this is a test of the script: report, do not fail, no alarm.
+  if (process.env.WATCH_REPORT_ONLY === "1") return;
+  try { await syncIssue(problems, text); } catch (error) { console.error(`Alarm issue failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
+  if (problems.length) process.exit(1);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

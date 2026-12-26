@@ -6,7 +6,7 @@ import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-
 import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { checkBoard } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { cleanName, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, poolQueries, QUERY_LIMIT, roleOnBoard, toStatement } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
@@ -56,6 +56,24 @@ test("labels drop companies, other countries and unsure answers", async () => {
   assert.deepEqual([...labels.keys()], ["1"]);
   assert.deepEqual(failed, []);
   assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
+});
+
+test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
+  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
+  const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
+  const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
+  const reason = async (over: object) => (await check(answer(over))).checks.get("1");
+
+  assert.deepEqual(await reason({}), { publish: true, reason: "ok" });
+  assert.equal((await reason({ own_company: false }))!.publish, false);
+  assert.equal((await reason({ open_now: "true" }))!.publish, false, "only a clear yes counts");
+  assert.equal((await reason({ company_type: "agency" }))!.reason, "company is agency");
+  assert.equal((await reason({ elsewhere: true }))!.publish, false);
+  assert.equal((await reason({ quote: "We are hiring ten engineers" }))!.reason, "quote is not in the post");
+  assert.equal((await check(answer(), "Contoso")).checks.get("1")!.reason, "company not named", "a company that the AI made up is refused before the AI is asked");
+  const none = await check(null);
+  assert.deepEqual([none.checks.size, none.failed], [0, ["1"]], "no answer: nothing is published and the post is read again");
+  assert.ok(companyIsNamed("North Wind, Inc.", post()) && !companyIsNamed("X", post()));
 });
 
 test("a role is matched to board titles by its words", () => {

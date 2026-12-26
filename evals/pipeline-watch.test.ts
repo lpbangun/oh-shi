@@ -27,4 +27,25 @@ test("the deploy job runs each new SQL file once: schema first, then data fixes"
   assert.equal(notAdditive("CREATE TABLE a (id TEXT);\nALTER TABLE jobs ADD COLUMN b TEXT;"), false);
   assert.equal(notAdditive("ALTER TABLE jobs DROP COLUMN b;"), true);
   assert.equal(notAdditive("-- DROP TABLE x is not done here\nCREATE INDEX i ON jobs(id);"), false);
+test("the alarm opens one issue, comments only on new problems, and closes when green", async () => {
+  const { issueAction } = await import("../scripts/health/pipeline-watch.mjs");
+  const issue = { number: 1 };
+  assert.equal(issueAction([], undefined, ""), "none");
+  assert.equal(issueAction(["Refresh late"], undefined, ""), "open");
+  assert.equal(issueAction(["Refresh late"], issue, "Refresh late"), "none");
+  assert.equal(issueAction(["Refresh late", "X posts late"], issue, "Refresh late"), "comment");
+  assert.equal(issueAction([], issue, "Refresh late"), "close");
+});
+
+test("radar jobs are watched one by one, not by any radar run", async () => {
+  const { WATCHED_WORKFLOWS, runsOfJob } = await import("../scripts/health/pipeline-watch.mjs");
+  const x = WATCHED_WORKFLOWS.find((workflow: { name: string }) => workflow.name === "X posts");
+  const runs = [
+    { display_title: "Radar 50 */3 * * 1-5", conclusion: "success" },
+    { display_title: "Radar 0 13 * * *", conclusion: "failure" },
+    { display_title: "Radar x", conclusion: "failure" },
+  ];
+  // 25 Dec 2026: news search every 3 h was green, so a dead X search looked fine.
+  assert.deepEqual(runsOfJob(x, runs).map((run: { conclusion: string }) => run.conclusion), ["failure", "failure"]);
+  assert.ok(WATCHED_WORKFLOWS.some((workflow: { file: string }) => workflow.file === "people-hiring.yml"));
 });

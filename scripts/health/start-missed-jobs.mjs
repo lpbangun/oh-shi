@@ -1,61 +1,79 @@
 #!/usr/bin/env node
-// Starts the daily jobs that GitHub did not start. GitHub drops or delays
-// scheduled runs (24 Dec 2026: Board list due 09:10 UTC started 16:26, Board
-// import and four Radar slots never started). The four-hour refresh chain
-// starts itself, so it calls this script once a cycle. $0: it only reads the
-// run list and starts a workflow when its daily run is missing.
+// The clock of the daily jobs. GitHub starts its own schedules 3 to 7 hours
+// late or never (24-25 Dec 2026), so the four-hour refresh chain runs this
+// script all the time and starts each job soon after its slot. A daily job that
+// failed is started again, at most MAX_ATTEMPTS times in one slot. $0: it only
+// reads the run lists and starts workflows.
 //
-//   node scripts/health/start-missed-jobs.mjs            start missed jobs
+//   node scripts/health/start-missed-jobs.mjs            one pass
+//   node scripts/health/start-missed-jobs.mjs --until 1798300000
+//       a pass every 10 minutes until that time (epoch seconds)
 //   node scripts/health/start-missed-jobs.mjs --dry-run  only print
-//   node scripts/health/start-missed-jobs.mjs --guard board-import.yml
-//       exit 0 and print "skip=true" when the daily run of that workflow already
-//       ran (for the job itself, so one day never gets two imports).
+//   node scripts/health/start-missed-jobs.mjs --guard radar.yml [--job x]
+//       print "skip=true" when another run already did (or does) this slot.
+//       A late GitHub schedule uses it, so one day never gets two runs.
 //
-// Env: GITHUB_REPOSITORY, GH_TOKEN, BOARD_IMPORT_DAILY (the job's own switch).
+// Env: GITHUB_REPOSITORY, GH_TOKEN, and the jobs' own switches BOARD_IMPORT_DAILY, PEOPLE_SCAN.
 
 const HOUR = 3_600_000;
 
-// A daily job: its slot (UTC), how long after the slot it counts as missed,
-// and how to tell its run apart (Radar runs many jobs; its run name says which).
+// A job: its slot (UTC), the inputs of a real run (some workflows make a dry
+// run by default), and how to tell its run apart (Radar runs many jobs; its
+// run name says which). weekday: 1 = only on Mondays.
 export const DAILY_JOBS = [
+  { file: "headless-detect.yml", slot: "05:45", inputs: {} },
   { file: "board-list.yml", slot: "09:10", inputs: {} },
+  { file: "raise-lookup.yml", slot: "10:20", inputs: {} },
+  { file: "daily-funding-discovery.yml", slot: "11:20", inputs: {} },
   { file: "board-import.yml", slot: "12:30", inputs: { write: "on" }, switchVar: "BOARD_IMPORT_DAILY" },
   { file: "radar.yml", slot: "12:15", inputs: { job: "all-free" }, title: /^Radar (all-free|15 12 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:00", inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
+  { file: "radar.yml", slot: "13:30", weekday: 1, inputs: { job: "linkedin" }, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar (free-check|30 14 \* \* \*)$/ },
-  // Site pictures run four times a day; each slot is checked on its own.
+  { file: "repost-check.yml", slot: "14:15", weekday: 1, inputs: {} },
+  { file: "funding-stage.yml", slot: "14:40", inputs: { mode: "write" } },
+  { file: "people-hiring.yml", slot: "16:20", inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
+  // Site pictures and the watch run four times a day; each slot is checked on its own.
   ...["05:40", "11:40", "17:40", "23:40"].map((slot) => ({ file: "site-shots.yml", slot, inputs: {} })),
+  // A red watch is a true answer, so it is never started again.
+  ...["00:40", "06:40", "12:40", "18:40"].map((slot) => ({ file: "pipeline-watch.yml", slot, inputs: {}, retry: false })),
 ];
-export const GRACE_HOURS = 1;
-export const WINDOW_HOURS = 20;
+/** GitHub gets this long to start its own schedule. */
+export const GRACE_HOURS = 0.25;
+export const MAX_ATTEMPTS = 3;
+export const RETRY_AFTER_HOURS = 1;
+const PASS_MINUTES = 10;
 
 // The last slot time at or before now.
-export function lastSlot(slot, now) {
+export function lastSlot(slot, now, weekday) {
   const [hour, minute] = slot.split(":").map(Number);
   const day = new Date(now);
   let time = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute);
   if (time > now) time -= 24 * HOUR;
+  while (weekday !== undefined && new Date(time).getUTCDay() !== weekday) time -= 24 * HOUR;
   return time;
 }
 
-// Runs that count as "the daily run": started (any result, also queued or
-// running) within WINDOW_HOURS, and of the right kind.
-export function dailyRuns(job, runs, now, ignoreRunId) {
+// The runs of this job's last slot. A run cancelled by the queue did nothing.
+export function slotRuns(job, runs, now, ignoreRunId) {
+  const slot = lastSlot(job.slot, now, job.weekday);
   return runs.filter((run) => String(run.id) !== String(ignoreRunId)
-    && now - Date.parse(run.created_at) < WINDOW_HOURS * HOUR
+    && Date.parse(run.created_at) >= slot
     && run.conclusion !== "cancelled" && run.conclusion !== "skipped"
     && (!job.title || job.title.test(run.display_title || run.name || "")));
 }
+const done = (run) => run.status !== "completed" || run.conclusion === "success";
 
-// Start the job when its slot passed more than GRACE_HOURS ago and no daily
-// run exists. Never when its own switch is off.
 export function isMissed(job, runs, now, vars = {}) {
   if (job.switchVar && vars[job.switchVar] !== "on") return { missed: false, reason: `${job.switchVar} is not on` };
-  const slot = lastSlot(job.slot, now);
-  if (now - slot < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
-  const found = dailyRuns(job, runs, now).filter((run) => Date.parse(run.created_at) >= slot - 2 * HOUR);
-  if (found.length) return { missed: false, reason: `ran ${found[0].created_at}` };
-  return { missed: true, reason: `no run since the ${job.slot} UTC slot` };
+  if (now - lastSlot(job.slot, now, job.weekday) < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
+  const found = slotRuns(job, runs, now);
+  if (!found.length) return { missed: true, reason: `no run since the ${job.slot} UTC slot` };
+  if (found.some(done) || job.retry === false) return { missed: false, reason: `ran ${found[0].created_at}` };
+  if (found.length >= MAX_ATTEMPTS) return { missed: false, reason: `failed ${found.length} times, no more attempts in this slot` };
+  const last = Math.max(...found.map((run) => Date.parse(run.updated_at || run.created_at)));
+  if (now - last < RETRY_AFTER_HOURS * HOUR) return { missed: false, reason: "failed, the next attempt comes later" };
+  return { missed: true, reason: `failed ${found.length} time(s)` };
 }
 
 async function github(path, init = {}) {
@@ -71,37 +89,51 @@ async function runsOf(file) {
   return (await github(`/actions/workflows/${file}/runs?branch=main&per_page=50`)).workflow_runs || [];
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function pass(dry) {
   const now = Date.now();
-  const guard = args.indexOf("--guard");
-  if (guard >= 0) {
-    const file = args[guard + 1];
-    const job = DAILY_JOBS.find((item) => item.file === file);
-    const others = dailyRuns(job, await runsOf(file), now, process.env.GITHUB_RUN_ID)
-      .filter((run) => run.conclusion === "success" || run.status !== "completed");
-    const skip = others.length > 0;
-    console.log(skip ? `Skip: run ${others[0].id} (${others[0].created_at}) already did today's ${file}.` : `No other ${file} run in ${WINDOW_HOURS} h: go on.`);
-    console.log(`skip=${skip}`);
-    return;
-  }
-  const dry = args.includes("--dry-run");
-  const vars = { BOARD_IMPORT_DAILY: process.env.BOARD_IMPORT_DAILY };
+  const vars = { BOARD_IMPORT_DAILY: process.env.BOARD_IMPORT_DAILY, PEOPLE_SCAN: process.env.PEOPLE_SCAN };
   const cache = new Map();
   for (const job of DAILY_JOBS) {
-    if (!cache.has(job.file)) cache.set(job.file, await runsOf(job.file));
-    const result = isMissed(job, cache.get(job.file), now, vars);
     const label = `${job.file} ${job.slot}${job.inputs.job ? ` (${job.inputs.job})` : ""}`;
-    if (!result.missed) { console.log(`${label}: fine, ${result.reason}.`); continue; }
-    console.log(`${label}: missed, ${result.reason}.${dry ? " (dry run)" : " Starting it."}`);
-    if (!dry) {
-      await github(`/actions/workflows/${job.file}/dispatches`, {
-        method: "POST",
-        body: JSON.stringify({ ref: "main", inputs: job.inputs }),
-      });
+    try {
+      if (!cache.has(job.file)) cache.set(job.file, await runsOf(job.file));
+      const runs = cache.get(job.file);
+      const result = isMissed(job, runs, now, vars);
+      if (!result.missed) { console.log(`${label}: fine, ${result.reason}.`); continue; }
+      // GitHub keeps one waiting run per workflow and cancels the others, so a second start waits for a later pass.
+      if (runs.some((run) => run.status !== "completed")) { console.log(`${label}: missed, but the workflow is busy. Next pass.`); continue; }
+      console.log(`${label}: missed, ${result.reason}.${dry ? " (dry run)" : " Starting it."}`);
+      if (!dry) {
+        await github(`/actions/workflows/${job.file}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: job.inputs }) });
+      }
+      runs.push({ id: "started", created_at: new Date(now).toISOString(), status: "queued", conclusion: null, display_title: `Radar ${job.inputs.job}` });
+    } catch (error) {
+      // One broken workflow must not stop the clock for the others.
+      console.log(`::warning::${label}: ${error instanceof Error ? error.message : String(error)}`);
     }
-    // A later slot of the same job (site pictures) must not start it a second time.
-    if (!job.title) cache.get(job.file).push({ id: "started", created_at: new Date(now).toISOString(), status: "queued", conclusion: null });
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const file = value("--guard");
+  if (file) {
+    const job = DAILY_JOBS.find((item) => item.file === file && (!value("--job") || item.inputs.job === value("--job")));
+    if (!job) throw new Error(`no such daily job: ${file} ${value("--job") || ""}`);
+    const others = slotRuns(job, await runsOf(file), Date.now(), process.env.GITHUB_RUN_ID).filter(done);
+    console.log(others.length ? `Skip: run ${others[0].id} (${others[0].created_at}) already did this slot of ${file}.` : `No other ${file} run since the ${job.slot} UTC slot: go on.`);
+    console.log(`skip=${others.length > 0}`);
+    return;
+  }
+  const until = Number(value("--until")) * 1000 || 0;
+  for (;;) {
+    console.log(`--- ${new Date().toISOString()}`);
+    await pass(args.includes("--dry-run"));
+    const left = until - Date.now();
+    if (left <= 0) return;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(left, PASS_MINUTES * 60_000)));
+    if (Date.now() >= until) return;
   }
 }
 

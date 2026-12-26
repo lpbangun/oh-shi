@@ -196,8 +196,11 @@ function validateClasses(ids: Set<string>) {
 
 const X_CLASSIFY_SYSTEM = "You label X posts for a startup hiring tracker. kind=hiring only when the author's own company (a startup or tech company) is hiring now, not recruiters, staffing agencies, job boards, VC programmes or people seeking work; kind=raise only when the post announces the company's own new equity funding round (not valuation brags, revenue milestones or fund launches); otherwise other. roles = job titles named. company = the hiring or raising company's bare name. country = ISO 3166 alpha-2 of the company HQ or the role location if stated or clearly implied (e.g. APAC role, London startup), else null. For kind=hiring also rate lead: strong only when the hiring company is named, the author is that company or its founder/employee, and a concrete role or jobs link is given; weak when the company is unnamed, the author is an operator, recruiter or agency posting roles for other or several companies, or it is a vague 'we are hiring, DM me'. lead_reason = a few words. confidence 0-100.";
 
+/** At max reasoning, 20 posts in one call left no tokens for the answer (25 Dec 2026). */
+export const X_CLASSIFY_BATCH = 8;
+
 /**
- * Classify posts: rules first, LLM for the ambiguous rest in batches of 20.
+ * Classify posts: rules first, LLM for the ambiguous rest in small batches.
  * Without an LLM the ambiguous posts are kept as low-confidence "other".
  */
 export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean; recallSample?: number } = {}) {
@@ -225,8 +228,8 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
     maxTokens: 1200,
     validate: validateClasses(new Set(batch.map((post) => post.id))),
   }, deps);
-  for (let index = 0; index < ambiguous.length; index += 20) {
-    const batch = ambiguous.slice(index, index + 20);
+  for (let index = 0; index < ambiguous.length; index += X_CLASSIFY_BATCH) {
+    const batch = ambiguous.slice(index, index + X_CLASSIFY_BATCH);
     const result = await askLlm(batch);
     for (const item of result.value || []) results.set(item.id, item);
     const failed = result.source === "fallback";
@@ -248,9 +251,10 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
   if (options.recallSample && deps.config) {
     const settled = posts.filter((post) => !post.isReply && results.get(post.id)?.classifier === "rules" && results.get(post.id)?.kind === "other");
     const pick = settled.filter((_, index) => index % Math.max(1, Math.floor(settled.length / options.recallSample!)) === 0).slice(0, options.recallSample);
-    if (pick.length) {
-      const check = await askLlm(pick);
-      if (check.source !== "fallback") recallChecked = pick.length;
+    for (let index = 0; index < pick.length; index += X_CLASSIFY_BATCH) {
+      const batch = pick.slice(index, index + X_CLASSIFY_BATCH);
+      const check = await askLlm(batch);
+      if (check.source !== "fallback") recallChecked += batch.length;
       for (const item of check.value || []) {
         if (item.kind === "other") continue;
         results.set(item.id, item);

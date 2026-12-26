@@ -51,13 +51,7 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    outputs:
-      started_epoch: ${{ steps.started.outputs.epoch }}
     steps:
-      - name: Record run start
-        id: started
-        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
-
       - name: Check out repository
         uses: actions/checkout@v7
 
@@ -139,37 +133,39 @@ jobs:
           echo "::error::Directory sync failed; canonical refresh still ran."
           exit 1
 
-  # Self-chaining keeps the four-hour cadence when GitHub drops scheduled runs.
-  # Runs on success or failure but not when cancelled. Set the repository
-  # variable OH_SHI_REFRESH_CHAIN to "off" to stop the chain.
+  # The clock. It keeps the four-hour cadence when GitHub drops scheduled runs:
+  # it dispatches the next refresh four hours after this run starts, and until
+  # then it looks every 10 minutes for daily jobs that did not start or failed.
+  # It does not wait for the refresh job, so a slow or red refresh never stops
+  # it. Set the repository variable OH_SHI_REFRESH_CHAIN to "off" to stop it.
   chain:
-    needs: refresh
-    if: ${{ always() && !cancelled() && vars.OH_SHI_REFRESH_CHAIN != 'off' && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.mode == 'refresh') }}
+    if: ${{ vars.OH_SHI_REFRESH_CHAIN != 'off' && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.mode == 'refresh') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 250
+    timeout-minutes: 260
     permissions:
       actions: write
       contents: read
     steps:
+      - name: Set the end time
+        run: echo "END=$(( $(date +%s) + 14400 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
-      # GitHub drops or delays scheduled runs; start the daily jobs it missed.
-      # Each job keeps its own switch and limits; $0 (it reads the run list).
-      - name: Start daily jobs that GitHub did not start
+      # Each job keeps its own switch and limits; $0 (it reads the run lists).
+      - name: Start daily jobs that did not start or failed
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           BOARD_IMPORT_DAILY: ${{ vars.BOARD_IMPORT_DAILY }}
-        run: node scripts/health/start-missed-jobs.mjs
-      - name: Wait until four hours after the run started, then dispatch the next refresh
+          PEOPLE_SCAN: ${{ vars.PEOPLE_SCAN }}
+        run: node scripts/health/start-missed-jobs.mjs --until "$END"
+      - name: Dispatch the next refresh
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-          STARTED_EPOCH: ${{ needs.refresh.outputs.started_epoch }}
         run: |
-          now=$(date +%s)
-          start=${STARTED_EPOCH:-$now}
-          wait=$(( start + 14400 - now ))
-          if [ "$wait" -lt 0 ]; then wait=0; fi
-          if [ "$wait" -gt 14400 ]; then wait=14400; fi
-          echo "Sleeping ${wait}s before dispatching the next refresh."
-          sleep "$wait"
-          gh workflow run daily-refresh.yml --repo "${{ github.repository }}" -f mode=refresh --ref "${{ github.ref_name }}"
+          left=$(( END - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          for wait in 30 60 120 300 0; do
+            gh workflow run daily-refresh.yml --repo "${{ github.repository }}" -f mode=refresh --ref "${{ github.ref_name }}" && exit 0
+            sleep "$wait"
+          done
+          exit 1
