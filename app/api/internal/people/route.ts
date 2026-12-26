@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { ingestDenied } from "@/lib/radar/auth";
 import {
-  deletePerson, HANDLE, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validatePoolPerson, validateStatement,
+  deletePerson, expirePosts, HANDLE, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validatePoolPerson, validateStatement,
   type HiringStatement, type PoolPerson,
 } from "@/lib/people/store";
 import { WINDOW_DAYS } from "@/lib/people/scan";
@@ -18,6 +18,7 @@ export async function GET(request: Request) {
   const refusal = denied(request);
   if (refusal) return refusal;
   const now = new Date();
+  await expirePosts(env.DB, now); // the scan calls this each day
   return Response.json({
     pool: await readPool(env.DB), statements: await readStatements(env.DB, WINDOW_DAYS, now), held: await readStatements(env.DB, WINDOW_DAYS, now, true),
   }, { headers });
