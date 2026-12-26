@@ -1,9 +1,9 @@
 /**
- * Scan for people who said they are hiring: X every day, LinkedIn every second day.
+ * Scan for people who said they are hiring, on X and LinkedIn, every day.
  *
  * Usage: tsx scripts/radar/people.ts <command> [--dry-run]
- *   scan [--network=due] [--days=2] [--max-calls=120]   read posts, then check job boards
- *                                       network: x | linkedin | x,linkedin | due
+ *   scan [--network=all] [--days=2] [--max-calls=120]   read posts, then check job boards
+ *                                       network: x | linkedin | all
  *   import-pool <file.csv>              columns: handle, name, bio
  *   import-statements <file.json>       reviewed statements (HiringStatement[])
  *   review <file.json>                  write the statements that wait for review
@@ -11,7 +11,9 @@
  *   hide <handle>                       take a person off the page, keep the records
  *   delete <handle>                     delete a person and their statements for good, and refuse them later
  *
- * New statements wait for review, unless PEOPLE_PUBLISH names their network ("x,linkedin").
+ * No person reads the posts. checkBeforePublish (lib/people/scan.ts) decides, and
+ * what passes goes on the site at once. "review" and "decide" stay for statements
+ * that an import held back.
  * For a person on LinkedIn, <handle> is "in/name".
  *
  * Searches use only Treg's free daily allowances. When it is used up the scan
@@ -19,18 +21,18 @@
  * the free rules, inside LLM_MONTHLY_BUDGET_USD and
  * PAID_MONTHLY_CAP_USD.
  *
- * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, TREG_TOKEN, LLM_* (see lib/radar/llm.ts), RADAR_CACHE_DIR, PEOPLE_PUBLISH
+ * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, TREG_TOKEN, LLM_* (see lib/radar/llm.ts), RADAR_CACHE_DIR
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkBoard } from "../../lib/people/board";
+import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
-import { labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
+import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
-import { tregCall, tregConfigFromEnv, TregCallError } from "../../lib/radar/treg";
+import { tregCall, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
 import { openRunLedger } from "./ledger";
 
@@ -43,6 +45,8 @@ const dryRun = args.includes("--dry-run");
 const now = new Date();
 const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
 type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
+/** A network with no new statement for this long is broken, even when every search works. */
+const SILENT_DAYS = 3;
 const FREE_SEARCH = "treg.x.search.posts:free";
 
 function required(name: string) {
@@ -60,6 +64,17 @@ async function api<T>(pathname: string, body?: unknown): Promise<T> {
   });
   if (!response.ok) throw new Error(`${pathname} -> HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
   return response.json() as Promise<T>;
+}
+
+/** The websites of the companies that we already follow, by name. */
+async function companiesByName() {
+  const names = new Map<string, string[]>();
+  for (let offset: number | null = 0; offset !== null;) {
+    const page: { rows: Array<{ name: string; domain: string | null }>; next_offset: number | null } = await api(`/api/internal/radar/context?part=companies&offset=${offset}`);
+    for (const row of page.rows) if (row.domain) names.set(nameKey(row.name), [...(names.get(nameKey(row.name)) || []), row.domain]);
+    offset = page.next_offset;
+  }
+  return names;
 }
 
 async function store(kind: "pool" | "statements", records: unknown[], hold = false) {
@@ -92,33 +107,37 @@ function parseCsv(source: string) {
 }
 
 type Network = "x" | "linkedin";
-const NETWORKS: Network[] = ["x", "linkedin"];
+/** LinkedIn first: it needs fewer searches and finds more posts. */
+const NETWORKS: Network[] = ["linkedin", "x"];
+/** 99 searches need three or four hours of free calls. The job stops at 330 minutes. */
+const SEARCH_DEADLINE = now.getTime() + 285 * 60_000;
 const listOf = (value: string | undefined) => NETWORKS.filter((network) => (value || "").toLowerCase().split(/[\s,]+/).includes(network));
 
-/** "x", "linkedin", "x,linkedin", or "due": X every day, LinkedIn every second day. */
-function networksToRead(value: string | undefined): Network[] {
-  if (value && value !== "due") return listOf(value);
-  return Math.floor(now.getTime() / 86_400_000) % 2 === 0 ? NETWORKS : ["x"];
-}
+const networksToRead = (value: string | undefined): Network[] => (!value || value === "all" ? NETWORKS : listOf(value));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number };
 
-/** Runs free searches one by one. It stops when the daily allowance is used up. */
+/** Runs free searches one by one. It waits for the next hour of free calls, and stops when the day's are used up. */
 async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
   const posts = new Map<string, P>();
   let calls = 0, full = 0, failures = 0, stopped: string | null = null;
-  for (const query of plan.queries) {
+  for (let index = 0; index < plan.queries.length; index += 1) {
+    const query = plan.queries[index];
     try {
       calls += 1;
-      const { data } = await tregCall(plan.endpoint, { method: "GET", query }, deps);
+      const { data } = await tregCall(plan.endpoint, { method: "POST", body: query }, deps);
       const found = plan.parse(data);
       if (found.length >= plan.fullPage) full += 1;
       for (const post of found) posts.set(post.id, post);
       failures = 0;
     } catch (error) {
+      if (await waitForFreeCalls(error, SEARCH_DEADLINE, sleep)) { calls -= 1; index -= 1; continue; }
       failures += 1;
       console.warn(`search failed: ${(error as Error).message}`);
       if (error instanceof TregCallError && error.tregRefusal && [402, 429].includes(error.status)) { stopped = "free allowance used up"; break; }
+      // A provider that is down for a minute must not end the day's scan.
+      await sleep(Math.min(60_000, 5_000 * 2 ** failures));
       if (failures >= 5) { stopped = "5 searches failed in a row"; break; }
     }
   }
@@ -127,9 +146,7 @@ async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<
 
 async function scan() {
   const networks = networksToRead(option("network"));
-  if (!networks.length) throw new Error("--network must be x, linkedin, x,linkedin or due");
-  // A network publishes by itself only after the owner has seen a scan of it. Until then its new statements wait for review.
-  const publish = listOf(env.PEOPLE_PUBLISH);
+  if (!networks.length) throw new Error("--network must be x, linkedin or all");
   const tregConfig = tregConfigFromEnv(env);
   if (!tregConfig) throw new Error("TREG_TOKEN is required");
   const cacheFile = path.join(env.RADAR_CACHE_DIR || ".radar-cache", "people-seen.json");
@@ -147,6 +164,7 @@ async function scan() {
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
   const treg = { config: tregConfig, ledger };
   const fetcher = pacedFetcher(fetch, { timeoutMs: 15_000 });
+  const companies = await companiesByName().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return new Map<string, string[]>(); });
   const read: string[] = [];
   const report: Record<string, unknown> = {};
 
@@ -171,23 +189,36 @@ async function scan() {
     const fresh = result.posts.filter((post) => !known.has(post.id));
     const maybe = fresh.filter(network === "x" ? mayBeHiring : mayBeHiringOnLinkedIn);
     const { labels, failed } = await labelStatements(maybe, llm, network);
-    const retry = new Set(failed);
+    const labelled = maybe.filter((post) => labels.has(post.id));
+    const { checks, failed: unchecked } = await checkBeforePublish(labelled.map((post) => ({ post, label: labels.get(post.id)! })), llm);
+    const retry = new Set([...failed, ...unchecked]);
     read.push(...fresh.map((post) => post.id).filter((id) => !retry.has(id)));
     const found: HiringStatement[] = [];
-    for (const post of maybe.filter((item) => labels.has(item.id))) {
+    for (const post of labelled.filter((item) => checks.get(item.id)?.publish)) {
       const statement = toStatement(post, labels.get(post.id)!, people.get(post.authorHandle.toLowerCase()));
       const text = network === "x" ? post.text : post.links.join(" ");
-      const checked = await checkBoard(statement, { bio: post.authorBio, text }, { fetcher, llm, now });
+      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, { fetcher, llm, now, companies });
       found.push(network === "x" ? checked : limitUnposted(checked, post as LinkedInPost));
     }
-    const hold = !publish.includes(network);
+    // Post ids and reasons only: names and words of a post stay out of the public log.
+    if (dryRun) for (const post of maybe) console.log(`[dry-run] ${network} ${post.id} ${!labels.has(post.id) ? (retry.has(post.id) ? "no answer" : "not hiring") : checks.get(post.id)?.reason || "no answer"}`);
+    if (dryRun) for (const item of found) console.log(`[dry-run] ${network} ${item.id} board: ${item.boardStatus}, ${item.companyDomain || "no site"}, ${item.boardRoleCount ?? "no"} roles read`);
     const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
-    await store("statements", valid, hold);
+    const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
+    await store("statements", valid, !publish);
+    // Posts that passed the check while publishing was off come out now.
+    const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.id);
+    if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: failed.length, new_statements: valid.length, held_for_review: hold ? valid.length : 0,
-      unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
+      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      board_read: valid.filter((item) => item.boardCheckedAt).length, unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
     };
-    if (!result.posts.length || (maybe.length && failed.length === maybe.length)) process.exitCode = 1;
+    if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
+    const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
+    if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS * 86_400_000) {
+      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS} days ago.`);
+      process.exitCode = 1;
+    }
   }
 
   // Earlier statements again: a role can reach the board days after the post.

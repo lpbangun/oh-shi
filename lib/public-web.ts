@@ -193,6 +193,8 @@ export class PublicWebSession {
         }
         await discardResponseBody(response);
         const next = new URL(location, current);
+        // "https://acme.com" can point to "http://www.acme.com": read the https address of that host.
+        if (next.protocol === "http:" && !next.port) next.protocol = "https:";
         if (next.protocol !== "https:") {
           throw new Error("discovery_redirect_not_https");
         }

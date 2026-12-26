@@ -2,10 +2,12 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { oldSearchTarget } from "../lib/old-search";
+import { runWorkerCron } from "../lib/worker-clock";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  INGEST_TOKEN?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -92,6 +94,10 @@ const worker = {
       statusText: response.statusText,
       headers,
     });
+  },
+
+  async scheduled(event: { cron: string; scheduledTime: number }, env: Env, ctx: ExecutionContext) {
+    await runWorkerCron(event, env.INGEST_TOKEN, (request) => handler.fetch(request, env, ctx));
   },
 };
 

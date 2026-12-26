@@ -239,6 +239,10 @@ export function chooseSite(candidates: SiteCandidate[]): Pick<SiteOutcome, "doma
   if (!usable.length) return { ...none, reason: "no_candidate" };
   const proven = usable.filter((item) => proofIsEnough(item.proofs)).sort((a, b) => weight(b) - weight(a));
   if (!proven.length) return { ...none, reason: "no_proof" };
+  const strong = (item: SiteCandidate) => item.proofs.some((proof) => STRONG.has(proof));
+  // The site that the story links wins over a namesake that only our own earlier search put on the raise.
+  const strongest = proven.filter(strong);
+  if (proven[1] && weight(proven[1]) === weight(proven[0]) && strongest.length === 1) return { domain: strongest[0].domain, websiteUrl: strongest[0].websiteUrl, proofs: strongest[0].proofs, reason: "accepted" };
   if (proven[1] && weight(proven[1]) === weight(proven[0])) return { ...none, reason: "two_companies" };
   // The story names earthen.energy, which is down: earthen.io with weak proof is a namesake, not a replacement.
   const label = (domain: string) => domain.split(".")[0];
@@ -415,6 +419,18 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
     choice = chooseSite(candidates);
   }
   return { ...choice, candidates, searches };
+}
+
+/**
+ * A company can link a role on its investor's board: Bevado links to Pear VC's
+ * board, which holds the jobs of 60 companies. A board with another name is the
+ * company's own only when at least half of its jobs name the company.
+ */
+export function linkedBoardIsCompany(input: { companyName: string; siteDomain: string; boardId: string; jobTexts: string[] }) {
+  const board = flat(input.boardId);
+  const names = [flat(input.siteDomain.split(".")[0]), distinctiveName(input.companyName).core.join("")].filter((name) => name.length >= 3);
+  if (names.some((name) => board.includes(name) || (board.length >= 4 && name.includes(board)))) return true;
+  return input.jobTexts.length > 0 && input.jobTexts.filter((text) => textNamesCompany(text, input.companyName)).length * 2 >= input.jobTexts.length;
 }
 
 /**

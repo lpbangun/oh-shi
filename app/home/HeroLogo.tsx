@@ -3,7 +3,7 @@
 import { logoUrl } from "@/lib/site-icon";
 import { useEffect, useRef, useState } from "react";
 
-/** Employer favicon (nominative use) with a monogram fallback. Same source as CompanyLogo. */
+/** Employer favicon (nominative use) with a monogram fallback. */
 export function HeroLogo({ domain, name, size = 30 }: { domain: string; name: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   const image = useRef<HTMLImageElement>(null);

@@ -64,7 +64,17 @@ function positive(value: string | undefined, fallback: number) {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-export function llmConfigFromEnv(env: Env): LlmConfig | null {
+/**
+ * Money kept for the daily X and LinkedIn post scans: LLM_RESERVE_USD_PER_DAY for
+ * each day left in the month, today included. The scans leave it unset; every
+ * other AI job sets it, so none of them can use the money that the scans need.
+ */
+export function llmReserveUsd(env: Env, now = new Date()) {
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  return positive(env.LLM_RESERVE_USD_PER_DAY, 0) * (daysInMonth - now.getUTCDate() + 1);
+}
+
+export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
   const apiKey = env.LLM_API_KEY?.trim();
   if (!apiKey || paidStepsOff(env).has("llm")) return null;
   // OpenRouter keys start with sk-or-: default to OpenRouter and its DeepSeek
@@ -81,7 +91,7 @@ export function llmConfigFromEnv(env: Env): LlmConfig | null {
       fast: env.LLM_MODEL_FAST?.trim() || defaultModel,
       smart: env.LLM_MODEL_SMART?.trim() || env.LLM_MODEL_FAST?.trim() || defaultModel,
     },
-    monthlyBudgetUsd: positive(env.LLM_MONTHLY_BUDGET_USD, 3),
+    monthlyBudgetUsd: Math.max(0, positive(env.LLM_MONTHLY_BUDGET_USD, 3) - llmReserveUsd(env, now)),
     // Peak-hour DeepSeek Flash list prices: conservative for budgeting.
     priceInPerM: positive(env.LLM_PRICE_IN_PER_M, 0.3),
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),

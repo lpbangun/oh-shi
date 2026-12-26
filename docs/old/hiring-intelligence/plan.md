@@ -1,6 +1,6 @@
 # Task Plan: Hiring intelligence discovery
 
-> Source spec: `docs/flows/hiring-intelligence/spec.md`
+> Source spec: `docs/old/hiring-intelligence/spec.md`
 >
 > Approved 2026-07-27. Mobbin was explicitly skipped for this release.
 

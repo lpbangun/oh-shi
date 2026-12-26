@@ -1,44 +1,84 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
+import { BOARD_CRON, DISCOVERY_CRON, runWorkerCron } from "../lib/worker-clock";
 
-test("the refresh chain starts a daily job only when GitHub missed it", async () => {
-  const { DAILY_JOBS, isMissed, dailyRuns } = await import("../scripts/health/start-missed-jobs.mjs");
-  const list = DAILY_JOBS.find((job: { file: string }) => job.file === "board-list.yml");
-  const imp = DAILY_JOBS.find((job: { file: string }) => job.file === "board-import.yml");
-  const free = DAILY_JOBS.find((job: { inputs: { job?: string } }) => job.inputs.job === "all-free");
-  const now = Date.parse("2026-12-24T16:30:00Z");
-  const on = { BOARD_IMPORT_DAILY: "on" };
+type Job = { file: string; slot: string; weekday?: number; inputs: Record<string, string>; switchVar?: string; retry?: boolean };
+type Run = { id: number; created_at: string; updated_at?: string; status: string; conclusion: string | null; display_title?: string };
+const load = async () => await import("../scripts/health/start-missed-jobs.mjs") as unknown as {
+  DAILY_JOBS: Job[]; MAX_ATTEMPTS: number;
+  isMissed(job: Job, runs: Run[], now: number, vars?: Record<string, string | undefined>): { missed: boolean; reason: string };
+  slotRuns(job: Job, runs: Run[], now: number, ignore?: number): Run[];
+};
+const at = (time: string) => Date.parse(`2026-12-${time}:00Z`);
+let next = 0;
+const run = (time: string, conclusion: string | null = "success", title?: string): Run => ({
+  id: ++next, created_at: `2026-12-${time}:00Z`, status: conclusion ? "completed" : "in_progress", conclusion, display_title: title,
+});
 
-  // 24 Dec: no run at all, slot long past.
-  assert.equal(isMissed(list, [], now, on).missed, true);
-  assert.equal(isMissed(imp, [], now, on).missed, true);
-  // The switch is respected.
-  assert.equal(isMissed(imp, [], now, {}).missed, false);
-  // Slot only just passed: wait for GitHub.
-  assert.equal(isMissed(imp, [], Date.parse("2026-12-24T13:00:00Z"), on).missed, false);
-  // A late scheduled run, or one still queued, counts: no second start.
-  const late = [{ id: 1, created_at: "2026-12-24T16:26:54Z", status: "completed", conclusion: "failure" }];
-  assert.equal(isMissed(list, late, now, on).missed, false);
-  const queued = [{ id: 2, created_at: "2026-12-24T16:00:00Z", status: "queued", conclusion: null }];
-  assert.equal(isMissed(imp, queued, now, on).missed, false);
-  // Yesterday's run does not count for today.
-  const yesterday = [{ id: 3, created_at: "2026-12-23T12:31:00Z", status: "completed", conclusion: "success" }];
-  assert.equal(isMissed(imp, yesterday, now, on).missed, true);
-  // Radar: only the all-free run counts, not the news search every 3 h.
-  const news = [{ id: 4, created_at: "2026-12-24T15:50:00Z", status: "completed", conclusion: "success", display_title: "Radar 50 */3 * * 1-5" }];
-  assert.equal(isMissed(free, news, now, on).missed, true);
-  const daily = [{ id: 5, created_at: "2026-12-24T14:00:00Z", status: "completed", conclusion: "success", display_title: "Radar all-free" }];
-  assert.equal(isMissed(free, daily, now, on).missed, false);
-  // Site pictures: four slots a day, each checked on its own.
-  const shots = DAILY_JOBS.filter((job: { file: string }) => job.file === "site-shots.yml");
-  assert.deepEqual(shots.map((job: { slot: string }) => job.slot), ["05:40", "11:40", "17:40", "23:40"]);
-  const morning = shots[0];
-  const at = Date.parse("2026-12-25T10:40:00Z");
-  // 25 Dec: GitHub skipped the 05:40 run; the 23:40 run of the day before does not count.
-  const night = [{ id: 6, created_at: "2026-12-24T23:41:00Z", status: "completed", conclusion: "success" }];
-  assert.equal(isMissed(morning, night, at, on).missed, true);
-  assert.equal(isMissed(shots[3], night, at, on).missed, false);
-  assert.equal(isMissed(morning, [...night, { id: 7, created_at: "2026-12-25T06:10:00Z", status: "completed", conclusion: "success" }], at, on).missed, false);
-  // The import's own guard ignores its own run.
-  assert.equal(dailyRuns(imp, [{ id: 9, created_at: "2026-12-24T16:29:00Z", status: "in_progress", conclusion: null }], now, 9).length, 0);
+test("the clock starts a daily job that did not start, and starts a failed one again", async () => {
+  const { DAILY_JOBS, isMissed, slotRuns, MAX_ATTEMPTS } = await load();
+  const job = (file: string, name?: string) => DAILY_JOBS.find((item) => item.file === file && (!name || item.inputs.job === name))!;
+  const list = job("board-list.yml"), imp = job("board-import.yml"), free = job("radar.yml", "all-free");
+  const now = at("24T16:30"), on = { BOARD_IMPORT_DAILY: "on" };
+  const missed = (item: Job, runs: Run[], time = now) => isMissed(item, runs, time, on).missed;
+
+  assert.ok(missed(list, []) && missed(imp, []));
+  assert.equal(isMissed(imp, [], now, {}).missed, false, "the job's own switch is respected");
+  assert.equal(missed(imp, [], at("24T12:40")), false, "GitHub gets 15 minutes");
+  assert.equal(missed(imp, [], at("24T12:50")), true);
+  assert.equal(missed(imp, [run("24T16:00", null)]), false, "a queued or running one counts");
+  assert.equal(missed(imp, [run("23T12:31")]), true, "yesterday's run does not count");
+  assert.equal(missed(list, [run("24T09:20")], at("25T09:00")), false, "a run counts until the next slot, 24 hours later");
+  assert.equal(missed(free, [run("24T15:50", "success", "Radar 50 */3 * * 1-5")]), true, "news search is another job");
+  assert.equal(missed(free, [run("24T14:00", "success", "Radar all-free")]), false);
+  assert.equal(missed(list, [run("24T10:00", "cancelled")]), true, "a run that the queue cancelled did nothing");
+
+  assert.equal(missed(list, [run("24T16:00", "failure")]), false, "a failed job waits one hour");
+  assert.equal(missed(list, [run("24T15:00", "failure")]), true, "then it starts again");
+  assert.equal(missed(list, [run("24T15:00", "failure"), run("24T10:00")]), false, "one success is enough");
+  assert.equal(missed(list, Array.from({ length: MAX_ATTEMPTS }, () => run("24T12:00", "failure"))), false, "it does not try for ever");
+  assert.equal(missed(job("pipeline-watch.yml"), [run("24T12:41", "failure")]), false, "a red watch is an answer");
+
+  const weekly = job("radar.yml", "linkedin");
+  const monday = run("21T19:00", "success", "Radar 30 13 * * 1");
+  assert.equal(missed(weekly, [monday], at("24T16:30")), false, "a weekly job runs once a week");
+  assert.equal(missed(weekly, [monday], at("28T13:20")), false);
+  assert.equal(missed(weekly, [monday], at("28T13:50")), true);
+
+  const shots = DAILY_JOBS.filter((item) => item.file === "site-shots.yml");
+  assert.deepEqual(shots.map((item) => item.slot), ["05:40", "11:40", "17:40", "23:40"]);
+  assert.equal(missed(shots[0], [run("24T23:41")], at("25T10:40")), true, "each slot is checked on its own");
+  assert.equal(missed(shots[3], [run("24T23:41")], at("25T10:40")), false);
+
+  const own = run("24T16:29", null);
+  assert.equal(slotRuns(imp, [own], now, own.id).length, 0, "a run does not see itself");
+});
+
+test("every scheduled workflow is started by the clock, with inputs that exist and make a real run", async () => {
+  const { DAILY_JOBS } = await load();
+  // The refresh starts itself. The news search has a slot every three hours, and headcount runs once a month.
+  const clocked = new Set([...DAILY_JOBS.map((job) => job.file), "daily-refresh.yml", "sources.yml"]);
+  for (const file of await readdir(".github/workflows")) {
+    const text = await readFile(`.github/workflows/${file}`, "utf8");
+    if (/^ {2}schedule:/m.test(text)) assert.ok(clocked.has(file), `${file} has a schedule, but the clock does not know it`);
+  }
+  for (const job of DAILY_JOBS) {
+    const text = await readFile(`.github/workflows/${job.file}`, "utf8");
+    assert.match(text, /^ {2}workflow_dispatch:/m, job.file);
+    for (const input of Object.keys(job.inputs)) assert.match(text, new RegExp(`^ {6}${input}:`, "m"), `${job.file} has no input ${input}`);
+    if (/^ {6}(?:write|mode|dry_run):/m.test(text)) assert.ok(Object.keys(job.inputs).length, `${job.file} makes a dry run by default`);
+  }
+});
+
+test("the Worker's timer checks boards and reads new companies through its own refresh route", async () => {
+  const seen: Request[] = [];
+  const send = (status: number, body: unknown) => async (request: Request) => { seen.push(request); return Response.json(body, { status }); };
+  assert.match(await runWorkerCron({ cron: BOARD_CRON, scheduledTime: 600_000 }, "tok", send(200, { canonical: { boards: 40, opened: 3, closed: 1 } })), /boards 40, opened 3/);
+  assert.match(await runWorkerCron({ cron: DISCOVERY_CRON, scheduledTime: 900_000 }, "tok", send(200, { discovery: { candidates_processed: 10 } })), /read 10/);
+  assert.match(await runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(502, { canonical: { boards: 40 } })), /boards 40/, "an alarm is not a failed tick");
+  assert.deepEqual(seen.map((request) => new URL(request.url).search.slice(0, 16)), ["?phase=canonical", "?phase=discovery", "?phase=canonical"]);
+  assert.deepEqual([seen[0].method, seen[0].headers.get("authorization"), seen[0].headers.get("idempotency-key")], ["POST", "Bearer tok", "cron-boards-600000"]);
+  await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(500, { error: "D1 down" })), /D1 down/);
+  await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, undefined, send(200, {})), /INGEST_TOKEN/);
 });

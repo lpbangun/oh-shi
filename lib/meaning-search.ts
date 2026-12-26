@@ -59,13 +59,18 @@ export function worstCaseNeurons(texts: string[]) {
   return texts.reduce((sum, text) => sum + Math.min(MAX_TOKENS, text.length + 2), 0) * NEURONS_PER_TOKEN;
 }
 
-/** Books the neurons for one call. False = the free allowance could run out, so do not call. */
-export async function reserveNeurons(database: D1Database, amount: number, limit: number, now = new Date()) {
+/** Books neurons under a key: a day, or the name of a one-time test. */
+export async function bookNeurons(database: D1Database, key: string, amount: number, limit: number) {
   if (!(amount >= 0) || amount > limit) return false;
   const row = await database.prepare(`INSERT INTO ai_free_usage (day, neurons) VALUES (?1, ?2)
     ON CONFLICT(day) DO UPDATE SET neurons = neurons + ?2 WHERE neurons + ?2 <= ?3 RETURNING neurons`)
-    .bind(now.toISOString().slice(0, 10), amount, limit).first<{ neurons: number }>();
+    .bind(key, amount, limit).first<{ neurons: number }>();
   return Boolean(row);
+}
+
+/** Books the neurons for one call. False = the free allowance could run out, so do not call. */
+export async function reserveNeurons(database: D1Database, amount: number, limit: number, now = new Date()) {
+  return bookNeurons(database, now.toISOString().slice(0, 10), amount, limit);
 }
 
 const ROLE_HEADING = /what you['’]ll (?:do|be doing|own)|what you will do|responsibilities|the role\b|about the role|your role|in this role|you will:|role summary|the opportunity/i;

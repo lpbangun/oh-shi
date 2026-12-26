@@ -410,7 +410,8 @@ async function crawlStructuredCareerSite(
         }
         return {
           ...candidate,
-          url: response.url || candidate.url,
+          // An address like "company.html#roles" says that the page is about roles; the answer drops the "#" part.
+          url: (response.url || candidate.url).split("#")[0] + new URL(candidate.url).hash,
           html: await boundedText(response),
         };
       } catch (error) {
