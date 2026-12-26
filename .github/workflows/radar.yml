@@ -115,6 +115,8 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          # Every job but the X post scan leaves money for the daily post scans.
+          LLM_RESERVE_USD_PER_DAY: ${{ steps.pick.outputs.job == 'x' && '0' || '0.07' }}
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
           # Reasoning stays at max (owner, 11 Dec 2026). 20 X posts in one call used all
           # 13,200 tokens on reasoning (25 Dec), so a call has fewer posts and more room.

@@ -31,5 +31,11 @@ jobs:
       - name: Check the live site and the scheduled jobs
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Reads the month's spend, so the alarm can name a reached money limit.
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          TREG_MONTHLY_CAP_USD: ${{ vars.TREG_MONTHLY_CAP_USD }}
           WATCH_REPORT_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: node scripts/health/pipeline-watch.mjs

@@ -97,6 +97,31 @@ export function coverageProblems(coverage, nowMs = now) {
   return problems;
 }
 
+const limitFrom = (value, fallback) => (value?.trim() && Number.isFinite(Number(value)) ? Number(value) : fallback);
+
+/**
+ * Money limits that are reached. The text has no amounts that change from run to
+ * run, or each run would add a comment to the alarm issue.
+ */
+/** @param {{llm: number, treg: number}} totals @param {Record<string, string | undefined>} env */
+export function moneyProblems(totals, env = process.env) {
+  const limits = { all: limitFrom(env.PAID_MONTHLY_CAP_USD, 5), llm: limitFrom(env.LLM_MONTHLY_BUDGET_USD, 3), treg: limitFrom(env.TREG_MONTHLY_CAP_USD, 2) };
+  const until = "until the 1st of next month (UTC)";
+  if (totals.llm + totals.treg >= limits.all) return [`Money limit reached: the $${limits.all} for all data and AI this month is used. The AI jobs, the X and LinkedIn post scans included, stop ${until}.`];
+  const problems = [];
+  if (totals.llm >= limits.llm) problems.push(`Money limit reached: the $${limits.llm} for AI this month is used. The X and LinkedIn post scans and the funding stage job stop ${until}.`);
+  if (totals.treg >= limits.treg) problems.push(`Money limit reached: the $${limits.treg} for paid data (Treg) this month is used. The LinkedIn dates job and the paid X search stop ${until}. Free searches go on.`);
+  return problems;
+}
+
+async function monthTotals() {
+  const response = await fetch(`${base}/api/internal/radar/context?part=spend`, {
+    headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()).totals;
+}
+
 async function lastRuns(file) {
   const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`, {
     headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -134,6 +159,13 @@ async function main() {
     const coverage = body.data || body;
     problems.push(...coverageProblems(coverage));
     lines.push(`Open jobs ${coverage.verifiedOpenJobs}; jobs added in 24 h ${coverage.jobsAddedLast24Hours}; companies added in 1 day ${coverage.companiesAddedLast1Day}; queue waiting ${coverage.discoveryFunnel?.queue?.readyToProcess ?? "?"}; registry pending ${coverage.discoveryFunnel?.registry?.pending ?? "?"}.`, "");
+  }
+  if (process.env.OH_SHI_INGEST_TOKEN) {
+    try {
+      const totals = await monthTotals();
+      lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
+      problems.push(...moneyProblems(totals));
+    } catch (error) { problems.push(`The spend of this month can't be read (${error.message}), so paid calls stop.`); }
   }
   lines.push("| Job | Last success (UTC) | Hours ago | Last 3 results |", "|---|---|---|---|");
   for (const workflow of WATCHED_WORKFLOWS) {

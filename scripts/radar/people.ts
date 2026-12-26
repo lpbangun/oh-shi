@@ -25,7 +25,7 @@
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkBoard } from "../../lib/people/board";
+import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
 import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, poolQueries, toStatement } from "../../lib/people/scan";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
@@ -66,13 +66,24 @@ async function api<T>(pathname: string, body?: unknown): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function store(kind: "pool" | "statements", records: unknown[]) {
+/** The websites of the companies that we already follow, by name. */
+async function companiesByName() {
+  const names = new Map<string, string[]>();
+  for (let offset: number | null = 0; offset !== null;) {
+    const page: { rows: Array<{ name: string; domain: string | null }>; next_offset: number | null } = await api(`/api/internal/radar/context?part=companies&offset=${offset}`);
+    for (const row of page.rows) if (row.domain) names.set(nameKey(row.name), [...(names.get(nameKey(row.name)) || []), row.domain]);
+    offset = page.next_offset;
+  }
+  return names;
+}
+
+async function store(kind: "pool" | "statements", records: unknown[], hold = false) {
   if (dryRun) {
     // GitHub keeps job logs, out of reach of the delete command, so names stay out of them.
     console.log(`[dry-run] would write ${records.length} ${kind}${env.GITHUB_ACTIONS ? "" : `:\n${JSON.stringify(records.slice(0, 5), null, 1)}`}`);
     return;
   }
-  for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, records: records.slice(index, index + 200) });
+  for (let index = 0; index < records.length; index += 200) await api("/api/internal/people", { kind, hold, records: records.slice(index, index + 200) });
 }
 
 /** Minimal CSV reader: quoted fields, doubled quotes, newlines inside quotes. */
@@ -153,6 +164,7 @@ async function scan() {
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
   const treg = { config: tregConfig, ledger };
   const fetcher = pacedFetcher(fetch, { timeoutMs: 15_000 });
+  const companies = await companiesByName().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return new Map<string, string[]>(); });
   const read: string[] = [];
   const report: Record<string, unknown> = {};
 
@@ -185,19 +197,24 @@ async function scan() {
     for (const post of labelled.filter((item) => checks.get(item.id)?.publish)) {
       const statement = toStatement(post, labels.get(post.id)!, people.get(post.authorHandle.toLowerCase()));
       const text = network === "x" ? post.text : post.links.join(" ");
-      const checked = await checkBoard(statement, { bio: post.authorBio, text }, { fetcher, llm, now });
+      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, { fetcher, llm, now, companies });
       found.push(network === "x" ? checked : limitUnposted(checked, post as LinkedInPost));
     }
     // Post ids and reasons only: names and words of a post stay out of the public log.
     if (dryRun) for (const post of maybe) console.log(`[dry-run] ${network} ${post.id} ${!labels.has(post.id) ? (retry.has(post.id) ? "no answer" : "not hiring") : checks.get(post.id)?.reason || "no answer"}`);
+    if (dryRun) for (const item of found) console.log(`[dry-run] ${network} ${item.id} board: ${item.boardStatus}, ${item.companyDomain || "no site"}, ${item.boardRoleCount ?? "no"} roles read`);
     const valid = found.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
-    await store("statements", valid);
+    const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
+    await store("statements", valid, !publish);
+    // Posts that passed the check while publishing was off come out now.
+    const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.id);
+    if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: valid.length,
-      unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
+      ...result.report, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      board_read: valid.filter((item) => item.boardCheckedAt).length, unposted: valid.filter((item) => item.boardStatus === "unposted").length, board_unknown: valid.filter((item) => item.boardStatus === "unknown").length,
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
-    const newest = [...statements, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
+    const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
     if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS * 86_400_000) {
       console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS} days ago.`);
       process.exitCode = 1;

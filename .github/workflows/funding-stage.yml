@@ -68,14 +68,16 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST || 'deepseek/deepseek-v4.1-flash-1214' }}
           LLM_MODEL_FALLBACK: deepseek/deepseek-v4.1-flash-1017
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          # Keeps money for the daily X and LinkedIn post scans (about $0.07 a day).
+          LLM_RESERVE_USD_PER_DAY: "0.07"
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
           # Max reasoning over 20 search results ran out of tokens at the default 12,000.
           LLM_REASONING_MAX_TOKENS: "28000"
           RADAR_CACHE_DIR: .funding-stage
           EVENT: ${{ github.event_name }}
           INPUT_MODE: ${{ inputs.mode }}
-          # About $0.0012 of AI a company (25 Dec: 120 companies = $0.14). 30 a day = about $1.30 a month.
-          FUNDING_STAGE_MAX: ${{ vars.FUNDING_STAGE_MAX || '30' }}
+          # About $0.0012 of AI a company (25 Dec: 120 companies = $0.14). 15 a day = about $0.60 a month.
+          FUNDING_STAGE_MAX: ${{ vars.FUNDING_STAGE_MAX || '15' }}
         run: |
           case "$EVENT" in
             schedule) mode=write ;;

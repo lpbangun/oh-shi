@@ -61,7 +61,7 @@ test("labels drop companies, other countries and unsure answers", async () => {
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
-  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", roles: ["Head of Design"], contact: "dm" as const, confidence: 90, place: null });
+  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
   const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");
@@ -112,6 +112,23 @@ test("the board must be linked by the person or by the company's own site", asyn
   assert.equal(own.boardStatus, "unposted");
   assert.deepEqual(own.unpostedRoles, ["Head of Design"]);
   assert.equal(own.boardRoleCount, 1);
+});
+
+test("a site found by name alone needs the AI to confirm it, and an email address at the company needs no more", async () => {
+  const page = `<html><head><title>Northwind</title><meta name="description" content="Freight software"></head><a href="https://jobs.ashbyhq.com/northwind">Jobs</a></html>`;
+  const site = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.hostname === "api.ashbyhq.com") return Response.json({ jobs: [{ id: "1", title: "Backend Engineer", jobUrl: "https://jobs.ashbyhq.com/northwind/1", isListed: true, location: "New York", descriptionPlain: "x" }] });
+    return url.hostname === "northwind.com" ? new Response(page, { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const check = (reply: unknown, text: string) => checkBoard(statement(), { bio: "CEO", text: "", post: text }, { fetcher: site, llm: llm(reply), now });
+
+  assert.equal((await check({ domain: null, roles: { "Head of Design": false } }, "We build freight software and hire a Head of Design")).companyDomain, null, "a doubt gives no site");
+  assert.equal((await check({ domain: "other.com", roles: {} }, "We hire")).companyDomain, null, "a site that we did not read is refused");
+  const confirmed = await check({ domain: "northwind.com", roles: { "Head of Design": false } }, "We build freight software and hire a Head of Design");
+  assert.equal(confirmed.companyDomain, "northwind.com");
+  assert.equal(confirmed.boardStatus, "unposted");
+  assert.equal((await check(null, "Head of Design wanted. ann@northwind.com")).companyDomain, "northwind.com");
 });
 
 test("statements are validated", () => {
