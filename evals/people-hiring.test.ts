@@ -60,6 +60,21 @@ test("labels drop companies, other countries and unsure answers", async () => {
   assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
 });
 
+test("posts that got no answer are asked once more, in smaller groups", async () => {
+  const sizes: number[] = [];
+  const deps = llm(null);
+  deps.fetcher = (async (_url: string, init: RequestInit) => {
+    const asked = JSON.parse(JSON.parse(String(init.body)).messages[1].content).posts as Array<{ id: string }>;
+    sizes.push(asked.length);
+    if (asked.length > 5) return Response.json({ choices: [{ message: { content: "" }, finish_reason: "length" }], usage: {} });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: asked.map(({ id }) => ({ id, hiring: true, company: "Northwind", roles: [], confidence: 90 })) }) }, finish_reason: "stop" }], usage: {} });
+  }) as typeof fetch;
+  const { labels, failed } = await labelStatements(Array.from({ length: 12 }, (_, index) => post({ id: String(index) })), deps);
+  assert.deepEqual(sizes, [12, 5, 5, 2]);
+  assert.equal(labels.size, 12);
+  assert.deepEqual(failed, []);
+});
+
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
   const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
   const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, poster: "founder", asks: "dm", own_words: true, large_company: false, quote: "We’re hiring a Head of Design.", ...over }] });

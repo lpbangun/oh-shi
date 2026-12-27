@@ -260,7 +260,8 @@ async function scan() {
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
-    if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS[network] * 86_400_000) {
+    // A pull request's test makes a few searches and stores nothing, so its newest post says nothing about the daily scan.
+    if (!flag("max-calls") && (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS[network] * 86_400_000)) {
       console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago.`);
       process.exitCode = 1;
     }
