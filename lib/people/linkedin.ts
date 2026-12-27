@@ -37,6 +37,8 @@ type RawElement = {
   article?: { link?: string } | null;
   job?: { title?: string; subtitle?: string } | null;
   repost?: unknown; repostId?: string | null;
+  /** The line above a post, such as "Ann Lee reposted this". */
+  header?: { text?: string | null } | null;
   engagement?: { comments?: number } | null;
 };
 type RoutedPost = { url?: string; text?: string; author_name?: string; author_url?: string; posted_at?: string };
@@ -61,7 +63,7 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
     const posted = Date.parse(item.posted_at || more?.postedAt?.date || "");
     if (!id || !handle || !text || !Number.isFinite(posted) || (more?.author?.type && more.author.type !== "profile")) continue;
     // A share of another person's post: the person who can answer is not this one.
-    if (more?.repost || more?.repostId) continue;
+    if (more?.repost || more?.repostId || /\brepost(?:ed|s)?\b/i.test(more?.header?.text || "")) continue;
     const bio = more?.author?.info || "";
     const links = [
       ...(more?.contentAttributes || []).map((part) => part.textLink || ""), more?.article?.link || "", more?.author?.website || "",

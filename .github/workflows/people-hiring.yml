@@ -96,7 +96,7 @@ jobs:
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=4"; fi
+          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=8"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()
