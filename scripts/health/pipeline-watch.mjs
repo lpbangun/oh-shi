@@ -26,9 +26,9 @@ export const WATCHED_WORKFLOWS = [
   { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
   { file: "board-import.yml", name: "Board import", maxHours: 30 },
   // radar.yml runs news search every 3 h, so only the runs of one job count.
-  { file: "radar.yml", name: "X posts", maxHours: 30, title: /^Radar (x|0 13 \* \* \*)$/ },
+  { file: "radar.yml", name: "X posts", maxHours: 30, skipWeekday: 6, title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
-  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30 },
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekday: 0 },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
 ];
 
@@ -142,11 +142,19 @@ async function onMainSince(file) {
 
 // Hours since the last success; with no success, hours since the workflow
 // reached main. A scheduled job that never ran (GitHub skipped its slot)
-// must show red too, not only one that failed.
-export function lateHours(lastSuccessAt, onMainAt, now = Date.now()) {
+// must show red too, not only one that failed. The hours of a UTC weekday on
+// which the job rests do not count.
+export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekday = -1) {
   const since = lastSuccessAt || onMainAt;
   const time = since ? Date.parse(since) : NaN;
-  return Number.isFinite(time) ? (now - time) / 3_600_000 : Infinity;
+  if (!Number.isFinite(time)) return Infinity;
+  let counted = 0;
+  for (let from = time; from < now;) {
+    const to = Math.min((Math.floor(from / 86_400_000) + 1) * 86_400_000, now);
+    if (new Date(from).getUTCDay() !== skipWeekday) counted += to - from;
+    from = to;
+  }
+  return counted / 3_600_000;
 }
 
 async function main() {
@@ -174,7 +182,7 @@ async function main() {
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
     const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
     const success = done.find((run) => run.conclusion === "success");
-    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file));
+    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekday);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
     if (gap > workflow.maxHours) {
       problems.push(success
