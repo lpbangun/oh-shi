@@ -208,7 +208,7 @@ async function scan() {
       const open = openXQueries(new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10));
       const limit = flag("max-calls");
       const paid = env.PEOPLE_X_SEARCH === "paid";
-      const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => (paid ? { q, product: "Latest" } : { q }));
+      const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => ({ q, ...(paid && { product: "Latest" }) }) as Record<string, string>);
       result = await searchAll({ endpoint: paid ? PAID_SEARCH : FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20, paid }, treg);
       result.posts = result.posts.map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())?.bio || "" }));
     } else {
