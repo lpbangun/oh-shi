@@ -55,6 +55,8 @@ type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringS
 const SILENT_DAYS: Record<Network, number> = { linkedin: 3, x: 5 };
 /** The pool is read in parts, one a day: the free searches that this saves find more on LinkedIn. */
 const X_PARTS = 3;
+/** "Busy" answers of the paid X search that one scan waits for, 20 seconds each: 30 minutes. */
+const MAX_BUSY = 90;
 const FREE_SEARCH = "treg.x.search.posts:free";
 /** $0.00033 a search. Only with PEOPLE_X_SEARCH=paid, which needs the owner's yes. It gives more posts than the free search, and each author's bio. */
 const PAID_SEARCH = "getxapi.x.search.posts";
@@ -147,7 +149,7 @@ type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>;
 /** Runs searches one by one. For free ones it waits for the next hour of free calls, and stops when the day's are used up. */
 async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
   const posts = new Map<string, P>();
-  let calls = 0, full = 0, failures = 0, stopped: string | null = null;
+  let calls = 0, full = 0, failures = 0, busy = 0, stopped: string | null = null;
   for (let index = 0; index < plan.queries.length; index += 1) {
     const query = plan.queries[index];
     try {
@@ -160,6 +162,12 @@ async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<
       failures = 0;
     } catch (error) {
       if (error instanceof TregBudgetExceeded) { stopped = "money limit reached"; break; }
+      // The paid search has one limit a minute for all its customers. A refused search costs nothing.
+      if (plan.paid && error instanceof TregCallError && error.status === 429 && busy < MAX_BUSY) {
+        busy += 1; calls -= 1; index -= 1;
+        await sleep(20_000);
+        continue;
+      }
       if (await waitForFreeCalls(error, SEARCH_DEADLINE, sleep)) { calls -= 1; index -= 1; continue; }
       failures += 1;
       console.warn(`search failed: ${(error as Error).message}`);
@@ -169,7 +177,7 @@ async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<
       if (failures >= 5) { stopped = "5 searches failed in a row"; break; }
     }
   }
-  return { posts: [...posts.values()], report: { searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
+  return { posts: [...posts.values()], report: { ...(plan.paid && { busy_answers: busy }), searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
 }
 
 async function scan() {
