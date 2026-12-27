@@ -4,6 +4,7 @@
  * Usage: tsx scripts/radar/people.ts <command> [--dry-run]
  *   scan [--network=all] [--days=7] [--max-calls=<searches a network>]   read posts, then check job boards
  *                                       network: x | linkedin | all
+ *                                       --reread (dry run only): also read posts that are stored already
  *   import-pool <file.csv>              columns: handle, name, bio
  *   import-statements <file.json>       reviewed statements (HiringStatement[])
  *   review <file.json>                  write the statements that wait for review
@@ -28,6 +29,7 @@ import path from "node:path";
 import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
 import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, toStatement, whyLeftOut } from "../../lib/people/scan";
+import { isSlowDay, quietDays } from "../../lib/people/season";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -35,7 +37,7 @@ import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-chec
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
-import { tregCall, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
+import { tregCall, TregBudgetExceeded, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
 import { openRunLedger } from "./ledger";
 import { readCareers } from "./read-careers";
@@ -49,11 +51,15 @@ const dryRun = args.includes("--dry-run");
 const now = new Date();
 const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
 type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
-/** A network with no new statement for this long is broken, even when every search works. */
+/** A network with no new statement for this many days is broken, even when every search works. Holidays, slow seasons and Saturdays do not count. */
 const SILENT_DAYS: Record<Network, number> = { linkedin: 3, x: 5 };
 /** The pool is read in parts, one a day: the free searches that this saves find more on LinkedIn. */
 const X_PARTS = 3;
+/** "Busy" answers of the paid X search that one scan waits for, 20 seconds each: 30 minutes. */
+const MAX_BUSY = 90;
 const FREE_SEARCH = "treg.x.search.posts:free";
+/** $0.00033 a search. Only with PEOPLE_X_SEARCH=paid, which needs the owner's yes. It gives more posts than the free search, and each author's bio. */
+const PAID_SEARCH = "getxapi.x.search.posts";
 
 function required(name: string) {
   const value = env[name]?.trim();
@@ -132,32 +138,46 @@ async function searchWeb(query: string) {
   return response.ok ? parseTinyfishSearch(await response.json(), new Date()) : [];
 }
 
-type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number };
+function byDay(posts: XPost[]) {
+  const days: Record<string, number> = {};
+  for (const day of posts.map((post) => post.postedAt.slice(0, 10)).sort()) days[day] = (days[day] || 0) + 1;
+  return days;
+}
 
-/** Runs free searches one by one. It waits for the next hour of free calls, and stops when the day's are used up. */
+type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number; paid?: boolean };
+
+/** Runs searches one by one. For free ones it waits for the next hour of free calls, and stops when the day's are used up. */
 async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
   const posts = new Map<string, P>();
-  let calls = 0, full = 0, failures = 0, stopped: string | null = null;
+  let calls = 0, full = 0, failures = 0, busy = 0, stopped: string | null = null;
   for (let index = 0; index < plan.queries.length; index += 1) {
     const query = plan.queries[index];
     try {
       calls += 1;
-      const { data } = await tregCall(plan.endpoint, { method: "POST", body: query }, deps);
+      if (plan.paid) await sleep(3_000);
+      const { data } = await tregCall(plan.endpoint, plan.paid ? { method: "GET", query } : { method: "POST", body: query }, deps);
       const found = plan.parse(data);
       if (found.length >= plan.fullPage) full += 1;
       for (const post of found) posts.set(post.id, post);
       failures = 0;
     } catch (error) {
+      if (error instanceof TregBudgetExceeded) { stopped = "money limit reached"; break; }
+      // The paid search has one limit a minute for all its customers. A refused search costs nothing.
+      if (plan.paid && error instanceof TregCallError && error.status === 429 && busy < MAX_BUSY) {
+        busy += 1; calls -= 1; index -= 1;
+        await sleep(20_000);
+        continue;
+      }
       if (await waitForFreeCalls(error, SEARCH_DEADLINE, sleep)) { calls -= 1; index -= 1; continue; }
       failures += 1;
       console.warn(`search failed: ${(error as Error).message}`);
-      if (error instanceof TregCallError && error.tregRefusal && [402, 429].includes(error.status)) { stopped = "free allowance used up"; break; }
+      if (!plan.paid && error instanceof TregCallError && error.tregRefusal && [402, 429].includes(error.status)) { stopped = "free allowance used up"; break; }
       // A provider that is down for a minute must not end the day's scan.
       await sleep(Math.min(60_000, 5_000 * 2 ** failures));
       if (failures >= 5) { stopped = "5 searches failed in a row"; break; }
     }
   }
-  return { posts: [...posts.values()], report: { searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
+  return { posts: [...posts.values()], report: { ...(plan.paid && { busy_answers: busy }), searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
 }
 
 async function scan() {
@@ -172,6 +192,7 @@ async function scan() {
   const { pool, statements, held } = await api<Stored>("/api/internal/people");
   const stored = [...statements, ...held];
   for (const statement of stored) known.add(statement.id);
+  if (dryRun && args.includes("--reread")) known.clear();
   // A hidden post with no poster was read before the contact rule. It is read again, so that only the rule can bring it out.
   for (const statement of held) if (!statement.poster) known.delete(statement.id);
   const people = new Map(pool.map((person) => [person.handle.toLowerCase(), person]));
@@ -201,8 +222,9 @@ async function scan() {
       const ofPool = all.filter((_, index) => index % X_PARTS === part);
       const open = openXQueries(new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10));
       const limit = flag("max-calls");
-      const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => ({ q }));
-      result = await searchAll({ endpoint: FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20 }, treg);
+      const paid = env.PEOPLE_X_SEARCH === "paid";
+      const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => ({ q, ...(paid && { product: "Latest" }) }) as Record<string, string>);
+      result = await searchAll({ endpoint: paid ? PAID_SEARCH : FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20, paid }, treg);
       result.posts = result.posts.map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())?.bio || "" }));
     } else {
       // Always the last week: LinkedIn has no exact start date, and posts we already read cost nothing.
@@ -248,13 +270,16 @@ async function scan() {
     const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin") && (item.poster || passed.has(item.id))).map((item) => item.id);
     if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      ...result.report, slow_day: isSlowDay(now), new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      // Counts by day show a holiday dip and a weak search apart.
+      posts_by_day: byDay(result.posts), hiring_by_day: byDay(labelled),
       left_out: reasons, not_listed: valid.filter((item) => item.boardStatus === "unposted").length, also_listed: valid.filter((item) => item.boardStatus === "posted").length, not_checked: valid.filter((item) => item.boardStatus === "unknown").length,
     };
     if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
-    if (!newest || now.getTime() - Date.parse(newest) > SILENT_DAYS[network] * 86_400_000) {
-      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago.`);
+    // A pull request's test makes a few searches and stores nothing, so its newest post says nothing about the daily scan.
+    if (!flag("max-calls") && (!newest || quietDays(new Date(newest), now) > SILENT_DAYS[network])) {
+      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago (holidays and Saturdays not counted).`);
       process.exitCode = 1;
     }
   }

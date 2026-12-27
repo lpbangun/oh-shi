@@ -1,13 +1,13 @@
 name: People hiring
 
-# Finds people who said they are hiring, on X and LinkedIn, every day. Searches
+# Finds people who said they are hiring, on X and LinkedIn, every day but Saturday (US Eastern). Searches
 # use only Treg's free calls: 49 for LinkedIn and about 37 for X, from one pool
 # of 200 a day that all free Treg tools share. DeepSeek reads the posts, a second reading checks them, and what
 # passes goes on the site with no person in between, if PEOPLE_PUBLISH names the network. The repository variable
 # PEOPLE_SCAN ("on") is the switch.
 on:
   schedule:
-    - cron: "10 0 * * *"   # the free searches of the day start at 00:00 UTC, so the scan gets them first
+    - cron: "10 0 * * 1-6"   # evening before in the US: no Saturday scan, and the Sunday one covers the weekend; the free searches of the day start at 00:00 UTC, so the scan gets them first
   workflow_dispatch:
     inputs:
       days:
@@ -82,9 +82,11 @@ jobs:
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
-          # Networks whose posts go on the site. "none": what passes is stored but hidden, until
-          # the check has passed its test on real posts. Then this default becomes "x,linkedin".
-          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH || 'none' }}
+          # Networks whose posts go on the site. The repository variable with the value "none"
+          # stores what passes but keeps it hidden.
+          PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH || 'x,linkedin' }}
+          # "paid" uses the $0.00033 X search. It needs the owner's yes.
+          PEOPLE_X_SEARCH: free
           EVENT: ${{ github.event_name }}
           DAYS: ${{ inputs.days }}
           TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
@@ -96,7 +98,7 @@ jobs:
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          if [ "$EVENT" = "pull_request" ]; then extra="$extra --max-calls=4"; fi
+          if [ "$EVENT" = "pull_request" ]; then NETWORK=linkedin; extra="$extra --max-calls=4 --reread"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()

@@ -77,13 +77,24 @@ export function placeInPost(value: unknown, post: string) {
   return place && place.length <= 60 && !/^null$/i.test(place) && post.toLowerCase().includes(place.toLowerCase()) ? place : null;
 }
 
+/** Groups of posts for the AI. A group that got no answer comes back once, in groups a third of the size. */
+async function askTwice<T>(items: T[], size: number, ask: (batch: T[]) => Promise<boolean>) {
+  const failed: T[] = [];
+  for (const batch of groupsOf(items, size)) if (!await ask(batch)) failed.push(...batch);
+  const lost: T[] = [];
+  for (const batch of groupsOf(failed, Math.ceil(size / 3))) if (!await ask(batch)) lost.push(...batch);
+  return lost;
+}
+
+function groupsOf<T>(items: T[], size: number) {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+}
+
 /** Labels for the posts that are real statements. `failed` lists posts the LLM did not answer for. */
 export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x" | "linkedin" = "x") {
   const linkedin = network === "linkedin";
   const labels = new Map<string, StatementLabel>();
-  const failed: string[] = [];
-  for (let index = 0; index < posts.length; index += 15) {
-    const batch = posts.slice(index, index + 15);
+  const lost = await askTwice(posts, 15, async (batch) => {
     const ids = new Set(batch.map((post) => post.id));
     const reply = await completeJson<Array<Record<string, unknown>>>({
       task: linkedin ? "people_hiring_linkedin_v2" : "people_hiring_v2",
@@ -98,7 +109,7 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
         return Array.isArray(items) ? items : null;
       },
     }, llm);
-    if (!reply.value) { failed.push(...ids); continue; }
+    if (!reply.value) return false;
     for (const item of reply.value) {
       const id = String(item.id || "");
       const company = typeof item.company === "string" ? item.company.trim().replace(/^@/, "") : "";
@@ -116,8 +127,9 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
         confidence,
       });
     }
-  }
-  return { labels, failed };
+    return true;
+  });
+  return { labels, failed: lost.map((post) => post.id) };
 }
 
 // ------------------------------------------------- the check before publishing
@@ -174,8 +186,7 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
     checks.set(post.id, { ...REFUSED, reason: "company not named" });
     return false;
   });
-  for (let index = 0; index < named.length; index += 8) {
-    const batch = named.slice(index, index + 8);
+  const lost = await askTwice(named, 8, async (batch) => {
     const reply = await completeJson<Array<Record<string, unknown>>>({
       task: "people_publish_check_v2",
       system: CHECK_SYSTEM,
@@ -189,7 +200,8 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
         return Array.isArray(rows) ? rows : null;
       },
     }, llm);
-    const answers = new Map((reply.value || []).map((row) => [String(row.id || ""), row]));
+    if (!reply.value) return false;
+    const answers = new Map(reply.value.map((row) => [String(row.id || ""), row]));
     for (const { post, label } of batch) {
       const row = answers.get(post.id);
       if (!row) { failed.push(post.id); continue; }
@@ -204,8 +216,9 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
         asks: (["dm", "email", "comment"] as const).find((way) => way === row.asks) || null,
       });
     }
-  }
-  return { checks, failed };
+    return true;
+  });
+  return { checks, failed: [...failed, ...lost.map(({ post }) => post.id)] };
 }
 
 const inPerson = (contact: ContactAsk | null) => contact === "dm" || contact === "email" || contact === "comment";

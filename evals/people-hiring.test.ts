@@ -7,6 +7,7 @@ import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
+import { isSlowDay, quietDays } from "../lib/people/season";
 import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
@@ -58,6 +59,31 @@ test("labels drop companies, other countries and unsure answers", async () => {
   assert.deepEqual([...labels.keys()], ["1"]);
   assert.deepEqual(failed, []);
   assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
+});
+
+test("posts that got no answer are asked once more, in smaller groups", async () => {
+  const sizes: number[] = [];
+  const deps = llm(null);
+  deps.fetcher = (async (_url: string, init: RequestInit) => {
+    const asked = JSON.parse(JSON.parse(String(init.body)).messages[1].content).posts as Array<{ id: string }>;
+    sizes.push(asked.length);
+    if (asked.length > 5) return Response.json({ choices: [{ message: { content: "" }, finish_reason: "length" }], usage: {} });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: asked.map(({ id }) => ({ id, hiring: true, company: "Northwind", roles: [], confidence: 90 })) }) }, finish_reason: "stop" }], usage: {} });
+  }) as typeof fetch;
+  const { labels, failed } = await labelStatements(Array.from({ length: 12 }, (_, index) => post({ id: String(index) })), deps);
+  assert.deepEqual(sizes, [12, 5, 5, 2]);
+  assert.equal(labels.size, 12);
+  assert.deepEqual(failed, []);
+});
+
+test("holidays, slow seasons and Saturdays do not count as silence, other days do", () => {
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  const slow = ["2026-12-20", "2026-12-31", "2027-01-03", "2026-11-25", "2026-11-29", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11", "2027-11-25"];
+  for (const day of slow) assert.ok(isSlowDay(at(day)), day);
+  for (const day of ["2026-12-18", "2027-01-04", "2026-11-24", "2026-11-30", "2027-05-24", "2027-07-15"]) assert.ok(!isSlowDay(at(day)), day);
+  assert.equal(quietDays(at("2026-12-21"), at("2027-01-02")), 0);
+  assert.equal(quietDays(at("2026-12-21"), at("2027-01-08")), 4.5);
+  assert.equal(quietDays(at("2027-07-16"), at("2027-07-19")), 2, "a weekend counts as one day");
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
