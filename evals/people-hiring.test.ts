@@ -7,6 +7,7 @@ import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
+import { isHolidaySeason, quietDays } from "../lib/people/season";
 import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
@@ -73,6 +74,16 @@ test("posts that got no answer are asked once more, in smaller groups", async ()
   assert.deepEqual(sizes, [12, 5, 5, 2]);
   assert.equal(labels.size, 12);
   assert.deepEqual(failed, []);
+});
+
+test("quiet days over the holidays do not raise the alarm, quiet days after them do", () => {
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  for (const day of ["2026-12-20", "2026-12-31", "2027-01-03", "2026-11-26", "2026-11-29", "2027-11-25"]) assert.ok(isHolidaySeason(at(day)), day);
+  for (const day of ["2026-12-19", "2027-01-04", "2026-11-25", "2026-11-30", "2026-07-15"]) assert.ok(!isHolidaySeason(at(day)), day);
+  assert.equal(quietDays(at("2026-12-21"), at("2027-01-02")), 0);
+  assert.equal(quietDays(at("2026-12-18"), at("2026-12-28")), 1.5);
+  assert.equal(quietDays(at("2026-12-21"), at("2027-01-08")), 4.5);
+  assert.equal(quietDays(at("2026-07-01"), at("2026-07-05")), 4);
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
