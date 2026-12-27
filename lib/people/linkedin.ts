@@ -37,6 +37,8 @@ type RawElement = {
   article?: { link?: string } | null;
   job?: { title?: string; subtitle?: string } | null;
   repost?: unknown; repostId?: string | null;
+  /** The line above a post, such as "Ann Lee reposted this". */
+  header?: { text?: string | null } | null;
   engagement?: { comments?: number } | null;
 };
 type RoutedPost = { url?: string; text?: string; author_name?: string; author_url?: string; posted_at?: string };
@@ -61,7 +63,7 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
     const posted = Date.parse(item.posted_at || more?.postedAt?.date || "");
     if (!id || !handle || !text || !Number.isFinite(posted) || (more?.author?.type && more.author.type !== "profile")) continue;
     // A share of another person's post: the person who can answer is not this one.
-    if (more?.repost || more?.repostId) continue;
+    if (more?.repost || more?.repostId || /\brepost(?:ed|s)?\b/i.test(more?.header?.text || "")) continue;
     const bio = more?.author?.info || "";
     const links = [
       ...(more?.contentAttributes || []).map((part) => part.textLink || ""), more?.article?.link || "", more?.author?.website || "",
@@ -78,7 +80,7 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
 
 const HIRING = /\bhiring\b|\blooking (?:for|to (?:hire|add))\b|\bjoin (?:us|me|our|my)\b|\bcome (?:work|build)\b|\bopen roles?\b|\b(?:growing|expanding) (?:our|my|the) .{0,40}team\b/i;
 /** The author works for other companies: recruiters, agencies, lists of jobs. */
-const FOR_OTHERS = /partnering with|\b(?:my|our|a) client\b|client hiring|\brecruit(?:ment|ing) (?:agency|firm|partner|consultant|specialist)|recruitment consultant|staffing|head ?hunt|executive search|talent (?:partner to|agent)|companies (?:are )?hiring|(?:startups|companies) (?:that )?(?:just )?raised|\b(?:roles|jobs) i'm (?:working|recruiting)|on behalf of/i;
+const FOR_OTHERS = /partnering with (?:an?|the|one|some|several|our|top|leading|fast|early)\b|\b(?:my|our|a) client\b|client hiring|\brecruit(?:ment|ing) (?:agency|firm|partner|consultant|specialist)|recruitment consultant|staffing|head ?hunt|executive search|talent (?:partner to|agent)|companies (?:are )?hiring|(?:startups|companies) (?:that )?(?:just )?raised|\b(?:roles|jobs) i'm (?:working|recruiting)|on behalf of/i;
 const SEEKS_WORK = /open to work|#opentowork|my next (?:role|opportunity|chapter)|(?:i'm|i am) (?:actively )?looking for (?:a |my )?(?:new |next |full.time )?(?:role|job|opportunit|work)/i;
 /** Places in other countries. A post that also names a US or Canada place stays for the LLM. */
 const ELSEWHERE = /\bIndia\b|Bengaluru|Bangalore|Mumbai|Delhi|Gurgaon|Gurugram|Noida|\bPune\b|Hyderabad|Chennai|\bLPA\b|Lagos|Nigeria|Pakistan|Lahore|Karachi|Dubai|\bUAE\b|Philippines|Berlin|Munich|Kenya|Singapore|Sydney|Melbourne|Sweden|Stockholm|Malaysia|Bangladesh|Dhaka|Lisbon|Barcelona/i;
