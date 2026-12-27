@@ -86,7 +86,7 @@ jobs:
           # stores what passes but keeps it hidden.
           PEOPLE_PUBLISH: ${{ vars.PEOPLE_PUBLISH || 'x,linkedin' }}
           # "paid" uses the $0.00033 X search. It needs the owner's yes.
-          PEOPLE_X_SEARCH: free
+          PEOPLE_X_SEARCH: paid
           EVENT: ${{ github.event_name }}
           DAYS: ${{ inputs.days }}
           TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
@@ -98,7 +98,7 @@ jobs:
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          if [ "$EVENT" = "pull_request" ]; then NETWORK=linkedin; extra="$extra --max-calls=4 --reread"; fi
+          if [ "$EVENT" = "pull_request" ]; then NETWORK=x; extra="$extra --reread"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()
