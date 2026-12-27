@@ -16,6 +16,9 @@ test("a scheduled job that never ran turns red after its limit", async () => {
   assert.equal(lateHours(undefined, "2026-12-24T12:00:00Z", now) > 30, false);
   assert.equal(lateHours("2026-12-25T12:30:00Z", "2026-12-24T00:31:09Z", now), 0.5);
   assert.equal(lateHours(undefined, undefined, now), Infinity);
+  // A job that rests on Sunday (UTC): Saturday 04:00 to Monday 04:00 is 24 hours, not 48.
+  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-28T04:00:00Z"), 0), 24);
+  assert.equal(lateHours("2026-12-25T04:00:00Z", undefined, Date.parse("2026-12-27T12:00:00Z"), 0), 44, "a missed Friday scan stays red on Sunday");
 });
 
 test("the deploy job runs each new SQL file once: schema first, then data fixes", async () => {

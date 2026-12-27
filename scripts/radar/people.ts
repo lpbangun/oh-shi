@@ -29,7 +29,7 @@ import path from "node:path";
 import { checkBoard, nameKey } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
 import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, toStatement, whyLeftOut } from "../../lib/people/scan";
-import { isHolidaySeason, quietDays } from "../../lib/people/season";
+import { isSlowDay, quietDays } from "../../lib/people/season";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -51,7 +51,7 @@ const dryRun = args.includes("--dry-run");
 const now = new Date();
 const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
 type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
-/** A network with no new statement for this many days is broken, even when every search works. Days of a holiday season do not count. */
+/** A network with no new statement for this many days is broken, even when every search works. Holidays, slow seasons and Saturdays do not count. */
 const SILENT_DAYS: Record<Network, number> = { linkedin: 3, x: 5 };
 /** The pool is read in parts, one a day: the free searches that this saves find more on LinkedIn. */
 const X_PARTS = 3;
@@ -262,7 +262,7 @@ async function scan() {
     const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin") && (item.poster || passed.has(item.id))).map((item) => item.id);
     if (publish && waiting.length && !dryRun) await api("/api/internal/people", { kind: "review", approve: waiting, reject: [] });
     report[network] = {
-      ...result.report, holiday_season: isHolidaySeason(now), new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
+      ...result.report, slow_day: isSlowDay(now), new_people: newPeople.length, new_posts: fresh.length, read_by_llm: maybe.length, llm_failed: retry.size, proposed: labelled.length, refused: labelled.filter((post) => checks.get(post.id)?.publish === false).length, published: publish ? valid.length : 0, hidden: publish ? 0 : valid.length,
       // Counts by day show a holiday dip and a weak search apart.
       posts_by_day: byDay(result.posts), hiring_by_day: byDay(labelled),
       left_out: reasons, not_listed: valid.filter((item) => item.boardStatus === "unposted").length, also_listed: valid.filter((item) => item.boardStatus === "posted").length, not_checked: valid.filter((item) => item.boardStatus === "unknown").length,
@@ -271,7 +271,7 @@ async function scan() {
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
     // A pull request's test makes a few searches and stores nothing, so its newest post says nothing about the daily scan.
     if (!flag("max-calls") && (!newest || quietDays(new Date(newest), now) > SILENT_DAYS[network])) {
-      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago (holidays not counted).`);
+      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago (holidays and Saturdays not counted).`);
       process.exitCode = 1;
     }
   }
