@@ -5,7 +5,7 @@
  * keyword search finds are recruiters, job lists, job seekers or jobs outside
  * the US and Canada, so free rules run first and the LLM reads the rest.
  */
-import type { XPost } from "../radar/x-signals";
+import { countOf, type XPost } from "../radar/x-signals";
 
 export const LINKEDIN_SEARCH = "treg.linkedin.search.posts:free";
 
@@ -16,6 +16,12 @@ export const LINKEDIN_QUERIES = [
   "hiring founding GTM", "I'm hiring a founding account executive", "hiring recruiter for our team startup first recruiter", "I'm the founder and we're hiring our first",
   "hiring first marketing hire", "hiring GTM engineer our team startup", "hiring operations generalist startup", "I'm hiring my team startup", "hiring Toronto startup founder join our team",
   "raised seed we're hiring", "I'm hiring product designer startup", "I'm hiring product manager startup", "I'm hiring Vancouver startup", "I'm hiring Austin startup", "I'm hiring Boston startup",
+  // Roles that are often not on a job board yet: the writer asks people to come to them.
+  "I'm hiring DM me founder", "hiring not posted yet DM me", "haven't posted this role yet", "before we post the job description hiring", "know anyone hiring our first engineer",
+  "looking for a founding engineer DM me", "who should I talk to hiring first", "hiring chief of staff founder DM", "I'm looking for my first hire", "our first sales hire DM me",
+  "looking for a founding designer", "hiring founding product designer", "first operations hire startup", "looking for a head of growth startup", "hiring head of marketing our startup DM me",
+  "building the founding team join us", "hiring forward deployed engineer our team", "hiring founding AI engineer", "hiring machine learning engineer our startup DM", "hiring backend engineer our startup DM me",
+  "I'm hiring Seattle startup", "I'm hiring Los Angeles startup", "I'm hiring Chicago startup", "I'm hiring Montreal startup", "I'm hiring remote startup founder",
 ];
 
 export type LinkedInPost = XPost & {
@@ -30,6 +36,8 @@ type RawElement = {
   postedAt?: { date?: string } | null;
   article?: { link?: string } | null;
   job?: { title?: string; subtitle?: string } | null;
+  repost?: unknown; repostId?: string | null;
+  engagement?: { comments?: number } | null;
 };
 type RoutedPost = { url?: string; text?: string; author_name?: string; author_url?: string; posted_at?: string };
 
@@ -52,6 +60,8 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
     const text = more?.content || item.text || "";
     const posted = Date.parse(item.posted_at || more?.postedAt?.date || "");
     if (!id || !handle || !text || !Number.isFinite(posted) || (more?.author?.type && more.author.type !== "profile")) continue;
+    // A share of another person's post: the person who can answer is not this one.
+    if (more?.repost || more?.repostId) continue;
     const bio = more?.author?.info || "";
     const links = [
       ...(more?.contentAttributes || []).map((part) => part.textLink || ""), more?.article?.link || "", more?.author?.website || "",
@@ -59,7 +69,7 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
     ].filter((link) => link && !/^mailto:/i.test(link)).map((link) => (/^https?:/i.test(link) ? link.replace(/^http:/i, "https:") : `https://${link}`));
     posts.push({
       id, url, text, authorHandle: handle, authorName: item.author_name || more?.author?.name || handle, authorBio: bio,
-      authorWebsite: more?.author?.website || null, postedAt: new Date(posted).toISOString(), links: [...new Set(links)], isReply: false,
+      authorWebsite: more?.author?.website || null, postedAt: new Date(posted).toISOString(), links: [...new Set(links)], isReply: false, replies: countOf(more?.engagement?.comments),
       job: more?.job?.title ? { title: more.job.title, company: (more.job.subtitle || "").replace(/^Job by /i, "") } : null,
     });
   }

@@ -32,7 +32,7 @@ export const DAILY_JOBS = [
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar (free-check|30 14 \* \* \*)$/ },
   { file: "repost-check.yml", slot: "14:15", weekday: 1, inputs: {} },
   { file: "funding-stage.yml", slot: "14:40", inputs: { mode: "write" } },
-  { file: "people-hiring.yml", slot: "16:20", inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
+  { file: "people-hiring.yml", slot: "00:10", inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
   // Site pictures and the watch run four times a day; each slot is checked on its own.
   ...["05:40", "11:40", "17:40", "23:40"].map((slot) => ({ file: "site-shots.yml", slot, inputs: {} })),
   // A red watch is a true answer, so it is never started again.

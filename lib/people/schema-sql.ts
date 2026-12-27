@@ -1,4 +1,4 @@
-/** People who said they are hiring. drizzle/0020_people_hiring.sql, 0021_people_removed.sql, 0032_hiring_post_text.sql, 0031_hiring_review.sql and 0035_hiring_post_place.sql must contain exactly these statements. */
+/** People who said they are hiring. drizzle/0020_people_hiring.sql, 0021_people_removed.sql, 0032_hiring_post_text.sql, 0031_hiring_review.sql, 0035_hiring_post_place.sql and 0037_hiring_post_contact.sql must contain exactly these statements. */
 export const PEOPLE_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS people_pool (
   handle TEXT PRIMARY KEY,
@@ -41,6 +41,12 @@ export const PEOPLE_SCHEMA_STATEMENTS = [
   statement_id TEXT PRIMARY KEY,
   person_handle TEXT NOT NULL,
   place TEXT NOT NULL
+)`,
+  `CREATE TABLE IF NOT EXISTS hiring_post_contact (
+  statement_id TEXT PRIMARY KEY,
+  person_handle TEXT NOT NULL,
+  poster TEXT NOT NULL,
+  replies INTEGER
 )`,
   `CREATE TABLE IF NOT EXISTS hiring_review (
   statement_id TEXT PRIMARY KEY,

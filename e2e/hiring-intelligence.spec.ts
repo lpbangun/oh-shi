@@ -255,6 +255,53 @@ test.describe("postings", () => {
     await expect(page.getByTestId("postings-understood")).toContainText(/engineer jobs, in Toronto|No match in Toronto for: engineer jobs/i);
   });
 
+  test("the check hides jobs that do not fit the sentence, and the reader can show them", async ({ page }) => {
+    const row = (id: string, title: string) => ({
+      id, title, company: "Acme", domain: "acme.example", stage: "", location: "New York", country: "US", family: "Engineering", pay: "",
+      firstSeenAt: "2026-12-20T00:00:00Z", companySlug: "acme", postedAt: "2026-12-20T00:00:00Z", closedAt: null, sourceUrl: "https://acme.example/jobs", sourceName: "Ashby",
+    });
+    let answer = { checked: true, misfits: ["wrong"] };
+    const asked: unknown[] = [];
+    await page.route("**/api/v1/dashboard/postings?**", (route) => route.fulfill({ json: {
+      data: [row("right", "Data Engineer, Clinics"), row("wrong", "Data Engineer, Trucks")], understood: null, read: [], no_match: null, page: { number: 1, limit: 40, total: 2, next_page: null },
+    } }));
+    await page.route("**/api/v1/dashboard/postings/check", (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: answer }); });
+    await page.goto("/postings");
+    const search = page.getByRole("searchbox", { name: /Search postings/ });
+    const wrong = page.getByText("Data Engineer, Trucks");
+    // Retried: words typed before hydration are lost.
+    await expect(async () => {
+      await search.fill("");
+      await search.fill("data engineer in health");
+      await expect(wrong).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    const note = page.getByTestId("postings-check");
+    await expect(note).toContainText("1 does not fit and is hidden");
+    await expect(wrong).toBeHidden();
+    await expect(page.getByText("Data Engineer, Clinics")).toBeVisible();
+    expect(asked).toEqual([{ q: "data engineer in health", ids: ["right", "wrong"] }]);
+    await note.getByRole("button", { name: "Show them" }).click();
+    await expect(wrong).toBeVisible();
+
+    // Nothing fits: the closest jobs stay on the page.
+    answer = { checked: true, misfits: ["right", "wrong"] };
+    await search.fill("data engineer in space");
+    await expect(note).toContainText("found none that fits them all");
+    await expect(wrong).toBeVisible();
+
+    // The check is off: the page looks as it did before.
+    answer = { checked: false, misfits: [] };
+    await search.fill("data engineer in music");
+    await expect.poll(() => asked.length).toBe(3);
+    await expect(note).toBeHidden();
+    await expect(wrong).toBeVisible();
+
+    // Two words are a title, and the rules read those well.
+    await search.fill("data engineer");
+    await page.waitForTimeout(1500);
+    expect(asked).toHaveLength(3);
+  });
+
   test("a posting row opens its job page", async ({ page }) => {
     await page.goto("/postings");
     const row = page.locator("main a[href^='/job/']").first();

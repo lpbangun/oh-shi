@@ -80,3 +80,5 @@ import "./start-missed-jobs.test";
 import "./cost-rule.test";
 import "./posting-start.test";
 import "./search-model.test";
+import "./search-check.test";
+import "./company-fields.test";

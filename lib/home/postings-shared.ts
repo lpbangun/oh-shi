@@ -128,6 +128,9 @@ export type PostingsFacets = {
   sectors: Array<{ sector: string; open: number }>;
 };
 
+/** One or two words are a title or a place, and the rules read those well. A sentence can hold wishes that they miss. */
+export const worthChecking = (q: string) => q.trim().split(/\s+/).length >= 3;
+
 /** A search shows the best match first, a plain list the newest job. */
 export const defaultSort = (q: string | undefined): PostingsSort => (q?.trim() ? "best" : "posted");
 

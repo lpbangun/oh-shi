@@ -4,6 +4,7 @@ import {
   CONTEXT_PAGE_LIMIT, contextCompanies, contextCompanyRaises, contextHeadcount, contextJobEvents, contextJobs,
   contextLinkedInDomains, contextLinkedInPostings, contextNextRoleForecasts, contextRaises,
 } from "@/lib/radar/context";
+import { companiesWithoutField } from "@/lib/company-fields";
 import { contextRaiseChecks } from "@/lib/radar/raise-checks";
 import { freeCheckHistory, monthSpend } from "@/lib/radar/store";
 
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (part === "free-check") return Response.json({ part, rows: await freeCheckHistory(db) }, { headers });
   if (part === "spend") return Response.json(await monthSpend(db), { headers });
+  if (part === "company-fields") return Response.json({ part, rows: await companiesWithoutField(db, Math.min(limit, 100)) }, { headers });
   const reader = readers[part];
   if (!reader) return Response.json({ error: "Unknown part." }, { status: 400, headers });
   const rows = await reader();

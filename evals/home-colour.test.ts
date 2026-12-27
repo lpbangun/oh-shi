@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { oldAsNew, type OldAsNewRow } from "../lib/home/old-as-new";
-import { contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
+import { boardTag, contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
 import { yearlyTop } from "../lib/pay-range";
 import { validateStatement, type HiringStatement } from "../lib/people/store";
 import { placeCountry, placesIn } from "../lib/places";
@@ -34,6 +34,15 @@ test("an unposted company keeps all its roles and counts the hidden ones, and co
   assert.deepEqual([hidden.roles, hidden.hidden], [["Engineer", "Head of Design"], 1]);
   const [general] = signalCompanies([statement({ id: "7541188948400963585", companyName: "Contoso", roles: [] })], false);
   assert.deepEqual(deckOrder([hidden], [general]).map((item) => item.company), ["Northwind", "Contoso"]);
+});
+
+test("a card says not listed, also listed or not checked", () => {
+  const tag = (over: Partial<HiringStatement>, unposted = false) => { const [item] = signalCompanies([statement(over)], unposted); return [boardTag(item), item.listed]; };
+  const boardUrl = "https://jobs.ashbyhq.com/northwind/1";
+  assert.deepEqual(tag({ boardStatus: "unposted", unpostedRoles: ["Engineer"], boardUrl }, true), ["1 of 2 not on the job board", null]);
+  assert.deepEqual(tag({ boardStatus: "posted", boardUrl }), ["Also listed", boardUrl]);
+  assert.deepEqual(tag({ boardUrl }), ["Not checked", null], "a board that we could not compare is not a listing");
+  assert.deepEqual(tag({ boardStatus: "posted", boardUrl, roles: [] }), ["Not checked", null], "a post with no named role has nothing to compare");
 });
 
 test("the top of a pay label is one year of pay", () => {

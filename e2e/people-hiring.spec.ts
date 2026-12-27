@@ -15,7 +15,7 @@ test("search leads the home page; the people who said they are hiring and the ne
   const stored = await request.post("/api/internal/people", {
     headers: { Authorization: `Bearer ${token}` },
     data: { kind: "statements", records: [
-      statement("900000000000000001", "e2e_posted", "Pia Posted"),
+      statement("900000000000000001", "e2e_posted", "Pia Posted", { personTitle: "VP Engineering", poster: "manager" }),
       statement("900000000000000002", "e2e_unposted", "Uma Unposted", { boardStatus: "unposted", unpostedRoles: ["Product engineer"], postedAt: daysAgo(9), place: "New York" }),
       statement("900000000000000003", "e2e_old", "Otto Old", { postedAt: daysAgo(20) }),
     ] },
@@ -52,6 +52,8 @@ test("search leads the home page; the people who said they are hiring and the ne
   const pia = cards.filter({ hasText: "Pia Posted" });
   await expect(pia).toHaveCount(1);
   await expect(pia).not.toContainText("Not on the job board");
+  await expect(pia).toContainText("Runs the team. Asks for messages");
+  await expect(pia.getByRole("link", { name: "Also listed: see the posting of Pia Posted Labs" })).toHaveAttribute("href", "https://jobs.ashbyhq.com/example");
   await expect(signals).not.toContainText("Otto Old");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
