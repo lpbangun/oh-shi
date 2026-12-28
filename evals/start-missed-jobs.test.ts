@@ -91,3 +91,16 @@ test("the Worker's timer checks boards and reads new companies through its own r
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(500, { error: "D1 down" })), /D1 down/);
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, undefined, send(200, {})), /INGEST_TOKEN/);
 });
+
+test("the Worker's timer opens the home page twice an hour, and a broken home page never stops it", async () => {
+  const seen: string[] = [];
+  const send = async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    seen.push(path);
+    if (path === "/") throw new Error("home is down");
+    return Response.json({ discovery: { candidates_processed: 1 } });
+  };
+  for (const minute of [5, 15, 25, 35, 45, 55]) await runWorkerCron({ cron: DISCOVERY_CRON, scheduledTime: Date.UTC(2026, 11, 28, 6, minute) }, "tok", send);
+  assert.equal(seen.filter((path) => path === "/").length, 2);
+  assert.equal(seen.filter((path) => path === "/api/internal/refresh").length, 6, "each tick still does its own work");
+});
