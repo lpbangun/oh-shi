@@ -1,5 +1,5 @@
 import Link from "@/app/components/SiteLink";
-import { LegalPage, LegalSection } from "@/app/home/LegalPage";
+import { ContactLink, LegalPage, LegalSection } from "@/app/home/LegalPage";
 import { pageMeta } from "@/lib/page-meta";
 import { DELETE_AFTER_DAYS, KEEP_ANSWERED_DAYS } from "@/lib/people/removals";
 import { POOL_MONTHS, POST_DAYS } from "@/lib/people/store";
@@ -53,7 +53,11 @@ export default function PrivacyPage() {
           {DELETE_AFTER_DAYS} days later. We then keep only a code that is made
           from your account name, so that our search does not add you again.
         </p>
-        <p>We delete the text of other requests {KEEP_ANSWERED_DAYS} days after we answer them.</p>
+        <p>
+          You can also write to <ContactLink />, for example to ask what we know about you. Dynadot runs our mailbox and
+          stores the emails, and a person reads them.
+        </p>
+        <p>We delete the text of other requests from the form {KEEP_ANSWERED_DAYS} days after we answer them.</p>
       </LegalSection>
       <LegalSection id="sharing" title="Who else gets data">
         <p>

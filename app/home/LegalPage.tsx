@@ -28,3 +28,7 @@ export function LegalSection({ id, title, children }: { id: string; title: strin
     </section>
   );
 }
+
+/** The public contact address. A person reads it; no program does. */
+export const CONTACT_EMAIL = "hello@ohshi.work";
+export const ContactLink = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;

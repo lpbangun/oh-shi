@@ -1,4 +1,4 @@
-import { LegalPage, LegalSection } from "@/app/home/LegalPage";
+import { ContactLink, LegalPage, LegalSection } from "@/app/home/LegalPage";
 import { pageMeta } from "@/lib/page-meta";
 import { DELETE_AFTER_DAYS, MAX_LINK, MAX_NOTE } from "@/lib/people/removals";
 
@@ -49,6 +49,7 @@ export default async function RemovalPage({ searchParams }: { searchParams: Prom
         <ul>
           <li><b>Your post or your name:</b> we hide it at once, on the website and in the agent tools. We delete the records about {DELETE_AFTER_DAYS} days later, and our search does not add you again. If we cannot find you from your link, a person looks, and we try to do it within 24 hours.</li>
           <li><b>All other requests:</b> a person reads them. We try to act within 7 days.</li>
+          <li>You can also write to <ContactLink />. The form is faster, because it can hide your post at once. A person reads the emails.</li>
           <li>Use the first choice only for yourself, or for a person who asked you to do it.</li>
           <li>We cannot remove the post from X or LinkedIn, or copies on other sites.</li>
         </ul>

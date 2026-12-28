@@ -1,5 +1,5 @@
 import Link from "@/app/components/SiteLink";
-import { LegalPage, LegalSection } from "@/app/home/LegalPage";
+import { ContactLink, LegalPage, LegalSection } from "@/app/home/LegalPage";
 import { pageMeta } from "@/lib/page-meta";
 
 export const metadata = pageMeta({
@@ -51,7 +51,7 @@ export default function TermsPage() {
       <LegalSection id="privacy" title="Privacy and contact">
         <p>
           Read the <Link href="/privacy">privacy page</Link>. For a private request, use the{" "}
-          <Link href="/removal">removal form</Link>.
+          <Link href="/removal">removal form</Link>. For anything else, write to <ContactLink />.
         </p>
       </LegalSection>
     </LegalPage>
