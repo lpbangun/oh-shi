@@ -68,6 +68,8 @@ jobs:
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          # For the SEC list of stock-listed companies.
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           WRITE: ${{ github.event_name == 'schedule' && 'on' || inputs.write }}
           # Size rule for "large" (0 = off); Logani decides when big private startups come in.
           BOARD_INDEX_LARGE_JOBS: ${{ vars.BOARD_INDEX_LARGE_JOBS }}

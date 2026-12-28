@@ -15,7 +15,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { ownJob } from "../own-job.mjs";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, roleMix, sizeLimitsFromEnv, type BoardClass, type RoleMix } from "../../lib/board-index";
+import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, isListedName, listedNameSet, roleMix, sizeLimitsFromEnv, type BoardClass, type RoleMix } from "../../lib/board-index";
 const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
@@ -178,12 +178,31 @@ async function raisedDomains() {
   return out;
 }
 
-const [listed, yc, raised] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains()]);
+/** Names of the companies on US stock markets, from the SEC (public domain). Needs SEC_USER_AGENT. */
+async function secListedNames() {
+  const userAgent = process.env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
+  if (!userAgent) { console.log("SEC list not read: SEC_USER_AGENT is not set."); return new Set<string>(); }
+  try {
+    const response = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: { "User-Agent": userAgent }, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return listedNameSet(Object.values(await response.json() as Record<string, { title: string }>).map((item) => item.title));
+  } catch (error) {
+    console.log(`SEC list failed: ${(error as Error).message}`);
+    return new Set<string>();
+  }
+}
+
+const [listed, yc, raised, secNames] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains(), secListedNames()]);
+for (const company of yc) {
+  if (company.status !== "Public" || !company.website) continue;
+  try { listed.add(registrableDomain(new URL(/^https?:/.test(company.website) ? company.website : `https://${company.website}`).hostname)); } catch { /* skip */ }
+}
 const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
 const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; boards to check ${boards.length}`);
+console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
+const JOB_BOARD_SITE = /^(?:ashbyhq|greenhouse|lever|gem|rippling|hs-sites|notion|linkedin)\./;
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string; roles: RoleMix }> = [];
 for (const board of boards) {
   const key = `${board.provider}:${board.boardId}`;
@@ -219,6 +238,8 @@ for (const board of boards) {
         // The board's own job links (or an open list) point at this site.
         try { domain = registrableDomain(new URL(/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`).hostname) || null; } catch { domain = null; }
       }
+      // Some Ashby companies give their job board as the website.
+      if (domain && JOB_BOARD_SITE.test(domain)) domain = null;
       if (!domain) {
         // The company's own homepage must name it (same check as raise domains).
         // A site seen in the job text is only a lead: the homepage check decides.
@@ -228,19 +249,19 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain), roles }, sizeLimits);
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain), roles }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
 }
 
 // Second pass: what Wikidata says about each kept company (listed, founded,
 // parent company, employees). One query per 30 companies.
-const kept = results.filter((item) => item.class === "startup" && item.domain && !isKnownStartup(item.domain));
+const kept = results.filter((item) => item.class === "startup" && item.domain);
 const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
   if (!fact) continue;
-  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, roles: item.roles }, sizeLimits);
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, knownStartup: isKnownStartup(item.domain), roles: item.roles }, sizeLimits);
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
 }

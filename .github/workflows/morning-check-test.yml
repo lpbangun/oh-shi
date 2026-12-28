@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - lib/morning-jobs.ts
+      - lib/board-index.ts
+      - scripts/sources/import-board-index.ts
       - lib/board-list.ts
       - scripts/sources/board-list.ts
       - .github/workflows/morning-check-test.yml
@@ -49,17 +51,24 @@ jobs:
       - name: Morning check
         run: |
           set -o pipefail
-          pnpm exec tsx scripts/sources/board-list.ts out --lists lists --guess-limit 0 --website-limit 1500 --live https://ohshi.lpbangun.workers.dev | tee list.txt
+          pnpm exec tsx scripts/sources/board-list.ts out --lists lists --limit 400 --guess-limit 0 --website-limit 100 --live https://ohshi.lpbangun.workers.dev | tee list.txt
       - name: New startup roles (log)
         run: |
           wc -l out/new-jobs.csv out/morning-boards.txt out/seen-jobs.txt
           ls -la out
           cat out/new-jobs.csv
       - name: Import, dry run
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
         run: |
           set -o pipefail
-          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first out/morning-boards.txt \
-            --limit 400 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
+          # Fixed boards that were judged wrong or right by hand, then Rippling boards, then a random part.
+          printf '%s\n' greenhouse:airbnb greenhouse:pagerduty ashby:hims-and-hers greenhouse:equipmentsharecom greenhouse:definitivehc \
+            ashby:socket ashby:earthforce ashby:aim ashby:crux ashby:Perk ashby:neuroscale ashby:nectar ashby:hyperexponential ashby:modal ashby:plaid ashby:shield > first.txt
+          grep '^rippling,' out/boards.csv | grep ',hiring,' | shuf -n 60 --random-source=<(yes) | cut -d, -f1,2 | tr ',' ':' >> first.txt
+          cat out/morning-boards.txt >> first.txt || true
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first first.txt \
+            --limit 150 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

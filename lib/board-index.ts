@@ -103,8 +103,9 @@ export function sizeLimitsFromEnv(env: Record<string, string | undefined>): Size
 export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SIZE_LIMITS): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
   if (!facts.domain) return "no_website";
-  if (facts.knownStartup) return "startup";
+  // Stock-listed comes first: Airbnb and PagerDuty are in the Y Combinator directory too.
   if (facts.listedCompany) return "public_company";
+  if (facts.knownStartup) return "startup";
   if (GOV_EDU_TLD.test(facts.domain) || GOV_EDU_NAME.test(facts.name)) return "gov_edu_health_nonprofit";
   if (AGENCY_NAME.test(facts.name)) return "agency";
   if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
@@ -144,6 +145,25 @@ export function plainCompanyName(name: string) {
   return out;
 }
 
+/** Words that a stock-listed name often adds to the name that people use ("Hims & Hers Health, Inc."). */
+const LISTED_NAME_EXTRA = /\s(?:holdings?|group|health|technologies|technology|international|global|platforms|us|usa)$/;
+
+function listedNameKeys(name: string) {
+  const plain = plainCompanyName(name.replace(/\s*\/.*$/, "")).toLowerCase().replace(/\.com\b/g, "").replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+  return [plain, plain.replace(LISTED_NAME_EXTRA, "")].filter((key) => key.includes(" ") || key.length >= 8);
+}
+
+/** Names of all companies in the SEC ticker file (company_tickers.json), to compare with isListedName. */
+export function listedNameSet(titles: string[]) {
+  return new Set(titles.flatMap(listedNameKeys));
+}
+
+/** One short word ("Circle", "Arena") is never enough: many companies share it. */
+export function isListedName(name: string, listed: Set<string>) {
+  return listedNameKeys(name).some((key) => listed.has(key));
+}
+
 /** "www.instacart.careers" and "instacart.com" both give "instacart". */
 export function domainLabel(domain: string) {
   const parts = domain.toLowerCase().replace(/^www\./, "").split(".");
@@ -180,12 +200,14 @@ export function mergeCompanyFacts(candidates: Array<{ name: string; domain: stri
       if (!byWebsite && !byName) continue;
       const entry = facts.get(candidate.domain) || { listed: false, foundedYear: null, hasParent: false, employees: null };
       if (row.listed?.value) entry.listed = true;
+      facts.set(candidate.domain, entry);
+      // A name match proves too little for the rest: "Socket" (1994) is not socket.dev.
+      if (!byWebsite) continue;
       if (row.parent?.value) entry.hasParent = true;
       const year = Number((row.inception?.value || "").slice(0, 4));
       if (year > 1000 && (!entry.foundedYear || year < entry.foundedYear)) entry.foundedYear = year;
       const employees = Number(row.emp?.value);
       if (Number.isFinite(employees) && employees > 0) entry.employees = Math.max(entry.employees || 0, employees);
-      facts.set(candidate.domain, entry);
     }
   }
   return facts;

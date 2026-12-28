@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { NormalizedJob } from "../lib/ats-adapters";
-import { classifyBoard, roleMix } from "../lib/board-index";
+import { classifyBoard, isListedName, listedNameSet, mergeCompanyFacts, roleMix } from "../lib/board-index";
 import { boardUrl } from "../lib/board-list";
 import { isEarlyCareer, jobPrint, morningBoards, newJobs, readSeenJobs, startupRole, writeSeenJobs, type NewJobRow } from "../lib/morning-jobs";
 
@@ -44,4 +44,16 @@ test("a .com company on Greenhouse passes when its jobs are those of a technolog
   assert.equal(classifyBoard({ ...facts, roles: roleMix(["Software Engineer", "Account Executive", "Data Scientist", "Office Manager"]) }), "startup");
   assert.equal(classifyBoard({ ...facts, roles: roleMix(["Registered Nurse", "Receptionist", "Software Engineer", "Cook"]) }), "needs_evidence");
   assert.equal(classifyBoard({ ...facts, listedCompany: true, roles: roleMix(["Software Engineer", "Software Engineer", "SDR"]) }), "public_company");
+});
+
+test("stock-listed companies are out, also those from Y Combinator; one short word proves nothing", () => {
+  assert.equal(classifyBoard({ provider: "greenhouse", name: "Airbnb", domain: "airbnb.com", northAmericaJobs: 107, listedCompany: true, knownStartup: true }), "public_company");
+  const sec = listedNameSet(["Hims & Hers Health, Inc.", "PagerDuty, Inc.", "EquipmentShare.com Inc", "Definitive Healthcare Corp.", "Circle Internet Group, Inc.", "Arena Group Holdings, Inc."]);
+  for (const name of ["Hims & Hers", "PagerDuty", "EquipmentShare", "Definitive Healthcare, US"]) assert.equal(isListedName(name, sec), true, name);
+  for (const name of ["Circle", "Arena", "Crux AI", "Hers"]) assert.equal(isListedName(name, sec), false, name);
+});
+
+test("a name match in Wikidata does not give a founding year", () => {
+  const rows = [{ w: { value: "https://socket.com/" }, label: { value: "Socket" }, inception: { value: "1994-01-01" } }];
+  assert.equal(mergeCompanyFacts([{ name: "Socket", domain: "socket.dev" }], rows, (host) => host).get("socket.dev")?.foundedYear ?? null, null);
 });
