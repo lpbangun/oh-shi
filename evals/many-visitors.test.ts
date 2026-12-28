@@ -98,6 +98,10 @@ test("a removal empties the stored pages and works on a busy day; a refused form
   }
   for (const path of ["/removal?result=hidden", "/api/removal", "/privacy", "/terms"]) assert.equal(rowLimit(new URL(path, "https://site.example")), Infinity, path);
   assert.equal(isCounted("/api/removal") || isCounted("/removal"), false);
+  // The answer to one person's form must not be sent to the next visitor.
+  const page = withStoreRules("GET", new URL("https://site.example/removal?result=hidden"), new Response("Done", { headers: { "Cache-Control": "no-store" } }), false);
+  assert.equal(page.headers.get("Cache-Control"), "no-store");
+  assert.equal(page.headers.has("Cloudflare-CDN-Cache-Control"), false);
 });
 
 test("the daily stop counts the rows of all Workers, stops searches first, and starts again the next day", async (t) => {
