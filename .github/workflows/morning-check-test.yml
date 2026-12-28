@@ -8,6 +8,7 @@ on:
       - lib/morning-jobs.ts
       - lib/board-index.ts
       - lib/startup-proof.ts
+      - data/board-index/self-funded.txt
       - scripts/sources/import-board-index.ts
       - lib/board-list.ts
       - scripts/sources/board-list.ts
@@ -70,7 +71,8 @@ jobs:
           grep '^rippling,' out/boards.csv | grep ',hiring,' | shuf -n 20 --random-source=<(yes) | cut -d, -f1,2 | tr ',' ':' >> first.txt
           cat out/morning-boards.txt >> first.txt || true
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first first.txt \
-            --limit 340 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
+            --reviewed data/board-index/self-funded.txt --also out/self-funded.txt \
+            --limit 90 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

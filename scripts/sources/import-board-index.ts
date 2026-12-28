@@ -131,7 +131,23 @@ const first = firstIndex >= 0
   : [];
 if (firstIndex >= 0) console.log(`Boards with a new startup role today: ${first.length}.`);
 const others = random ? [...freshKeys].sort(() => Math.random() - 0.5) : freshKeys;
-const boards = [...new Set([...first, ...others])].slice(0, limit).map((key) => {
+// --reviewed <file>: startups that somebody read by hand, "provider:board,website". They go before all others.
+// --also <file>: boards that say they are self-funded; they come after the morning boards and need the normal proof.
+// Both are also checked without a new job this week, and again until they are on the site.
+async function extraBoards(flag: string) {
+  const index = args.indexOf(flag);
+  if (index < 0) return [];
+  const text = await readFile(args[index + 1], "utf8").catch(() => "");
+  return text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map((line) => line.split(","))
+    .filter(([key]) => !tracked.has(key.toLowerCase()));
+}
+const reviewed = await extraBoards("--reviewed");
+const reviewedKeys = new Set(reviewed.map(([key]) => key.toLowerCase()));
+// A website from this file is a lead: the homepage must name the company.
+for (const [key, website] of reviewed) if (website && !listedWebsites.has(key.toLowerCase())) listedWebsites.set(key.toLowerCase(), { website, from: "job_text" });
+const also = (await extraBoards("--also")).map(([key]) => key);
+if (reviewed.length || also.length) console.log(`Reviewed startups to check: ${reviewed.length}; boards that say they are self-funded: ${also.length}.`);
+const boards = [...new Set([...reviewed.map(([key]) => key), ...first, ...also, ...others])].slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
 });
@@ -252,7 +268,7 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain), roles, text }, sizeLimits);
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles, text });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs} known=${isKnownStartup(domain) ? 1 : 0} text=${text.startup.toFixed(1)}/${text.agency.toFixed(1)} tech=${roles.tech.toFixed(1)}`);
 }
@@ -264,7 +280,7 @@ const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, 
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
   if (!fact) continue;
-  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, knownStartup: isKnownStartup(item.domain), roles: item.roles, text: item.text }, sizeLimits);
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, knownStartup: isKnownStartup(item.domain) || reviewedKeys.has(item.board.toLowerCase()), roles: item.roles, text: item.text }, sizeLimits);
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
 }

@@ -66,7 +66,11 @@ The import adds a company only with proof (`lib/startup-proof.ts`,
 or at least 30% of its job texts say that it has investors or is a startup, or it
 uses Ashby or Gem (or an address such as `.ai`) and a quarter of its jobs are
 engineering, data or product. Agencies, consultancies and stock-listed companies
-are out. A company without proof waits as `needs_evidence`.
+are out. A self-funded (bootstrapped) company names no investors, so it has two
+other ways in: at least 30% of its job texts say so and a quarter of its jobs are
+startup roles, or it is in `data/board-index/self-funded.txt`, a list that is read
+by hand. These companies are checked also in a week without a new job.
+A company without proof waits as `needs_evidence`.
 
 Not used: Workday (0 of 50 random boards were startups), BambooHR,
 SmartRecruiters, JazzHR and Breezy (few startups in many small employers),

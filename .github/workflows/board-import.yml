@@ -82,6 +82,7 @@ jobs:
           [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
           order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order --first out/morning-boards.txt \
+            --reviewed data/board-index/self-funded.txt --also out/self-funded.txt \
             --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
             --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '25000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt

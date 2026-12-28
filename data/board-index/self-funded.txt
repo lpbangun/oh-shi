@@ -1,0 +1,28 @@
+# Self-funded (bootstrapped) startups, read by hand on 28 Dec 2026: provider:board,website (website only when the board list has none).
+# Reason: they name no investors and are in no raise list, so the automatic proof can miss them.
+# To add one: its own job text or site must say that it grew without investors, or this must be widely known.
+ashby:surge-ai
+ashby:midjourney
+greenhouse:ahrefsjobs,ahrefs.com
+ashby:airapps
+ashby:SearchApi
+ashby:kit
+ashby:ideals
+ashby:imagineart
+ashby:tldr.tech
+ashby:easyllama.com
+ashby:liftoffrank
+ashby:NextPatient
+ashby:lemlist
+ashby:almedia
+ashby:dealroom inc
+ashby:buffer
+ashby:wistia
+ashby:datasnipper
+lever:jobscan-2
+greenhouse:donorbox,donorbox.org
+greenhouse:cartesiansystems
+greenhouse:heliosx,heliosx.com
+ashby:vultr
+greenhouse:canonical
+greenhouse:launch2

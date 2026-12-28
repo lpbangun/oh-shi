@@ -7,7 +7,7 @@
  */
 
 import { startupRole } from "./morning-jobs";
-import { ownTextSaysAgency, ownTextSaysStartup, type TextProof } from "./startup-proof";
+import { ownTextSaysAgency, ownTextSaysSelfFunded, ownTextSaysStartup, type TextProof } from "./startup-proof";
 
 export type BoardClass =
   | "startup"
@@ -109,7 +109,7 @@ export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SI
   if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
   if (ownTextSaysAgency(facts.text)) return "agency";
   // Logani, 28 Dec 2026: quality before quantity. A company without proof waits.
-  if (facts.provider && !ownTextSaysStartup(facts.text) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
+  if (facts.provider && !ownTextSaysStartup(facts.text) && !ownTextSaysSelfFunded(facts.text, facts.roles?.startup ?? 0) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
   return "startup";
 }
 
