@@ -1,0 +1,65 @@
+import Link from "next/link";
+import { LegalPage, LegalSection } from "@/app/home/LegalPage";
+import { pageMeta } from "@/lib/page-meta";
+import { DELETE_AFTER_DAYS, KEEP_ANSWERED_DAYS } from "@/lib/people/removals";
+import { POST_DAYS } from "@/lib/people/store";
+
+export const metadata = pageMeta({
+  title: "Privacy",
+  description: "What OH SHI knows about its visitors and about people who write that they are hiring, how long it keeps it, and how to have it removed.",
+  path: "/privacy",
+});
+
+/** Each sentence here describes what the code does. Change the page in the same change as the code. */
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy" changed="28 December 2026"
+      lede="You can use OH SHI without an account. We set no cookies and use no advertising or analytics trackers. We do show some public facts about people who write that they are hiring, and they can have them removed.">
+      <LegalSection id="visitors" title="When you visit">
+        <ul>
+          <li>Cloudflare runs our website. It receives your IP address and the usual technical details of each request.</li>
+          <li>We read the words that you search for, to find jobs. When you search with three words or more, we can send those words and the public job facts to an AI model through OpenRouter. We send nothing else about you.</li>
+          <li>To stop robots, we count requests for each IP address in memory for at most a day. We do not save the address.</li>
+          <li>We do not load X or LinkedIn until you open a post. When you do, X or LinkedIn receives your IP address and can set its own cookies, under its own privacy rules.</li>
+        </ul>
+      </LegalSection>
+      <LegalSection id="people" title="People who write that they are hiring">
+        <p>
+          Some people write in a public post on X or LinkedIn that their company is hiring. We show their name, job
+          title, company, the roles, and links to the post and the profile. We do this so that a job seeker can write to
+          the right person. We do not copy the words of the post.
+        </p>
+        <ul>
+          <li>We find these posts through search services. An AI model, used through OpenRouter, reads the public post, the author&apos;s name and the public profile text, to see if the post is about a job at the author&apos;s own company.</li>
+          <li>We show a post for {POST_DAYS} days. Then we delete the name, title and links, and keep only the company, the roles and the date.</li>
+          <li>We also keep a list that is not public: the names, account names and profile texts of public accounts that write about hiring. We use it only to find new posts. It has no fixed end date, but you can ask us to delete you from it.</li>
+          <li>We do not look for private email addresses or phone numbers, and we do not guess who a hiring manager is.</li>
+        </ul>
+      </LegalSection>
+      <LegalSection id="photos" title="Photos and faces">
+        <p>
+          We do not use face recognition, and we do not collect or make fingerprints, voiceprints, face scans or other
+          biometric data. We do not store profile photos. When you open a post, the photo in it comes from X or LinkedIn.
+        </p>
+        <p>
+          We show small pictures of company home pages. If such a picture shows you, <Link href="/removal">ask us to remove it</Link>.
+        </p>
+      </LegalSection>
+      <LegalSection id="removal" title="Remove, correct or see your details">
+        <p>
+          Use the <Link href="/removal">removal form</Link>. It is private, and you do not have to give a reason. We hide
+          your details at once and delete them about {DELETE_AFTER_DAYS} days later. We then keep only a code that is made
+          from your account name, so that our search does not add you again.
+        </p>
+        <p>We delete the text of other requests {KEEP_ANSWERED_DAYS} days after we answer them.</p>
+      </LegalSection>
+      <LegalSection id="sharing" title="Who else gets data">
+        <p>
+          We do not sell personal data. The companies that run our hosting, our jobs, our post search and our AI models process data for us. Everything on the public
+          pages, in the API and in the agent tools can be read by anyone, so other sites can copy it. We cannot remove
+          copies that others made.
+        </p>
+      </LegalSection>
+    </LegalPage>
+  );
+}

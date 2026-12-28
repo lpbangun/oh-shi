@@ -187,6 +187,23 @@ export async function hidePerson(db: D1Database, handle: string, now = new Date(
   ]);
 }
 
+/** Take a person off every page and change nothing else, so that unpausePerson can undo it. */
+export async function pausePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  await db.prepare("INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', '', 1, ?) ON CONFLICT(handle) DO UPDATE SET hidden=1")
+    .bind(handleKey(handle), now).run();
+}
+
+export async function unpausePerson(db: D1Database, handle: string) {
+  await ensurePeopleSchema(db);
+  const key = handleKey(handle);
+  await db.batch([
+    // A row with no name was made by the pause: we did not read this person before.
+    db.prepare("DELETE FROM people_pool WHERE handle=? AND name=''").bind(key),
+    db.prepare("UPDATE people_pool SET hidden=0 WHERE handle=?").bind(key),
+  ]);
+}
+
 /**
  * Delete a person and all their statements. Only a hash of the handle stays, and
  * every later import or scan refuses it. A new X handle counts as a new person.
