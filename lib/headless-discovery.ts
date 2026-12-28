@@ -7,6 +7,7 @@ import { activateDiscoveredCandidate, boardOwnedByOtherCompany, type Candidate }
 import { discoveryPermissionSql } from "./discovery-policy";
 import { ensureDatabase } from "./data";
 import { HEADLESS_SCHEMA_STATEMENTS } from "./headless-schema-sql";
+import { realDatabase } from "./watched-db";
 
 export const HEADLESS_RECHECK_DAYS = 14;
 export const HEADLESS_QUEUE_MAX = 500;
@@ -14,9 +15,9 @@ export const HEADLESS_RESULTS_MAX = 25;
 
 const ready = new WeakSet<object>();
 export async function ensureHeadlessSchema(db: D1Database) {
-  if (ready.has(db)) return;
+  if (ready.has(realDatabase(db))) return;
   await db.batch(HEADLESS_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
-  ready.add(db);
+  ready.add(realDatabase(db));
 }
 
 export type HeadlessQueueItem = {

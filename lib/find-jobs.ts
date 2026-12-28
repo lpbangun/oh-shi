@@ -23,6 +23,8 @@ export type FindContext = {
   cache: VectorCache;
   plan: (query: JobSearchInput, columns: string) => Promise<SearchPlan>;
   count: (query: JobSearchInput) => Promise<number>;
+  /** Is there one? Much less work than a count. */
+  any?: (query: JobSearchInput) => Promise<boolean>;
 };
 
 export type FindOptions = {
@@ -123,11 +125,12 @@ async function understand(context: FindContext, asked: JobSearchInput): Promise<
   const query = { ...asked };
   const warnings: string[] = [];
   let wish = query.wish || null;
+  const any = context.any || (async (one: JobSearchInput) => await context.count(one) > 0);
   const [placeKnown, companyKnown] = await Promise.all([
-    query.guessedLocation && query.location ? context.count(only(query, { location: query.location })) : 1,
-    query.guessedCompany && query.company ? context.count(only(query, { company: query.company })) : 1,
+    query.guessedLocation && query.location ? any(only(query, { location: query.location })) : true,
+    query.guessedCompany && query.company ? any(only(query, { company: query.company })) : true,
   ]);
-  const fitsTitle = query.q ? await context.count(only(query, { q: query.q, wordsIn: "title_and_company" })) : 0;
+  const fitsTitle = query.q ? await any(only(query, { q: query.q, wordsIn: "title_and_company" })) : false;
   // "nurse in Tulsa" and "in tulsa" ask for a place that we do not have; "fix bugs in websites" does not.
   if (!placeKnown && query.q && !fitsTitle && !/^[A-Z]/.test(query.location!)) {
     wish = [wish || query.q, "in", query.location].join(" ");

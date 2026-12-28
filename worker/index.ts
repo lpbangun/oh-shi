@@ -1,10 +1,14 @@
 /** Cloudflare Worker entry point for OH SHI. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { withEnv } from "cloudflare:workers";
+import { isStoredPage, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
+import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/visitor-limit";
+import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
-interface Env {
+interface Env extends LimitBindings {
   ASSETS: Fetcher;
   DB: D1Database;
   INGEST_TOKEN?: string;
@@ -20,6 +24,8 @@ interface Env {
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
   passThroughOnException(): void;
+  /** The store in front of the Worker. Missing on a local server. */
+  cache?: { purge(options: { purgeEverything: true }): Promise<{ success: boolean }> };
 }
 
 // Image security config. SVG sources with .svg extension auto-skip the
@@ -65,14 +71,13 @@ const worker = {
       }, allowedWidths);
     }
 
-    const isHomepageDocument =
-      request.method === "GET" &&
-      url.pathname === "/" &&
-      url.search === "" &&
-      request.headers.get("accept")?.includes("text/html") &&
-      request.headers.get("rsc") !== "1";
+    if (isCounted(url.pathname) && !await mayPass(env, "VISITOR_LIMIT", request.headers.get("cf-connecting-ip"))) {
+      return new Response(BUSY_TEXT, { status: 429, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "Retry-After": "10" } });
+    }
 
-    let response = await handler.fetch(request, env, ctx);
+    let databaseFailed = false;
+    const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }) };
+    let response = await (withEnv(watchedEnv, () => handler.fetch(request, watchedEnv, ctx)) as Promise<Response>);
     if (isPublicAgentRoute) {
       const headers = new Headers(response.headers);
       headers.set("Access-Control-Allow-Origin", "*");
@@ -83,17 +88,14 @@ const worker = {
         headers,
       });
     }
-    if (!isHomepageDocument || !response.ok) return response;
-
-    // Sites Workers cannot access the edge Cache API. Advertise shared freshness
-    // without making rendering depend on an unavailable runtime capability.
-    const headers = new Headers(response.headers);
-    headers.set("cache-control", "public, max-age=0, s-maxage=300");
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
+    // A page is made while it is sent. Wait for its end, to know if a part of it failed.
+    if (isStoredPage(request.method, url.pathname) && response.ok) response = new Response(await response.arrayBuffer(), response);
+    // A person who asked to be deleted must leave the stored pages too.
+    if (url.pathname === "/api/internal/people" && request.method === "POST" && response.ok) {
+      const purged = await ctx.cache?.purge({ purgeEverything: true }).catch(() => null);
+      if (ctx.cache && !purged?.success) console.error("The stored pages were not deleted; they end after 10 minutes.");
+    }
+    return withStoreRules(request.method, url, response, databaseFailed);
   },
 
   async scheduled(event: { cron: string; scheduledTime: number }, env: Env, ctx: ExecutionContext) {

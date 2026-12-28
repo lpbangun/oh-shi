@@ -1,5 +1,7 @@
 import { describeRequirements } from "../job-requirements";
 import { listingDates, type ListingDates } from "../listing-dates";
+import { BUSY_TEXT } from "../visitor-limit";
+import { isDatabaseBusy } from "../watched-db";
 
 /**
  * A remote MCP server (Streamable HTTP transport, stateless, JSON responses)
@@ -236,7 +238,7 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
         const value = await tool.run((message.params?.arguments as Record<string, unknown>) || {});
         return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(value) }], isError: false } };
       } catch (error) {
-        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: error instanceof Error ? error.message : "Tool failed" }], isError: true } };
+        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: isDatabaseBusy(error) ? BUSY_TEXT : error instanceof Error ? error.message : "Tool failed" }], isError: true } };
       }
     }
     default:
@@ -245,7 +247,10 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
 }
 
 /** HTTP wrapper: POST one message or a batch; GET is not offered (no server stream). */
-export async function handleMcpHttp(request: Request, tools: McpTool[]) {
+const MAX_BATCH = 20;
+
+/** `mayCall` is asked before each tool call, so that one request with many calls is not a way around the limit. */
+export async function handleMcpHttp(request: Request, tools: McpTool[], mayCall: () => Promise<boolean> = async () => true) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" };
   if (request.method === "GET") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
@@ -256,7 +261,11 @@ export async function handleMcpHttp(request: Request, tools: McpTool[]) {
     return Response.json(rpcError(null, -32700, "Parse error"), { status: 400, headers });
   }
   const messages = Array.isArray(body) ? body : [body];
-  const replies = (await Promise.all(messages.map((message) => handleMcpMessage(message as RpcRequest, tools)))).filter(Boolean);
+  if (messages.length > MAX_BATCH) return Response.json(rpcError(null, -32600, `At most ${MAX_BATCH} messages in one request`), { status: 400, headers });
+  const answer = async (message: RpcRequest) => message?.method === "tools/call" && message.id !== undefined && !await mayCall()
+    ? { jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: BUSY_TEXT }], isError: true } }
+    : handleMcpMessage(message, tools);
+  const replies = (await Promise.all(messages.map((message) => answer(message as RpcRequest)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202, headers });
   return new Response(JSON.stringify(Array.isArray(body) ? replies : replies[0]), { status: 200, headers });
 }
