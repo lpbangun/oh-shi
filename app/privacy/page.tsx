@@ -47,8 +47,9 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection id="removal" title="Remove, correct or see your details">
         <p>
-          Use the <Link href="/removal">removal form</Link>. It is private, and you do not have to give a reason. We hide
-          your details at once and delete them about {DELETE_AFTER_DAYS} days later. We then keep only a code that is made
+          Use the <Link href="/removal">removal form</Link>. It is private, and you do not have to give a reason. We try to
+          hide your details within 24 hours, and most of the time it happens at once. We delete them about{" "}
+          {DELETE_AFTER_DAYS} days later. We then keep only a code that is made
           from your account name, so that our search does not add you again.
         </p>
         <p>We delete the text of other requests {KEEP_ANSWERED_DAYS} days after we answer them.</p>

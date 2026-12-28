@@ -30,6 +30,7 @@ test("a person asks in private and leaves the home page at once", async ({ page,
   expect(await people()).toContain(handle);
   expect(await (await request.get("/")).text()).toContain(handle);
 
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": run }); // one visitor can ask only a few times a day
   await page.goto("/removal");
   await page.getByLabel("Link or account name").fill(`https://x.com/${handle}/status/${id}`);
   await page.getByRole("button", { name: "Send in private" }).click();
@@ -40,6 +41,19 @@ test("a person asks in private and leaves the home page at once", async ({ page,
   expect((await request.get("/api/internal/removals")).status()).toBe(401);
   const waiting = await (await request.get("/api/internal/removals?view=count", { headers: auth })).json();
   expect(Object.keys(waiting)).toEqual(["waiting"]);
+});
+
+// A failed run must not leave a card that pushes the cards of the other tests off the page.
+test.afterAll(async ({ request }, info) => {
+  const mine = info.project.name.startsWith("mobile") ? "e2em" : "e2ed";
+  // Refused requests do not count for the limit of a day, so the test can run many times.
+  const { requests } = await (await request.get("/api/internal/removals", { headers: auth })).json();
+  for (const { id, handle } of requests) {
+    if (handle?.startsWith(mine)) await request.post("/api/internal/removals", { headers: auth, data: { id, answer: "refused" } });
+  }
+  for (const { personHandle } of (await (await request.get("/api/internal/people", { headers: auth })).json()).statements) {
+    if (personHandle.startsWith(mine)) await request.post("/api/internal/people", { headers: auth, data: { kind: "delete", handle: personHandle } });
+  }
 });
 
 test("a request from another site, or with no link, stores nothing", async ({ request }) => {

@@ -30,8 +30,8 @@ export const MAX_NOTE = 1000;
 export const DELETE_AFTER_DAYS = 7;
 /** Days that we keep the words of an answered request. */
 export const KEEP_ANSWERED_DAYS = 30;
-/** One robot must not hide everybody: above this number in a day, a request waits for a person. */
-export const HIDE_PER_DAY = 25;
+/** One robot must not hide everybody: above this number in a day, a request waits for a person. Refused requests do not count. */
+export const HIDE_PER_DAY = 10;
 const STORE_PER_DAY = 200;
 const DAY = 86_400_000;
 
@@ -80,7 +80,7 @@ export function validateRemoval(value: { kind?: unknown; link?: unknown; note?: 
 export async function askRemoval(db: D1Database, ask: { kind: Kind; link: string; note: string }, now = new Date()): Promise<{ id: string; status: "open" | "hidden" } | null> {
   await ensurePeopleSchema(db);
   await ensureRemovals(db);
-  const today = await db.prepare("SELECT COUNT(*) AS stored, COALESCE(SUM(handle IS NOT NULL), 0) AS people FROM removal_requests WHERE created_at >= ?")
+  const today = await db.prepare("SELECT COUNT(*) AS stored, COALESCE(SUM(handle IS NOT NULL), 0) AS people FROM removal_requests WHERE created_at >= ? AND status <> 'refused'")
     .bind(ago(now, 1)).first<{ stored: number; people: number }>();
   if ((today?.stored ?? 0) >= STORE_PER_DAY) return null;
   const handle = ask.kind === "person" ? await authorOf(db, ask.link) ?? handleFrom(ask.link) : null;

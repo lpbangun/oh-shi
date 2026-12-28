@@ -12,7 +12,7 @@ export const metadata = pageMeta({
 
 const ANSWERS: Record<string, string> = {
   hidden: `Done. We do not show this person any more. We delete the records about ${DELETE_AFTER_DAYS} days from now.`,
-  received: "We have your request. A person reads it. We aim to act in 7 days, and in 30 days at the latest.",
+  received: "We have your request, and a person reads it. If it is about you, we try to act within 24 hours. For all other requests we try to act within 7 days.",
   invalid: "We did not save your request. Choose what it is about, and give a link or an account name.",
   busy: "We did not save your request, because we have too many today. Try again tomorrow.",
   failed: "We did not save your request, because of a fault on our side. Try again in a few minutes.",
@@ -47,8 +47,8 @@ export default async function RemovalPage({ searchParams }: { searchParams: Prom
       </form>
       <LegalSection id="next" title="What happens next">
         <ul>
-          <li><b>Your post or your name:</b> we hide it at once, on the website and in the agent tools. We delete the records about {DELETE_AFTER_DAYS} days later, and our search does not add you again.</li>
-          <li><b>All other requests:</b> a person reads them. We aim to act in 7 days, and in 30 days at the latest.</li>
+          <li><b>Your post or your name:</b> we hide it at once, on the website and in the agent tools. We delete the records about {DELETE_AFTER_DAYS} days later, and our search does not add you again. If we cannot find you from your link, a person looks, and we try to do it within 24 hours.</li>
+          <li><b>All other requests:</b> a person reads them. We try to act within 7 days.</li>
           <li>Use the first choice only for yourself, or for a person who asked you to do it.</li>
           <li>We cannot remove the post from X or LinkedIn, or copies on other sites.</li>
         </ul>

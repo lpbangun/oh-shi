@@ -73,10 +73,13 @@ test("one robot cannot hide everybody, and other requests wait for a person", ()
   for (let index = 0; index < HIDE_PER_DAY; index += 1) assert.equal((await askRemoval(db, person(`@user${index}`), now))?.status, "hidden");
   const over = await askRemoval(db, person("@one_more"), now);
   assert.equal(over?.status, "open");
+  const wrong = (await readRemovals(db)).find((row) => row.handle === "user1")!;
+  await answerRemoval(db, wrong.id, "refused", now);
+  assert.equal((await askRemoval(db, person("@after_refusal"), now))?.status, "open", "the one that waited took the place");
   assert.equal((await askRemoval(db, person("@next_day"), later(1)))?.status, "hidden");
 
   const waiting = (await readRemovals(db)).filter((row) => row.status === "open");
-  assert.equal(waiting.length, 3);
+  assert.equal(waiting.length, 4);
   const company = waiting.find((row) => row.kind === "company")!;
   await answerRemoval(db, company.id, "done", now);
   await finishRemovals(db, later(KEEP_ANSWERED_DAYS));
