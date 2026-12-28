@@ -69,7 +69,7 @@ WITH base AS (
   SELECT t.provider, t.source_id FROM board_totals t
   JOIN board_dates d ON d.provider = t.provider AND d.source_id = t.source_id
   WHERE t.n >= ${BOARD_MIN_ROLES} AND d.top >= ${BOARD_SAME_DATE_SHARE} * t.n
-), clean AS (
+), clean AS MATERIALIZED (
   SELECT * FROM dated
   WHERE age IS NOT NULL AND age >= 0 AND age <= ${MAX_AGE_DAYS}
     AND NOT EXISTS (SELECT 1 FROM bulk_boards b WHERE b.provider = dated.provider AND b.source_id = dated.source_id)
@@ -78,42 +78,47 @@ WITH base AS (
 async function load(): Promise<LongOpenData> {
   await ensureDatabase();
   const db = env.DB;
-  const [stats, longest, conc, all] = await Promise.all([
+  // One statement for all three figures: the list of clean roles is made once, not three times.
+  const [figures, all] = await Promise.all([
     db.prepare(`${CLEAN_CTE}
-      SELECT COUNT(*) AS total,
-        SUM(CASE WHEN age > 90 THEN 1 ELSE 0 END) AS over90,
-        SUM(CASE WHEN age > 180 THEN 1 ELSE 0 END) AS over180,
-        SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365,
-        SUM(CASE WHEN source_updated_at IS NOT NULL AND source_updated_at <> ''
-          AND julianday(source_updated_at) - julianday(ts) >= 30 THEN 1 ELSE 0 END) AS editedLate
-      FROM clean`).first<Record<string, number | null>>(),
-    db.prepare(`${CLEAN_CTE}
-      SELECT clean.id, clean.title, c.name AS company, clean.ts AS listedAt, CAST(clean.age AS INTEGER) AS days
-      FROM clean JOIN companies c ON c.id = clean.company_id
-      ORDER BY clean.age DESC LIMIT 8`).all<LongestRole>(),
-    db.prepare(`${CLEAN_CTE}
-      SELECT c.slug, c.name, c.domain, COUNT(*) AS open,
-        SUM(CASE WHEN age <= 90 THEN 1 ELSE 0 END) AS under90,
-        SUM(CASE WHEN age > 90 AND age <= 180 THEN 1 ELSE 0 END) AS d90to180,
-        SUM(CASE WHEN age > 180 AND age <= 365 THEN 1 ELSE 0 END) AS d180to365,
-        SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365
-      FROM clean JOIN companies c ON c.id = clean.company_id
-      GROUP BY c.id HAVING COUNT(*) >= ${CONCENTRATION_MIN_ROLES}
-      ORDER BY 1.0 * (SUM(CASE WHEN age > 180 THEN 1 ELSE 0 END)) / COUNT(*) DESC, COUNT(*) DESC
-      LIMIT 8`).all<Omit<ConcentrationRow, "share180">>(),
+      SELECT (SELECT json_object('total', COUNT(*),
+          'over90', SUM(CASE WHEN age > 90 THEN 1 ELSE 0 END),
+          'over180', SUM(CASE WHEN age > 180 THEN 1 ELSE 0 END),
+          'over365', SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END),
+          'editedLate', SUM(CASE WHEN source_updated_at IS NOT NULL AND source_updated_at <> ''
+            AND julianday(source_updated_at) - julianday(ts) >= 30 THEN 1 ELSE 0 END))
+        FROM clean) AS stats,
+      (SELECT json_group_array(json_object('id', id, 'title', title, 'company', company, 'listedAt', listedAt, 'days', days)) FROM (
+        SELECT clean.id, clean.title, c.name AS company, clean.ts AS listedAt, CAST(clean.age AS INTEGER) AS days
+        FROM clean JOIN companies c ON c.id = clean.company_id
+        ORDER BY clean.age DESC, clean.id LIMIT 8)) AS longest,
+      (SELECT json_group_array(json_object('slug', slug, 'name', name, 'domain', domain, 'open', open,
+          'under90', under90, 'd90to180', d90to180, 'd180to365', d180to365, 'over365', over365)) FROM (
+        SELECT c.slug, c.name, c.domain, COUNT(*) AS open,
+          SUM(CASE WHEN age <= 90 THEN 1 ELSE 0 END) AS under90,
+          SUM(CASE WHEN age > 90 AND age <= 180 THEN 1 ELSE 0 END) AS d90to180,
+          SUM(CASE WHEN age > 180 AND age <= 365 THEN 1 ELSE 0 END) AS d180to365,
+          SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365
+        FROM clean JOIN companies c ON c.id = clean.company_id
+        GROUP BY c.id HAVING COUNT(*) >= ${CONCENTRATION_MIN_ROLES}
+        ORDER BY 1.0 * (SUM(CASE WHEN age > 180 THEN 1 ELSE 0 END)) / COUNT(*) DESC, COUNT(*) DESC, c.id
+        LIMIT 8)) AS concentration`).first<{ stats: string; longest: string; concentration: string }>(),
     db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'verified_open'").first<{ n: number }>(),
   ]);
-  const total = Number(stats?.total || 0);
+  const stats = JSON.parse(figures?.stats || "{}") as Record<string, number | null>;
+  const longest = JSON.parse(figures?.longest || "[]") as LongestRole[];
+  const concentration = JSON.parse(figures?.concentration || "[]") as Omit<ConcentrationRow, "share180">[];
+  const total = Number(stats.total || 0);
   return {
     asOf: new Date().toISOString(),
     total,
     excluded: Math.max(0, Number(all?.n || 0) - total),
-    over90: Number(stats?.over90 || 0),
-    over180: Number(stats?.over180 || 0),
-    over365: Number(stats?.over365 || 0),
-    editedLate: Number(stats?.editedLate || 0),
-    longest: longest.results.map((row) => ({ ...row, days: Number(row.days) })),
-    concentration: conc.results.map((row) => ({
+    over90: Number(stats.over90 || 0),
+    over180: Number(stats.over180 || 0),
+    over365: Number(stats.over365 || 0),
+    editedLate: Number(stats.editedLate || 0),
+    longest: longest.map((row) => ({ ...row, days: Number(row.days) })),
+    concentration: concentration.map((row) => ({
       ...row,
       open: Number(row.open),
       under90: Number(row.under90),

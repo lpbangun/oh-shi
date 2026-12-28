@@ -23,10 +23,10 @@ const HOUR = 3_600_000;
 // The post scans rest on Saturday (US Eastern) and read the whole weekend on Sunday.
 export const DAILY_JOBS = [
   { file: "headless-detect.yml", slot: "05:45", inputs: {} },
-  { file: "board-list.yml", slot: "09:10", inputs: {} },
+  { file: "board-list.yml", slot: "08:00", inputs: {} },
   { file: "raise-lookup.yml", slot: "10:20", inputs: {} },
   { file: "daily-funding-discovery.yml", slot: "11:20", inputs: {} },
-  { file: "board-import.yml", slot: "12:30", inputs: { write: "on" }, switchVar: "BOARD_IMPORT_DAILY" },
+  { file: "board-import.yml", slot: "09:00", inputs: { write: "on" }, switchVar: "BOARD_IMPORT_DAILY" },
   { file: "radar.yml", slot: "12:15", inputs: { job: "all-free" }, title: /^Radar (all-free|15 12 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:00", skipWeekday: 6, inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:30", weekday: 1, inputs: { job: "linkedin" }, title: /^Radar (linkedin|30 13 \* \* 1)$/ },

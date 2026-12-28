@@ -23,7 +23,7 @@ A change is done when `pnpm check` passes. If a check cannot run, say so; do not
 2. Open the pull request **into `live/main`** and stop there. CI runs on it.
 3. **Only the deploy owner merges to `live/main`**: one agent session that the project owner named. The deploy owner opens one pull request from `live/main` into `main`, with every SQL file and data change named in plain words.
 4. **The project owner's merge into `main` is the approval and the deploy.** `deploy-cloudflare.yml` then runs by itself: new `drizzle/*.sql` and `scripts/sql/once/*.sql` files first (once each, recorded in the table `ohshi_applied_sql`; a file that drops or renames a table or column is refused), then `wrangler deploy`, then the live checks (`scripts/deploy/check-live.mjs`). When a check fails, it rolls back to the version before. Do not start it by hand, and do not run `wrangler deploy` yourself.
-5. The change is live when that run is green and `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is the merge commit on `main`. `ohshi.work` still shows the old site.
+5. The change is live when that run is green and `deployed_sha` in `https://ohshi.lpbangun.workers.dev/api/v1/coverage` is the merge commit on `main`. The public address is `https://ohshi.work`; the same Worker also answers on workers.dev, which the scheduled jobs and live checks use.
 
 Scheduled jobs also run from `main`, so a change to `.github/workflows/` or `scripts/` starts to work at the same merge, a few minutes before the new Worker is live.
 

@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare (workers.dev)
+name: Deploy to Cloudflare
 
 # Deploys the site when the owner merges a pull request into main, with no laptop:
 # new SQL files first (scripts/deploy/apply-sql.mjs), then the Worker, then the live

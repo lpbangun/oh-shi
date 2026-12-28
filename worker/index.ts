@@ -39,7 +39,10 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const oldSearch = request.method === "GET" ? oldSearchTarget(url) : null;
-    if (oldSearch) return Response.redirect(new URL(oldSearch, url).href, 301);
+    if (oldSearch) {
+      // A path without a host: the stored answer serves both addresses of the site.
+      return withStoreRules(request.method, url, new Response(null, { status: 301, headers: { Location: oldSearch } }), false);
+    }
     const isPublicAgentRoute =
       url.pathname === "/llms.txt" ||
       url.pathname === "/skill.md" ||

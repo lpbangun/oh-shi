@@ -15,7 +15,7 @@ import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import type { AtsProvider } from "../../lib/source-registry";
 
-const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
+const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
 const HOSTS: Array<{ host: string; provider: AtsProvider }> = [
   { host: "jobs.ashbyhq.com", provider: "ashby" },
   { host: "boards.greenhouse.io", provider: "greenhouse" },

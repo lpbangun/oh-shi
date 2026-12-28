@@ -33,7 +33,7 @@ export function wikidataQuery(type: string, country: string) {
 }`;
 }
 
-const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
+const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
 const COHORT = "wikidata-startups";
 const BATCH_SIZE = 500;
 

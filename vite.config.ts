@@ -11,7 +11,7 @@ const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
 
 const { d1, r2 } = hostingConfig;
-// Standalone Cloudflare deploy (workers.dev): set these at build time to bind
+// Standalone Cloudflare deploy (ohshi.work and workers.dev): set these at build time to bind
 // the real D1 database. Without them the Sites placeholder is kept.
 const d1DatabaseId =
   process.env.CLOUDFLARE_D1_DATABASE_ID || SITE_CREATOR_PLACEHOLDER_DATABASE_ID;
@@ -35,6 +35,9 @@ if (process.env.INGEST_TOKEN) localVars.INGEST_TOKEN = process.env.INGEST_TOKEN;
 
 const localBindingConfig = {
   ...(workerName ? { name: workerName } : {}),
+  // ohshi.work is added to the Worker in the Cloudflare dashboard; a deploy does not change it.
+  // workers.dev must stay on: the scheduled jobs, the live checks and older agent links use it.
+  workers_dev: true,
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   vars: localVars,

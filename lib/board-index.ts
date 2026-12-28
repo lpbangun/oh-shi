@@ -6,6 +6,9 @@
  * board into one class from what the board and the company site say.
  */
 
+import { startupRole } from "./morning-jobs";
+import { ownTextSaysAgency, ownTextSaysStartup, type TextProof } from "./startup-proof";
+
 export type BoardClass =
   | "startup"
   | "public_company"
@@ -31,20 +34,39 @@ export type BoardFacts = {
   hasParent?: boolean;
   /** Employees, when Wikidata gives a number. */
   employees?: number | null;
-  /** ATS of the board. Ashby is mostly used by startups; Greenhouse and Lever by all. */
+  /** ATS of the board. Ashby and Gem are mostly used by startups; the others by all. */
   provider?: string;
+  /** Which part of the open jobs has a startup role, and an engineering, data or product role (roleMix). */
+  roles?: RoleMix;
+  /** What the job texts say about the company (textProof). */
+  text?: TextProof;
 };
+
+export type RoleMix = { jobs: number; startup: number; tech: number };
+
+export function roleMix(titles: string[]): RoleMix {
+  const roles = titles.map(startupRole);
+  const part = (count: number) => (titles.length ? count / titles.length : 0);
+  return {
+    jobs: titles.length,
+    startup: part(roles.filter(Boolean).length),
+    tech: part(roles.filter((role) => role === "engineering" || role === "data_ai" || role === "product").length),
+  };
+}
+
+/**
+ * The second proof, for a company that does not write about its investors: a
+ * system or a web address that startups use, and a quarter of the jobs in
+ * engineering, data or product. By hand on 28 Dec 2026: about 24 of 28 right.
+ * For the other companies on Greenhouse, Lever and Rippling this proves too
+ * little (Airbnb, BambooHR and defence contractors have such jobs too).
+ */
+export function looksLikeATechStartup(provider: string | undefined, domain: string, mix: RoleMix | undefined) {
+  return Boolean(mix && mix.jobs >= 3 && mix.tech >= 0.25 && (provider === "ashby" || provider === "gem" || STARTUP_TLD.test(domain)));
+}
 
 /** Domain endings that startups use much more than older firms. */
 const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|energy|space|run|sh|gg|new|computer|ml)$/i;
-
-/**
- * A Greenhouse or Lever board on a .com site is as often a clinic, a builder or
- * a public company as a startup (dry run 23 Dec: 7 of 24 were startups). Such a
- * board needs positive evidence (YC, a raise) before import; set false to drop
- * this rule.
- */
-export const GREENHOUSE_LEVER_NEED_EVIDENCE = true;
 
 /** More employees than this (Wikidata) is a large company. */
 export const LARGE_COMPANY_EMPLOYEES = 2000;
@@ -76,15 +98,18 @@ export function sizeLimitsFromEnv(env: Record<string, string | undefined>): Size
 export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SIZE_LIMITS): BoardClass {
   if (facts.northAmericaJobs <= 0) return "no_us_jobs";
   if (!facts.domain) return "no_website";
-  if (facts.knownStartup) return "startup";
+  // Stock-listed comes first: Airbnb and PagerDuty are in the Y Combinator directory too.
   if (facts.listedCompany) return "public_company";
+  if (facts.knownStartup) return "startup";
   if (GOV_EDU_TLD.test(facts.domain) || GOV_EDU_NAME.test(facts.name)) return "gov_edu_health_nonprofit";
   if (AGENCY_NAME.test(facts.name)) return "agency";
   if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
   if (facts.hasParent) return "large";
   if (limits.maxEmployees > 0 && (facts.employees || 0) > limits.maxEmployees) return "large";
   if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
-  if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && !STARTUP_TLD.test(facts.domain)) return "needs_evidence";
+  if (ownTextSaysAgency(facts.text)) return "agency";
+  // Logani, 28 Dec 2026: quality before quantity. A company without proof waits.
+  if (facts.provider && !ownTextSaysStartup(facts.text) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
   return "startup";
 }
 
@@ -115,6 +140,25 @@ export function plainCompanyName(name: string) {
   let out = name.replace(/\s+/g, " ").trim();
   for (let step = 0; step < 2; step += 1) out = out.replace(LEGAL_SUFFIX, "").trim();
   return out;
+}
+
+/** Words that a stock-listed name often adds to the name that people use ("Hims & Hers Health, Inc."). */
+const LISTED_NAME_EXTRA = /\s(?:holdings?|group|health|technologies|technology|international|global|platforms|us|usa)$/;
+
+function listedNameKeys(name: string) {
+  const plain = plainCompanyName(name.replace(/\s*\/.*$/, "")).toLowerCase().replace(/\.com\b/g, "").replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+  return [plain, plain.replace(LISTED_NAME_EXTRA, "")].filter((key) => key.includes(" ") || key.length >= 8);
+}
+
+/** Names of all companies in the SEC ticker file (company_tickers.json), to compare with isListedName. */
+export function listedNameSet(titles: string[]) {
+  return new Set(titles.flatMap(listedNameKeys));
+}
+
+/** One short word ("Circle", "Arena") is never enough: many companies share it. */
+export function isListedName(name: string, listed: Set<string>) {
+  return listedNameKeys(name).some((key) => listed.has(key));
 }
 
 /** "www.instacart.careers" and "instacart.com" both give "instacart". */
@@ -153,12 +197,14 @@ export function mergeCompanyFacts(candidates: Array<{ name: string; domain: stri
       if (!byWebsite && !byName) continue;
       const entry = facts.get(candidate.domain) || { listed: false, foundedYear: null, hasParent: false, employees: null };
       if (row.listed?.value) entry.listed = true;
+      facts.set(candidate.domain, entry);
+      // A name match proves too little for the rest: "Socket" (1994) is not socket.dev.
+      if (!byWebsite) continue;
       if (row.parent?.value) entry.hasParent = true;
       const year = Number((row.inception?.value || "").slice(0, 4));
       if (year > 1000 && (!entry.foundedYear || year < entry.foundedYear)) entry.foundedYear = year;
       const employees = Number(row.emp?.value);
       if (Number.isFinite(employees) && employees > 0) entry.employees = Math.max(entry.employees || 0, employees);
-      facts.set(candidate.domain, entry);
     }
   }
   return facts;

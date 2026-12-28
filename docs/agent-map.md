@@ -85,8 +85,8 @@ The cron text is in the workflow twice when one workflow runs several jobs: unde
 | `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
 | `raise-lookup.yml` | From a raise to the website and the job board; then the own boards of companies that have only a Y Combinator page | writes only with `RAISE_LOOKUP_WRITE=on` |
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
-| `board-list.yml` | Our list of public job boards, on branch `board-list-data` | none |
-| `board-import.yml` | Adds startups from that list | runs only with `BOARD_IMPORT_DAILY=on` |
+| `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
+| `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |
 | `people-hiring.yml` | People who say that they are hiring | runs only with `PEOPLE_SCAN=on` |
 | `site-shots.yml` | Pictures of company websites | none |
 | `sources.yml` | Weekly test of the board finders | none |
@@ -112,7 +112,7 @@ When something looks wrong:
 - `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.
 - Cloudflare stores public pages and answers for some minutes, so a data change is not visible at once. `/api/v1/coverage` and `/pipeline` are always new. A deploy starts with an empty store.
 - A scheduled job that reads a public address sends the ingest token (`scripts/own-job.mjs`), or the visitor limits and the daily stop can hold it.
-- The key of a stored answer has no host name. Before the site gets a second address (`ohshi.work`), send one of the two to the other, or pages show links to the wrong one.
+- The site has two addresses: `ohshi.work` (public) and workers.dev (scheduled jobs, live checks, older agent links). The key of a stored answer has no host name, so one copy serves both. Make each full link with `siteOrigin` in `lib/connect-agent.ts`, never from the address of the request, and never redirect one address to the other in the Worker.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - A search with a city costs the most: when it finds little, it asks again with one rule less. `matchWordsOnce` in `lib/find-jobs.ts` and the kept list of places in `lib/data.ts` stop it from reading all jobs each time. Measure `meta.rows_read` after a change there.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.

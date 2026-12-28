@@ -1,7 +1,8 @@
 import { conditionalResponse } from "@/lib/conditional-cache";
+import { siteOrigin } from "@/lib/connect-agent";
 
 export async function GET(request: Request) {
-  const origin = new URL(request.url).origin;
+  const origin = siteOrigin(request.url);
   const body = `# OH SHI - Startup Hiring Intelligence
 
 OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a public source of startup hiring facts for humans and AI agents.

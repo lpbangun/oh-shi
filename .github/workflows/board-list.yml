@@ -2,12 +2,15 @@ name: Board list
 
 # Keeps the OH SHI board list up to date: which public company job boards
 # exist, who named them, and what each one answered when we asked it. Free: it
-# reads open lists and the public JSON feeds of Ashby, Greenhouse and Lever.
+# reads open lists and the public JSON feeds of Ashby, Greenhouse, Lever, Gem and
+# Rippling. It is also the morning check: new-jobs.csv holds the startup roles
+# that are new since the last check, and board-import.yml takes the companies in
+# morning-boards.txt first. 08:00 UTC is 3 or 4 AM in New York.
 # It writes no data to the site. The result is one commit on the branch
 # "board-list-data", replaced on each run so that the repository stays small.
 on:
   schedule:
-    - cron: "10 9 * * *"
+    - cron: "0 8 * * *"
   workflow_dispatch:
 
 permissions:

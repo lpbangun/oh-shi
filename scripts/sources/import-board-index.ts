@@ -15,15 +15,17 @@ import { readFile, writeFile } from "node:fs/promises";
 import { ownJob } from "../own-job.mjs";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, sizeLimitsFromEnv, type BoardClass } from "../../lib/board-index";
+import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, isListedName, listedNameSet, roleMix, sizeLimitsFromEnv, type BoardClass, type RoleMix } from "../../lib/board-index";
 const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
 import { fetchYcDirectory } from "../../lib/startup-directory";
+import { textProof, type TextProof } from "../../lib/startup-proof";
+import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
 import type { AtsProvider } from "../../lib/source-registry";
 
-const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
+const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
 const args = process.argv.slice(2);
 const file = args[0];
 if (!file) throw new Error("Pass commoncrawl-boards.json.");
@@ -70,6 +72,8 @@ export function splitCsvLine(line: string): string[] {
 
 /** Website per board from boards.csv ("website", "website_from"), by provider:board. */
 const listedWebsites = new Map<string, { website: string; from: string }>();
+/** Company name per board from boards.csv: Lever, Gem and Rippling do not give one in their feed. */
+const listedNames = new Map<string, string>();
 
 async function boardKeys(path: string): Promise<string[]> {
   const text = await readFile(path, "utf8");
@@ -79,6 +83,7 @@ async function boardKeys(path: string): Promise<string[]> {
   const at = (name: string) => columns.indexOf(name);
   const rows = lines.map(splitCsvLine).filter((cells) => Number(cells[at("us_ca_jobs")]) > 0);
   for (const cells of rows) {
+    if (cells[at("name")]) listedNames.set(`${cells[at("provider")]}:${cells[at("board")]}`.toLowerCase(), cells[at("name")]);
     const website = at("website") >= 0 ? cells[at("website")] : "";
     if (website && website !== "none") listedWebsites.set(`${cells[at("provider")]}:${cells[at("board")]}`.toLowerCase(), { website, from: cells[at("website_from")] || "" });
   }
@@ -101,6 +106,7 @@ const keys = keysFileIndex >= 0
 // --skip-tracked: also skip boards the live site already tracks.
 const skipIndex = args.indexOf("--skip");
 const skipped = new Set<string>();
+const tracked = new Set<string>();
 if (skipIndex >= 0) {
   try {
     for (const line of (await readFile(args[skipIndex + 1], "utf8")).split("\n")) if (line.trim()) skipped.add(line.trim().toLowerCase());
@@ -110,11 +116,22 @@ if (args.includes("--skip-tracked")) {
   const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
   const response = await fetch(`${site}/api/v1/boards`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`Tracked boards: HTTP ${response.status}`);
-  for (const item of ((await response.json()) as { data: { boards: Array<{ provider: string; boardId: string }> } }).data.boards) skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
+  for (const item of ((await response.json()) as { data: { boards: Array<{ provider: string; boardId: string }> } }).data.boards) {
+    skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
+    tracked.add(`${item.provider}:${item.boardId}`.toLowerCase());
+  }
 }
 const freshKeys = keys.filter((key) => !skipped.has(key.toLowerCase()));
 if (skipped.size) console.log(`Skipped ${keys.length - freshKeys.length} boards imported or tracked before; ${freshKeys.length} left.`);
-const boards = (random ? [...freshKeys].sort(() => Math.random() - 0.5) : freshKeys).slice(0, limit).map((key) => {
+// --first <file>: boards with a new startup role this morning (morning-boards.txt) go before all others.
+// They are checked again even when an earlier run left them out: the rules and the company change.
+const firstIndex = args.indexOf("--first");
+const first = firstIndex >= 0
+  ? (await readFile(args[firstIndex + 1], "utf8").catch(() => "")).split("\n").map((line) => line.trim()).filter((key) => key && !tracked.has(key.toLowerCase()))
+  : [];
+if (firstIndex >= 0) console.log(`Boards with a new startup role today: ${first.length}.`);
+const others = random ? [...freshKeys].sort(() => Math.random() - 0.5) : freshKeys;
+const boards = [...new Set([...first, ...others])].slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
 });
@@ -162,26 +179,51 @@ async function raisedDomains() {
   return out;
 }
 
-const [listed, yc, raised] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains()]);
+/** Names of the companies on US stock markets, from the SEC (public domain). Needs SEC_USER_AGENT. */
+async function secListedNames() {
+  const userAgent = process.env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
+  if (!userAgent) { console.log("SEC list not read: SEC_USER_AGENT is not set."); return new Set<string>(); }
+  try {
+    const response = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: { "User-Agent": userAgent }, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return listedNameSet(Object.values(await response.json() as Record<string, { title: string }>).map((item) => item.title));
+  } catch (error) {
+    console.log(`SEC list failed: ${(error as Error).message}`);
+    return new Set<string>();
+  }
+}
+
+const [listed, yc, raised, secNames] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains(), secListedNames()]);
+for (const company of yc) {
+  if (company.status !== "Public" || !company.website) continue;
+  try { listed.add(registrableDomain(new URL(/^https?:/.test(company.website) ? company.website : `https://${company.website}`).hostname)); } catch { /* skip */ }
+}
 const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
 const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; boards to check ${boards.length}`);
+console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
-const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string }> = [];
+const JOB_BOARD_SITE = /^(?:ashbyhq|greenhouse|lever|gem|rippling|hs-sites|notion|linkedin)\./;
+const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string; roles: RoleMix; text: TextProof }> = [];
 for (const board of boards) {
   const key = `${board.provider}:${board.boardId}`;
   const careersUrl = board.provider === "ashby" ? `https://jobs.ashbyhq.com/${board.boardId}`
     : board.provider === "lever" ? `https://jobs.lever.co/${board.boardId}`
+      : isExtraAtsProvider(board.provider) ? extraCareersUrl(board.provider, board.boardId)
       : `https://job-boards.greenhouse.io/${board.boardId}`;
   let jobs = 0;
   let northAmerica = 0;
-  let name = board.boardId;
+  let name = listedNames.get(key.toLowerCase()) || board.boardId;
   let domain: string | null = null;
+  let roles = roleMix([]);
+  let text = textProof([]);
   try {
     const fetched = await fetchCanonicalBoard(board.provider, board.boardId, fetcher);
     jobs = fetched.jobs.length;
-    northAmerica = fetched.jobs.filter((job) => isNorthAmericaEligible(job)).length;
+    const eligible = fetched.jobs.filter((job) => isNorthAmericaEligible(job));
+    northAmerica = eligible.length;
+    roles = roleMix(eligible.map((job) => job.title));
+    text = textProof(eligible.map((job) => job.description));
     if (northAmerica > 0) {
       if (board.provider === "ashby") {
         const organization = await ashbyOrganization(board.boardId, fetcher);
@@ -190,7 +232,7 @@ for (const board of boards) {
           try { domain = registrableDomain(new URL(/^https?:/i.test(organization.website) ? organization.website : `https://${organization.website}`).hostname) || null; } catch { domain = null; }
         }
       } else if (board.provider === "greenhouse") {
-        name = (await greenhouseBoardName(board.boardId, fetcher)) || board.boardId;
+        name = (await greenhouseBoardName(board.boardId, fetcher)) || name;
       }
       // Lever gives no company name or website: the homepage check below must
       // name the company from the board name alone.
@@ -199,6 +241,8 @@ for (const board of boards) {
         // The board's own job links (or an open list) point at this site.
         try { domain = registrableDomain(new URL(/^https?:/i.test(listedSite.website) ? listedSite.website : `https://${listedSite.website}`).hostname) || null; } catch { domain = null; }
       }
+      // Some Ashby companies give their job board as the website.
+      if (domain && JOB_BOARD_SITE.test(domain)) domain = null;
       if (!domain) {
         // The company's own homepage must name it (same check as raise domains).
         // A site seen in the job text is only a lead: the homepage check decides.
@@ -208,19 +252,19 @@ for (const board of boards) {
       }
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: domain ? listed.has(domain) : false, knownStartup: isKnownStartup(domain) }, sizeLimits);
-  results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl });
-  console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs}`);
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain), roles, text }, sizeLimits);
+  results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles, text });
+  console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs} known=${isKnownStartup(domain) ? 1 : 0} text=${text.startup.toFixed(1)}/${text.agency.toFixed(1)} tech=${roles.tech.toFixed(1)}`);
 }
 
 // Second pass: what Wikidata says about each kept company (listed, founded,
 // parent company, employees). One query per 30 companies.
-const kept = results.filter((item) => item.class === "startup" && item.domain && !isKnownStartup(item.domain));
+const kept = results.filter((item) => item.class === "startup" && item.domain);
 const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
   if (!fact) continue;
-  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees }, sizeLimits);
+  const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, knownStartup: isKnownStartup(item.domain), roles: item.roles, text: item.text }, sizeLimits);
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
 }

@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google"
 import { headers } from "next/headers";
 import Link from "@/app/components/SiteLink";
 import { Suspense } from "react";
+import { siteOrigin } from "@/lib/connect-agent";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
 import { SiteBar } from "./home/SiteBar";
@@ -17,9 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
   const hostName = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
   const protocol = h.get("x-forwarded-proto") || (hostName.startsWith("localhost") ? "http" : "https");
-  const origin = `${protocol}://${hostName}`;
   return {
-    metadataBase: new URL(origin),
+    metadataBase: new URL(siteOrigin(`${protocol}://${hostName}`)),
     ...pageMeta({
       title: "OH SHI: startup jobs and hiring signals",
       description: "Open jobs at startups in the US and Canada, read from the companies' own job boards, with the raises and signals behind them.",
