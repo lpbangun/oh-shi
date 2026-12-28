@@ -7,6 +7,7 @@
  */
 
 import { startupRole } from "./morning-jobs";
+import { makesOwnProductAndGrows, type ProductProof } from "./own-product";
 import { ownTextSaysAgency, ownTextSaysSelfFunded, ownTextSaysStartup, type TextProof } from "./startup-proof";
 
 export type BoardClass =
@@ -40,6 +41,8 @@ export type BoardFacts = {
   roles?: RoleMix;
   /** What the job texts say about the company (textProof). */
   text?: TextProof;
+  /** Own tech product and a growing team, from the open jobs (productProof). */
+  product?: ProductProof;
 };
 
 export type RoleMix = { jobs: number; startup: number; tech: number };
@@ -67,6 +70,15 @@ export function looksLikeATechStartup(provider: string | undefined, domain: stri
 
 /** Domain endings that startups use much more than older firms. */
 const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|energy|space|run|sh|gg|new|computer|ml)$/i;
+
+/**
+ * The third proof is Logani's definition of a startup without investors: it
+ * makes its own tech product and its team still grows. Some jobs must be startup
+ * roles or tech roles: without that, about 5 of 16 were clinics and restaurants.
+ */
+export function growsWithOwnProduct(facts: Pick<BoardFacts, "product" | "roles">) {
+  return makesOwnProductAndGrows(facts.product) && Boolean(facts.roles && (facts.roles.startup >= 0.25 || facts.roles.tech >= 0.15));
+}
 
 /** More employees than this (Wikidata) is a large company. */
 export const LARGE_COMPANY_EMPLOYEES = 2000;
@@ -103,13 +115,15 @@ export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SI
   if (facts.knownStartup) return "startup";
   if (GOV_EDU_TLD.test(facts.domain) || GOV_EDU_NAME.test(facts.name)) return "gov_edu_health_nonprofit";
   if (AGENCY_NAME.test(facts.name)) return "agency";
-  if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR) return "old";
+  // Age does not decide for a company that still grows with its own tech product.
+  const ownProduct = growsWithOwnProduct(facts);
+  if (facts.foundedYear && facts.foundedYear < OLDEST_STARTUP_YEAR && !ownProduct) return "old";
   if (facts.hasParent) return "large";
   if (limits.maxEmployees > 0 && (facts.employees || 0) > limits.maxEmployees) return "large";
   if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
   if (ownTextSaysAgency(facts.text)) return "agency";
   // Logani, 28 Dec 2026: quality before quantity. A company without proof waits.
-  if (facts.provider && !ownTextSaysStartup(facts.text) && !ownTextSaysSelfFunded(facts.text, facts.roles?.startup ?? 0) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
+  if (facts.provider && !ownProduct && !ownTextSaysStartup(facts.text) && !ownTextSaysSelfFunded(facts.text, facts.roles?.startup ?? 0) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
   return "startup";
 }
 

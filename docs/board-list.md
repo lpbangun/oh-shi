@@ -70,6 +70,15 @@ are out. A self-funded (bootstrapped) company names no investors, so it has two
 other ways in: at least 30% of its job texts say so and a quarter of its jobs are
 startup roles, or it is in `data/board-index/self-funded.txt`, a list that is read
 by hand. These companies are checked also in a week without a new job.
+
+The third way in is the project owner's definition: the company makes its own
+tech product and its team still grows (`lib/own-product.ts`). It needs 3 open
+jobs, 2 of them from the last 60 days, a product in 30% of the texts, growth in
+20%, and some startup or tech roles. Age does not decide here. Service firms,
+trading firms, non-profits, subsidiaries and stock-listed companies are out.
+Measured on 298 companies that the rule had not seen (28 Dec 2026): it kept 78,
+about 9 of 10 right. It misses about two thirds of the real ones: many job texts
+do not say what the company makes.
 A company without proof waits as `needs_evidence`.
 
 Not used: Workday (0 of 50 random boards were startups), BambooHR,

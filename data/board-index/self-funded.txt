@@ -24,3 +24,5 @@ greenhouse:cartesiansystems
 greenhouse:heliosx,heliosx.com
 ashby:vultr
 greenhouse:launch2
+greenhouse:canonical,canonical.com
+ashby:wistia,wistia.com
