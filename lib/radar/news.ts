@@ -124,7 +124,7 @@ const ROUND_VALUES = new Set(["pre_seed", "seed", "series_a", "series_b", "serie
 
 const CAD_TO_USD = 0.72;
 
-export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDeps, now: Date): Promise<{ raise: RaiseRecord | null; via: "llm" | "rules"; outside?: string; prefiltered?: boolean }> {
+export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDeps, now: Date): Promise<{ raise: RaiseRecord | null; via: "llm" | "rules"; outside?: string; prefiltered?: boolean; unanswered?: boolean }> {
   const text = `${item.title}. ${item.description}`;
   if (!/^https:\/\//.test(item.link)) return { raise: null, via: "rules", prefiltered: true };
   if (!passesRaisePrefilter(item)) return { raise: null, via: "rules", prefiltered: true };
@@ -169,6 +169,8 @@ export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDe
   }
   const amount = toUsd(amountUsdFromText(text));
   const company = companyFromHeadlineRules(item.title);
-  if (!amount || !company) return { raise: null, via: "rules" };
-  return { via: "rules", raise: { ...base, companyName: company, roundType: roundTypeFromText(text), amountUsd: amount, confidence: 50 } };
+  // The AI was asked and gave no answer (no money left, or a fault): the caller asks again later.
+  const unanswered = Boolean(llm.config);
+  if (!amount || !company) return { raise: null, via: "rules", unanswered };
+  return { via: "rules", unanswered, raise: { ...base, companyName: company, roundType: roundTypeFromText(text), amountUsd: amount, confidence: 50 } };
 }

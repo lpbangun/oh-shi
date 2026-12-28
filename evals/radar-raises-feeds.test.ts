@@ -6,7 +6,7 @@ import { AVIATO_ENDPOINT, aviatoConfigFromEnv, confirmAgainstRounds, confirmRais
 import { checkHealth, renderReport, type RunCounters } from "../lib/radar/health";
 import { RADAR_UPGRADE_COLUMNS } from "../lib/radar/schema-sql";
 import { headcountProviderFromEnv, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany } from "../lib/radar/linkedin";
-import { memoryLlmCache } from "../lib/radar/llm";
+import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { dedupeItems, headlineToRaise, NEWS_FEEDS, newsFeedsFromEnv, passesRaisePrefilter, rssItems } from "../lib/radar/news";
 import type { RaiseRecord } from "../lib/radar/raises";
 import { findLinkedInReposts, repostReport, type LinkedInRepostRow } from "../lib/radar/reposts";
@@ -315,4 +315,11 @@ test("repost check adds LinkedIn reposts with receipts and counts them toward th
   assert.ok(company.receipts.some((line) => /2 LinkedIn reposts.*2 labelled "Reposted"/.test(line)));
   assert.ok(company.receipts.some((line) => /job 2 first seen 2026-10-20.*same role as job 1.*https:\/\/www\.linkedin\.com\/jobs\/view\/2/.test(line)));
   assert.equal(report.totals.linkedinReposts, 2);
+});
+
+test("a story that the AI could not judge is kept for the next run, not counted as a no", async () => {
+  const noMoney = { config: llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "0" }), cache: memoryLlmCache(), ledger: { spentThisMonth: async () => 1, spentTotal: async () => 1, totalCapUsd: 5, spentOnProvider: async () => 0, record: async () => {} } } as unknown as LlmDeps;
+  const item = { title: "Northwind raises $5M seed round", link: "https://news.test/northwind", pubDate: "", description: "" };
+  assert.equal((await headlineToRaise(item, item.link, noMoney, new Date())).unanswered, true);
+  assert.equal((await headlineToRaise(item, item.link, { ...noMoney, config: null }, new Date())).unanswered, false, "rules only: nothing to ask later");
 });
