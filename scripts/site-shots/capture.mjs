@@ -4,7 +4,7 @@
  * DOMAINS="a.com b.com" tries these and stores nothing. A site that refuses the browser is recorded
  * and left alone for 21 days. RETAKE names pictures to take again first: the old one stays when the new try fails.
  */
-import { close, take } from "./take.mjs";
+import { close, shrink, take } from "./take.mjs";
 
 const MINUTES = Number(process.env.SHOTS_MINUTES) || 30, WORKERS = 4, BATCH = 60;
 const words = (value) => (value || "").split(/\s+/).filter(Boolean);
@@ -18,14 +18,35 @@ async function run(domains) {
   const queue = [...domains];
   await Promise.all(Array.from({ length: WORKERS }, async () => {
     for (let domain = queue.shift(); domain && Date.now() < until; domain = queue.shift()) {
-      const { image, why } = await take(domain);
+      const { image, small, why } = await take(domain);
       console.log(image ? `ok   ${domain} ${Math.round(image.length * 0.75 / 1024)}K` : `none ${domain}: ${why}`);
       if (image) taken += 1; else refused.push(`${domain} (${why})`);
-      await store?.send(domain, image ?? null).catch((error) => { lost += 1; console.error(`not stored ${domain}: ${error.message}`); });
+      await store?.send(domain, image ?? null, small).catch((error) => { lost += 1; console.error(`not stored ${domain}: ${error.message}`); });
     }
   }));
 }
 
+/** Makes the small form of the pictures that have none. It opens our own site only. */
+async function makeSmall() {
+  let made = 0;
+  for (let domains = await missing(); domains.length && Date.now() < until; domains = await missing()) {
+    const before = made;
+    for (const domain of domains) {
+      try {
+        const response = await fetch(`${store.base}/site-shots/${domain}.webp`, { signal: AbortSignal.timeout(30_000) });
+        if (!response.ok) throw new Error(`status ${response.status}`);
+        await store.sendSmall(domain, await shrink(Buffer.from(await response.arrayBuffer())));
+        made += 1;
+      } catch (error) { console.error(`no small picture ${domain}: ${error.message}`); }
+    }
+    // None in a whole round: something is wrong, and the next run tries again.
+    if (made === before) break;
+  }
+  if (made) console.log(`${made} small pictures made`);
+}
+const missing = async () => (await store.api("?small=1&limit=100")).domains;
+
+if (store) await makeSmall().catch((error) => console.error(`small pictures: ${error.message}`));
 if (store && again.length) { again.forEach((domain) => seen.add(domain)); await run(again); }
 if (named.length) { named.forEach((domain) => seen.add(domain)); await run(named); }
 while (store && Date.now() < until && lost < 10) {

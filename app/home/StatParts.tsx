@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import type { OverviewStats } from "@/lib/home/overview-stats";
 import { HeroLogo } from "./HeroLogo";
 

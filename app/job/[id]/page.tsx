@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { notFound, permanentRedirect } from "next/navigation";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { countryMark } from "@/lib/job-normalization";

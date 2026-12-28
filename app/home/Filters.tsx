@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import "./filters.css";
 
 /** A short row of choices above a list. One look for jobs and companies. */

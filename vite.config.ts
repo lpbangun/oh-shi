@@ -2,6 +2,7 @@ import vinext from "vinext";
 import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
+import { fontPreloads } from "./build/font-preloads";
 import { sites } from "./build/sites-vite-plugin";
 import { LIMITS } from "./lib/request-limits";
 import { WORKER_CRONS } from "./lib/worker-clock";
@@ -85,6 +86,7 @@ export default defineConfig(async () => {
     plugins: [
       vinext(),
       sites(),
+      fontPreloads(),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         config: localBindingConfig,

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { LegalPage, LegalSection } from "@/app/home/LegalPage";
 import { pageMeta } from "@/lib/page-meta";
 

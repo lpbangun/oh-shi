@@ -23,8 +23,24 @@ async function encode(png) {
       const colour = (pixels[i] >> 4) * 256 + (pixels[i + 1] >> 4) * 16 + (pixels[i + 2] >> 4);
       counts.set(colour, (counts.get(colour) ?? 0) + 1);
     }
-    return { image: canvas.toDataURL("image/webp", 0.72).split(",")[1], plain: Math.max(...counts.values()) / read };
+    const small = Object.assign(document.createElement("canvas"), { width: 720, height: 450 }), smallDraw = small.getContext("2d");
+    smallDraw.imageSmoothingQuality = "high";
+    smallDraw.drawImage(picture, 0, 0, 720, 450);
+    return { image: canvas.toDataURL("image/webp", 0.72).split(",")[1], small: small.toDataURL("image/webp", 0.78).split(",")[1], plain: Math.max(...counts.values()) / read };
   }, png.toString("base64"));
+}
+
+/** The 720 pixels wide form of a picture that we have. */
+export async function shrink(webp) {
+  return encoder.evaluate(async (data) => {
+    const picture = new Image();
+    picture.src = `data:image/webp;base64,${data}`;
+    await picture.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 450 }), draw = canvas.getContext("2d");
+    draw.imageSmoothingQuality = "high";
+    draw.drawImage(picture, 0, 0, 720, 450);
+    return canvas.toDataURL("image/webp", 0.78).split(",")[1];
+  }, webp.toString("base64"));
 }
 
 /** Runs in the page. Hides cookie boxes, pop-ups and the dark layer behind them. It clicks nothing, so it accepts nothing. */
@@ -90,7 +106,7 @@ async function visit(domain) {
       await page.evaluate(hideBoxes).catch(() => {});
       shot = await shoot();
     }
-    return shot.plain > 0.985 ? { why: "nearly empty page" } : { image: shot.image };
+    return shot.plain > 0.985 ? { why: "nearly empty page" } : { image: shot.image, small: shot.small };
   } catch (error) {
     return { why: String(error.message || error).split("\n")[0].slice(0, 90) };
   } finally {

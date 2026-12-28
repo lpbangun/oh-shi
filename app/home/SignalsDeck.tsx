@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { HeroLogo } from "./HeroLogo";
 import { Hint } from "./Hint";
 import { PostView } from "./PostView";
-import { SitePicture } from "./SitePicture";
+import { shotSources, SitePicture } from "./SitePicture";
 
 export type DeckItem = {
   key: string; company: string; domain: string; shot: string | null; unposted: boolean; /** What we know about the job board, and the posting of a listed role. */ tag: string; listed: string | null; says: string;
@@ -26,12 +26,15 @@ const here = (open: () => void) => (event: React.MouseEvent) => {
   open();
 };
 
+/** The first card of the board is large, the other four are half as wide. */
+const LEAD = "(max-width: 900px) 100vw, 50vw", SIDE = "25vw";
+
 /** "See the post" covers the card. The button is a second, separate thing to do. */
-function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void }) {
+function Face({ item, lead, onSee }: { item: DeckItem; lead: boolean; onSee: (item: DeckItem) => void }) {
   return (
     <div className="sg-face">
       <div className="sg-pic">
-        <SitePicture src={item.shot} name={item.company} domain={item.domain} />
+        <SitePicture src={item.shot} name={item.company} domain={item.domain} sizes={lead ? LEAD : SIDE} lazy />
       </div>
       <div className="sg-body">
         <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.listed
@@ -49,7 +52,7 @@ function Face({ item, onSee }: { item: DeckItem; onSee: (item: DeckItem) => void
 }
 
 /** One place of the board. A new signal folds down over the old one, like the flaps of a departure board. */
-function Slot({ item, active, onActive, onSee }: { item: DeckItem; active: boolean; onActive: (active: boolean) => void; onSee: (item: DeckItem) => void }) {
+function Slot({ item, lead, active, onActive, onSee }: { item: DeckItem; lead: boolean; active: boolean; onActive: (active: boolean) => void; onSee: (item: DeckItem) => void }) {
   const [shown, setShown] = useState(item);
   const [old, setOld] = useState<DeckItem | null>(null);
   if (item.key !== shown.key) { setOld(shown); setShown(item); }
@@ -57,12 +60,12 @@ function Slot({ item, active, onActive, onSee }: { item: DeckItem; active: boole
     <li className="sg-card" data-on={active || undefined}
       onPointerMove={(event) => { if (event.pointerType === "mouse" && (event.movementX || event.movementY)) onActive(true); }}
       onPointerLeave={() => onActive(false)} onFocus={() => onActive(true)} onBlur={() => onActive(false)}>
-      <Face item={shown} onSee={onSee} />
+      <Face item={shown} lead={lead} onSee={onSee} />
       {old ? (
         <div className="fl" key={shown.key} aria-hidden="true" inert>
-          <div className="fl-rest"><Face item={old} onSee={onSee} /></div>
-          <div className="fl-down"><Face item={old} onSee={onSee} /></div>
-          <div className="fl-land" onAnimationEnd={(event) => { if (event.target === event.currentTarget) setOld(null); }}><Face item={shown} onSee={onSee} /></div>
+          <div className="fl-rest"><Face item={old} lead={lead} onSee={onSee} /></div>
+          <div className="fl-down"><Face item={old} lead={lead} onSee={onSee} /></div>
+          <div className="fl-land" onAnimationEnd={(event) => { if (event.target === event.currentTarget) setOld(null); }}><Face item={shown} lead={lead} onSee={onSee} /></div>
         </div>
       ) : null}
     </li>
@@ -91,8 +94,12 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
   }, []);
   // The next pictures load before their turn, so a flap never shows an empty place.
   useEffect(() => {
-    for (const index of pageOf((page + 1) % pages, items.length)) if (items[index].shot) new Image().src = items[index].shot!;
-  }, [page, pages, items]);
+    if (!seen) return;
+    pageOf((page + 1) % pages, items.length).forEach((index, slot) => {
+      const { shot } = items[index];
+      if (shot) Object.assign(new Image(), { sizes: slot ? SIDE : LEAD }, shotSources(shot));
+    });
+  }, [page, pages, items, seen]);
 
   /** A pointer that rests for 15 seconds does not stop the board. */
   function touch(slot: number, on: boolean) {
@@ -120,7 +127,7 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
         ) : null}
       </header>
       <ul className={`sg-grid sg-${Math.min(SIZE, items.length)}`}>
-        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} onSee={setView} />)}
+        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} lead={!slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} onSee={setView} />)}
       </ul>
       {more ? <i className="sg-time" key={turns} data-hold={still || undefined} onAnimationEnd={() => go(1)} aria-hidden="true" /> : null}
       <dialog className="sg-list" ref={all} aria-label="All early signals" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>

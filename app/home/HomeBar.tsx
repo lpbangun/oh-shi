@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { useEffect, useState } from "react";
 import type { TickerItem } from "@/lib/home/signal-feed";
 import { HeroLogo } from "./HeroLogo";
