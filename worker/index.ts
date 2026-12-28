@@ -1,11 +1,11 @@
 /** Cloudflare Worker entry point for OH SHI. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
-import { withEnv } from "cloudflare:workers";
+import { withEnv, WorkerEntrypoint } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
-import { isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
+import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
-import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/request-limits";
+import { BUSY_TEXT, mayVisit, type LimitBindings } from "../lib/request-limits";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
@@ -27,6 +27,8 @@ interface ExecutionContext {
   passThroughOnException(): void;
   /** The store in front of the Worker. Missing on a local server. */
   cache?: { purge(options: { purgeEverything: true }): Promise<{ success: boolean }> };
+  /** The other parts of this Worker. Cloudflare looks in the store before it starts `Site`. */
+  exports?: { Site?: { fetch(request: Request): Promise<Response> } };
 }
 
 // Image security config. SVG sources with .svg extension auto-skip the
@@ -35,83 +37,24 @@ interface ExecutionContext {
 // dangerouslyAllowSVG: true in next.config.js and uncomment below:
 // const imageConfig: ImageConfig = { dangerouslyAllowSVG: true };
 
+/** The scheduled jobs send the token; no limit and no daily stop holds them. */
+const isOwn = (request: Request, env: Env) => Boolean(env.INGEST_TOKEN) && request.headers.get("authorization") === `Bearer ${env.INGEST_TOKEN}`;
+
+/**
+ * The front door: it sees each request before the store does (`exports` in
+ * vite.config.ts). It counts the visitor and removes words that change nothing.
+ * The limits must be here: behind the store, each address of the site can run on
+ * another machine, and each machine has its own count.
+ */
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const oldSearch = request.method === "GET" ? oldSearchTarget(url) : null;
-    if (oldSearch) {
-      // A path without a host: the stored answer serves both addresses of the site.
-      return withStoreRules(request.method, url, new Response(null, { status: 301, headers: { Location: oldSearch } }), false);
-    }
-    const isPublicAgentRoute =
-      url.pathname === "/llms.txt" ||
-      url.pathname === "/skill.md" ||
-      url.pathname === "/find" ||
-      url.pathname === "/agent-policy.json" ||
-      url.pathname === "/robots.txt" ||
-      url.pathname.startsWith("/api/v1/") ||
-      url.pathname.startsWith("/exports/");
-
-    if (request.method === "OPTIONS" && isPublicAgentRoute) {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-          "Access-Control-Allow-Headers": "Cache-Control, If-None-Match",
-          "Access-Control-Max-Age": "86400",
-        },
-      });
-    }
-
-    if (url.pathname === "/_vinext/image") {
-      const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
-      return handleImageOptimization(request, {
-        fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
-        transformImage: async (body, { width, format, quality }) => {
-          const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
-          return result.response();
-        },
-      }, allowedWidths);
-    }
-
-    // The scheduled jobs send the token; no limit and no daily stop holds them.
-    const isOwnJob = Boolean(env.INGEST_TOKEN) && request.headers.get("authorization") === `Bearer ${env.INGEST_TOKEN}`;
-    if (!isOwnJob && isCounted(url.pathname) && !await mayPass(env, "VISITOR_LIMIT", request.headers.get("cf-connecting-ip"))) {
+    const clean = request.method === "GET" || request.method === "HEAD" ? cleanAddress(url) : url;
+    if (!isOwn(request, env) && !await mayVisit(env, clean, request.headers.get("cf-connecting-ip"))) {
       return new Response(BUSY_TEXT, { status: 429, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "Retry-After": "10" } });
     }
-
-    if (!isOwnJob && await isUsedUp(env.DB, rowLimit(url))) return pauseResponse(url);
-
-    let databaseFailed = false;
-    const isPublic = !isOwnJob && !url.pathname.startsWith("/api/internal/");
-    const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }, isPublic ? countRows : undefined) };
-    let response = await (withEnv(watchedEnv, () => handler.fetch(request, watchedEnv, ctx)) as Promise<Response>);
-    if (isPublicAgentRoute) {
-      const headers = new Headers(response.headers);
-      headers.set("Access-Control-Allow-Origin", "*");
-      headers.set("Access-Control-Expose-Headers", "ETag, Content-Disposition");
-      response = new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      });
-    }
-    // A page is made while it is sent. Wait for its end, to know if a part of it failed.
-    if (isStoredPage(request.method, url.pathname) && response.ok) response = new Response(await response.arrayBuffer(), response);
-    // A person who asked to be deleted must leave the stored pages too.
-    if (ctx.cache && removesPerson(request.method, url.pathname, response)) {
-      const { cache } = ctx;
-      const empty = async () => {
-        const purged = await cache.purge({ purgeEverything: true }).catch(() => null);
-        if (!purged?.success) console.error("The stored pages were not deleted; they end after 15 minutes.");
-      };
-      await empty();
-      // A page that was being made at that moment can still hold the person, and is stored after it.
-      ctx.waitUntil(new Promise((done) => setTimeout(done, 10_000)).then(empty));
-    }
-    if (isPublic) ctx.waitUntil(bookRows(env.DB));
-    return withStoreRules(request.method, url, response, databaseFailed);
+    const asked = clean.href === url.href ? request : new Request(clean, request);
+    return ctx.exports?.Site ? ctx.exports.Site.fetch(asked) : answer(asked, env, ctx);
   },
 
   async scheduled(event: { cron: string; scheduledTime: number }, env: Env, ctx: ExecutionContext) {
@@ -120,3 +63,83 @@ const worker = {
 };
 
 export default worker;
+
+/** The site behind the store. It empties the store itself, because a purge reaches only the part that calls it. */
+export class Site extends WorkerEntrypoint<Env> {
+  fetch(request: Request) {
+    return answer(request, this.env, this.ctx as unknown as ExecutionContext);
+  }
+}
+
+async function answer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const oldSearch = request.method === "GET" ? oldSearchTarget(url) : null;
+  if (oldSearch) {
+    // A path without a host: the stored answer serves both addresses of the site.
+    return withStoreRules(request.method, url, new Response(null, { status: 301, headers: { Location: oldSearch } }), false);
+  }
+  const isPublicAgentRoute =
+    url.pathname === "/llms.txt" ||
+    url.pathname === "/skill.md" ||
+    url.pathname === "/find" ||
+    url.pathname === "/agent-policy.json" ||
+    url.pathname === "/robots.txt" ||
+    url.pathname.startsWith("/api/v1/") ||
+    url.pathname.startsWith("/exports/");
+
+  if (request.method === "OPTIONS" && isPublicAgentRoute) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "Cache-Control, If-None-Match",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+
+  if (url.pathname === "/_vinext/image") {
+    const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
+    return handleImageOptimization(request, {
+      fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
+      transformImage: async (body, { width, format, quality }) => {
+        const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
+        return result.response();
+      },
+    }, allowedWidths);
+  }
+
+  const isOwnJob = isOwn(request, env);
+  if (!isOwnJob && await isUsedUp(env.DB, rowLimit(url))) return pauseResponse(url);
+
+  let databaseFailed = false;
+  const isPublic = !isOwnJob && !url.pathname.startsWith("/api/internal/");
+  const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }, isPublic ? countRows : undefined) };
+  let response = await (withEnv(watchedEnv, () => handler.fetch(request, watchedEnv, ctx)) as Promise<Response>);
+  if (isPublicAgentRoute) {
+    const headers = new Headers(response.headers);
+    headers.set("Access-Control-Allow-Origin", "*");
+    headers.set("Access-Control-Expose-Headers", "ETag, Content-Disposition");
+    response = new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+  // A page is made while it is sent. Wait for its end, to know if a part of it failed.
+  if (isStoredPage(request.method, url.pathname) && response.ok) response = new Response(await response.arrayBuffer(), response);
+  // A person who asked to be deleted must leave the stored pages too.
+  if (ctx.cache && removesPerson(request.method, url.pathname, response)) {
+    const { cache } = ctx;
+    const empty = async () => {
+      const purged = await cache.purge({ purgeEverything: true }).catch(() => null);
+      if (!purged?.success) console.error("The stored pages were not deleted; they end after 15 minutes.");
+    };
+    await empty();
+    // A page that was being made at that moment can still hold the person, and is stored after it.
+    ctx.waitUntil(new Promise((done) => setTimeout(done, 10_000)).then(empty));
+  }
+  if (isPublic) ctx.waitUntil(bookRows(env.DB));
+  return withStoreRules(request.method, url, response, databaseFailed);
+}

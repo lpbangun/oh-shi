@@ -45,7 +45,8 @@ const localBindingConfig = {
   ...(workerName ? { triggers: { crons: WORKER_CRONS } } : {}),
   // Stored answers (lib/edge-cache.ts) and limits (lib/request-limits.ts), also only there.
   ...(workerName ? {
-    cache: { enabled: true },
+    // Not in front of the default part: that part counts each visitor (worker/index.ts).
+    exports: { default: { type: "worker" as const, cache: { enabled: false } }, Site: { type: "worker" as const, cache: { enabled: true } } },
     ratelimits: Object.entries(LIMITS).map(([name, simple], index) => ({ name, namespace_id: String(5201 + index), simple })),
   } : {}),
   // Search by meaning. Without it, the search uses words only.

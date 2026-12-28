@@ -8,7 +8,7 @@ import { pastH1b } from "@/lib/h1b";
 import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
 import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
-import { BUSY_TEXT, mayPass } from "@/lib/request-limits";
+import { BUSY_TEXT, mayCall } from "@/lib/request-limits";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ async function storedSearch(params: URLSearchParams): Promise<unknown> {
     await stopWhenUsedUp();
     return answerJobSearch(params);
   }
-  const self = (exports as { default?: Partial<Fetcher> }).default;
+  const self = (exports as { Site?: Partial<Fetcher> }).Site;
   const query = new URLSearchParams([...params, ["view", "jobs"], ["format", "short"]]);
   query.sort();
   const response = await self?.fetch?.(`https://ohshi.internal/api/v1/intelligence?${query}`);
@@ -106,7 +106,7 @@ function tools() {
 }
 
 export function POST(request: Request) {
-  return handleMcpHttp(request, tools(), () => mayPass(env, "AGENT_LIMIT", request.headers.get("cf-connecting-ip")));
+  return handleMcpHttp(request, tools(), () => mayCall(env, request.headers.get("cf-connecting-ip")));
 }
 
 export function GET(request: Request) {

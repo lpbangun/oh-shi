@@ -1,3 +1,5 @@
+import { LINK_MARK } from "./edge-cache";
+
 /**
  * The daily stop: visitors and agents together may read this many database rows
  * in one day (UTC). The Cloudflare plan includes 25 billion rows a month; after
@@ -23,8 +25,6 @@ const ONE_PAGE = /^\/(?:(?:company|job|logo|site-shots)\/|[^?]*\.rsc$|_)/;
 const JOB_READS = /^\/api\/v1\/(?:coverage|boards|pipeline|raises|companies|trackers)(?:\/|$)/;
 /** MCP asks for a stored answer first, and then stops by itself (app/api/mcp). A person can ask for removal on each day. */
 const NEVER = /^\/(?:api\/(?:internal\/|mcp$|removal$)|removal$|assets\/)/;
-/** What a link from a newsletter or another site adds to an address. It asks for nothing. */
-const LINK_MARK = /^(?:utm_.*|ref|gclid|fbclid)$/;
 
 /** The rows after which this address stops. A question in the address makes a new answer, so it is a search. */
 export function rowLimit({ pathname, searchParams }: URL) {

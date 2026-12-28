@@ -1,3 +1,5 @@
+import { oldSearchTarget } from "./old-search";
+
 /**
  * What Cloudflare may store in front of the Worker ("cache" in vite.config.ts).
  * A stored answer costs no database work and no CPU time. Without it, about 8
@@ -19,7 +21,23 @@ const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|privac
  * The scheduled jobs and the alarm read these directly after a write, so they must be new each time.
  * The same for a search with exclude_companies: we promise not to store that list.
  */
-const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline)(?:\/|$)/;
+const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline(?!\/selftest$))(?:\/|$)/;
+
+/** These addresses take no words. vinext adds `_rsc` itself and checks it. */
+const TAKES_NO_WORDS = /^\/(?:(?:connect|how-it-works|about|privacy|terms|skill\.md|llms\.txt|robots\.txt|sitemap\.xml|agent-policy\.json)?|(?:exports|home-lists|logo|company|job)\/.*|api\/v1\/(?:coverage|pipeline\/selftest))$/;
+/** What a link from a newsletter or another site adds to an address. It asks for nothing. */
+export const LINK_MARK = /^(?:utm_.*|ref|gclid|fbclid)$/;
+
+/** The address without words that change nothing in the answer, so that the store finds the copy it has. */
+export function cleanAddress(url: URL): URL {
+  if (oldSearchTarget(url)) return url;
+  const clean = new URL(url);
+  const noWords = TAKES_NO_WORDS.test(url.pathname);
+  for (const name of new Set(url.searchParams.keys())) {
+    if (LINK_MARK.test(name) || (noWords && name !== "_rsc")) clean.searchParams.delete(name);
+  }
+  return clean;
+}
 
 export const isStoredPage = (method: string, path: string) => (method === "GET" || method === "HEAD") && PAGES.test(path);
 
