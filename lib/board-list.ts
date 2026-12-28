@@ -5,9 +5,10 @@
  * These are the pure rules; scripts/sources/board-list.ts does the reading.
  */
 import type { NormalizedJob } from "./ats-adapters";
+import { extraCareersUrl } from "./ats-extra";
 import { websiteFromJobLinks } from "./board-website";
 
-export const BOARD_LIST_PROVIDERS = ["ashby", "greenhouse", "lever"] as const;
+export const BOARD_LIST_PROVIDERS = ["ashby", "greenhouse", "lever", "gem", "rippling"] as const;
 export type BoardListProvider = (typeof BOARD_LIST_PROVIDERS)[number];
 
 /**
@@ -139,10 +140,11 @@ const COLUMNS = ["provider", "board", "name", "sources", "status", "us_ca_jobs",
 export function boardUrl(provider: BoardListProvider, board: string) {
   const id = encodeURIComponent(board);
   if (provider === "ashby") return `https://jobs.ashbyhq.com/${id}`;
+  if (provider === "gem" || provider === "rippling") return extraCareersUrl(provider, board);
   return provider === "lever" ? `https://jobs.lever.co/${id}` : `https://job-boards.greenhouse.io/${id}`;
 }
 
-function cell(value: string | number) {
+export function csvCell(value: string | number) {
   const plain = String(value).replace(/[\r\n]+/g, " ");
   return /[",]/.test(plain) ? `"${plain.replace(/"/g, '""')}"` : plain;
 }
@@ -152,7 +154,7 @@ export function toCsv(rows: Iterable<BoardRow>) {
   const lines = sorted.map((row) => [
     row.provider, row.board, row.name, row.sources.join(" "), row.status, row.usCaJobs, row.usCaNew7d,
     row.newestPosted, row.firstSeen, row.lastChecked, row.statusChanged, row.website, row.websiteFrom, boardUrl(row.provider, row.board),
-  ].map(cell).join(","));
+  ].map(csvCell).join(","));
   return `${COLUMNS.join(",")}\n${lines.join("\n")}\n`;
 }
 

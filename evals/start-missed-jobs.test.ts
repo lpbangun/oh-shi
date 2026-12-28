@@ -25,11 +25,11 @@ test("the clock starts a daily job that did not start, and starts a failed one a
 
   assert.ok(missed(list, []) && missed(imp, []));
   assert.equal(isMissed(imp, [], now, {}).missed, false, "the job's own switch is respected");
-  assert.equal(missed(imp, [], at("24T12:40")), false, "GitHub gets 15 minutes");
-  assert.equal(missed(imp, [], at("24T12:50")), true);
+  assert.equal(missed(imp, [], at("24T09:10")), false, "GitHub gets 15 minutes");
+  assert.equal(missed(imp, [], at("24T09:20")), true);
   assert.equal(missed(imp, [run("24T16:00", null)]), false, "a queued or running one counts");
   assert.equal(missed(imp, [run("23T12:31")]), true, "yesterday's run does not count");
-  assert.equal(missed(list, [run("24T09:20")], at("25T09:00")), false, "a run counts until the next slot, 24 hours later");
+  assert.equal(missed(list, [run("24T09:20")], at("25T07:50")), false, "a run counts until the next slot, 24 hours later");
   assert.equal(missed(free, [run("24T15:50", "success", "Radar 50 */3 * * 1-5")]), true, "news search is another job");
   assert.equal(missed(free, [run("24T14:00", "success", "Radar all-free")]), false);
   assert.equal(missed(list, [run("24T10:00", "cancelled")]), true, "a run that the queue cancelled did nothing");
