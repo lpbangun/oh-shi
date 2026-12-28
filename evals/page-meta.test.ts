@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { siteOrigin } from "../lib/connect-agent";
 import { companyMeta, jobMeta, sitemapXml } from "../lib/page-meta";
 
 const job = { id: "j1", title: "Chief of Staff", location: "New York", remoteStatus: "See posting", compensation: "$120K–$150K", status: "verified_open",
@@ -21,4 +22,11 @@ test("the sitemap holds full addresses and safe text", () => {
   const xml = sitemapXml("https://ohshi.work", [{ path: "/" }, { path: "/job/a&b", changed: "2026-12-20T10:00:00Z" }, { path: "/x", changed: "bad" }]);
   assert.match(xml, /<url><loc>https:\/\/ohshi\.work\/job\/a&amp;b<\/loc><lastmod>2026-12-20<\/lastmod><\/url>/);
   assert.match(xml, /<url><loc>https:\/\/ohshi\.work\/x<\/loc><\/url>/);
+});
+
+test("full links name the public address, whatever address the visitor used", () => {
+  // Cloudflare stores one copy of an answer for both addresses.
+  assert.equal(siteOrigin("https://ohshi.lpbangun.workers.dev/skill.md"), "https://ohshi.work");
+  assert.equal(siteOrigin("https://ohshi.work/llms.txt"), "https://ohshi.work");
+  assert.equal(siteOrigin("http://localhost:3000/find?q=x"), "http://localhost:3000");
 });

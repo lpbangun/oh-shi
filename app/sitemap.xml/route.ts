@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
+import { siteOrigin } from "@/lib/connect-agent";
 import { sitemapXml } from "@/lib/page-meta";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
       FROM jobs WHERE status='verified_open' ORDER BY first_seen_at DESC, id`),
   ]);
   const pages = [...PAGES.map((path) => ({ path })), ...companies.results, ...jobs.results];
-  return new Response(sitemapXml(new URL(request.url).origin, pages), {
+  return new Response(sitemapXml(siteOrigin(request.url), pages), {
     headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600, s-maxage=3600" },
   });
 }
