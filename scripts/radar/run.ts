@@ -86,6 +86,8 @@ const keptRaises: RaiseRecord[] = [];
 
 /** Raises that the second check gave no answer for: not shown, and not a no. */
 const unjudged = new Set<RaiseRecord>();
+/** Stories from the news feeds that got no answer. The news search of the same run keeps them in `waiting`. */
+const unansweredNews: NewsHit[] = [];
 
 /** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
 async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
@@ -104,7 +106,7 @@ async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
     if (verdict.ok) {
       ok.push(candidate.raise);
       counters.raisesShown!.push(`${label}${verdict.checked ? "" : " (unchecked: no LLM)"}`);
-    } else {
+    } else if (verdict.checked) {
       counters.raisesRejected!.push(`${label} :: ${verdict.problem}`);
     }
   }
@@ -268,7 +270,8 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
   if (!entries.length && !probe) {
     // The daily index files are refused from GitHub runners (S3 AccessDenied).
     // EDGAR search, one day at a time with a cursor, reads each day once and in full.
-    return runFormDDays(companies, llm, await loadState(STATE), days + 1, STATE);
+    // Two weeks back: a day that the AI could not judge stays open, and a finished day costs nothing.
+    return runFormDDays(companies, llm, await loadState(STATE), Math.max(days + 1, 14), STATE);
   }
   if (!entries.length) {
     listedVia = "efts";
@@ -332,6 +335,8 @@ type RunState = {
   formDDays: string[]; searches: string[]; seen: string[];
   /** News stories that the AI has not judged yet. The next run asks again. Missing in files from before 28 Dec 2026. */
   waiting?: Array<{ hit: NewsHit; since: string }>;
+  /** The last day on which the AI answered for every X post. The next X scan looks back to it. */
+  xJudgedOn?: string;
 };
 
 /** Cursors live next to the LLM cache (RADAR_CACHE_DIR), restored and saved by the workflow. */
@@ -339,7 +344,7 @@ async function loadState(name: string): Promise<RunState> {
   const file = path.join(env.RADAR_CACHE_DIR || ".radar-cache", `${name}.json`);
   try {
     const value = JSON.parse(await readFile(file, "utf8")) as Partial<RunState>;
-    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [], waiting: value.waiting };
+    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [], waiting: value.waiting, xJudgedOn: value.xJudgedOn };
   } catch {
     return { formDDays: [], searches: [], seen: [] };
   }
@@ -355,6 +360,7 @@ async function saveState(name: string, state: RunState) {
 /**
  * Form D one weekday at a time through EDGAR full-text search, for the last
  * `days` days. A finished day is kept in the state file and never read again,
+ * and a day with a raise that the AI gave no answer for is not finished,
  * so daily runs and the backfill do not repeat each other's work.
  */
 async function runFormDDays(companies: Company[], llm: LlmDeps, state: RunState, days: number, stateName: string) {
@@ -392,6 +398,7 @@ async function runFormDDays(companies: Company[], llm: LlmDeps, state: RunState,
     report.raises += verified.length;
     report.stored += await write("raises", verified);
     report.days += 1;
+    if (read.candidates.some((candidate) => unjudged.has(candidate.raise))) { report.errors.push(`${stamp}: the AI gave no answer, the next run asks again`); continue; }
     done.add(stamp);
     state.formDDays = [...done].sort().slice(-400);
     await saveState(stateName, state);
@@ -413,10 +420,13 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
   const state = await loadState(stateName);
   const byName = companiesByName(companies);
   // From 27 Dec 2026 06:40 UTC the AI money for this job was used up, and each story it could not judge was lost.
-  // The first run with this code forgets the newest links and looks 5 days back, so those stories come again.
-  const catchUp = !state.waiting && !backfillDays;
-  if (catchUp) state.seen = state.seen.slice(0, -80);
-  const waiting = state.waiting || [];
+  // The first run with this code looks back to the day before and forgets the links seen since then (40 a day at most),
+  // so those stories come again. From then on, `waiting` keeps each story until the AI answers.
+  const catchUpDays = state.waiting || backfillDays ? 0 : Math.ceil((now.getTime() - Date.parse("2026-12-26T00:00:00Z")) / 86_400_000);
+  if (catchUpDays) state.seen = state.seen.slice(0, -40 * catchUpDays);
+  const waiting = [...(state.waiting || [])];
+  // A feed shows the same story for days, so it can wait already.
+  for (const hit of unansweredNews) if (!waiting.some((item) => item.hit.url === hit.url)) waiting.push({ hit, since: now.toISOString().slice(0, 10) });
   state.waiting = [];
   const seen = new Set(state.seen);
   const done = new Set(state.searches);
@@ -443,7 +453,7 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
       for (const query of NEWS_QUERIES) searches.push({ key: `q:${query}:${window.after}`, query, window });
     }
   } else {
-    const window = { after: day(catchUp ? 5 : 1), before: day(0) };
+    const window = { after: day(catchUpDays || 1), before: day(0) };
     for (const page of [0, 1]) searches.push({ key: `finsmes:${page}`, query: "raises funding round", window, page, includeDomains: ["finsmes.com"] });
     searches.push({ key: "domains", query: "startup raises funding round", window, includeDomains: otherDomains });
     // Undated: the free Treg allowance and Google News can answer these.
@@ -570,6 +580,8 @@ async function finsmesByPageReader(feedName: string): Promise<RssItem[]> {
   }
 }
 
+const feedHit = (item: RssItem): NewsHit => ({ title: item.title, url: item.link, snippet: item.description, date: item.pubDate || null, publisher: "" });
+
 async function runNews(companies: Company[], llm: LlmDeps) {
   const byName = companiesByName(companies);
   const feeds = newsFeedsFromEnv(env.RADAR_NEWS_FEEDS);
@@ -580,6 +592,7 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   let llmUsed = 0;
   let llmCapped = 0;
   const newsEvidence = new Map<RaiseRecord, string>();
+  const newsItems = new Map<RaiseRecord, RssItem>();
   const feedItems: RssItem[] = [];
   const via = { llm: 0, rules: 0 };
   const seenStories = new Set<string>();
@@ -608,11 +621,13 @@ async function runNews(companies: Company[], llm: LlmDeps) {
       feedReport.passedPrefilter += 1;
       if (llm.config) { if (capped) llmCapped += 1; else llmUsed += 1; }
       note("news", Boolean(result.raise), `NEWS ${result.raise ? "RAISE" : result.outside ? `non-US/CA(${result.outside})` : "skip "} [${result.via}] ${item.title}${result.raise ? ` => ${result.raise.companyName} | ${result.raise.roundType} | $${result.raise.amountUsd}` : ""}`);
+      if (result.unanswered) { unansweredNews.push(feedHit(item)); continue; }
       if (!result.raise) continue;
       via[result.via] += 1;
       result.raise.companyDomain = byName.get(normalizeCompanyName(result.raise.companyName))?.domain || null;
       raises.push(result.raise);
       newsEvidence.set(result.raise, `${item.title}. ${item.description}`);
+      newsItems.set(result.raise, item);
     }
   }
   counters.newsLlmCapped = llmCapped;
@@ -645,12 +660,16 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     }
   }
   const verified = await checkedRaises(raises.map((raise) => ({ raise, evidence: newsEvidence.get(raise) || raise.companyName })), llm);
+  for (const [raise, item] of newsItems) if (unjudged.has(raise)) unansweredNews.push(feedHit(item));
   counters.sources.news = { seen: headlines, kept: verified.length, ...(allFailed ? { error: `all ${feeds.length} news feeds failed` } : {}) };
   return { feeds: feedReports, headlines, llm_headline_calls: llmUsed, llm_capped: llmCapped, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
 }
 
 async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
-  const since = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  // Two days back, or back to the last day on which the AI answered for every post (a week at most).
+  const state = await loadState(STATE);
+  const dayBack = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+  const since = [dayBack(7), [dayBack(2), state.xJudgedOn || dayBack(2)].sort()[0]].sort()[1];
   const handleToDomain = new Map(companies.filter((company) => company.xHandle).map((company) => [company.xHandle!.toLowerCase(), company.domain]));
   const queries = [...X_KEYWORD_QUERIES.map((query) => `${query} since:${since}`), ...handleBatchQueries([...handleToDomain.keys()], since)];
   const budget = maxCalls || 120;
@@ -754,6 +773,9 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   }
   const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
   const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
+  const answered = calls > 0 && failures < 5 && !labels.llmFallbackBatches && !placed.some(({ raise }) => unjudged.has(raise));
+  state.xJudgedOn = answered ? dayBack(0) : since;
+  if (!dryRun) await saveState(STATE, state);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
@@ -1147,6 +1169,7 @@ async function main() {
   counters.newCompanies = newCompanyFlags(keptRaises, companies);
   counters.llmConfigured = Boolean(llm.config);
   counters.llmCalls = usage.calls;
+  counters.aiMoneyUsed = Boolean(raiseLlm.config) && (await ledger.spentThisMonth("llm") >= raiseLlm.config!.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd);
   counters.llmErrors = Object.fromEntries(llmErrors);
   counters.providerRates = providerFailureRates(usage.providers, counters.llmErrors);
   const health = checkHealth(counters);

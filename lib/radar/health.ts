@@ -39,6 +39,8 @@ export type RunCounters = {
   newsLlmCapped?: number;
   /** News stories that the AI has not judged yet (no money left, or a fault). */
   raisesWaiting?: number;
+  /** The AI money of this month is used, so a green run can still have judged nothing. */
+  aiMoneyUsed?: boolean;
   /** Optional Aviato confirmation of new raises (AVIATO_CONFIRM=on). */
   aviato?: { enabled: boolean; eligible: number; checked: number; confirmed: number; conflicting: number; notFound: number; corrected: string[]; skippedByCap: number; errors: number };
   /** Raise recall against news roundups. */
@@ -65,6 +67,7 @@ export function checkHealth(counters: RunCounters): Health {
     else if (feed.seen === 0) warnings.push(`News feed ${feed.name}: returned no items`);
   }
   if (counters.newsLlmCapped) warnings.push(`News: ${counters.newsLlmCapped} headlines passed the rules prefilter but hit the per-run LLM cap and were judged by rules only`);
+  if (counters.aiMoneyUsed) warnings.push("The AI money of this month is used: this run judged nothing new. X posts (7 days), news stories and SEC filings (14 days) are read again when there is money");
   if (counters.raisesWaiting) warnings.push(`News search: ${counters.raisesWaiting} stories wait because the AI gave no answer (no AI money left this month, or a fault). The next run asks again`);
   const aviato = counters.aviato;
   if (aviato?.enabled) {
