@@ -84,6 +84,11 @@ export const jobs = sqliteTable("jobs", {
     table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
     table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
     table.postingKind),
+  // The same columns, for a search that has ids already (JOBS_BY_ID_INDEX). The table job_words is made only in SQL.
+  index("jobs_by_id_idx").on(table.id, table.status, table.publishedAt, table.companyId, table.title, table.roleFamily,
+    table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
+    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
+    table.postingKind),
   uniqueIndex("jobs_provider_identity_idx")
     .on(table.provider, table.sourceId, table.externalId),
   check(

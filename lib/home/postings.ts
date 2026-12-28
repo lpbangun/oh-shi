@@ -1,4 +1,5 @@
 import { ensureDatabase } from "@/lib/data";
+import { homeCopy } from "./home-copy";
 import { findFullJobs } from "@/lib/agent-answer";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
@@ -98,5 +99,5 @@ async function readPostingsFacets(): Promise<PostingsFacets> {
   };
 }
 
-/** Choices for the place, company and category filters, with open-job counts; up to 5 minutes old. */
-export const getPostingsFacets = lastGood(readPostingsFacets, 5 * 60_000);
+/** Choices for the place, company and category filters, with open-job counts; about 30 minutes old at most on a busy site. */
+export const getPostingsFacets = lastGood(() => homeCopy(env.DB, "facets", readPostingsFacets), 5 * 60_000);

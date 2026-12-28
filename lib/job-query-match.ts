@@ -126,6 +126,16 @@ export function matchSql(text: string, alternatives: QueryAlternative[]) {
     AND EXISTS (SELECT 1 FROM (SELECT ${spacedSql("lowered")} AS words LIMIT 1) WHERE ${groupsSql("words", alternatives)}))`;
 }
 
+/**
+ * The same question for the word index (job_words). It must never miss a job that
+ * matchSql finds, so it looks for word starts in the whole text, not only in the title.
+ */
+export function wordIndexQuery(alternatives: QueryAlternative[]) {
+  return alternatives.map(({ groups }) => `(${groups.map((terms) =>
+    `(${terms.map((term) => `"${literal(term).slice(1, -1).trim()}" *`).join(" OR ")})`
+  ).join(" AND ")})`).join(" OR ");
+}
+
 /** 0: the words are the company's name. 1: the title holds them exactly. 2: it holds all ideas. 3: other fields matched. */
 export function rankSql(title: string, companyName: string, alternatives: QueryAlternative[]) {
   const company = alternatives.map(({ phrase }) => `company_words = ${literal(` ${phrase} `)}`).join(" OR ");

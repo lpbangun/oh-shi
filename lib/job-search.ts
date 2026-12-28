@@ -11,7 +11,7 @@ import {
   parseNaturalLanguageJobSearch,
   type EmploymentType,
 } from "./natural-language-job-search";
-import { matchSql, normalizedSql, parseQueryMatch, rankSql } from "./job-query-match";
+import { matchSql, normalizedSql, parseQueryMatch, rankSql, wordIndexQuery } from "./job-query-match";
 import { PAY_UNKNOWN } from "./pay-range";
 
 export const JOB_SORTS = [
@@ -336,6 +336,10 @@ export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_v2_idx 
   last_verified_at, provider, source, visa_sponsorship, work_eligibility, min_years, requirements_version,
   posting_kind)`;
 
+/** The same columns, found by the id of the job: for a search that has a list of ids already. */
+export const JOBS_BY_ID_INDEX_NAME = "jobs_by_id_idx";
+export const JOBS_BY_ID_INDEX = JOBS_SEARCH_INDEX.replace("jobs_search_v2_idx ON jobs(status, published_at, id,", "jobs_by_id_idx ON jobs(id, status, published_at,");
+
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
     PARTITION BY jobs.company_id
@@ -361,6 +365,37 @@ const ORDER_BY: Record<JobSort, string> = {
 
 const SEARCH_TEXT = `jobs.title || ' ' || companies.name || ' ' || jobs.role_family || ' ' ||
   jobs.location || ' ' || jobs.employment_type || ' ' || companies.sector || ' ' || companies.industry`;
+
+/**
+ * The words of every job, so that a search does not read all jobs to find a word.
+ * The database keeps it equal to the jobs by itself (triggers), whatever code writes them.
+ * It only gives candidates: the exact comparison (matchSql) still decides.
+ */
+const ADD_WORDS = `INSERT INTO job_words (rowid, job_id, words) SELECT jobs.rowid, jobs.id, ${SEARCH_TEXT}
+  FROM jobs CROSS JOIN companies ON companies.id = jobs.company_id`;
+const changed = (columns: string[]) => columns.map((column) => `OLD.${column} IS NOT NEW.${column}`).join(" OR ");
+const JOB_COLUMNS = ["title", "company_id", "role_family", "location", "employment_type"];
+const COMPANY_COLUMNS = ["name", "sector", "industry"];
+/** Each part fills one share of the jobs, so that no statement runs for long. It can run again: it adds only what is missing. */
+const FILL_PARTS = 10;
+export const JOB_WORDS_SQL = [
+  "CREATE VIRTUAL TABLE IF NOT EXISTS job_words USING fts5(job_id UNINDEXED, words, tokenize='unicode61')",
+  `CREATE TRIGGER IF NOT EXISTS job_words_new_job AFTER INSERT ON jobs BEGIN
+  ${ADD_WORDS} WHERE jobs.rowid = NEW.rowid; END`,
+  `CREATE TRIGGER IF NOT EXISTS job_words_changed_job AFTER UPDATE OF ${JOB_COLUMNS.join(", ")} ON jobs WHEN ${changed(JOB_COLUMNS)} BEGIN
+  DELETE FROM job_words WHERE rowid = OLD.rowid;
+  ${ADD_WORDS} WHERE jobs.rowid = NEW.rowid; END`,
+  `CREATE TRIGGER IF NOT EXISTS job_words_deleted_job AFTER DELETE ON jobs BEGIN
+  DELETE FROM job_words WHERE rowid = OLD.rowid; END`,
+  `CREATE TRIGGER IF NOT EXISTS job_words_new_company AFTER INSERT ON companies BEGIN
+  DELETE FROM job_words WHERE rowid IN (SELECT rowid FROM jobs WHERE company_id = NEW.id);
+  ${ADD_WORDS} WHERE jobs.company_id = NEW.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS job_words_changed_company AFTER UPDATE OF ${COMPANY_COLUMNS.join(", ")} ON companies WHEN ${changed(COMPANY_COLUMNS)} BEGIN
+  DELETE FROM job_words WHERE rowid IN (SELECT rowid FROM jobs WHERE company_id = NEW.id);
+  ${ADD_WORDS} WHERE jobs.company_id = NEW.id; END`,
+  ...Array.from({ length: FILL_PARTS }, (_, part) =>
+    `${ADD_WORDS} WHERE jobs.rowid % ${FILL_PARTS} = ${part} AND NOT EXISTS (SELECT 1 FROM job_words WHERE job_words.rowid = jobs.rowid)`),
+];
 
 const TEXT_FOR = { all: SEARCH_TEXT, title: "jobs.title", title_and_company: "jobs.title || ' ' || companies.name" } as const;
 
@@ -402,10 +437,13 @@ export function buildJobSearchSql(
   columns: string,
   countryLocations: string[] = [],
   excludedCompanyIds: string[] = [],
-  placeLocations: string[] | null = null
+  placeLocations: string[] | null = null,
+  /** True when the database has job_words and jobs_by_id_idx: the live one has, small test databases do not. */
+  hasWordIndex = false
 ) {
   const where: string[] = [];
   const bindings: unknown[] = [];
+  let byId = false;
   const equalInsensitive = (column: string, value: string | null) => {
     if (!value) return;
     where.push(`LOWER(${column}) = LOWER(?)`);
@@ -420,6 +458,12 @@ export function buildJobSearchSql(
   }
   if (input.q) {
     const alternatives = parseQueryMatch(input.q);
+    // With a date, few jobs are read anyway, and a common word would give more candidates than that.
+    if (hasWordIndex && alternatives.length && !input.postedSince && !input.jobIds) {
+      byId = true;
+      where.push("jobs.id IN (SELECT job_id FROM job_words WHERE job_words MATCH ?)");
+      bindings.push(wordIndexQuery(alternatives));
+    }
     if (alternatives.length) where.push(matchSql(TEXT_FOR[input.wordsIn || "all"], alternatives));
   }
   if (input.company) {
@@ -517,8 +561,9 @@ export function buildJobSearchSql(
     bindings.push(input.postingKind);
   }
   if (input.jobIds) {
-    // For a long list, "+" keeps SQLite on the search index: to look up each id reads the job rows, with the posting text.
-    where.push(`${input.jobIds.length > 300 ? "+" : ""}jobs.id IN (SELECT value FROM json_each(?))`);
+    // Without the index by id, "+" keeps SQLite on the search index for a long list: to look up each id reads the job rows, with the posting text.
+    byId = hasWordIndex;
+    where.push(`${!byId && input.jobIds.length > 300 ? "+" : ""}jobs.id IN (SELECT value FROM json_each(?))`);
     bindings.push(JSON.stringify(input.jobIds));
   }
   if (excludedCompanyIds.length) {
@@ -529,7 +574,7 @@ export function buildJobSearchSql(
   // CROSS JOIN makes SQLite start at jobs, where jobs_search_v2_idx holds every
   // column above. A search must not read the job rows: the posting text is in
   // them, and a few searches in a row then overload the database.
-  const from = " FROM jobs CROSS JOIN companies ON companies.id=jobs.company_id";
+  const from = `${byId ? ` FROM jobs INDEXED BY ${JOBS_BY_ID_INDEX_NAME}` : " FROM jobs"} CROSS JOIN companies ON companies.id=jobs.company_id`;
   // Only these orders rank by relevance; any other sort is kept as asked.
   const ranked = ["signal", "newest_match"].includes(input.sort) && input.rankText ? parseQueryMatch(input.rankText) : [];
   const rank = ranked.length ? rankSql("jobs.title", "companies.name", ranked) : null;

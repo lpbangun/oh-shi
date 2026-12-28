@@ -115,6 +115,8 @@ When something looks wrong:
 - The site has two addresses: `ohshi.work` (public) and workers.dev (scheduled jobs, live checks, older agent links). The key of a stored answer has no host name, so one copy serves both. Make each full link with `siteOrigin` in `lib/connect-agent.ts`, never from the address of the request, and never redirect one address to the other in the Worker.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - A search with a city costs the most: when it finds little, it asks again with one rule less. `matchWordsOnce` in `lib/find-jobs.ts` and the kept list of places in `lib/data.ts` stop it from reading all jobs each time. Measure `meta.rows_read` after a change there.
+- `job_words` holds the words of every job, so that a search reads only the jobs with that word. Triggers keep it equal to `jobs` and `companies`; no code writes to it. It gives candidates only: `matchSql` still decides. A new column in the search text (`SEARCH_TEXT` in `lib/job-search.ts`) needs new triggers and a new fill.
+- `wrangler d1 export` refuses a database with a search table such as `job_words`. Add `--compatibility sqlite3_cli_only` (that file cannot go back into D1), or use D1 Time Travel.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.
