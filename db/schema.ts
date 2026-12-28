@@ -33,7 +33,7 @@ export const companies = sqliteTable("companies", {
   sourceUrl: text("source_url").notNull(),
   openJobCount: integer("open_job_count").notNull(),
   lastVerifiedAt: text("last_verified_at").notNull(),
-});
+}, (table) => [index("companies_domain_idx").on(table.domain)]);
 
 export const jobs = sqliteTable("jobs", {
   id: text("id").primaryKey(),

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { forgetCopies, FRESH_MS, OLD_MS, savedCopy } from "../lib/home/saved-copy";
 
@@ -77,4 +78,26 @@ test("without the table the page still gets its figures", async () => {
   const s = setup({ broken: true });
   assert.equal(await s.get(), 1);
   await assert.rejects(savedCopy(s.db, "other", async () => { throw new Error("no figures"); }, { later: () => {} }), /no figures/);
+});
+
+test("a figure that moves slowly can stay fresh for longer", async () => {
+  forgetCopies();
+  const { db } = fakeDatabase(), work: Array<Promise<unknown>> = [];
+  let time = 1_000_000_000, loads = 0;
+  const get = () => savedCopy(db, "slow", async () => ++loads, { later: (item) => { work.push(item); }, now: () => time, freshMs: 2 * 3_600_000 });
+  await get();
+  time += FRESH_MS * 2;
+  await get(); await Promise.all(work);
+  assert.equal(loads, 1);
+  time += 2 * 3_600_000;
+  await get(); await Promise.all(work);
+  assert.equal(loads, 2);
+});
+
+test("the lookup indexes of a new database are the ones in the SQL file of the live one", () => {
+  const code = readFileSync("lib/data.ts", "utf8");
+  const file = readFileSync("drizzle/0041_lookup_indexes.sql", "utf8");
+  const wanted = [...file.matchAll(/^CREATE INDEX.*(?=;)/gm)].map((match) => match[0]);
+  assert.equal(wanted.length, 2);
+  for (const sql of wanted) assert.ok(code.includes(`"${sql}"`), sql);
 });

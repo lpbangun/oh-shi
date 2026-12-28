@@ -93,7 +93,7 @@ if (discoveryRun) {
     const iterationStart = Date.now();
     drain.iterations += 1;
     const url = new URL(
-      `/api/internal/refresh?phase=discovery&sources=skip&limit=${drainLimit}`,
+      `/api/internal/refresh?phase=discovery&sources=skip&limit=${drainLimit}&coverage=recent`,
       baseUrl
     );
     try {
@@ -163,6 +163,7 @@ if (
 const canonicalCallLimit = Math.min(40, Math.max(1, Number(process.env.OH_SHI_CANONICAL_CALLS || 10)));
 const extraCanonical = { calls: 0, boards: 0, successful: 0, opened: 0, closed: 0, failures: 0 };
 const extraAlarms = [...firstCallAlarms];
+const extraRefreshUrl = new URL("/api/internal/refresh?phase=canonical&coverage=recent", baseUrl);
 let lastCanonicalBoards = canonicalRun.result.canonical.boards;
 // A call can come back short of 40 when one provider's per-call cap is hit
 // while more boards are still due, so keep going until a call finds none.
@@ -170,7 +171,7 @@ while (lastCanonicalBoards > 0 && extraCanonical.calls + 1 < canonicalCallLimit)
   extraCanonical.calls += 1;
   try {
     const more = await runVersionedRefresh(
-      refreshUrl,
+      extraRefreshUrl,
       headers,
       `${runKey}-canonical-${extraCanonical.calls}`,
       requestOptions

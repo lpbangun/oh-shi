@@ -20,11 +20,16 @@ type Copy<T> = { at: number; value: T };
 const memory = new Map<string, Copy<unknown>>();
 export const forgetCopies = () => memory.clear();
 
-type Options = { later: (work: Promise<unknown>) => void; now?: () => number };
+type Options = {
+  later: (work: Promise<unknown>) => void;
+  now?: () => number;
+  /** How long a copy is used as it is. For figures that move slowly, at most OLD_MS. */
+  freshMs?: number;
+};
 
-export async function savedCopy<T>(db: D1Database, name: string, load: () => Promise<T>, { later, now = Date.now }: Options): Promise<T> {
+export async function savedCopy<T>(db: D1Database, name: string, load: () => Promise<T>, { later, now = Date.now, freshMs = FRESH_MS }: Options): Promise<T> {
   const key = `copy:${SHAPE}:${name}`;
-  const isFresh = (copy: Copy<unknown> | null | undefined) => Boolean(copy && now() - copy.at < FRESH_MS);
+  const isFresh = (copy: Copy<unknown> | null | undefined) => Boolean(copy && now() - copy.at < freshMs);
   let copy = memory.get(key) as Copy<T> | undefined;
   if (copy && isFresh(copy)) return copy.value;
 
