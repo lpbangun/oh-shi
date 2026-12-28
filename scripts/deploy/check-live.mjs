@@ -72,10 +72,25 @@ export const CHECKS = [
   }],
 ];
 
+/**
+ * Runs one check, and once more after `waitMs` when it fails. D1 can refuse
+ * requests for a few seconds ("D1 DB is overloaded ... within a 10 second window")
+ * while a scheduled job writes; on 28 Dec 2026 that rolled back a good deploy.
+ * A fault that stays fails both tries.
+ */
+export async function runCheck(check, waitMs = 20_000, sleep = (ms) => new Promise((done) => setTimeout(done, ms))) {
+  try { return { line: await check(), retried: false }; }
+  catch (first) {
+    console.log(`wait ${first instanceof Error ? first.message : String(first)}; trying again in ${Math.round(waitMs / 1000)} s`);
+    await sleep(waitMs);
+    return { line: await check(), retried: true };
+  }
+}
+
 async function main() {
   let failed = 0;
   for (const [name, check] of CHECKS) {
-    try { console.log(`ok   ${name}: ${await check()}`); }
+    try { const { line, retried } = await runCheck(check); console.log(`ok   ${name}: ${line}${retried ? " (second try)" : ""}`); }
     catch (error) { failed += 1; console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`); }
   }
   if (failed) { console.error(`${failed} checks failed.`); process.exit(1); }

@@ -71,3 +71,13 @@ test("other AI jobs leave money for the post scans, for each day left in the mon
   assert.ok(Math.abs(budget("0.07", "2027-01-01") - 0.83) < 1e-9);
   assert.ok(Math.abs(budget("0.07", "2027-01-31") - 2.93) < 1e-9);
 });
+
+test("a live check that fails once is tried again; a fault that stays still fails", async () => {
+  const { runCheck } = await import("../scripts/deploy/check-live.mjs");
+  const noWait = async () => {};
+  let calls = 0;
+  const flaky = async () => { calls += 1; if (calls === 1) throw new Error("D1 DB is overloaded"); return "ok"; };
+  assert.deepEqual(await runCheck(flaky, 0, noWait), { line: "ok", retried: true });
+  await assert.rejects(runCheck(async () => { throw new Error("HTTP 500"); }, 0, noWait), /HTTP 500/);
+  assert.deepEqual(await runCheck(async () => "fine", 0, noWait), { line: "fine", retried: false });
+});
