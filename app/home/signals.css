@@ -68,7 +68,7 @@ a.sg-quiet:hover { background: #fff; color: #141313; }
 .sg-act:hover { background: #ffb64e; }
 .sg-card:first-child .sg-body { padding: clamp(14px, 2.4svh, 26px) clamp(18px, 2vw, 30px); }
 .sg-card:first-child .sg-co { font-size: 18px; }
-.sg-card:first-child .sg-role { margin: 10px 0 clamp(12px, 2svh, 20px); font-size: clamp(28px, min(3.1vw, 5.4svh), 50px); line-height: 1.02; letter-spacing: -0.04em; }
+.sg-card:first-child .sg-role { margin: 10px 0 clamp(12px, 2svh, 20px); padding-bottom: .04em; font-size: clamp(28px, min(3.1vw, 5.4svh), 50px); line-height: 1.07; letter-spacing: -0.04em; }
 .sg-card:first-child .sg-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .sg-card:first-child .sg-by { font-size: 16px; color: #fff; }
 .sg-card:first-child .sg-act { min-height: 52px; padding: 0 22px; font-size: 18px; }
