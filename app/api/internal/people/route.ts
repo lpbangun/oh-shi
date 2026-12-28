@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const refusal = denied(request);
   if (refusal) return refusal;
   const now = new Date();
-  await expirePosts(env.DB, now); // the scan calls this each day
+  await expirePosts(env.DB, now); // the board refresh does this each day too (lib/people/tidy.ts)
   return Response.json({
     pool: await readPool(env.DB), statements: await readStatements(env.DB, WINDOW_DAYS, now), held: await readStatements(env.DB, WINDOW_DAYS, now, true),
   }, { headers });

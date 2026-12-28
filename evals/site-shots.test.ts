@@ -80,6 +80,10 @@ test("a small picture stands beside the large one, and never outlives it", async
   await saveShot(db, picture("acme.ai", { image: "UklGRnewx", small: "UklGRnews" }));
   assert.equal((await readSmallShot(db, "acme.ai"))?.image, "UklGRnews");
   assert.equal(validateShot(picture("acme.ai", { small: "PGh0bWw+" })), "small");
+  await saveShot(db, picture("recofeed.com"));
+  assert.deepEqual(await missingSmall(db, 10), [], "a picture that shows people gets no small form");
+  await saveSmallShot(db, "recofeed.com", "UklGRsmal");
+  assert.equal(await readSmallShot(db, "recofeed.com"), null, "and an old small form is never sent");
 });
 
 test("migrations 0033 and 0039 are the statements that the code uses", async () => {

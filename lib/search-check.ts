@@ -5,6 +5,7 @@ import { llmConfigFromEnv } from "./radar/llm";
 import { monthKey, paidStepsOff, totalCapFromEnv } from "./radar/spend";
 import { ensureRadarSchema } from "./radar/store";
 import type { Job } from "./types";
+import { visitorLimit } from "./visitor-limit";
 
 /**
  * The rules of the search cannot check every wish in a sentence ("early stage",
@@ -75,20 +76,8 @@ async function correctBooking(database: D1Database, booked: number, real: number
 
 /** One visitor gets this many checks a day, so that one robot cannot use the checks of everybody. */
 export const VISITOR_CHECKS = 30;
-const MANY_VISITORS = 5_000;
-const visits = { day: "", counts: new Map<string, number>() };
-
-/**
- * Counts in the memory of one Worker only, so no address is stored, and a new
- * Worker starts at zero. The limits of the money are the ones in bookCheck.
- */
-export function visitorMayCheck(address: string, now = new Date()) {
-  const day = now.toISOString().slice(0, 10);
-  if (visits.day !== day || visits.counts.size > MANY_VISITORS) Object.assign(visits, { day, counts: new Map() });
-  const count = (visits.counts.get(address) || 0) + 1;
-  visits.counts.set(address, count);
-  return count <= VISITOR_CHECKS;
-}
+/** No address is stored. The limits of the money are the ones in bookCheck. */
+export const visitorMayCheck = visitorLimit(VISITOR_CHECKS);
 
 const answered = new Map<string, string[]>();
 

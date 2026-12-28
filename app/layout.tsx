@@ -55,6 +55,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>
                 <Link href="/how-it-works">How it works</Link>
+                <Link href="/privacy">Privacy</Link>
+                <Link href="/terms">Terms</Link>
+                <Link href="/removal">Removal</Link>
               </nav>
             </div>
             <p className="a-note">
@@ -62,7 +65,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/api/v1/raises">raises.json</Link> · <Link href="/exports/jobs.jsonl">jobs.jsonl</Link>
             </p>
             <p className="a-legal">
-              Software MIT, project-owned data CC BY 4.0. Company names and logos are trademarks of their owners, shown to identify the employer whose posting we link to; nothing here is an endorsement by or affiliation with them. Job descriptions remain with their owners.
+              Software MIT, project-owned data CC BY 4.0; the license does not cover names or other details of people. Company names and logos are trademarks of their owners, shown to identify the employer whose posting we link to; nothing here is an endorsement by or affiliation with them. Job descriptions remain with their owners.
             </p>
           </div>
         </footer>

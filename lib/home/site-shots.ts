@@ -21,9 +21,17 @@ export const MAX_IMAGE_CHARS = 600_000;
 const KEEP_DAYS = 90, RETRY_DAYS = 21;
 
 export type SiteShot = { domain: string; type: string; image: string | null; /** The same picture, 720 pixels wide. */ small?: string; takenAt: string };
+/**
+ * Sites whose first screen shows people who can be recognized. We checked the pictures by eye, never
+ * with face detection. A company here gets the coloured panel; add one when a picture shows a person.
+ */
+export const SHOWS_PEOPLE: ReadonlySet<string> = new Set([
+  "acquisition.com", "garagedoordoctor.biz", "joyfytech.in", "launchpointhq.com", "recofeed.com",
+]);
+
 export type Shots = ReadonlySet<string>;
 
-export const shotUrl = (shots: Shots, domain: string | null | undefined) => (domain && shots.has(domain) ? `/site-shots/${domain}.webp` : null);
+export const shotUrl = (shots: Shots, domain: string | null | undefined) => (domain && shots.has(domain) && !SHOWS_PEOPLE.has(domain) ? `/site-shots/${domain}.webp` : null);
 
 /** The domains that have a picture. Without the table there are none, and the page shows panels. */
 export async function readShotDomains(db: D1Database): Promise<string[]> {
@@ -35,11 +43,12 @@ export async function readShotDomains(db: D1Database): Promise<string[]> {
   }
 }
 
-export const readShot = (db: D1Database, domain: string) =>
+export const readShot = async (db: D1Database, domain: string) => SHOWS_PEOPLE.has(domain) ? null :
   db.prepare("SELECT type, image FROM site_shots WHERE domain = ? AND image IS NOT NULL").bind(domain).first<{ type: string; image: string }>();
 
 /** The small picture, or the large one with "whole" set when the small one is not made yet. */
 export async function readSmallShot(db: D1Database, domain: string): Promise<{ type: string; image: string; whole: boolean } | null> {
+  if (SHOWS_PEOPLE.has(domain)) return null;
   const small = await db.prepare("SELECT image FROM site_shots_small WHERE domain = ?").bind(domain).first<{ image: string }>().catch(() => null);
   if (small) return { type: "image/webp", image: small.image, whole: false };
   const large = await readShot(db, domain);
@@ -51,7 +60,7 @@ export async function missingSmall(db: D1Database, limit: number): Promise<strin
   await db.prepare(SITE_SHOTS_SCHEMA).run();
   await db.prepare(SMALL_SHOTS_SCHEMA).run();
   return (await db.prepare("SELECT domain FROM site_shots WHERE image IS NOT NULL AND domain NOT IN (SELECT domain FROM site_shots_small) ORDER BY taken_at DESC, domain LIMIT ?")
-    .bind(limit).all<{ domain: string }>()).results.map((row) => row.domain);
+    .bind(limit).all<{ domain: string }>()).results.map((row) => row.domain).filter((domain) => !SHOWS_PEOPLE.has(domain));
 }
 
 // The first bytes of a WebP file, in base64: a page that is not a picture is never stored.
@@ -107,5 +116,5 @@ export async function wantedShots(db: D1Database, limit: number, now = new Date(
     WHERE s.domain IS NULL OR s.taken_at < CASE WHEN s.image IS NULL THEN ?4 ELSE ?5 END
     ORDER BY part, size DESC, best.domain LIMIT ?6`)
     .bind(ago(14), ago(30).slice(0, 10), ago(3), ago(RETRY_DAYS), ago(KEEP_DAYS), limit).all<{ domain: string }>();
-  return results.map((row) => row.domain).filter(isPublicHost);
+  return results.map((row) => row.domain).filter((domain) => isPublicHost(domain) && !SHOWS_PEOPLE.has(domain));
 }

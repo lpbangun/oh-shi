@@ -75,7 +75,7 @@ function Slot({ item, lead, active, onActive, onSee }: { item: DeckItem; lead: b
 /** The signals of one page. The last page starts again with the first signals, so five cards always turn. */
 const pageOf = (page: number, count: number) => Array.from({ length: Math.min(SIZE, count) }, (_, place) => (page * SIZE + place) % count);
 
-export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; summary: string; removeUrl: string }) {
+export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: string }) {
   const [page, setPage] = useState(0);
   const [turns, setTurns] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -142,7 +142,7 @@ export function SignalsDeck({ items, summary, removeUrl }: { items: DeckItem[]; 
               </li>
             ))}
           </ul>
-          <p className="sg-remove">From public posts. <a href={removeUrl} target="_blank" rel="noreferrer">Remove my post</a></p>
+          <p className="sg-remove">From public posts. <a href="/removal">Remove my post</a></p>
         </div>
       </dialog>
       <PostView item={view} onClose={() => setView(null)} />
