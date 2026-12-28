@@ -1090,7 +1090,7 @@ async function main() {
     },
     onError: (reason) => llmErrors.set(reason.slice(0, 160), (llmErrors.get(reason.slice(0, 160)) || 0) + 1),
   };
-  // Reading a raise costs less than a cent a day, so it may use the money that is kept for the post scans.
+  // Reading the raises costs about 1 cent a day (measured 25-26 Dec 2026), so it may use the money that is kept for the post scans.
   const raiseLlm: LlmDeps = { ...llm, config: llmConfigFromEnv({ ...env, LLM_RESERVE_USD_PER_DAY: "0" }) };
   console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast} reasoning=${llm.config.reasoningEffort}` : "not configured (rules only)"}`);
   if (probe && llm.config?.baseUrl.includes("openrouter.ai")) await printOpenRouterEndpoints(llm.config.models.fast);
