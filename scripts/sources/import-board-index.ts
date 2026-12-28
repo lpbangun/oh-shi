@@ -20,7 +20,6 @@ const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
-import { fetchYcDirectory } from "../../lib/startup-directory";
 import { productProof, type ProductProof } from "../../lib/own-product";
 import { textProof, type TextProof } from "../../lib/startup-proof";
 import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
@@ -210,14 +209,32 @@ async function secListedNames() {
   }
 }
 
-const [listed, yc, raised, secNames] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains(), secListedNames()]);
-for (const company of yc) {
-  if (company.status !== "Public" || !company.website) continue;
-  try { listed.add(registrableDomain(new URL(/^https?:/.test(company.website) ? company.website : `https://${company.website}`).hostname)); } catch { /* skip */ }
+/**
+ * Startup domains that our own registry already holds (protected route). They
+ * count as proof that a company is a startup. Do not print the domains: the
+ * logs of this repository are public.
+ */
+async function registryStartupDomains() {
+  const base = process.env.OH_SHI_BASE_URL?.trim();
+  const secret = process.env.OH_SHI_INGEST_TOKEN?.trim();
+  if (!base || !secret) {
+    console.log("Registry startup list not read: OH_SHI_BASE_URL or OH_SHI_INGEST_TOKEN is not set. The rules are stricter.");
+    return new Set<string>();
+  }
+  try {
+    const response = await fetch(new URL("/api/internal/discovery/domains", base), { headers: { "User-Agent": USER_AGENT, Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Set((await response.json() as { domains: string[] }).domains);
+  } catch (error) {
+    // Without the list the rules are stricter, never looser.
+    console.log(`registry startup list failed: ${(error as Error).message}`);
+    return new Set<string>();
+  }
 }
-const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
-const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
+
+const [listed, held, raised, secNames] = await Promise.all([listedDomains(), registryStartupDomains(), raisedDomains(), secListedNames()]);
+const isKnownStartup = (domain: string | null) => Boolean(domain && (held.has(domain) || raised.has(domain)));
+console.log(`Listed-company domains ${listed.size}; registry startup domains ${held.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const JOB_BOARD_SITE = /^(?:ashbyhq|greenhouse|lever|gem|rippling|hs-sites|notion|linkedin)\./;

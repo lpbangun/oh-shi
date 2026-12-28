@@ -17,7 +17,7 @@ import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import type { AtsProvider } from "../../lib/source-registry";
 import { FEED_CANARIES } from "../../lib/sources/canaries";
 import { checkAdapterHealth, type CompanyIdentity } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, summary, writeReport, ycIdentity } from "./shared";
+import { makeContext, nodeAdapters, summary, writeReport } from "./shared";
 
 const CORE_FEEDS = new Set(["greenhouse", "lever", "ashby", "workable"]);
 
@@ -43,14 +43,7 @@ async function feedHealth() {
 }
 
 async function dynamicCanaries(): Promise<Record<string, CompanyIdentity[]>> {
-  const extra: Record<string, CompanyIdentity[]> = { "yc-jobs": [], "hn-hiring": [] };
-  try {
-    const yc = await loadYcDirectory();
-    extra["yc-jobs"] = yc.filter((company) => company.isHiring && (company.status || "").toLowerCase() === "active")
-      .slice(-40).map(ycIdentity).filter((item): item is CompanyIdentity => Boolean(item)).slice(0, 8);
-  } catch (error) {
-    console.warn(`yc-oss unavailable: ${(error as Error).message}`);
-  }
+  const extra: Record<string, CompanyIdentity[]> = { "hn-hiring": [] };
   try {
     const story = await fetch("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=%22who%20is%20hiring%22&hitsPerPage=1")
       .then((response) => response.json()) as { hits?: Array<{ objectID: string }> };

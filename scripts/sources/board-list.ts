@@ -6,14 +6,12 @@
  * board names come from the lists; every count is from our own check.
  *
  * Usage:
- *   npx tsx scripts/sources/board-list.ts <folder> [--lists <folder>] [--commoncrawl <file>] [--live <url>] [--old-links <file>] [--startups <file>] [--limit N] [--guess-limit N] [--website-limit N] [--jobs-out <file>]
+ *   npx tsx scripts/sources/board-list.ts <folder> [--lists <folder>] [--commoncrawl <file>] [--live <url>] [--old-links <file>] [--limit N] [--guess-limit N] [--website-limit N] [--jobs-out <file>]
  * <folder> holds boards.csv (created when missing), changes.csv, guesses.csv,
  * boards.json and summary.json. --lists holds one clone per entry of LISTS, by
  * its id. --old-links is data/old-job-links.jsonl.gz (boards of the first OH SHI
- * site). --startups is the Y Combinator directory file (companies/all.json of
- * https://github.com/yc-oss/api). For each startup in it, and for each recent
- * raise on the live site, that no list has a board for, the script asks Ashby
- * and Greenhouse if a board with the startup's name exists.
+ * site). For each recent raise on the live site that no list has a board for,
+ * the script asks Ashby and Greenhouse if a board with the startup's name exists.
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -145,7 +143,7 @@ async function ask(row: BoardRow): Promise<{ answer: BoardAnswer; jobs: Normaliz
 type Startup = { name: string; domain: string };
 const host = (value: string) => { try { return new URL(/^https?:/i.test(value) ? value : `https://${value}`).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
-/** Recent raises first, then Y Combinator companies from the newest. */
+/** Recent raises on the live site, newest first. */
 async function startupsToGuess() {
   const startups: Startup[] = [];
   if (live) {
@@ -156,13 +154,6 @@ async function startupsToGuess() {
       startups.push(...data.raises.map((raise) => ({ name: raise.company_name, domain: host(raise.company_domain || "") })));
       offset = data.raises.length ? data.next_offset : null;
     }
-  }
-  const file = option("--startups");
-  if (file) {
-    const companies = JSON.parse(await readFile(file, "utf8")) as Array<{ name: string; website?: string; status: string; launched_at?: number }>;
-    startups.push(...companies.filter((company) => company.status === "Active")
-      .sort((a, b) => (b.launched_at || 0) - (a.launched_at || 0))
-      .map((company) => ({ name: company.name, domain: host(company.website || "") })));
   }
   return startups;
 }

@@ -120,6 +120,17 @@ test("CI enforces security, quality, and browser gates on main pushes and pull r
   }
 });
 
+test("no job or script reads the unofficial copy of the Y Combinator directory", async () => {
+  for (const folder of ["lib", "scripts", "app", ".github/workflows"]) {
+    const entries = await readdir(path.join(root, folder), { recursive: true, withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.(ts|tsx|mjs|yml)$/.test(entry.name)) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      assert.doesNotMatch(await readFile(file, "utf8"), /yc-oss\.github\.io|github\.com\/yc-oss/, file);
+    }
+  }
+});
+
 test("scheduled discovery and refresh proves reconciled source receipts and API freshness", async () => {
   const workflow = await read(".github/workflows/daily-refresh.yml");
   const refreshRunner = await read("scripts/run-canonical-refresh.mjs");
@@ -129,9 +140,6 @@ test("scheduled discovery and refresh proves reconciled source receipts and API 
   assert.match(workflow, /cron: "30 \*\/4 \* \* \*"/);
   assert.match(workflow, /OH_SHI_BASE_URL/);
   assert.match(workflow, /OH_SHI_INGEST_TOKEN/);
-  assert.match(workflow, /id: directory_sync/);
-  assert.match(workflow, /continue-on-error: true/);
-  assert.match(workflow, /steps\.directory_sync\.outcome == 'failure'/);
   assert.match(workflow, /node scripts\/run-canonical-refresh\.mjs/);
   assert.match(refreshRunner, /Preflight failed/);
   assert.match(refreshRunner, /new URL\("\/api\/v1\/coverage"/);

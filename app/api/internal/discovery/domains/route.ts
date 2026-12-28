@@ -5,7 +5,8 @@ import {
   type DomainPermissionStatus,
   type StartupDomainEvidenceInput,
 } from "@/lib/domain-registry";
-import { persistStartupDomainPilot } from "@/lib/data";
+import { ensureDatabase, persistStartupDomainPilot } from "@/lib/data";
+import { YC_SOURCE_KIND } from "@/lib/startup-directory";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,24 @@ function parseRecord(value: unknown): StartupDomainEvidenceInput | null {
     activityState: "unknown",
     reviewStatus: "pending",
   };
+}
+
+/** Domains of startups that the registry holds, for the board import. Never public. */
+export async function GET(request: Request) {
+  const runtime = env as typeof env & { INGEST_TOKEN?: string };
+  if (!runtime.INGEST_TOKEN) {
+    return Response.json({ error: "Domain registry is not configured." }, { status: 503 });
+  }
+  if (request.headers.get("authorization") !== `Bearer ${runtime.INGEST_TOKEN}`) {
+    return Response.json({ error: "Unauthorized." }, { status: 401 });
+  }
+  await ensureDatabase();
+  const { results } = await env.DB.prepare(`SELECT DISTINCT canonical_domain AS domain
+    FROM startup_domain_evidence WHERE source_kind = ? ORDER BY canonical_domain`)
+    .bind(YC_SOURCE_KIND).all<{ domain: string }>();
+  return Response.json({ domains: results.map((row) => row.domain) }, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function POST(request: Request) {

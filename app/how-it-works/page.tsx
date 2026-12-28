@@ -135,8 +135,9 @@ export default async function HowItWorksPage() {
                 </table>
               ) : null}
               <p>
-                We find companies in Y Combinator&apos;s public company directory, in Wikidata, and in funding news. We
-                then look for each company&apos;s job board. Social posts and job listings on other sites can give us a
+                We find companies in funding news, in Wikidata, and in open lists of public job boards. We then look for
+                each company&apos;s job board. Some company names came from an unofficial copy of Y Combinator&apos;s
+                company directory in the past. We no longer read it. Social posts and job listings on other sites can give us a
                 hint that a company is hiring, but we never count a hint as an open job.
               </p>
             </Section>

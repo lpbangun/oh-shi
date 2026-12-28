@@ -29,7 +29,7 @@ export type BoardFacts = {
   foundedYear?: number | null;
   /** The domain belongs to a listed (public) company in a free source. */
   listedCompany?: boolean;
-  /** The domain is in a startup source we already trust (YC directory, a raise). */
+  /** The domain is in a startup source we already trust (our registry, a raise). */
   knownStartup?: boolean;
   /** Wikidata names a parent company (a subsidiary is not a startup). */
   hasParent?: boolean;
