@@ -6,6 +6,7 @@ import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/d
 import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
 import { BUSY_TEXT, mayVisit, type LimitBindings } from "../lib/request-limits";
+import { refuseMethod } from "../lib/request-methods";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
@@ -48,6 +49,8 @@ const isOwn = (request: Request, env: Env) => Boolean(env.INGEST_TOKEN) && reque
  */
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const refused = refuseMethod(request);
+    if (refused) return refused;
     const url = new URL(request.url);
     const clean = request.method === "GET" || request.method === "HEAD" ? cleanAddress(url) : url;
     if (!isOwn(request, env) && !await mayVisit(env, clean, request.headers.get("cf-connecting-ip"))) {
