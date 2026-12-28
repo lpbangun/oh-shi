@@ -81,3 +81,11 @@ test("a live check that fails once is tried again; a fault that stays still fail
   await assert.rejects(runCheck(async () => { throw new Error("HTTP 500"); }, 0, noWait), /HTTP 500/);
   assert.deepEqual(await runCheck(async () => "fine", 0, noWait), { line: "fine", retried: false });
 });
+
+test("a raises list that stops turns red after 4 normal days, but not over the holidays", async () => {
+  const { raiseProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  assert.deepEqual(raiseProblems("2026-12-23", Date.parse("2027-01-04T12:00:00Z")), [], "20 December to 3 January does not count");
+  assert.deepEqual(raiseProblems("2026-10-02", Date.parse("2026-10-05T12:00:00Z")), []);
+  assert.match(raiseProblems("2026-12-23", Date.parse("2027-01-09T12:00:00Z"))[0], /No new raise since 2026-12-23/);
+  assert.equal(raiseProblems(undefined).length, 1);
+});

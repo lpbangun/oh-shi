@@ -101,7 +101,7 @@ async function lookUp() {
   const config = llmConfigFromEnv(env);
   if (!config) throw new Error("LLM_API_KEY is required");
   if (await ledger.spentThisMonth("llm") >= config.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd) {
-    console.log(`Money limit: the AI money left this month is kept for the daily post scans (this job may use $${config.monthlyBudgetUsd.toFixed(2)}). Nothing was looked up.`);
+    console.log(`::warning title=Funding stage::Money limit: the AI money left this month is kept for the daily post scans (this job may use $${config.monthlyBudgetUsd.toFixed(2)}). Nothing was looked up.`);
     return;
   }
   const errors: Record<string, number> = {};

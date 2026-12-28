@@ -8,6 +8,7 @@
  * Env: OH_SHI_BASE_URL (default the workers.dev site), GITHUB_TOKEN, GITHUB_REPOSITORY.
  */
 import { appendFileSync } from "node:fs";
+import { quietDays } from "../../lib/people/season.ts";
 import { ownJob } from "../own-job.mjs";
 
 const base = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
@@ -98,6 +99,20 @@ export function coverageProblems(coverage, nowMs = now) {
   return problems;
 }
 
+/** Raises are announced on most working days. Holidays, slow seasons and Saturdays do not count, so silence over them is no alarm. */
+const RAISE_QUIET_DAYS = 4;
+export function raiseProblems(newestAnnouncedOn, nowMs = now) {
+  const newest = Date.parse(`${newestAnnouncedOn}T23:59:59Z`);
+  if (Number.isFinite(newest) && quietDays(new Date(newest), new Date(nowMs)) <= RAISE_QUIET_DAYS) return [];
+  return [`No new raise since ${newestAnnouncedOn || "30 days"}: more than ${RAISE_QUIET_DAYS} normal days. Look at the raise sources in the runs of radar.yml.`];
+}
+
+async function newestRaise() {
+  const response = await fetch(`${base}/api/v1/raises?limit=1`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()).data.raises[0]?.announced_on;
+}
+
 const limitFrom = (value, fallback) => (value?.trim() && Number.isFinite(Number(value)) ? Number(value) : fallback);
 
 /**
@@ -110,7 +125,7 @@ export function moneyProblems(totals, env = process.env) {
   const until = "until the 1st of next month (UTC)";
   if (totals.llm + totals.treg >= limits.all) return [`Money limit reached: the $${limits.all} for all data and AI this month is used. The AI jobs, the X and LinkedIn post scans included, stop ${until}.`];
   const problems = [];
-  if (totals.llm >= limits.llm) problems.push(`Money limit reached: the $${limits.llm} for AI this month is used. The X and LinkedIn post scans and the funding stage job stop ${until}.`);
+  if (totals.llm >= limits.llm) problems.push(`Money limit reached: the $${limits.llm} for AI this month is used. The X and LinkedIn post scans, the check of new raises and the funding stage job stop ${until}.`);
   if (totals.treg >= limits.treg) problems.push(`Money limit reached: the $${limits.treg} for paid data (Treg) this month is used. The LinkedIn dates job and the paid X search stop ${until}. Free searches go on.`);
   return problems;
 }
@@ -179,6 +194,11 @@ async function main() {
     problems.push(...coverageProblems(coverage));
     lines.push(`Open jobs ${coverage.verifiedOpenJobs}; jobs added in 24 h ${coverage.jobsAddedLast24Hours}; companies added in 1 day ${coverage.companiesAddedLast1Day}; queue waiting ${coverage.discoveryFunnel?.queue?.readyToProcess ?? "?"}; registry pending ${coverage.discoveryFunnel?.registry?.pending ?? "?"}.`, "");
   }
+  try {
+    const newest = await newestRaise();
+    lines.push(`Newest raise: ${newest || "none"}.`, "");
+    problems.push(...raiseProblems(newest));
+  } catch (error) { problems.push(`The list of raises can't be read (${error.message}).`); }
   if (process.env.OH_SHI_INGEST_TOKEN) {
     try {
       const totals = await monthTotals();
