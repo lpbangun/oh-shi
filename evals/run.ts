@@ -73,6 +73,7 @@ import "./wikidata-startups.test";
 import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";
+import "./morning-jobs.test";
 import "./raise-lookup.test";
 import "./raise-checks.test";
 import "./not-read-hosts.test";

@@ -1,0 +1,71 @@
+name: Morning check (test)
+
+# Runs the morning check and the import as a dry run when a pull request changes
+# them. It writes nothing to the site or to the branch "board-list-data".
+on:
+  pull_request:
+    paths:
+      - lib/morning-jobs.ts
+      - lib/board-list.ts
+      - scripts/sources/board-list.ts
+      - .github/workflows/morning-check-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morning-check-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Get the last board list and the open lists
+        run: |
+          mkdir -p out lists
+          git fetch --depth 1 origin board-list-data
+          git archive FETCH_HEAD | tar -x -C out
+          git clone --quiet --depth 1 https://github.com/storesignalhq/ats-job-boards lists/storesignal
+          git clone --quiet --depth 1 https://github.com/veresk06/open-ats-feed lists/open-ats-feed
+          git clone --quiet --depth 1 https://github.com/kalil0321/ats-scrapers lists/stapply
+          git clone --quiet --depth 1 https://github.com/mrvishal2k2/ats-job-hunter lists/ats-job-hunter
+      - name: Do Gem and Rippling answer, and may we read them?
+        run: |
+          for url in https://api.rippling.com/robots.txt https://ats.rippling.com/robots.txt https://api.gem.com/robots.txt https://jobs.gem.com/robots.txt \
+            https://api.rippling.com/platform/api/ats/v1/board/rippling/jobs https://api.gem.com/job_board/v0/gem/job_posts/ https://api.gem.com/job_board/v0/retool/job_posts/; do
+            echo "== $url"; curl -sS -m 20 -A "OH-SHI-discovery/1.0" -w '\nHTTP %{http_code}\n' "$url" | cut -c1-600 | tail -25 || true
+          done
+      - name: Morning check
+        run: |
+          set -o pipefail
+          pnpm exec tsx scripts/sources/board-list.ts out --lists lists --guess-limit 0 --website-limit 1500 --live https://ohshi.lpbangun.workers.dev | tee list.txt
+      - name: New startup roles (log)
+        run: |
+          wc -l out/new-jobs.csv out/morning-boards.txt out/seen-jobs.txt
+          ls -la out
+          cat out/new-jobs.csv
+      - name: Import, dry run
+        run: |
+          set -o pipefail
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first out/morning-boards.txt \
+            --limit 400 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: morning-check
+          path: |
+            list.txt
+            import.txt
+            out/new-jobs.csv
+            out/morning-boards.txt

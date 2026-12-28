@@ -3,6 +3,8 @@ name: Board import (daily)
 # Adds new startups from the board list every day, with the startup filter of
 # scripts/sources/import-board-index.ts. Off until the repository variable
 # BOARD_IMPORT_DAILY is "on" (Logani approves the rule once).
+# The companies with a new startup role this morning come first (morning-boards.txt
+# from board-list.yml). It waits for that job: both use the group "board-list".
 # Limits: BOARD_IMPORT_BOARDS boards checked a day (default 300, about 90
 # startups and 2,000 jobs) and no write that takes the site over
 # BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 25000, same as the raise lookup). Free: public board
@@ -10,7 +12,7 @@ name: Board import (daily)
 # queue; the normal refresh checks their boards.
 on:
   schedule:
-    - cron: "30 12 * * *"
+    - cron: "0 9 * * *"
   workflow_dispatch:
     inputs:
       write:
@@ -44,7 +46,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # One import a day: the refresh chain starts this job when GitHub skips the
-      # 12:30 slot, and the skipped slot can still fire later.
+      # 09:00 slot, and the skipped slot can still fire later.
       - name: Skip when today's import already ran
         id: guard
         if: ${{ github.event_name == 'schedule' || inputs.write == 'on' }}
@@ -77,7 +79,7 @@ jobs:
           mode="--dry-run"
           [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
           order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
-          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order \
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order --first out/morning-boards.txt \
             --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
             --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '25000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt

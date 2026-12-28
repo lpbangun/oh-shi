@@ -6,6 +6,8 @@
  * board into one class from what the board and the company site say.
  */
 
+import { startupRole } from "./morning-jobs";
+
 export type BoardClass =
   | "startup"
   | "public_company"
@@ -31,9 +33,34 @@ export type BoardFacts = {
   hasParent?: boolean;
   /** Employees, when Wikidata gives a number. */
   employees?: number | null;
-  /** ATS of the board. Ashby is mostly used by startups; Greenhouse and Lever by all. */
+  /** ATS of the board. Ashby and Gem are mostly used by startups; the others by all. */
   provider?: string;
+  /** Which part of the open jobs has a startup role, and an engineering, data or product role (roleMix). */
+  roles?: RoleMix;
 };
+
+export type RoleMix = { jobs: number; startup: number; tech: number };
+
+export function roleMix(titles: string[]): RoleMix {
+  const roles = titles.map(startupRole);
+  const part = (count: number) => (titles.length ? count / titles.length : 0);
+  return {
+    jobs: titles.length,
+    startup: part(roles.filter(Boolean).length),
+    tech: part(roles.filter((role) => role === "engineering" || role === "data_ai" || role === "product").length),
+  };
+}
+
+/**
+ * A technology company shows in its own job list: half of the jobs are startup
+ * roles and a quarter are engineering, data or product. In a look at 70 such
+ * boards on .com sites (28 Dec 2026), about 11 were stock-listed (Wikidata
+ * finds those later) and about 6 of the others were not startups. Clinics,
+ * builders and shops do not pass.
+ */
+export function hiresLikeATechCompany(mix: RoleMix | undefined) {
+  return Boolean(mix && mix.jobs >= 3 && mix.startup >= 0.5 && mix.tech >= 0.25);
+}
 
 /** Domain endings that startups use much more than older firms. */
 const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|energy|space|run|sh|gg|new|computer|ml)$/i;
@@ -41,7 +68,7 @@ const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|
 /**
  * A Greenhouse or Lever board on a .com site is as often a clinic, a builder or
  * a public company as a startup (dry run 23 Dec: 7 of 24 were startups). Such a
- * board needs positive evidence (YC, a raise) before import; set false to drop
+ * board needs positive evidence (YC, a raise, the mix of its jobs) before import; set false to drop
  * this rule.
  */
 export const GREENHOUSE_LEVER_NEED_EVIDENCE = true;
@@ -84,7 +111,7 @@ export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SI
   if (facts.hasParent) return "large";
   if (limits.maxEmployees > 0 && (facts.employees || 0) > limits.maxEmployees) return "large";
   if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
-  if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && !STARTUP_TLD.test(facts.domain)) return "needs_evidence";
+  if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && facts.provider !== "gem" && !STARTUP_TLD.test(facts.domain) && !hiresLikeATechCompany(facts.roles)) return "needs_evidence";
   return "startup";
 }
 
