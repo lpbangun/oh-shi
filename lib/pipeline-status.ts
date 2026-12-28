@@ -77,6 +77,14 @@ export async function getLastRefreshRun(database: D1Database): Promise<LastRefre
   }
 }
 
+/** The last finished tick of each part of the Worker's own timer. GitHub's refresh uses other run keys. */
+export async function lastTimerRuns(database: D1Database) {
+  const last = async (part: "boards" | "discovery") => (await database.prepare(`SELECT completed_at AS at FROM refresh_runs
+    WHERE run_key > ? AND run_key < ? AND status='completed' ORDER BY run_key DESC LIMIT 1`)
+    .bind(`cron-${part}-`, `cron-${part}.`).first<{ at: string }>())?.at ?? null;
+  return { boards: await last("boards"), discovery: await last("discovery") };
+}
+
 export type PublicBoard = {
   sourceId: string;
   companyId: string;

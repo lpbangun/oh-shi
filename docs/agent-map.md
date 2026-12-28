@@ -99,6 +99,8 @@ When something looks wrong:
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
+- The watch reads results, not only run status: late runs that skipped their work do not count, and it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
+- A new workflow that asks `start-missed-jobs.mjs --guard` needs its work step in `WORK_STEPS` there.
 - The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
 - A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.
