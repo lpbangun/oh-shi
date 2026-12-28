@@ -82,10 +82,10 @@ test("a small picture stands beside the large one, and never outlives it", async
   assert.equal(validateShot(picture("acme.ai", { small: "PGh0bWw+" })), "small");
 });
 
-test("migrations 0033 and 0038 are the statements that the code uses", async () => {
+test("migrations 0033 and 0039 are the statements that the code uses", async () => {
   const plain = (sql: string) => sql.replace(/^--.*$/gm, "").replace(/[\s;]+/g, " ").trim();
   assert.equal(plain(await readFile("drizzle/0033_site_shots.sql", "utf8")), plain(SITE_SHOTS_SCHEMA));
-  assert.equal(plain(await readFile("drizzle/0038_site_shots_small.sql", "utf8")), plain(SMALL_SHOTS_SCHEMA));
+  assert.equal(plain(await readFile("drizzle/0039_site_shots_small.sql", "utf8")), plain(SMALL_SHOTS_SCHEMA));
 });
 
 test("the logo panel takes the main colour of the logo, and a white logo gets a dark tile", () => {

@@ -11,7 +11,7 @@ export const SITE_SHOTS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_shots (
   image TEXT,
   taken_at TEXT NOT NULL
 )`;
-/** The same pictures, 720 pixels wide, for the small places. drizzle/0038_site_shots_small.sql must contain exactly this statement. */
+/** The same pictures, 720 pixels wide, for the small places. drizzle/0039_site_shots_small.sql must contain exactly this statement. */
 export const SMALL_SHOTS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_shots_small (
   domain TEXT PRIMARY KEY,
   image TEXT NOT NULL
