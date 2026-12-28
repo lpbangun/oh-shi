@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LegalPage, LegalSection } from "@/app/home/LegalPage";
 import { pageMeta } from "@/lib/page-meta";
 import { DELETE_AFTER_DAYS, KEEP_ANSWERED_DAYS } from "@/lib/people/removals";
-import { POST_DAYS } from "@/lib/people/store";
+import { POOL_MONTHS, POST_DAYS } from "@/lib/people/store";
 
 export const metadata = pageMeta({
   title: "Privacy",
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
         <ul>
           <li>We find these posts through search services. An AI model, used through OpenRouter, reads the public post, the author&apos;s name and the public profile text, to see if the post is about a job at the author&apos;s own company.</li>
           <li>We show a post for {POST_DAYS} days. Then we delete the name, title and links, and keep only the company, the roles and the date.</li>
-          <li>We also keep a list that is not public: the names, account names and profile texts of public accounts that write about hiring. We use it only to find new posts. It has no fixed end date, but you can ask us to delete you from it.</li>
+          <li>We also keep a list that is not public: the names, account names and profile texts of public accounts that write about hiring. We use it only to find new posts. We delete a person from it after {POOL_MONTHS} months without a hiring post that we saw, or when that person asks us.</li>
           <li>We do not look for private email addresses or phone numbers, and we do not guess who a hiring manager is.</li>
         </ul>
       </LegalSection>

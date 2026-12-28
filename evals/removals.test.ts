@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 import { answerRemoval, askRemoval, DELETE_AFTER_DAYS, finishRemovals, handleFrom, HIDE_PER_DAY, KEEP_ANSWERED_DAYS, readRemovals, REMOVALS_SCHEMA, validateRemoval } from "../lib/people/removals";
-import { persistPool, persistStatements, readPool, readStatements, type HiringStatement } from "../lib/people/store";
+import { expirePosts, persistPool, persistStatements, readPool, readStatements, type HiringStatement } from "../lib/people/store";
 import { tidyPeople } from "../lib/people/tidy";
 
 const now = new Date("2026-12-22T12:00:00.000Z");
@@ -85,6 +85,18 @@ test("one robot cannot hide everybody, and other requests wait for a person", ()
   await finishRemovals(db, later(KEEP_ANSWERED_DAYS));
   const row = await db.prepare("SELECT link, note, status FROM removal_requests WHERE id = ?").bind(company.id).first();
   assert.deepEqual({ ...row }, { link: "", note: "", status: "done" });
+}));
+
+test("a person leaves the private list 6 months after the last hiring post", () => withDb(async (db) => {
+  const start = "2026-12-22T12:00:00.000Z";
+  await persistPool(db, [{ handle: "ann", name: "Ann Lee", bio: "" }, { handle: "bo", name: "Bo Ray", bio: "" }, { handle: "cy", name: "Cy Fox", bio: "" }], start);
+  await askRemoval(db, person("@cy"), now);
+  await persistStatements(db, [{ ...statement("10001", "ann"), postedAt: "2027-03-01T00:00:00.000Z" }]);
+  await persistStatements(db, [{ ...statement("10002", "ann"), postedAt: "2026-12-23T00:00:00.000Z" }]);
+  const after = async (day: string) => { await expirePosts(db, new Date(day)); return (await db.prepare("SELECT handle FROM people_pool ORDER BY handle").all<{ handle: string }>()).results.map((row) => row.handle); };
+  assert.deepEqual(await after("2027-06-22T11:00:00Z"), ["ann", "bo", "cy"]);
+  assert.deepEqual(await after("2027-06-22T13:00:00Z"), ["ann", "cy"], "an older post does not move the date back, and a hidden person stays hidden");
+  assert.deepEqual(await after("2027-09-02T00:00:00Z"), ["cy"]);
 }));
 
 test("old personal data is deleted once a day, also when no post scan runs", () => withDb(async (db) => {
