@@ -38,6 +38,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
+| Privacy, terms, removal | `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/removal/page.tsx`. Each sentence on `/privacy` describes the code: change both together. Requests: `lib/people/removals.ts`, `app/api/removal/route.ts`; the daily delete of old personal data: `lib/people/tidy.ts` |
+| Pictures of company websites | `lib/home/site-shots.ts`. A site that shows people goes in `SHOWS_PEOPLE` |
 | Text on `/how-it-works` | `app/how-it-works/page.tsx`, `lib/home/methods.ts`. Change it when you change a counting rule |
 
 ### Add a job filter
@@ -97,10 +99,12 @@ When something looks wrong:
 - The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
 - A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.
+- The alarm says that a removal request waits: read the table `removal_requests` in the live database, or `GET /api/internal/removals` with the ingest token. End it with `POST {id, answer}`. Never put its text in a log, an issue or a pull request.
 - Repository variables cannot always be read from a container. If you cannot read a switch, say so.
 
 ## Traps
 
+- Test data never holds real people. Invent the names, accounts and posts (`evals/fixtures/llm-bench.json`, `evals/removals.test.ts`).
 - `.openai/hosting.json` and `build/sites-vite-plugin.ts` look old, but the build needs them.
 - `lib/data.ts` is large (2,000 lines). Search in it; do not read it all. A query over all jobs must not select `description`: the answer is too big for D1.
 - `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.

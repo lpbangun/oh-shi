@@ -4,7 +4,7 @@ import { sitemapXml } from "@/lib/page-meta";
 
 export const dynamic = "force-dynamic";
 
-const PAGES = ["/", "/postings", "/companies", "/raises", "/connect", "/how-it-works"];
+const PAGES = ["/", "/postings", "/companies", "/raises", "/connect", "/how-it-works", "/privacy", "/terms", "/removal"];
 
 /** The main pages, each company with open jobs, and each open job. */
 export async function GET(request: Request) {

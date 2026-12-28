@@ -26,9 +26,9 @@
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkBoard, nameKey } from "../../lib/people/board";
+import { checkBoard, findCompanySite, nameKey, wrongCompany } from "../../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
-import { checkBeforePublish, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, toStatement, whyLeftOut } from "../../lib/people/scan";
+import { checkBeforePublish, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, saysUsOrCanada, toStatement, whyLeftOut } from "../../lib/people/scan";
 import { isSlowDay, quietDays } from "../../lib/people/season";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
@@ -247,7 +247,15 @@ async function scan() {
       const label = labels.get(post.id)!;
       const statement = { ...toStatement(post, label, people.get(post.authorHandle.toLowerCase())), contact: check.asks || label.contact, poster: check.poster, replies: post.replies ?? null };
       const text = network === "x" ? post.text : post.links.join(" ");
-      const checked = await checkBoard(statement, { bio: post.authorBio, text, post: post.text }, boardDeps);
+      const evidence = { bio: post.authorBio, text, post: post.text };
+      const site = await findCompanySite(statement, evidence, boardDeps);
+      const wrong = wrongCompany(site, saysUsOrCanada(post, label.country), isOpenAnywhere(post));
+      if (wrong) {
+        leftOut.set(post.id, wrong);
+        if (dryRun) console.log(`[dry-run] ${network} ${post.id} ${wrong}: ${site.domain || "no site"}, site says ${site.facts?.country || "no country"}`);
+        continue;
+      }
+      const checked = await checkBoard(statement, evidence, boardDeps, site);
       const limited = network === "x" ? checked : limitUnposted(checked, post as LinkedInPost);
       found.push(limited);
       const why = whyLeftOut(limited, check, { postsThisWeek: postsBy.get(post.authorHandle) || 0, onlyWayIsPerson: onlyWayIsPerson(post, statement.contact) });

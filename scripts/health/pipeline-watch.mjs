@@ -123,6 +123,16 @@ async function monthTotals() {
   return (await response.json()).totals;
 }
 
+/** Only the number: this log and the alarm issue are public, and a request names a person. The text has no number, so the alarm does not repeat. */
+async function removalProblems() {
+  const response = await fetch(`${base}/api/internal/removals?view=count`, {
+    headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
+  });
+  if (response.status === 404) return []; // the site does not have this route yet
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()).waiting > 0 ? ["A request from the page /removal waits for an answer. Read it in the live database, table removal_requests, and never copy it here."] : [];
+}
+
 async function lastRuns(file) {
   const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`, {
     headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -175,6 +185,7 @@ async function main() {
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
       problems.push(...moneyProblems(totals));
     } catch (error) { problems.push(`The spend of this month can't be read (${error.message}), so paid calls stop.`); }
+    try { problems.push(...await removalProblems()); } catch (error) { problems.push(`The removal requests can't be read (${error.message}).`); }
   }
   lines.push("| Job | Last success (UTC) | Hours ago | Last 3 results |", "|---|---|---|---|");
   for (const workflow of WATCHED_WORKFLOWS) {

@@ -11,6 +11,8 @@ export const POSTERS = ["founder", "manager", "recruiter", "other"] as const;
 export type Poster = (typeof POSTERS)[number];
 /** Public posts are shown for 14 days. After that we keep the company, roles and date, but not the person. */
 export const POST_DAYS = 14;
+/** Months that a person stays in the pool after the last hiring post that we saw. */
+export const POOL_MONTHS = 6;
 export type HiringStatement = {
   /** The post id. */
   id: string;
@@ -161,6 +163,8 @@ export async function persistStatements(db: D1Database, rows: HiringStatement[],
     row.boardUrl, row.boardRoleCount, row.boardCheckedAt, now, now,
     await handleHash(row.personHandle),
   ))));
+  // In the pool, added_at is the date of the last hiring post that we saw, or the date we added the person.
+  await inBatches(db, rows.map((row) => db.prepare("UPDATE people_pool SET added_at=? WHERE handle=? AND added_at<?").bind(row.postedAt, handleKey(row.personHandle), row.postedAt)));
   await inBatches(db, await Promise.all(rows.filter((row) => row.place).map(async (row) => db.prepare(`INSERT INTO hiring_post_place (statement_id, person_handle, place)
     SELECT ?, ?, ? ${NOT_REMOVED} ON CONFLICT(statement_id) DO UPDATE SET place=excluded.place`)
     .bind(row.id, handleKey(row.personHandle), row.place, await handleHash(row.personHandle)))));
@@ -188,6 +192,23 @@ export async function hidePerson(db: D1Database, handle: string, now = new Date(
   ]);
 }
 
+/** Take a person off every page and change nothing else, so that unpausePerson can undo it. */
+export async function pausePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
+  await ensurePeopleSchema(db);
+  await db.prepare("INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', '', 1, ?) ON CONFLICT(handle) DO UPDATE SET hidden=1")
+    .bind(handleKey(handle), now).run();
+}
+
+export async function unpausePerson(db: D1Database, handle: string) {
+  await ensurePeopleSchema(db);
+  const key = handleKey(handle);
+  await db.batch([
+    // A row with no name was made by the pause: we did not read this person before.
+    db.prepare("DELETE FROM people_pool WHERE handle=? AND name=''").bind(key),
+    db.prepare("UPDATE people_pool SET hidden=0 WHERE handle=?").bind(key),
+  ]);
+}
+
 /**
  * Delete a person and all their statements. Only a hash of the handle stays, and
  * every later import or scan refuses it. A new X handle counts as a new person.
@@ -212,16 +233,20 @@ export async function deletePerson(db: D1Database, handle: string, now = new Dat
 /**
  * Take the person out of every post older than POST_DAYS: no name, handle, title, link or post id.
  * The company, the roles and the date stay, so our own history of who was hiring stays too.
- * It also deletes the words of every post: an older version stored them.
+ * It also deletes the words of every post: an older version stored them. And it takes people out of
+ * the pool after POOL_MONTHS without a hiring post. A hidden person stays, so that nobody reads them again.
  */
 export async function expirePosts(db: D1Database, now = new Date()) {
   await ensurePeopleSchema(db);
   await ensureRadarSchema(db);
   const before = new Date(now.getTime() - POST_DAYS * 86_400_000).toISOString();
+  const poolBefore = new Date(now);
+  poolBefore.setUTCMonth(poolBefore.getUTCMonth() - POOL_MONTHS);
   const old = "SELECT id FROM hiring_statements WHERE posted_at < ?";
   const newId = "'old-' || LOWER(HEX(RANDOMBLOB(12)))";
   await db.batch([
     db.prepare("DELETE FROM hiring_post_text"),
+    db.prepare("DELETE FROM people_pool WHERE hidden=0 AND added_at < ?").bind(poolBefore.toISOString()),
     db.prepare("UPDATE x_posts SET text='' WHERE text<>''"),
     db.prepare(`DELETE FROM hiring_post_place WHERE statement_id IN (${old})`).bind(before),
     db.prepare(`DELETE FROM hiring_post_contact WHERE statement_id IN (${old})`).bind(before),

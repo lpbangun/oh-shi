@@ -29,7 +29,7 @@ export const CHECKS = [
     if (!body.passed) throw new Error("selftest did not pass");
     return "passed";
   }],
-  ...["/", "/postings", "/companies", "/raises", "/connect", "/how-it-works", "/skill.md", "/llms.txt", "/logo/ramp.com"].map((path) => [`page ${path}`, async () => {
+  ...["/", "/postings", "/companies", "/raises", "/connect", "/how-it-works", "/privacy", "/terms", "/removal", "/skill.md", "/llms.txt", "/logo/ramp.com"].map((path) => [`page ${path}`, async () => {
     const { response, ms } = await get(path);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await response.arrayBuffer();

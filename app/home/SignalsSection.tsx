@@ -6,7 +6,6 @@ import { boardTag, contactLink, deckOrder, signalCompanies, type SignalCompany }
 import { SignalsDeck, type DeckItem } from "./SignalsDeck";
 import "./signals.css";
 
-const REMOVE_URL = "https://github.com/lpbangun/oh-shi/issues/new?title=Remove%20my%20post%20from%20the%20home%20page";
 /** The whole statement in one line. One post often names many roles, and some name none. */
 const statement = (roles: string[], place: string | null, max = 5) => {
   const where = !place ? "" : /^remote$/i.test(place) ? ", remote" : ` in ${place}`;
@@ -47,7 +46,7 @@ export async function SignalsSection() {
   const hidden = items.filter((item) => item.unposted).length;
   return (
     <section className="sn" id="signals" data-screen="Early signals" aria-label="Early signals">
-      <SignalsDeck items={items} removeUrl={REMOVE_URL}
+      <SignalsDeck items={items}
         summary={`${items.length} ${items.length === 1 ? "company" : "companies"} where a person wrote on ${networks} that they are hiring.${hidden ? ` ${hidden} of them ${hidden === 1 ? "has a role that is" : "have roles that are"} not on the company job board.` : ""}`} />
     </section>
   );

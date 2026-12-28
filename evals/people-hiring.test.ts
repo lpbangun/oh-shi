@@ -5,12 +5,13 @@ import { Miniflare } from "miniflare";
 import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
 import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
-import { checkBoard, compareWithPage } from "../lib/people/board";
+import { checkBoard, compareWithPage, findCompanySite, wrongCompany } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
 import { isSlowDay, quietDays } from "../lib/people/season";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, toStatement, whyLeftOut } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
+import { domainsFromEvidence } from "../lib/radar/domain-resolve";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
 import { persistXPosts, recentXSignals } from "../lib/radar/store";
@@ -87,7 +88,7 @@ test("holidays, slow seasons and Saturdays do not count as silence, other days d
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
-  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
+  const label = (company = "Northwind") => ({ id: "1", company, title: "CEO", place: null, country: null, roles: ["Head of Design"], contact: "dm" as const, confidence: 90 });
   const answer = (over = {}) => ({ items: [{ id: "1", own_company: true, open_now: true, company_type: "startup", elsewhere: false, poster: "founder", asks: "dm", own_words: true, large_company: false, quote: "We’re hiring a Head of Design.", ...over }] });
   const check = async (reply: unknown, company?: string) => checkBeforePublish([{ post: post(), label: label(company) }], llm(reply));
   const reason = async (over: object) => (await check(answer(over))).checks.get("1");
@@ -182,6 +183,28 @@ test("a site found by name alone needs the AI to confirm it, and an email addres
   assert.equal((await check(null, "Head of Design wanted. ann@northwind.com")).companyDomain, "northwind.com");
 });
 
+test("companies outside the US and Canada, listed companies and unknown countries stay out", async () => {
+  const facts = (country: string | null, stockListed = false) => ({ sameCompany: true, country, stockListed });
+  const site = (domain: string | null, says: ReturnType<typeof facts> | null) => ({ domain, links: [], facts: says });
+  assert.equal(wrongCompany(site("northwind.com", facts("US")), false), null);
+  assert.equal(wrongCompany(site("northwind.com", facts("IN")), false), "outside the US and Canada");
+  assert.equal(wrongCompany(site("northwind.com", facts("IN")), true), null, "the post names a job in the US or Canada");
+  assert.equal(wrongCompany(site("northwind.in", facts(null)), false), "outside the US and Canada");
+  assert.equal(wrongCompany(site("northwind.ai", facts(null)), false), null, "an unknown country alone does not remove a good post");
+  assert.match(wrongCompany(site("northwind.ai", facts(null)), false, true) || "", /any country/);
+  assert.equal(wrongCompany(site(null, null), true), null);
+  assert.equal(wrongCompany(site("northwind.com", facts("US", true)), true), "company is public");
+  assert.ok(saysUsOrCanada(post({ text: "We're hiring in Toronto" }), null) && saysUsOrCanada(post(), "US") && !saysUsOrCanada(post(), null));
+  assert.ok(companyIsNamed("nw@", post({ text: "I built nw@. We're hiring" })), "a company name can hold an @");
+  assert.ok(isOpenAnywhere(post({ text: "Open to any country" })) && !isOpenAnywhere(post({ text: "Remote" })));
+  assert.deepEqual(domainsFromEvidence(["https://north.wind/jobs/"], "NORTHWIND"), ["north.wind"], "the name can use the ending of the address");
+
+  const page = (async () => new Response("<title>Northwind</title><p>India's freight marketplace</p>", { headers: { "content-type": "text/html" } })) as typeof fetch;
+  const read = (reply: object) => findCompanySite(statement({ companyDomain: "northwind.com" }), { bio: "CEO", text: "", post: "We hire" }, { fetcher: page, llm: llm(reply), now });
+  assert.equal((await read({ same_company: true, country: "in" })).facts?.country, "IN");
+  assert.equal((await read({ same_company: false, country: "US" })).domain, null, "the site of another company with the same name is dropped");
+});
+
 test("a careers page denies a role only when it lists all of its openings", async () => {
   const page = (reply: object, roles = ["Head of Design"], text = "Open roles: Backend Engineer") => compareWithPage(roles, text, llm(reply));
   assert.deepEqual(await page({ lists: true, complete: true, roles: { "Head of Design": false } }), { status: "unposted", unposted: ["Head of Design"] });
@@ -223,7 +246,7 @@ test("statements are validated", () => {
 
 test("names lose emoji and slogans", () => {
   assert.equal(cleanName("Ann Lee 🚀 | hiring"), "Ann Lee");
-  assert.equal(cleanName("Niko McCarty."), "Niko McCarty");
+  assert.equal(cleanName("Nora McTest."), "Nora McTest");
 });
 
 test("the place of a role must stand in the post", () => {
