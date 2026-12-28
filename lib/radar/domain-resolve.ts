@@ -160,7 +160,9 @@ export function domainsFromEvidence(urls: string[], companyName: string) {
     const domain = registrableDomain(host);
     if (!domain) continue;
     const label = domain.split(".")[0];
-    if (textNamesCompany(label, companyName) || label.includes(slugOf(distinctiveName(companyName).core))) {
+    // The name can use the ending too: ENDGAME at end.game.
+    const whole = domain.replace(/[^a-z0-9]/g, "") === companyName.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (whole || textNamesCompany(label, companyName) || label.includes(slugOf(distinctiveName(companyName).core))) {
       if (!out.includes(domain)) out.push(domain);
     }
   }

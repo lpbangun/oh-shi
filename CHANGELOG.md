@@ -14,6 +14,8 @@ Notable changes to OH SHI are recorded here. The format follows
 
 ### Added
 
+- Pages for privacy, terms and removal. The removal form is private: it hides a person at once and
+  deletes the records after 7 days. The data license now says that it does not cover personal data.
 - Next-role forecast on company pages, in the API and in MCP: the 3 most probable roles for new
   posts in 30 days, a weaker early signal, and weekly frozen forecasts. `next_roles` replaces
   `predicted_roles`, which used an untested method.

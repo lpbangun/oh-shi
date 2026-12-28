@@ -48,7 +48,7 @@ const cleanUrl = (value: string) => value.split(/[?#]/)[0].replace(/\/$/, "");
 const postId = (url: string) => (/groupPost/i.test(url) ? null : url.match(/(?:activity|share|ugcPost)[-:](\d{15,25})/)?.[1] || null);
 /** "in/name", from a public profile link. Company pages give null. */
 export const profileHandle = (url: string) => url.match(/linkedin\.com\/(in\/[\w%-]{3,100})/)?.[1] || null;
-const BARE_LINK = /\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|ai|io|co|dev|app|tech|so|xyz|work|careers|health|bio)\b(?:\/[^\s)"'<>]*)?/gi;
+const BARE_LINK = /\bhttps?:\/\/[^\s)"'<>]+|\b(?:[a-z0-9-]+\.)+(?:com|ai|io|co|dev|app|tech|so|xyz|work|careers|health|bio)\b(?:\/[^\s)"'<>]*)?/gi;
 
 export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
   const root = payload as { output?: { posts?: RoutedPost[] }; raw?: { elements?: RawElement[] } } | null;
@@ -84,7 +84,7 @@ const FOR_OTHERS = /partnering with (?:an?|the|one|some|several|our|top|leading|
 const SEEKS_WORK = /open to work|#opentowork|my next (?:role|opportunity|chapter)|(?:i'm|i am) (?:actively )?looking for (?:a |my )?(?:new |next |full.time )?(?:role|job|opportunit|work)/i;
 /** Places in other countries. A post that also names a US or Canada place stays for the LLM. */
 const ELSEWHERE = /\bIndia\b|Bengaluru|Bangalore|Mumbai|Delhi|Gurgaon|Gurugram|Noida|\bPune\b|Hyderabad|Chennai|\bLPA\b|Lagos|Nigeria|Pakistan|Lahore|Karachi|Dubai|\bUAE\b|Philippines|Berlin|Munich|Kenya|Singapore|Sydney|Melbourne|Sweden|Stockholm|Malaysia|Bangladesh|Dhaka|Lisbon|Barcelona/i;
-const US_CANADA = /\bUSA?\b|\bU\.S\.|United States|San Francisco|\bSF\b|Bay Area|New York|\bNYC?\b|Boston|Austin|Chicago|Seattle|Los Angeles|\bLA\b|Denver|Atlanta|Miami|Texas|\bTX\b|California|\bCA\b|Canada|Toronto|Vancouver|Montr[eé]al|Ontario/;
+export const US_CANADA = /\bUSA?\b|\bU\.S\.|United States|San Francisco|\bSF\b|Bay Area|New York|\bNYC?\b|Boston|Austin|Chicago|Seattle|Los Angeles|\bLA\b|Denver|Atlanta|Miami|Texas|\bTX\b|California|\bCA\b|Canada|Toronto|Vancouver|Montr[eé]al|Ontario/;
 
 /** Free first pass. It must keep real posts; the LLM removes the rest. */
 export function mayBeHiringOnLinkedIn(post: XPost) {

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { refreshCanonicalBoards } from "@/lib/refresh";
+import { tidyPeople } from "@/lib/people/tidy";
 import { indexJobVectors, meaningModel } from "@/lib/meaning-search";
 import { runDiscovery } from "@/lib/discovery";
 import { parseDiscoveryLimit } from "@/lib/discovery-policy";
@@ -184,6 +185,7 @@ export async function POST(request: Request) {
           // Search by words still works for a job that is not read yet.
           await indexJobVectors(env.DB, model, 200).catch((error) => console.error("Job vectors failed.", error));
         }
+        await tidyPeople(env.DB).catch((error) => console.error("Old personal data was not deleted.", error));
         const coverage = await getCoverageMetrics(new Date());
         const discovery = emptyDiscovery(canonical.refreshed_at);
         const body = refreshEnvelope({ runKey, canonical, discovery, coverage });
