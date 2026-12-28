@@ -3,6 +3,7 @@ import { LINKEDIN_ID_ANCHORS, linkedInListedBy, matchLinkedInCard, type LinkedIn
 import { retryWhenOverloaded } from "./d1-retry";
 import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
+import { realDatabase } from "./watched-db";
 import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
@@ -1351,10 +1352,19 @@ export type JobSearchResult = {
   unknownExcludedCompanies: string[];
 };
 
-/** Execute the public browser/API job contract in D1, including the full count. */
-async function distinctLocations() {
-  const rows = await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>();
-  return rows.results.map((row) => row.location);
+/** A place that is new on the site can be searched by name after this time at most. */
+const LOCATIONS_MS = 5 * 60_000;
+let knownLocations: { database: D1Database; at: number; load: Promise<string[]> } | null = null;
+
+/** Reading this list means reading every job, and one search with a city asks for it about 10 times. */
+function distinctLocations() {
+  const database = realDatabase(env.DB), at = Date.now();
+  if (knownLocations?.database === database && at - knownLocations.at < LOCATIONS_MS) return knownLocations.load;
+  const load = env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>().then((rows) => rows.results.map((row) => row.location));
+  const entry = { database, at, load };
+  knownLocations = entry;
+  load.catch(() => { if (knownLocations === entry) knownLocations = null; });
+  return load;
 }
 
 async function readJobSearchPlan(input: JobSearchInput, columns: string) {
@@ -1392,6 +1402,7 @@ export async function anyJob(input: JobSearchInput) {
   return Boolean(await env.DB.prepare(`${plan.idsSql} LIMIT 1`).bind(...plan.bindings).first());
 }
 
+/** Execute the public browser/API job contract in D1, including the full count. */
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
   const { excluded, ...plan } = await readJobSearchPlan(input, "jobs.id, COUNT(*) OVER () AS total");

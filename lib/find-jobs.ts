@@ -121,6 +121,36 @@ const only = (query: JobSearchInput, part: Partial<JobSearchInput>): JobSearchIn
   hideNoSponsorship: false, hideUsPersonsOnly: false, maxYears: null, minPay: null, entryLevel: false, excludeCompanies: [], postingKind: null, ...part,
 });
 
+/** A longer list of ids costs more than it saves. */
+const KNOWN_IDS = 2_000;
+
+/**
+ * When a search finds little, it asks again with one rule less, up to 10 times.
+ * The words stay the same, and to compare them means reading every open job. So
+ * the first question over all dates keeps the ids of the jobs with these words,
+ * and the next ones look only at those. A question with a date reads few jobs.
+ */
+function matchWordsOnce(context: FindContext): FindContext {
+  const known = new Map<string, Promise<string[] | null>>();
+  const read = async (query: JobSearchInput) => {
+    const { idsSql, bindings } = await context.plan(only(query, { q: query.q, wordsIn: query.wordsIn, status: "verified_open" }), "jobs.id");
+    const ids = (await context.database.prepare(`${idsSql} LIMIT ${KNOWN_IDS + 1}`).bind(...bindings).all<{ id: string }>()).results.map(({ id }) => id);
+    return ids.length > KNOWN_IDS ? null : ids;
+  };
+  const smaller = async (query: JobSearchInput) => {
+    if (!query.q || query.jobIds || query.status !== "verified_open") return query;
+    const key = `${query.wordsIn || "all"}:${query.q}`;
+    if (!known.has(key) && !query.postedSince) known.set(key, read(query));
+    const jobIds = await known.get(key);
+    return jobIds ? { ...query, q: null, jobIds } : query;
+  };
+  return {
+    ...context,
+    plan: async (query, columns) => context.plan(await smaller(query), columns),
+    count: async (query) => context.count(await smaller(query)),
+  };
+}
+
 async function understand(context: FindContext, asked: JobSearchInput): Promise<Understood> {
   const query = { ...asked };
   const warnings: string[] = [];
@@ -437,7 +467,8 @@ function smallerRules(query: JobSearchInput): Array<Partial<JobSearchInput>> {
   return query.entryLevel ? [...steps, ...steps.map((step) => ({ ...step, entryLevel: false }))] : steps;
 }
 
-export async function findJobs(context: FindContext, asked: JobSearchInput, options: FindOptions): Promise<FoundJobs> {
+export async function findJobs(given: FindContext, asked: JobSearchInput, options: FindOptions): Promise<FoundJobs> {
+  const context = matchWordsOnce(given);
   const understood = await understand(context, asked);
   const { query, warnings } = understood;
   const read = describe(understood, asked);
