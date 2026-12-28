@@ -25,7 +25,7 @@ import { textProof, type TextProof } from "../../lib/startup-proof";
 import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
 import type { AtsProvider } from "../../lib/source-registry";
 
-const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.lpbangun.workers.dev/how-it-works)";
+const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
 const args = process.argv.slice(2);
 const file = args[0];
 if (!file) throw new Error("Pass commoncrawl-boards.json.");

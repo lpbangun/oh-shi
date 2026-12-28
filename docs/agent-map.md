@@ -112,7 +112,7 @@ When something looks wrong:
 - `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.
 - Cloudflare stores public pages and answers for some minutes, so a data change is not visible at once. `/api/v1/coverage` and `/pipeline` are always new. A deploy starts with an empty store.
 - A scheduled job that reads a public address sends the ingest token (`scripts/own-job.mjs`), or the visitor limits and the daily stop can hold it.
-- The key of a stored answer has no host name. Before the site gets a second address (`ohshi.work`), send one of the two to the other, or pages show links to the wrong one.
+- The site has two addresses: `ohshi.work` (public) and workers.dev (scheduled jobs, live checks, older agent links). The key of a stored answer has no host name, so one copy serves both. Make each full link with `siteOrigin` in `lib/connect-agent.ts`, never from the address of the request, and never redirect one address to the other in the Worker.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - A search with a city costs the most: when it finds little, it asks again with one rule less. `matchWordsOnce` in `lib/find-jobs.ts` and the kept list of places in `lib/data.ts` stop it from reading all jobs each time. Measure `meta.rows_read` after a change there.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.

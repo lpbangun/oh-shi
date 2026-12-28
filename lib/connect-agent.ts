@@ -1,6 +1,16 @@
-/** Public address of the live site. Change it here when the site moves; the whole connect page follows. */
-export const SITE_URL = "https://ohshi.lpbangun.workers.dev";
+/** Public address of the live site. Change it here when the site moves; every full link follows. */
+export const SITE_URL = "https://ohshi.work";
 export const MCP_URL = `${SITE_URL}/api/mcp`;
+
+/**
+ * The address for full links in a page or an answer. The site also answers on
+ * workers.dev, and Cloudflare stores one copy for both addresses, so a link must
+ * not follow the address that the visitor used. A local server keeps its own.
+ */
+export function siteOrigin(requestUrl: string) {
+  const { hostname, origin } = new URL(requestUrl);
+  return hostname === "localhost" || hostname === "127.0.0.1" ? origin : SITE_URL;
+}
 
 /** The one line that a person pastes into their own agent. /skill.md holds the rest (lib/agent-pages.ts). */
 export const AGENT_INSTRUCTION = `Read ${SITE_URL}/skill.md and find me startup jobs that fit me.`;
