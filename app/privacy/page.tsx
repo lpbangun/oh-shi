@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           You can also write to <ContactLink />, for example to ask what we know about you. Dynadot runs our mailbox and
-          stores the emails, and a person reads them.
+          stores the emails, and a person reads them. If you do not see our answer, look in your spam folder.
         </p>
         <p>We delete the text of other requests from the form {KEEP_ANSWERED_DAYS} days after we answer them.</p>
       </LegalSection>
