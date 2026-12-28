@@ -37,6 +37,8 @@ export type RunCounters = {
   /** Per news feed: items seen and prefilter pass count. One broken feed is a warning; all broken is a failure. */
   newsFeeds?: Array<{ name: string; seen: number; passedPrefilter: number; error?: string }>;
   newsLlmCapped?: number;
+  /** News stories that the AI has not judged yet (no money left, or a fault). */
+  raisesWaiting?: number;
   /** Optional Aviato confirmation of new raises (AVIATO_CONFIRM=on). */
   aviato?: { enabled: boolean; eligible: number; checked: number; confirmed: number; conflicting: number; notFound: number; corrected: string[]; skippedByCap: number; errors: number };
   /** Raise recall against news roundups. */
@@ -63,6 +65,7 @@ export function checkHealth(counters: RunCounters): Health {
     else if (feed.seen === 0) warnings.push(`News feed ${feed.name}: returned no items`);
   }
   if (counters.newsLlmCapped) warnings.push(`News: ${counters.newsLlmCapped} headlines passed the rules prefilter but hit the per-run LLM cap and were judged by rules only`);
+  if (counters.raisesWaiting) warnings.push(`News search: ${counters.raisesWaiting} stories wait because the AI gave no answer (no AI money left this month, or a fault). The next run asks again`);
   const aviato = counters.aviato;
   if (aviato?.enabled) {
     if (aviato.conflicting) warnings.push(`Aviato: ${aviato.conflicting} raises conflict with Aviato (amount/round corrected, see report)`);

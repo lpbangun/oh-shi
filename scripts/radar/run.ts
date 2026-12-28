@@ -51,7 +51,7 @@ import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { ownJob } from "../own-job.mjs";
 import { openRunLedger } from "./ledger";
 import { evidenceTerms, homepageEvidenceAllowed, isNotCompanySite, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain, ashbyWebsiteForName } from "../../lib/radar/domain-resolve";
-import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
+import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsHit, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
 import { auditRecall, parseFundableDeals } from "../../lib/radar/recall-audit";
 
 type Company = ContextCompany & { careersUrl: string; xHandle: string | null; linkedinUrl: string | null; profileCheckedAt: string | null; boardReadAt?: string | null };
@@ -84,6 +84,9 @@ const note = (task: AuditLine["task"], positive: boolean, line: string) => {
 const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [], located: [] };
 const keptRaises: RaiseRecord[] = [];
 
+/** Raises that the second check gave no answer for: not shown, and not a no. */
+const unjudged = new Set<RaiseRecord>();
+
 /** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
 async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
   const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${raise.evidenceUrl}`;
@@ -94,6 +97,7 @@ async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
     return !problem;
   });
   const verdicts = await verifyRaises(candidates, llm);
+  for (const [candidate, verdict] of verdicts) if (!verdict.ok && !verdict.checked) unjudged.add(candidate.raise);
   const ok: RaiseRecord[] = [];
   for (const [candidate, verdict] of verdicts) {
     const label = describe(candidate.raise);
@@ -256,7 +260,7 @@ async function runFormD(companies: Company[], llm: LlmDeps) {
     const quarter = Math.floor(day.getUTCMonth() / 3) + 1;
     try {
       const index = await getText(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${quarter}/form.${stamp}.idx`, userAgent);
-      entries.push(...parseDailyFormIndex(index).filter((item) => item.formType === "D"));
+      entries.push(...parseDailyFormIndex(index).filter((item) => item.formType === "D" && likelyStartupName(item.companyName)));
     } catch (error) {
       console.warn(`form-d index ${stamp}: ${(error as Error).message.slice(0, 160)}`); // holiday, not yet published, or refused
     }
@@ -324,14 +328,18 @@ async function formDCandidates(entries: FormDIndexEntry[], userAgent: string, by
 
 /** One state file for Form D days, finished backfill searches and seen news links. */
 const STATE = "radar-state";
-type RunState = { formDDays: string[]; searches: string[]; seen: string[] };
+type RunState = {
+  formDDays: string[]; searches: string[]; seen: string[];
+  /** News stories that the AI has not judged yet. The next run asks again. Missing in files from before 28 Dec 2026. */
+  waiting?: Array<{ hit: NewsHit; since: string }>;
+};
 
 /** Cursors live next to the LLM cache (RADAR_CACHE_DIR), restored and saved by the workflow. */
 async function loadState(name: string): Promise<RunState> {
   const file = path.join(env.RADAR_CACHE_DIR || ".radar-cache", `${name}.json`);
   try {
     const value = JSON.parse(await readFile(file, "utf8")) as Partial<RunState>;
-    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [] };
+    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [], waiting: value.waiting };
   } catch {
     return { formDDays: [], searches: [], seen: [] };
   }
@@ -404,6 +412,12 @@ async function runFormDDays(companies: Company[], llm: LlmDeps, state: RunState,
 async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STATE) {
   const state = await loadState(stateName);
   const byName = companiesByName(companies);
+  // From 27 Dec 2026 06:40 UTC the AI money for this job was used up, and each story it could not judge was lost.
+  // The first run with this code forgets the newest links and looks 5 days back, so those stories come again.
+  const catchUp = !state.waiting && !backfillDays;
+  if (catchUp) state.seen = state.seen.slice(0, -80);
+  const waiting = state.waiting || [];
+  state.waiting = [];
   const seen = new Set(state.seen);
   const done = new Set(state.searches);
   const blocked = new Set<SearchProvider>();
@@ -429,7 +443,7 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
       for (const query of NEWS_QUERIES) searches.push({ key: `q:${query}:${window.after}`, query, window });
     }
   } else {
-    const window = { after: day(1), before: day(0) };
+    const window = { after: day(catchUp ? 5 : 1), before: day(0) };
     for (const page of [0, 1]) searches.push({ key: `finsmes:${page}`, query: "raises funding round", window, page, includeDomains: ["finsmes.com"] });
     searches.push({ key: "domains", query: "startup raises funding round", window, includeDomains: otherDomains });
     // Undated: the free Treg allowance and Google News can answer these.
@@ -437,15 +451,36 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
   }
   const llmCap = env.RADAR_NEWS_MAX_LLM && Number(env.RADAR_NEWS_MAX_LLM) >= 0 ? Number(env.RADAR_NEWS_MAX_LLM) : backfillDays ? 4_000 : 150;
   const rulesOnly: LlmDeps = { ...llm, config: null };
-  const report = { searches: 0, skipped_done: 0, hits: 0, new_links: 0, passed_prefilter: 0, llm_calls: 0, raises: 0, domains_from_snippet: 0, stored: 0, by_provider: {} as Record<string, number>, errors: {} as Record<string, number> };
-  let pending: RaiseCandidate[] = [];
+  const report = { searches: 0, skipped_done: 0, hits: 0, new_links: 0, passed_prefilter: 0, llm_calls: 0, raises: 0, domains_from_snippet: 0, stored: 0, waiting: 0, by_provider: {} as Record<string, number>, errors: {} as Record<string, number> };
+  let pending: Array<RaiseCandidate & { hit: NewsHit; since: string }> = [];
+  const today = day(0);
+  const askLater = (hit: NewsHit, since: string) => { if (since >= day(14)) state.waiting!.push({ hit, since }); };
   const flush = async () => {
     if (!pending.length) return;
     const verified = await checkedRaises(pending, llm);
+    for (const { raise, hit, since } of pending) if (unjudged.has(raise)) askLater(hit, since);
     report.raises += verified.length;
     report.stored += await write("raises", verified);
     pending = [];
   };
+  const judge = async (hit: NewsHit, provider: string, since: string) => {
+    const capped = report.llm_calls >= llmCap;
+    // sourceUrl must be https (import rule): the story itself is the source.
+    const verdict = await headlineToRaise(hitToRssItem(hit), hit.url, capped ? rulesOnly : llm, now);
+    if (verdict.prefiltered) return;
+    report.passed_prefilter += 1;
+    if (llm.config && !capped) report.llm_calls += 1;
+    if (verdict.unanswered) { askLater(hit, since); return; }
+    note("news", Boolean(verdict.raise), `SEARCH ${verdict.raise ? "RAISE" : verdict.outside ? `non-US/CA(${verdict.outside})` : "skip "} [${provider}] ${hit.title}${verdict.raise ? ` => ${verdict.raise.companyName} | ${verdict.raise.roundType} | $${verdict.raise.amountUsd}` : ""}`);
+    if (!verdict.raise) return;
+    const known = byName.get(normalizeCompanyName(verdict.raise.companyName))?.domain || null;
+    const linked = known ? null : domainFromSnippet(hit.snippet, verdict.raise.companyName);
+    const fromSnippet = linked && !isNotCompanySite(linked, [hit.url], verdict.raise.companyName) ? linked : null;
+    if (fromSnippet) report.domains_from_snippet += 1;
+    verdict.raise.companyDomain = known || fromSnippet;
+    pending.push({ raise: verdict.raise, evidence: `${hit.title}. ${hit.snippet}`, hit, since });
+  };
+  for (const { hit, since } of waiting) await judge(hit, "waiting", since);
   for (const search of searches) {
     if (done.has(search.key)) { report.skipped_done += 1; continue; }
     if (outOfTime()) { report.errors["stopped: time budget"] = 1; break; }
@@ -468,27 +503,15 @@ async function runNewsSearch(companies: Company[], llm: LlmDeps, stateName = STA
       state.seen.push(link);
       report.new_links += 1;
       // A hit with no date belongs to the window it was found in.
-      const item = hitToRssItem({ ...hit, date: hit.date || (search.window.before ? `${search.window.before}T12:00:00Z` : null) });
-      const capped = report.llm_calls >= llmCap;
-      // sourceUrl must be https (import rule): the story itself is the source.
-      const verdict = await headlineToRaise(item, hit.url, capped ? rulesOnly : llm, now);
-      if (verdict.prefiltered) continue;
-      report.passed_prefilter += 1;
-      if (llm.config && !capped) report.llm_calls += 1;
-      note("news", Boolean(verdict.raise), `SEARCH ${verdict.raise ? "RAISE" : verdict.outside ? `non-US/CA(${verdict.outside})` : "skip "} [${result.provider}] ${hit.title}${verdict.raise ? ` => ${verdict.raise.companyName} | ${verdict.raise.roundType} | $${verdict.raise.amountUsd}` : ""}`);
-      if (!verdict.raise) continue;
-      const known = byName.get(normalizeCompanyName(verdict.raise.companyName))?.domain || null;
-      const linked = known ? null : domainFromSnippet(hit.snippet, verdict.raise.companyName);
-      const fromSnippet = linked && !isNotCompanySite(linked, [hit.url], verdict.raise.companyName) ? linked : null;
-      if (fromSnippet) report.domains_from_snippet += 1;
-      verdict.raise.companyDomain = known || fromSnippet;
-      pending.push({ raise: verdict.raise, evidence: `${hit.title}. ${hit.snippet}` });
+      await judge({ ...hit, date: hit.date || (search.window.before ? `${search.window.before}T12:00:00Z` : null) }, result.provider, today);
     }
     done.add(search.key);
     if (backfillDays) state.searches = [...done];
     if (pending.length >= 25) { await flush(); await saveState(stateName, state); }
   }
   await flush();
+  report.waiting = state.waiting.length;
+  counters.raisesWaiting = report.waiting;
   await saveState(stateName, state);
   const totalErrors = Object.values(report.errors).reduce((sum, count) => sum + count, 0);
   counters.sources["news-search"] = { seen: report.hits, kept: report.raises, ...(report.searches > 0 && !Object.keys(report.by_provider).length ? { error: `every news search failed (${totalErrors} errors)` } : {}) };
@@ -1067,6 +1090,8 @@ async function main() {
     },
     onError: (reason) => llmErrors.set(reason.slice(0, 160), (llmErrors.get(reason.slice(0, 160)) || 0) + 1),
   };
+  // Reading a raise costs less than a cent a day, so it may use the money that is kept for the post scans.
+  const raiseLlm: LlmDeps = { ...llm, config: llmConfigFromEnv({ ...env, LLM_RESERVE_USD_PER_DAY: "0" }) };
   console.log(`llm: ${llm.config ? `${llm.config.baseUrl} ${llm.config.models.fast} reasoning=${llm.config.reasoningEffort}` : "not configured (rules only)"}`);
   if (probe && llm.config?.baseUrl.includes("openrouter.ai")) await printOpenRouterEndpoints(llm.config.models.fast);
   const tregConfig = tregConfigFromEnv(env);
@@ -1092,9 +1117,9 @@ async function main() {
     try { results[name] = await fn(); } catch (error) { results[name] = { error: (error as Error).message }; process.exitCode = 1; }
   };
   if (job === "profiles" || job === "all-free") await run("profiles", () => runProfiles(companies));
-  if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies, llm));
-  if (job === "news" || job === "all-free") await run("news", () => runNews(companies, llm));
-  if (job === "news-search" || job === "all-free") await run("news-search", () => runNewsSearch(companies, llm));
+  if (job === "form-d" || job === "all-free") await run("form-d", () => runFormD(companies, raiseLlm));
+  if (job === "news" || job === "all-free") await run("news", () => runNews(companies, raiseLlm));
+  if (job === "news-search" || job === "all-free") await run("news-search", () => runNewsSearch(companies, raiseLlm));
   if (job === "backfill") {
     const state = await loadState(STATE);
     await run("form-d", () => runFormDDays(companies, llm, state, backfillDays, STATE));
