@@ -7,6 +7,7 @@
  */
 
 import { startupRole } from "./morning-jobs";
+import { ownTextSaysAgency, ownTextSaysStartup, type TextProof } from "./startup-proof";
 
 export type BoardClass =
   | "startup"
@@ -37,6 +38,8 @@ export type BoardFacts = {
   provider?: string;
   /** Which part of the open jobs has a startup role, and an engineering, data or product role (roleMix). */
   roles?: RoleMix;
+  /** What the job texts say about the company (textProof). */
+  text?: TextProof;
 };
 
 export type RoleMix = { jobs: number; startup: number; tech: number };
@@ -52,26 +55,18 @@ export function roleMix(titles: string[]): RoleMix {
 }
 
 /**
- * A technology company shows in its own job list: half of the jobs are startup
- * roles and a quarter are engineering, data or product. In a look at 70 such
- * boards on .com sites (28 Dec 2026), about 11 were stock-listed (Wikidata
- * finds those later) and about 6 of the others were not startups. Clinics,
- * builders and shops do not pass.
+ * The second proof, for a company that does not write about its investors: a
+ * system or a web address that startups use, and a quarter of the jobs in
+ * engineering, data or product. By hand on 28 Dec 2026: about 24 of 28 right.
+ * For the other companies on Greenhouse, Lever and Rippling this proves too
+ * little (Airbnb, BambooHR and defence contractors have such jobs too).
  */
-export function hiresLikeATechCompany(mix: RoleMix | undefined) {
-  return Boolean(mix && mix.jobs >= 3 && mix.startup >= 0.5 && mix.tech >= 0.25);
+export function looksLikeATechStartup(provider: string | undefined, domain: string, mix: RoleMix | undefined) {
+  return Boolean(mix && mix.jobs >= 3 && mix.tech >= 0.25 && (provider === "ashby" || provider === "gem" || STARTUP_TLD.test(domain)));
 }
 
 /** Domain endings that startups use much more than older firms. */
 const STARTUP_TLD = /\.(?:ai|io|tech|dev|co|app|health|care|bio|so|xyz|security|build|systems|inc|energy|space|run|sh|gg|new|computer|ml)$/i;
-
-/**
- * A Greenhouse or Lever board on a .com site is as often a clinic, a builder or
- * a public company as a startup (dry run 23 Dec: 7 of 24 were startups). Such a
- * board needs positive evidence (YC, a raise, the mix of its jobs) before import; set false to drop
- * this rule.
- */
-export const GREENHOUSE_LEVER_NEED_EVIDENCE = true;
 
 /** More employees than this (Wikidata) is a large company. */
 export const LARGE_COMPANY_EMPLOYEES = 2000;
@@ -112,7 +107,9 @@ export function classifyBoard(facts: BoardFacts, limits: SizeLimits = DEFAULT_SI
   if (facts.hasParent) return "large";
   if (limits.maxEmployees > 0 && (facts.employees || 0) > limits.maxEmployees) return "large";
   if (limits.maxJobs > 0 && facts.northAmericaJobs > limits.maxJobs) return "large";
-  if (GREENHOUSE_LEVER_NEED_EVIDENCE && facts.provider && facts.provider !== "ashby" && facts.provider !== "gem" && !STARTUP_TLD.test(facts.domain) && !hiresLikeATechCompany(facts.roles)) return "needs_evidence";
+  if (ownTextSaysAgency(facts.text)) return "agency";
+  // Logani, 28 Dec 2026: quality before quantity. A company without proof waits.
+  if (facts.provider && !ownTextSaysStartup(facts.text) && !looksLikeATechStartup(facts.provider, facts.domain, facts.roles)) return "needs_evidence";
   return "startup";
 }
 

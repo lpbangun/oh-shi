@@ -7,6 +7,7 @@ on:
     paths:
       - lib/morning-jobs.ts
       - lib/board-index.ts
+      - lib/startup-proof.ts
       - scripts/sources/import-board-index.ts
       - lib/board-list.ts
       - scripts/sources/board-list.ts
@@ -51,7 +52,7 @@ jobs:
       - name: Morning check
         run: |
           set -o pipefail
-          pnpm exec tsx scripts/sources/board-list.ts out --lists lists --limit 400 --guess-limit 0 --website-limit 100 --live https://ohshi.lpbangun.workers.dev | tee list.txt
+          pnpm exec tsx scripts/sources/board-list.ts out --lists lists --limit 60 --guess-limit 0 --website-limit 100 --live https://ohshi.lpbangun.workers.dev | tee list.txt
       - name: New startup roles (log)
         run: |
           wc -l out/new-jobs.csv out/morning-boards.txt out/seen-jobs.txt
@@ -63,12 +64,11 @@ jobs:
         run: |
           set -o pipefail
           # Fixed boards that were judged wrong or right by hand, then Rippling boards, then a random part.
-          printf '%s\n' greenhouse:airbnb greenhouse:pagerduty ashby:hims-and-hers greenhouse:equipmentsharecom greenhouse:definitivehc \
-            ashby:socket ashby:earthforce ashby:aim ashby:crux ashby:Perk ashby:neuroscale ashby:nectar ashby:hyperexponential ashby:modal ashby:plaid ashby:shield > first.txt
-          grep '^rippling,' out/boards.csv | grep ',hiring,' | shuf -n 60 --random-source=<(yes) | cut -d, -f1,2 | tr ',' ':' >> first.txt
+          printf '%s\n' greenhouse:airbnb ashby:hims-and-hers ashby:829studios ashby:talentful ashby:socket ashby:crux ashby:nectar > first.txt
+          grep '^rippling,' out/boards.csv | grep ',hiring,' | shuf -n 20 --random-source=<(yes) | cut -d, -f1,2 | tr ',' ':' >> first.txt
           cat out/morning-boards.txt >> first.txt || true
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first first.txt \
-            --limit 150 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
+            --limit 340 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

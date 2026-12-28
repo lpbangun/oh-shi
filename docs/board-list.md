@@ -61,6 +61,13 @@ sorts startups from other employers.
 - The list says that a job is new on a board. It does not say that the company
   is a startup: the import decides that.
 
+The import adds a company only with proof (`lib/startup-proof.ts`,
+`lib/board-index.ts`): it is in the Y Combinator directory or on our raise list,
+or at least 30% of its job texts say that it has investors or is a startup, or it
+uses Ashby or Gem (or an address such as `.ai`) and a quarter of its jobs are
+engineering, data or product. Agencies, consultancies and stock-listed companies
+are out. A company without proof waits as `needs_evidence`.
+
 Not used: Workday (0 of 50 random boards were startups), BambooHR,
 SmartRecruiters, JazzHR and Breezy (few startups in many small employers),
 Personio and Recruitee (few jobs in the US or Canada). Checked on 2026-12-28.

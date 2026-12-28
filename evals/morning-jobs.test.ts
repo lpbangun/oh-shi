@@ -3,6 +3,7 @@ import test from "node:test";
 import type { NormalizedJob } from "../lib/ats-adapters";
 import { classifyBoard, isListedName, listedNameSet, mergeCompanyFacts, roleMix } from "../lib/board-index";
 import { boardUrl } from "../lib/board-list";
+import { saysAgency, saysStartup, textProof } from "../lib/startup-proof";
 import { isEarlyCareer, jobPrint, morningBoards, newJobs, readSeenJobs, startupRole, writeSeenJobs, type NewJobRow } from "../lib/morning-jobs";
 
 const now = new Date("2026-12-28T08:00:00Z");
@@ -38,12 +39,20 @@ test("the import gets boards that the site does not follow, the startup systems 
   assert.equal(boardUrl("rippling", "acme"), "https://ats.rippling.com/acme/jobs");
 });
 
-test("a .com company on Greenhouse passes when its jobs are those of a technology company", () => {
+test("a company passes with proof in its own job texts, or as a technology startup on Ashby", () => {
   const facts = { provider: "greenhouse", name: "Acme", domain: "acme.com", northAmericaJobs: 4 };
-  assert.equal(classifyBoard(facts), "needs_evidence");
-  assert.equal(classifyBoard({ ...facts, roles: roleMix(["Software Engineer", "Account Executive", "Data Scientist", "Office Manager"]) }), "startup");
-  assert.equal(classifyBoard({ ...facts, roles: roleMix(["Registered Nurse", "Receptionist", "Software Engineer", "Cook"]) }), "needs_evidence");
-  assert.equal(classifyBoard({ ...facts, listedCompany: true, roles: roleMix(["Software Engineer", "Software Engineer", "SDR"]) }), "public_company");
+  const tech = roleMix(["Software Engineer", "Account Executive", "Data Scientist", "Office Manager"]);
+  assert.equal(classifyBoard({ ...facts, roles: tech }), "needs_evidence", "the mix of jobs alone is too little on Greenhouse");
+  assert.equal(classifyBoard({ ...facts, provider: "ashby", roles: tech }), "startup");
+  assert.equal(classifyBoard({ ...facts, text: textProof(["Acme has raised $20M from Accel. You will sell.", "We are a fast-growing startup in Austin."]) }), "startup");
+  assert.equal(classifyBoard({ ...facts, provider: "ashby", roles: tech, text: textProof(["You will work on client sites.", "We are a leading consulting firm."]) }), "agency");
+});
+
+test("only what a company says about itself is proof", () => {
+  for (const line of ["We raised a $40M Series A.", "Founded by two engineers, Socket has raised $ https://socket.dev/blog/series-b125M in funding from angels.", "The company is backed by Quinbrook, a leading investor.", "We are a venture-backed company.", "As an early-stage startup, we move fast."]) assert.equal(saysStartup(line), true, line);
+  for (const line of ["Experience at a Series A startup is a plus.", "Our clients span venture-backed start-ups.", "We’re not a start-up.", "Pricing is backed by clear analysis.", "Reduce application startup time."]) assert.equal(saysStartup(line), false, line);
+  for (const line of ["On behalf of our client, we look for a nurse.", "We are a full-service marketing agency.", "We offer fractional CFO services."]) assert.equal(saysAgency(line), true, line);
+  for (const line of ["We do not accept resumes from a recruiting agency.", "Experience at a consulting firm is a plus.", "You will help our clients succeed."]) assert.equal(saysAgency(line), false, line);
 });
 
 test("stock-listed companies are out, also those from Y Combinator; one short word proves nothing", () => {
