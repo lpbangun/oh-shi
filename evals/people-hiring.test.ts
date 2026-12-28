@@ -246,7 +246,7 @@ test("statements are validated", () => {
 
 test("names lose emoji and slogans", () => {
   assert.equal(cleanName("Ann Lee 🚀 | hiring"), "Ann Lee");
-  assert.equal(cleanName("Niko McCarty."), "Niko McCarty");
+  assert.equal(cleanName("Nora McTest."), "Nora McTest");
 });
 
 test("the place of a role must stand in the post", () => {

@@ -220,6 +220,9 @@ off-board evidence and re-verified by exact role URL on a complete current
 employer or documented public-ATS source. They remain part of the canonical job
 count and are listed with their original evidence at /api/v1/off-board-openings.
 Software license: MIT. Project-owned factual exports: CC BY 4.0. Third-party source rights remain with their owners.
+The data license does not cover details of people (names, handles, job titles, profile and post links).
+Use them only to contact one person about a job. Do not build lists of people or send mass messages.
+A person can ask for removal at ${origin}/removal. Privacy: ${origin}/privacy. Terms: ${origin}/terms.
 `;
   return conditionalResponse(request, body, {
     contentType: "text/plain; charset=utf-8",
