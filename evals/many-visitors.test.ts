@@ -3,6 +3,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { withStoreRules } from "../lib/edge-cache";
 import { handleMcpHttp, type McpTool } from "../lib/radar/mcp";
+import { bookRows, countRows, forgetRows, isUsedUp, pauseResponse, rowLimit, ROWS_A_DAY } from "../lib/daily-stop";
 import { BUSY_TEXT, isCounted, mayPass, visitorKey } from "../lib/visitor-limit";
 import { realDatabase, watchDatabase } from "../lib/watched-db";
 
@@ -13,11 +14,13 @@ const cached = (value: string) => ({ headers: { "Cache-Control": value } });
 
 test("public pages are stored; answers that must be new or private are not", () => {
   for (const path of ["/", "/.rsc", "/postings", "/postings?q=nurse", "/postings.rsc", "/company/ramp-com", "/job/job_1", "/raises"]) {
-    assert.match(rules(path, cached("no-store, must-revalidate")).headers.get(STORE)!, /^max-age=300, stale-while-revalidate=/, path);
+    assert.match(rules(path, cached("no-store, must-revalidate")).headers.get(STORE)!, /^max-age=600, stale-while-revalidate=/, path);
   }
   assert.match(rules("/api/v1/jobs?q=a", cached("public, max-age=180, s-maxage=600")).headers.get(STORE)!, /^max-age=600,/);
+  assert.match(rules("/home-lists/jobs", cached("public, max-age=300")).headers.get(STORE)!, /^max-age=300,/);
+  assert.match(rules("/logo/ramp.com", cached("public, max-age=2592000")).headers.get(STORE)!, /^max-age=2592000, stale-while-revalidate=3600,/);
   // The refresh job reads coverage directly after it writes, and fails when it sees old figures.
-  for (const path of ["/api/v1/coverage", "/api/v1/boards", "/api/v1/pipeline/selftest", "/find?q=a&exclude_companies=acme"]) {
+  for (const path of ["/api/v1/coverage", "/api/v1/pipeline/selftest", "/find?q=a&exclude_companies=acme"]) {
     assert.equal(rules(path, cached("public, max-age=180, s-maxage=600")).headers.get(STORE), "no-store", path);
   }
   // Without a header, Cloudflare stores an answer for 2 hours.
@@ -82,4 +85,44 @@ test("each MCP call in a batch counts, and a busy database gives a plain message
   const busy = await send(call("busy", 1), 5) as { result: { content: Array<{ text: string }> } };
   assert.equal(busy.result.content[0].text, BUSY_TEXT);
   assert.ok((await send(Array.from({ length: 21 }, (_, id) => call("ok", id)), 99) as { error?: unknown }).error);
+});
+
+test("the daily stop counts the rows of all Workers, stops searches first, and starts again the next day", async (t) => {
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "rows" } });
+  t.after(() => miniflare.dispose());
+  const real = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await real.prepare("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  await real.batch([1, 2, 3].map((n) => real.prepare("INSERT INTO app_meta VALUES (?, 'x')").bind(`k${n}`)));
+  let read = 0;
+  const db = watchDatabase(real, () => {}, (rows) => { read += rows; });
+  assert.deepEqual(await db.prepare("SELECT value FROM app_meta").first(), { value: "x" });
+  assert.equal(await db.prepare("SELECT value FROM app_meta WHERE key='none'").first(), null);
+  await assert.rejects(db.prepare("SELECT value FROM app_meta").first("other"));
+  assert.ok(read >= 6, `${read} rows`);
+
+  const day = Date.parse("2026-12-28T10:00:00Z");
+  forgetRows();
+  countRows(ROWS_A_DAY.search - 1, day);
+  await bookRows(real, day);
+  assert.equal(await isUsedUp(real, ROWS_A_DAY.search, day), false);
+  // Another Worker reads the last rows; this one sees that after 30 seconds at most.
+  await real.prepare("UPDATE app_meta SET value = CAST(CAST(value AS INTEGER) + 10 AS TEXT) WHERE key='public_rows:2026-12-28'").run();
+  assert.equal(await isUsedUp(real, ROWS_A_DAY.search, day + 31_000), true);
+  assert.equal(await isUsedUp(real, ROWS_A_DAY.page, day + 31_000), false);
+  assert.equal(await isUsedUp(real, Infinity, day + 31_000), false);
+  assert.equal(await isUsedUp(real, ROWS_A_DAY.search, day + 86_400_000), false);
+  forgetRows();
+
+  const limit = (path: string) => rowLimit(new URL(path, "https://site.example"));
+  for (const path of ["/", "/postings", "/companies", "/api/internal/refresh", "/skill.md", "/api/mcp", "/home-lists/jobs"]) assert.equal(limit(path), Infinity, path);
+  for (const path of ["/postings?q=nurse", "/?x=1", "/find?q=a", "/api/v1/jobs", "/exports/jobs.jsonl", "/sitemap.xml", "/company/a?x=1"]) assert.equal(limit(path), ROWS_A_DAY.search, path);
+  for (const path of ["/assets/index-ab.js", "/api/mcp"]) assert.equal(limit(path), Infinity, path);
+  for (const path of ["/company/ramp-com", "/job/1", "/?utm_source=news&ref=a", "/postings.rsc?_rsc=ab"]) assert.equal(limit(path), ROWS_A_DAY.page, path);
+  assert.equal(limit("/api/v1/raises?days=100&offset=0"), ROWS_A_DAY.jobs);
+
+  const answer = pauseResponse(new URL("https://site.example/postings?q=a"), day);
+  assert.equal(answer.status, 503);
+  assert.equal(answer.headers.get("Retry-After"), String(14 * 3600));
+  assert.match(await answer.text(), /paused/);
+  assert.equal((await pauseResponse(new URL("https://site.example/api/v1/jobs")).json() as { error: string }).error, "paused");
 });

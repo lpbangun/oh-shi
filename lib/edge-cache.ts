@@ -11,22 +11,23 @@
  */
 const FOR_THE_STORE = "Cloudflare-CDN-Cache-Control";
 
-/** Used as it is for 5 minutes. For 5 more, the old copy is sent while a new one is made. */
-const PAGE = "max-age=300, stale-while-revalidate=300, stale-if-error=3600";
+/** Used as it is for 10 minutes. For 5 more, the old copy is sent while a new one is made. */
+const PAGE = "max-age=600, stale-while-revalidate=300, stale-if-error=3600";
 const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|company\/[^/]+|job\/[^/]+)?(?:\.rsc)?$/;
 
 /**
  * The scheduled jobs and the alarm read these directly after a write, so they must be new each time.
  * The same for a search with exclude_companies: we promise not to store that list.
  */
-const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|boards|pipeline)(?:\/|$)/;
+const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline)(?:\/|$)/;
 
 export const isStoredPage = (method: string, path: string) => (method === "GET" || method === "HEAD") && PAGES.test(path);
 
 export function withStoreRules(method: string, { pathname: path, searchParams }: URL, response: Response, databaseFailed: boolean): Response {
   const headers = new Headers(response.headers);
   let status = response.status;
-  const seconds = /s-maxage=(\d+)/.exec(headers.get("Cache-Control") || "")?.[1];
+  const said = headers.get("Cache-Control") || "";
+  const seconds = Number((/s-maxage=(\d+)/.exec(said) || /^public\b.*max-age=(\d+)/.exec(said))?.[1] || 0);
   if (databaseFailed || path.startsWith("/api/internal/") || !headers.has("Cache-Control")) {
     headers.set("Cache-Control", "no-store");
     // With an error status, the store keeps its last good copy and sends that one.
@@ -43,7 +44,7 @@ export function withStoreRules(method: string, { pathname: path, searchParams }:
     // Page data has its own address (.rsc), so no header changes what an address gives.
     headers.set("Vary", "Accept-Encoding");
   } else if (seconds && status === 200) {
-    headers.set(FOR_THE_STORE, `max-age=${seconds}, stale-while-revalidate=${seconds}, stale-if-error=3600`);
+    headers.set(FOR_THE_STORE, `max-age=${seconds}, stale-while-revalidate=${Math.min(seconds, 3600)}, stale-if-error=3600`);
   }
   return new Response(response.body, { status, statusText: status === response.status ? response.statusText : "", headers });
 }

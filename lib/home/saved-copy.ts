@@ -8,7 +8,8 @@
  *
  * Do not use it for the posts of people: a person who is deleted must leave the page at once.
  */
-export const FRESH_MS = 5 * 60_000;
+/** One new copy of all home figures reads about 1 million rows: at 5 minutes that was 300 million a day. */
+export const FRESH_MS = 30 * 60_000;
 export const OLD_MS = 3 * 60 * 60_000;
 /** One request makes the new copy. After this time another one may try. */
 const CLAIM_MS = 60_000;

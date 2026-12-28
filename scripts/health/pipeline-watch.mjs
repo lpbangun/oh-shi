@@ -8,6 +8,7 @@
  * Env: OH_SHI_BASE_URL (default the workers.dev site), GITHUB_TOKEN, GITHUB_REPOSITORY.
  */
 import { appendFileSync } from "node:fs";
+import { ownJob } from "../own-job.mjs";
 
 const base = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
 const repo = process.env.GITHUB_REPOSITORY || "lpbangun/oh-shi";
@@ -160,7 +161,7 @@ export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekday
 async function main() {
   const lines = ["## Pipeline watch", ""];
   const problems = [];
-  const coverageResponse = await fetch(`${base}/api/v1/coverage`, { signal: AbortSignal.timeout(60_000) });
+  const coverageResponse = await fetch(`${base}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!coverageResponse.ok) problems.push(`Coverage API HTTP ${coverageResponse.status}.`);
   else {
     const body = await coverageResponse.json();

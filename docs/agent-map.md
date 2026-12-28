@@ -37,6 +37,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
 | What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
 | Limits for one visitor or agent | `lib/visitor-limit.ts` |
+| The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | Text on `/how-it-works` | `app/how-it-works/page.tsx`, `lib/home/methods.ts`. Change it when you change a counting rule |
 
 ### Add a job filter
@@ -103,7 +104,8 @@ When something looks wrong:
 - `.openai/hosting.json` and `build/sites-vite-plugin.ts` look old, but the build needs them.
 - `lib/data.ts` is large (2,000 lines). Search in it; do not read it all. A query over all jobs must not select `description`: the answer is too big for D1.
 - `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.
-- Cloudflare stores public pages and answers for some minutes, so a data change is not visible at once. `/api/v1/coverage`, `/boards` and `/pipeline` are always new. A deploy starts with an empty store.
+- Cloudflare stores public pages and answers for some minutes, so a data change is not visible at once. `/api/v1/coverage` and `/pipeline` are always new. A deploy starts with an empty store.
+- A scheduled job that reads a public address sends the ingest token (`scripts/own-job.mjs`), or the visitor limits and the daily stop can hold it.
 - The key of a stored answer has no host name. Before the site gets a second address (`ohshi.work`), send one of the two to the other, or pages show links to the wrong one.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.

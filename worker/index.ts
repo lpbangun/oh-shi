@@ -2,6 +2,7 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { withEnv } from "cloudflare:workers";
+import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
 import { isStoredPage, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
 import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/visitor-limit";
@@ -71,12 +72,17 @@ const worker = {
       }, allowedWidths);
     }
 
-    if (isCounted(url.pathname) && !await mayPass(env, "VISITOR_LIMIT", request.headers.get("cf-connecting-ip"))) {
+    // The scheduled jobs send the token; no limit and no daily stop holds them.
+    const isOwnJob = Boolean(env.INGEST_TOKEN) && request.headers.get("authorization") === `Bearer ${env.INGEST_TOKEN}`;
+    if (!isOwnJob && isCounted(url.pathname) && !await mayPass(env, "VISITOR_LIMIT", request.headers.get("cf-connecting-ip"))) {
       return new Response(BUSY_TEXT, { status: 429, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "Retry-After": "10" } });
     }
 
+    if (!isOwnJob && await isUsedUp(env.DB, rowLimit(url))) return pauseResponse(url);
+
     let databaseFailed = false;
-    const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }) };
+    const isPublic = !isOwnJob && !url.pathname.startsWith("/api/internal/");
+    const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }, isPublic ? countRows : undefined) };
     let response = await (withEnv(watchedEnv, () => handler.fetch(request, watchedEnv, ctx)) as Promise<Response>);
     if (isPublicAgentRoute) {
       const headers = new Headers(response.headers);
@@ -93,8 +99,9 @@ const worker = {
     // A person who asked to be deleted must leave the stored pages too.
     if (url.pathname === "/api/internal/people" && request.method === "POST" && response.ok) {
       const purged = await ctx.cache?.purge({ purgeEverything: true }).catch(() => null);
-      if (ctx.cache && !purged?.success) console.error("The stored pages were not deleted; they end after 10 minutes.");
+      if (ctx.cache && !purged?.success) console.error("The stored pages were not deleted; they end after 15 minutes.");
     }
+    if (isPublic) ctx.waitUntil(bookRows(env.DB));
     return withStoreRules(request.method, url, response, databaseFailed);
   },
 
