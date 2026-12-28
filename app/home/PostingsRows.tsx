@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { formatListed, type PostingRow } from "@/lib/home/postings-shared";
 import { PostingLogo } from "./PostingLogo";
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { Suspense } from "react";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";

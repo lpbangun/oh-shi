@@ -1,4 +1,5 @@
 import "./site-shots.test";
+import "./home-lists.test";
 import "./saved-copy.test";
 import "./data-integrity.test";
 import "./data-quality-audit.test";

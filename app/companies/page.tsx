@@ -1,5 +1,5 @@
 import { pageMeta } from "@/lib/page-meta";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { PostingLogo } from "@/app/home/PostingLogo";
 import { listCompanyRows } from "@/lib/home/companies";
 import {

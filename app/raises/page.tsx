@@ -1,5 +1,5 @@
 import { pageMeta } from "@/lib/page-meta";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { env } from "cloudflare:workers";
 import {
   PAGE_SIZE, formatAmount, listRaisesView, roundLabel, sourceLabel,

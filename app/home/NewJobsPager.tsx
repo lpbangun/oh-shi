@@ -1,25 +1,22 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { Fragment, useRef, useState } from "react";
+import type { FirstJobs, JobCompany, JobRole } from "@/lib/home/home-lists";
 import { postingsHref } from "@/lib/home/postings-shared";
 import { placeCountry } from "@/lib/places";
 import { Choice, Onward, Pages } from "./Filters";
 import { HeroLogo } from "./HeroLogo";
 import { useFit } from "./useFit";
+import { useFullList } from "./useFullList";
 
-export type JobRole = {
-  id: string; title: string; place: string; pay: string; /** Top of the pay range for one year; null when the post states no pay. */ top: number | null;
-  when: string; iso: string; day: { key: string; number: string; month: string; word: string }; family: string; remote: boolean; countries: string; cities: string[];
-};
-export type JobCompany = { slug: string; company: string; domain: string; stage: string; roles: JobRole[] };
 const PLACES = [["", "Any place"], ["us", "United States"], ["ca", "Canada"], ["remote", "Remote"]] as const;
 const PAYS = [["", "Any pay"], ["1", "Pay is stated"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"], ["250", "$250K or more"]] as const;
 const n = (value: number) => value.toLocaleString("en-US");
 const count = <T,>(items: T[]) => { const all = new Map<T, number>(); for (const item of items) all.set(item, (all.get(item) || 0) + 1); return all; };
 
 /** One row for each company. A filter keeps the roles that match, so the row shows the newest one of them. */
-export function NewJobsPager({ companies, families, open }: { companies: JobCompany[]; families: string[]; open: number }) {
+export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }) {
   const [day, setDay] = useState("");
   const [family, setFamily] = useState("");
   const [place, setPlace] = useState("");
@@ -29,26 +26,28 @@ export function NewJobsPager({ companies, families, open }: { companies: JobComp
   const [wanted, setPage] = useState(0);
   const top = useRef<HTMLUListElement>(null);
   const PAGE = useFit(top, 74, 8);
+  const { list, failed, load } = useFullList<JobCompany>("jobs", top);
+  const companies = list ?? [];
   const active = Boolean(day || family || place || pay);
-  const pick = (set: (value: string) => void) => (value: string) => { set(value); setPage(0); };
+  const pick = (set: (value: string) => void) => (value: string) => { load(); set(value); setPage(0); };
   const reset = () => { setDay(""); setFamily(""); setPlace(""); setCity(""); setPay(""); setKeep(false); setPage(0); };
 
   const all = companies.flatMap((row) => row.roles);
   const inPlace = (role: JobRole) => !place || (place === "remote" ? role.remote : role.countries.split(",").includes(place));
   const others = (role: JobRole) => (!day || role.day.key === day) && (!family || role.family === family) && inPlace(role) && (!city || role.cities.includes(city));
   const paid = (role: JobRole) => !pay || (role.top !== null && role.top >= Number(pay) * (pay === "1" ? 1 : 1_000)) || (keep && !role.pay);
-  const rows = companies.map((row) => ({ ...row, roles: row.roles.filter((role) => others(role) && paid(role)) }))
+  const matches = companies.map((row) => ({ ...row, roles: row.roles.filter((role) => others(role) && paid(role)) }))
     .filter((row) => row.roles.length).sort((a, b) => b.roles[0].iso.localeCompare(a.roles[0].iso));
-  const found = rows.reduce((sum, row) => sum + row.roles.length, 0);
+  // Until the full list is here, the rows that came with the page stay.
+  const rows: FirstJobs["rows"] = list ? matches.map(({ roles: [role, ...rest], ...company }) => ({ company, role, more: rest.length })) : first.rows;
+  const found = rows.reduce((sum, row) => sum + 1 + row.more, 0);
   const noPay = pay ? all.filter((role) => others(role) && !role.pay).length : 0;
 
-  const days = count(all.map((role) => role.day.key));
-  const dayOptions = [...new Map([...all].sort((a, b) => b.iso.localeCompare(a.iso)).map((role) => [role.day.key, role.day])).values()]
-    .map((one) => [one.key, `${one.word}, ${one.number} ${one.month} (${days.get(one.key)})`] as const);
   const cities = place === "us" || place === "ca" ? [...count(all.filter(inPlace).flatMap((role) => role.cities.filter((name) => placeCountry(name) === place)))].sort((a, b) => b[1] - a[1]) : [];
 
-  const pages = Math.ceil(rows.length / PAGE), page = Math.min(wanted, Math.max(0, pages - 1));
+  const pages = Math.ceil((list ? rows.length : first.total) / PAGE), page = !list ? 0 : Math.min(wanted, Math.max(0, pages - 1));
   function go(next: number) {
+    load();
     setPage(next);
     const box = top.current?.getBoundingClientRect();
     if (box && box.top < 0) top.current?.scrollIntoView({ block: "start" });
@@ -57,18 +56,19 @@ export function NewJobsPager({ companies, families, open }: { companies: JobComp
   return (
     <>
       <div className="ff" role="group" aria-label="Filter the new jobs">
-        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Last 7 days"], ...dayOptions]} />
-        <Choice label="Place" value={place} onChange={(value) => { setPlace(value); setCity(""); setPage(0); }} options={PLACES} />
+        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Last 7 days"], ...first.days]} />
+        <Choice label="Place" value={place} onChange={(value) => { load(); setPlace(value); setCity(""); setPage(0); }} options={PLACES} />
         {cities.length ? <Choice label="City" value={city} onChange={pick(setCity)} options={[["", place === "ca" ? "All of Canada" : "All cities"], ...cities.map(([name, roles]) => [name, `${name} (${roles})`] as const)]} /> : null}
-        <Choice label="Kind of work" value={family} onChange={pick(setFamily)} options={[["", "All work"], ...families.map((name) => [name, name] as const)]} />
+        <Choice label="Kind of work" value={family} onChange={pick(setFamily)} options={[["", "All work"], ...first.families.map((name) => [name, name] as const)]} />
         <Choice label="Pay for one year" value={pay} onChange={pick(setPay)} options={PAYS} />
-        {active ? <><span className="ff-count" role="status">{n(found)} {found === 1 ? "role" : "roles"}</span><button type="button" className="ff-clear" onClick={reset}>Clear</button></> : null}
+        {failed ? <span className="ff-count" role="status">The full list did not load. <button type="button" className="ff-clear" onClick={load}>Try again</button></span> : null}
+        {active ? <>{list ? <span className="ff-count" role="status">{n(found)} {found === 1 ? "role" : "roles"}</span> : null}<button type="button" className="ff-clear" onClick={reset}>Clear</button></> : null}
         {noPay ? <button type="button" className="ff-nopay" aria-pressed={keep} onClick={() => { setKeep(!keep); setPage(0); }}>{keep ? `Hide the ${n(noPay)} that do not state pay` : `${n(noPay)} more do not state pay. Show them too`}</button> : null}
       </div>
-      <ul className="nj-list" ref={top}>
-        {shown.map(({ roles: [role, ...rest], ...row }, index) => (
+      <ul className="nj-list" ref={top} aria-busy={active && !list && !failed ? true : undefined}>
+        {shown.map(({ company: row, role, more }, index) => (
           <Fragment key={row.slug}>
-            {role.day.key !== shown[index - 1]?.roles[0].day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month}<i>, </i><br />{role.day.word}</span></li> : null}
+            {role.day.key !== shown[index - 1]?.role.day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month}<i>, </i><br />{role.day.word}</span></li> : null}
             <li className="nj-card">
               <HeroLogo domain={row.domain} name={row.company} size={44} />
               <div className="nj-main">
@@ -78,7 +78,7 @@ export function NewJobsPager({ companies, families, open }: { companies: JobComp
               <p className="nj-sub"><span>{city && role.cities.includes(city) ? city : role.place}</span><span>{role.pay || "Pay not stated"}</span></p>
               <div className="nj-side">
                 <time dateTime={role.iso}>{role.when}</time>
-                {rest.length ? <Link href={`/company/${row.slug}`} aria-label={`${rest.length} more new ${rest.length === 1 ? "role" : "roles"} at ${row.company}`}>{rest.length} more</Link> : null}
+                {more ? <Link href={`/company/${row.slug}`} aria-label={`${more} more new ${more === 1 ? "role" : "roles"} at ${row.company}`}>{more} more</Link> : null}
               </div>
             </li>
           </Fragment>

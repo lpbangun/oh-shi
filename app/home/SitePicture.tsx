@@ -42,8 +42,15 @@ function LogoPanel({ domain }: { domain: string }) {
   );
 }
 
-/** The picture of the company's site. Without one: its logo on its colour. Without a logo: its name on a colour. */
-export function SitePicture({ src, name, domain }: { src: string | null; name: string; domain: string | null }) {
+/** A picture is stored 1,280 and 720 pixels wide. Without the small one, its address gives the large one. */
+export const shotSources = (shot: string) => ({ srcSet: `${shot}?small=1 720w, ${shot} 1280w`, src: shot });
+
+/**
+ * The picture of the company's site. Without one: its logo on its colour. Without a logo: its name on a colour.
+ * "sizes" says how wide the place is, so the browser takes the small picture where that is sharp enough.
+ * Low priority, because the words of the page must come first.
+ */
+export function SitePicture({ src, name, domain, sizes, lazy }: { src: string | null; name: string; domain: string | null; sizes: string; lazy?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   const image = useRef<HTMLImageElement>(null);
   // An error before the page is ready never reaches onError: check once it is.
@@ -55,7 +62,7 @@ export function SitePicture({ src, name, domain }: { src: string | null; name: s
     <>
       <span className="site-name" aria-hidden="true">{name}</span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {shown ? <img ref={image} src={shown} alt="" width={1600} height={1000} decoding="async" onError={() => setFailed(shown)} />
+      {shown ? <img ref={image} {...shotSources(shown)} sizes={sizes} loading={lazy ? "lazy" : undefined} alt="" width={1600} height={1000} decoding="async" fetchPriority="low" onError={() => setFailed(shown)} />
         : domain ? <LogoPanel key={domain} domain={domain} /> : null}
     </>
   );

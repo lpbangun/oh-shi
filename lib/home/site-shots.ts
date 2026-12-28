@@ -11,11 +11,16 @@ export const SITE_SHOTS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_shots (
   image TEXT,
   taken_at TEXT NOT NULL
 )`;
+/** The same pictures, 720 pixels wide, for the small places. drizzle/0038_site_shots_small.sql must contain exactly this statement. */
+export const SMALL_SHOTS_SCHEMA = `CREATE TABLE IF NOT EXISTS site_shots_small (
+  domain TEXT PRIMARY KEY,
+  image TEXT NOT NULL
+)`;
 export const MAX_IMAGE_CHARS = 600_000;
 /** Take a picture again after this many days, and try a site that refused us again after fewer. */
 const KEEP_DAYS = 90, RETRY_DAYS = 21;
 
-export type SiteShot = { domain: string; type: string; image: string | null; takenAt: string };
+export type SiteShot = { domain: string; type: string; image: string | null; /** The same picture, 720 pixels wide. */ small?: string; takenAt: string };
 export type Shots = ReadonlySet<string>;
 
 export const shotUrl = (shots: Shots, domain: string | null | undefined) => (domain && shots.has(domain) ? `/site-shots/${domain}.webp` : null);
@@ -33,6 +38,25 @@ export async function readShotDomains(db: D1Database): Promise<string[]> {
 export const readShot = (db: D1Database, domain: string) =>
   db.prepare("SELECT type, image FROM site_shots WHERE domain = ? AND image IS NOT NULL").bind(domain).first<{ type: string; image: string }>();
 
+/** The small picture, or the large one with "whole" set when the small one is not made yet. */
+export async function readSmallShot(db: D1Database, domain: string): Promise<{ type: string; image: string; whole: boolean } | null> {
+  const small = await db.prepare("SELECT image FROM site_shots_small WHERE domain = ?").bind(domain).first<{ image: string }>().catch(() => null);
+  if (small) return { type: "image/webp", image: small.image, whole: false };
+  const large = await readShot(db, domain);
+  return large && { ...large, whole: true };
+}
+
+/** Large pictures that have no small one yet. */
+export async function missingSmall(db: D1Database, limit: number): Promise<string[]> {
+  await db.prepare(SITE_SHOTS_SCHEMA).run();
+  await db.prepare(SMALL_SHOTS_SCHEMA).run();
+  return (await db.prepare("SELECT domain FROM site_shots WHERE image IS NOT NULL AND domain NOT IN (SELECT domain FROM site_shots_small) ORDER BY taken_at DESC, domain LIMIT ?")
+    .bind(limit).all<{ domain: string }>()).results.map((row) => row.domain);
+}
+
+// The first bytes of a WebP file, in base64: a page that is not a picture is never stored.
+const isWebp = (image: unknown): image is string => typeof image === "string" && image.length <= MAX_IMAGE_CHARS && /^UklGR[A-Za-z0-9+/]+={0,2}$/.test(image);
+
 /** Returns the clean record, or the name of the first bad field. */
 export function validateShot(value: unknown): SiteShot | string {
   const item = value as Record<string, unknown> | null;
@@ -44,9 +68,9 @@ export function validateShot(value: unknown): SiteShot | string {
   if (item?.image === null) return { domain, type: "", image: null, takenAt };
   const { type, image } = item as { type: unknown; image: unknown };
   if (type !== "image/webp") return "type";
-  // The first bytes of a WebP file, in base64: a page that is not a picture is never stored.
-  if (typeof image !== "string" || image.length > MAX_IMAGE_CHARS || !/^UklGR[A-Za-z0-9+/]+={0,2}$/.test(image)) return "image";
-  return { domain, type, image, takenAt };
+  if (!isWebp(image)) return "image";
+  if (item?.small === undefined) return { domain, type, image, takenAt };
+  return isWebp(item.small) ? { domain, type, image, small: item.small, takenAt } : "small";
 }
 
 export async function saveShot(db: D1Database, shot: SiteShot) {
@@ -56,6 +80,17 @@ export async function saveShot(db: D1Database, shot: SiteShot) {
     ON CONFLICT(domain) DO UPDATE SET taken_at = excluded.taken_at,
       type = CASE WHEN excluded.image IS NULL THEN site_shots.type ELSE excluded.type END,
       image = COALESCE(excluded.image, site_shots.image)`).bind(shot.domain, shot.type, shot.image, shot.takenAt).run();
+  if (!shot.image) return;
+  // A new large picture never keeps the small form of the old one.
+  if (shot.small) await saveSmallShot(db, shot.domain, shot.small);
+  else { await db.prepare(SMALL_SHOTS_SCHEMA).run(); await db.prepare("DELETE FROM site_shots_small WHERE domain = ?").bind(shot.domain).run(); }
+}
+
+/** The small form of a picture that we have. Without the large one, nothing is stored. */
+export async function saveSmallShot(db: D1Database, domain: string, image: string) {
+  await db.prepare(SMALL_SHOTS_SCHEMA).run();
+  await db.prepare(`INSERT INTO site_shots_small (domain, image) SELECT domain, ?2 FROM site_shots WHERE domain = ?1 AND image IS NOT NULL
+    ON CONFLICT(domain) DO UPDATE SET image = excluded.image`).bind(domain, image).run();
 }
 
 /** Companies that the home page can show and that need a picture: early signals first, then large raises, then new jobs. */

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { env } from "cloudflare:workers";
 import { dayMonth, formatEt, etDayWord, getOverviewStats, type OverviewStats } from "@/lib/home/overview-stats";
 import { getRaisesBand } from "@/lib/home/raises-band";
