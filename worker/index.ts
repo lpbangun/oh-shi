@@ -5,6 +5,7 @@ import { withEnv } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
 import { isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
+import { refuseMethod } from "../lib/request-methods";
 import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/request-limits";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
@@ -37,6 +38,8 @@ interface ExecutionContext {
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const refused = refuseMethod(request);
+    if (refused) return refused;
     const url = new URL(request.url);
     const oldSearch = request.method === "GET" ? oldSearchTarget(url) : null;
     if (oldSearch) {
