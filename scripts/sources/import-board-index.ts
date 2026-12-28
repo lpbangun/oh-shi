@@ -12,6 +12,7 @@
  * --limit stages the import (for example 300 boards first).
  */
 import { readFile, writeFile } from "node:fs/promises";
+import { ownJob } from "../own-job.mjs";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
 import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, sizeLimitsFromEnv, type BoardClass } from "../../lib/board-index";
@@ -34,7 +35,7 @@ const maxOverdueIndex = args.indexOf("--max-overdue-boards");
 if (maxOverdueIndex >= 0) {
   const limit = Number(args[maxOverdueIndex + 1]);
   const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
-  const boards = await (await fetch(`${site}/api/v1/boards?limit=1`, { signal: AbortSignal.timeout(60_000) })).json() as { data?: { overdue?: number } };
+  const boards = await (await fetch(`${site}/api/v1/boards?limit=1`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) })).json() as { data?: { overdue?: number } };
   const overdue = Number(boards.data?.overdue);
   if (!Number.isFinite(overdue) || !Number.isFinite(limit)) throw new Error("Cannot read late boards for --max-overdue-boards.");
   if (overdue > limit) {
@@ -107,7 +108,7 @@ if (skipIndex >= 0) {
 }
 if (args.includes("--skip-tracked")) {
   const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
-  const response = await fetch(`${site}/api/v1/boards`, { signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(`${site}/api/v1/boards`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`Tracked boards: HTTP ${response.status}`);
   for (const item of ((await response.json()) as { data: { boards: Array<{ provider: string; boardId: string }> } }).data.boards) skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
 }
@@ -146,7 +147,7 @@ async function raisedDomains() {
   const out = new Set<string>();
   try {
     for (let offset: number | null = 0; offset !== null;) {
-      const response: Response = await fetch(`${base}/api/v1/raises?days=365&limit=100&offset=${offset}`, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(60_000) });
+      const response: Response = await fetch(`${base}/api/v1/raises?days=365&limit=100&offset=${offset}`, { headers: { "User-Agent": USER_AGENT, ...ownJob() }, signal: AbortSignal.timeout(60_000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { data } = await response.json() as { data: { raises: Array<{ company_domain: string | null; country: string | null }>; next_offset: number | null } };
       for (const raise of data.raises) if (raise.company_domain && (raise.country === "US" || raise.country === "CA")) out.add(registrableDomain(raise.company_domain));
@@ -240,7 +241,7 @@ const maxOpenIndex = args.indexOf("--max-open-jobs");
 if (maxOpenIndex >= 0) {
   const cap = Number(args[maxOpenIndex + 1]);
   const site = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
-  const coverage = await (await fetch(`${site}/api/v1/coverage`, { signal: AbortSignal.timeout(60_000) })).json() as { data?: { verifiedOpenJobs?: number }; verifiedOpenJobs?: number };
+  const coverage = await (await fetch(`${site}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) })).json() as { data?: { verifiedOpenJobs?: number }; verifiedOpenJobs?: number };
   const open = Number((coverage.data || coverage).verifiedOpenJobs);
   if (!Number.isFinite(open) || !Number.isFinite(cap)) throw new Error("Cannot read open jobs for --max-open-jobs.");
   let room = cap - open;

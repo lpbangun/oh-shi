@@ -1,5 +1,5 @@
 import { cache } from "react";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { homeCopy } from "@/lib/home/home-copy";

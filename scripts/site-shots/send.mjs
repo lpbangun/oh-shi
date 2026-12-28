@@ -1,5 +1,6 @@
 /** Shared by the two scripts: talks to /api/internal/site-shots. */
-const base = (process.env.OH_SHI_BASE_URL || "").replace(/\/$/, ""), token = process.env.OH_SHI_INGEST_TOKEN || "";
+export const base = (process.env.OH_SHI_BASE_URL || "").replace(/\/$/, "");
+const token = process.env.OH_SHI_INGEST_TOKEN || "";
 if (!base || !token) throw new Error("Set OH_SHI_BASE_URL and OH_SHI_INGEST_TOKEN.");
 
 export async function api(path = "", body) {
@@ -10,4 +11,6 @@ export async function api(path = "", body) {
   if (!response.ok) throw new Error(`site-shots ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response.json();
 }
-export const send = (domain, image, takenAt = new Date().toISOString()) => api("", { domain, type: "image/webp", image, takenAt });
+export const send = (domain, image, small, takenAt = new Date().toISOString()) => api("", { domain, type: "image/webp", image, small, takenAt });
+/** Only the small form of a picture that the site has. */
+export const sendSmall = (domain, image) => api("?small=1", { domain, type: "image/webp", image, takenAt: new Date().toISOString() });

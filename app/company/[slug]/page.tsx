@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import { companyMeta } from "@/lib/page-meta";
 import { env } from "cloudflare:workers";
 import { formatAmount, getCompanyOutlook, roundLabel, sourceLabel, type CompanyOutlook } from "@/lib/raises-view";

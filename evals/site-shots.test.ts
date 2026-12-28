@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { logoColours } from "../lib/home/logo-colour";
-import { readShot, readShotDomains, saveShot, shotUrl, SITE_SHOTS_SCHEMA, validateShot, wantedShots, type SiteShot } from "../lib/home/site-shots";
+import { missingSmall, readShot, readShotDomains, readSmallShot, saveShot, saveSmallShot, shotUrl, SITE_SHOTS_SCHEMA, SMALL_SHOTS_SCHEMA, validateShot, wantedShots, type SiteShot } from "../lib/home/site-shots";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
@@ -63,9 +63,33 @@ test("the job asks for early signals first, then large raises, then new jobs, an
   assert.deepEqual(await wantedShots(db, 10, later), ["shy.ai", "small.ai"], "a site that refused is tried again after 21 days, a good picture stays 90");
 });
 
-test("migration 0033 is the statement that the code uses", async () => {
+test("a small picture stands beside the large one, and never outlives it", async () => {
+  const { db } = database();
+  await saveShot(db, picture("acme.ai"));
+  assert.deepEqual(await missingSmall(db, 10), ["acme.ai"]);
+  assert.deepEqual({ ...await readSmallShot(db, "acme.ai") }, { type: "image/webp", image: "UklGRabcd", whole: true }, "the large one stands in");
+  await saveSmallShot(db, "acme.ai", "UklGRsmal");
+  await saveSmallShot(db, "nobody.ai", "UklGRsmal");
+  assert.deepEqual(await missingSmall(db, 10), []);
+  assert.deepEqual({ ...await readSmallShot(db, "acme.ai") }, { type: "image/webp", image: "UklGRsmal", whole: false });
+  assert.equal(await readSmallShot(db, "nobody.ai"), null);
+  await saveShot(db, picture("acme.ai", { image: null, type: "" }));
+  assert.equal((await readSmallShot(db, "acme.ai"))?.whole, false, "a failed try keeps both");
+  await saveShot(db, picture("acme.ai", { image: "UklGRnewx" }));
+  assert.equal((await readSmallShot(db, "acme.ai"))?.image, "UklGRnewx", "a new picture drops the old small one");
+  await saveShot(db, picture("acme.ai", { image: "UklGRnewx", small: "UklGRnews" }));
+  assert.equal((await readSmallShot(db, "acme.ai"))?.image, "UklGRnews");
+  assert.equal(validateShot(picture("acme.ai", { small: "PGh0bWw+" })), "small");
+  await saveShot(db, picture("recofeed.com"));
+  assert.deepEqual(await missingSmall(db, 10), [], "a picture that shows people gets no small form");
+  await saveSmallShot(db, "recofeed.com", "UklGRsmal");
+  assert.equal(await readSmallShot(db, "recofeed.com"), null, "and an old small form is never sent");
+});
+
+test("migrations 0033 and 0039 are the statements that the code uses", async () => {
   const plain = (sql: string) => sql.replace(/^--.*$/gm, "").replace(/[\s;]+/g, " ").trim();
   assert.equal(plain(await readFile("drizzle/0033_site_shots.sql", "utf8")), plain(SITE_SHOTS_SCHEMA));
+  assert.equal(plain(await readFile("drizzle/0039_site_shots_small.sql", "utf8")), plain(SMALL_SHOTS_SCHEMA));
 });
 
 test("the logo panel takes the main colour of the logo, and a white logo gets a dark tile", () => {

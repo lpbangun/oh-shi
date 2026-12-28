@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import "./longopen.css";
 import { getLongOpenData, longDate, pct, shortDate, type ConcentrationRow } from "@/lib/home/long-open";
 import { loadOldAsNew } from "./OldAsNew";

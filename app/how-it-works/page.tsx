@@ -1,5 +1,5 @@
 import { pageMeta } from "@/lib/page-meta";
-import Link from "next/link";
+import Link from "@/app/components/SiteLink";
 import type { ReactNode } from "react";
 import { MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
 import { providerLabel } from "@/lib/home/company-page";

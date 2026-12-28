@@ -27,6 +27,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   const [nextPage, setNextPage] = useState<number | null>(initial.nextPage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(Boolean(initial.failed));
+  /** The daily stop (lib/daily-stop.ts) gives its own sentence; a new try does not help then. */
+  const [paused, setPaused] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [check, setCheck] = useState(NO_CHECK);
   const [showAll, setShowAll] = useState(false);
@@ -50,7 +52,11 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     try {
       const params = postingsSearchParams({ ...wanted, q: wanted.q.trim(), page }, { limit: String(LIMIT) });
       const res = await fetch(`/api/v1/dashboard/postings?${params}`, { signal: ctrl?.signal });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const refusal = await res.json().catch(() => null) as { error?: string; message?: string } | null;
+        if (g === gen.current) setPaused(refusal?.error === "paused" ? refusal.message || "" : "");
+        throw new Error(String(res.status));
+      }
       const body = (await res.json()) as PostingsApiBody;
       if (g !== gen.current) return;
       if (page === 1) {
@@ -220,7 +226,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
         </p>
       ) : null}
       <div className="po-list" aria-busy={busy}>
-        {error ? (
+        {error && paused ? <p className="po-empty-list">{paused} <a className="a-link" href="/postings">See the newest jobs</a></p>
+          : error ? (
           <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}
             <button type="button" className="a-link po-reset" onClick={() => void load(filters, 1)}>Try again</button></p>
         )

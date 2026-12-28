@@ -5,6 +5,7 @@ import {
   shouldContinueDrain,
   verifiedCoverageTimestamp,
 } from "../lib/refresh-client.mjs";
+import { ownJob } from "./own-job.mjs";
 
 const baseUrlValue = process.env.OH_SHI_BASE_URL?.trim();
 const ingestToken = process.env.OH_SHI_INGEST_TOKEN?.trim();
@@ -265,6 +266,7 @@ async function verifyFreshness(refreshedAt) {
       const response = await fetchWithTimeout(url, {
         headers: {
           "Cache-Control": "no-cache",
+          ...ownJob(),
           "User-Agent": `OH-SHI-GitHub-Refresh/${REFRESH_CONTRACT_VERSION}`,
         },
       });

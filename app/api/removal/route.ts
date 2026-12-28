@@ -21,6 +21,7 @@ export async function POST(request: Request) {
   if (!visitorMayAsk(request.headers.get("cf-connecting-ip") || "unknown")) return back("busy");
   try {
     const stored = await askRemoval(env.DB, ask);
+    // removesPerson in lib/edge-cache.ts reads "result=hidden", and then empties the stored pages.
     return back(!stored ? "busy" : stored.status === "hidden" ? "hidden" : "received");
   } catch (error) {
     console.error("A removal request was not stored.", error);

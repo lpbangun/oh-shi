@@ -13,11 +13,12 @@ import type { LinkedInPosting } from "./linkedin";
 import { monthKey, type SpendKind } from "./spend";
 import { FREE_CHECK_SCHEMA_STATEMENTS } from "./free-check/schema-sql";
 import { discoveryCandidateId } from "./domain-resolve";
+import { realDatabase } from "../watched-db";
 
 const ready = new WeakSet<object>();
 
 export async function ensureRadarSchema(db: D1Database) {
-  if (ready.has(db)) return;
+  if (ready.has(realDatabase(db))) return;
   await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT].map((statement) => db.prepare(statement)));
   for (const table of new Set(RADAR_UPGRADE_COLUMNS.map((item) => item.table))) {
     const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
@@ -28,7 +29,7 @@ export async function ensureRadarSchema(db: D1Database) {
       }
     }
   }
-  ready.add(db);
+  ready.add(realDatabase(db));
 }
 
 function chunks<T>(items: T[], size: number) {
@@ -317,9 +318,9 @@ export async function monthSpend(db: D1Database, now = new Date()) {
 
 const freeCheckReady = new WeakSet<object>();
 async function ensureFreeCheckSchema(db: D1Database) {
-  if (freeCheckReady.has(db)) return;
+  if (freeCheckReady.has(realDatabase(db))) return;
   await db.batch(FREE_CHECK_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
-  freeCheckReady.add(db);
+  freeCheckReady.add(realDatabase(db));
 }
 
 export type ConfirmationInput = { id: string; confirmStatus: string; confirmedBy: string; confirmedAt: string; evidenceUrl?: string | null };

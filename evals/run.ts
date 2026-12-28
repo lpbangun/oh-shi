@@ -1,4 +1,5 @@
 import "./site-shots.test";
+import "./home-lists.test";
 import "./saved-copy.test";
 import "./data-integrity.test";
 import "./data-quality-audit.test";
@@ -66,6 +67,7 @@ import "./page-meta.test";
 import "./old-links.test";
 import "./schema-readiness.test";
 import "./d1-retry.test";
+import "./many-visitors.test";
 import "./board-owner.test";
 import "./wikidata-startups.test";
 import "./board-index.test";

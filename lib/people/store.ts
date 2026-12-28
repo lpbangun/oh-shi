@@ -1,6 +1,7 @@
 /** D1 persistence for the pool of people we read and their hiring statements. */
 import { ensureRadarSchema } from "../radar/store";
 import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
+import { realDatabase } from "../watched-db";
 
 export type PoolPerson = { handle: string; name: string; bio: string };
 export type BoardStatus = "posted" | "unposted" | "unknown";
@@ -40,9 +41,9 @@ export type HiringStatement = {
 
 const ready = new WeakSet<object>();
 export async function ensurePeopleSchema(db: D1Database) {
-  if (ready.has(db)) return;
+  if (ready.has(realDatabase(db))) return;
   await db.batch(PEOPLE_SCHEMA_STATEMENTS.map((statement) => db.prepare(statement)));
-  ready.add(db);
+  ready.add(realDatabase(db));
 }
 
 /** An X handle, or "in/name" for a person on LinkedIn, so the two never mix. */

@@ -74,8 +74,7 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /companies\.name as companyName/);
   assert.match(data, /getHomepageCoverageMetrics\(now\)/);
   assert.doesNotMatch(worker, /caches\.default/);
-  assert.match(worker, /max-age=0, s-maxage=300/);
-  assert.match(worker, /request\.headers\.get\("rsc"\) !== "1"/);
+  assert.match(worker, /withStoreRules\(request\.method, url, response, databaseFailed\)/);
 });
 
 test("quality script enforces the intended gate order", async () => {
