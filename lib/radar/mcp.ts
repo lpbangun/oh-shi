@@ -1,6 +1,6 @@
 import { describeRequirements } from "../job-requirements";
 import { listingDates, type ListingDates } from "../listing-dates";
-import { BUSY_TEXT } from "../visitor-limit";
+import { BUSY_TEXT } from "../request-limits";
 import { isDatabaseBusy } from "../watched-db";
 
 /**

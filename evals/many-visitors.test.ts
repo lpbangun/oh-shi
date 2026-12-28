@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { withStoreRules } from "../lib/edge-cache";
+import { removesPerson, withStoreRules } from "../lib/edge-cache";
 import { handleMcpHttp, type McpTool } from "../lib/radar/mcp";
 import { bookRows, countRows, forgetRows, isUsedUp, pauseResponse, rowLimit, ROWS_A_DAY } from "../lib/daily-stop";
-import { BUSY_TEXT, isCounted, mayPass, visitorKey } from "../lib/visitor-limit";
+import { BUSY_TEXT, isCounted, mayPass, visitorKey } from "../lib/request-limits";
 import { realDatabase, watchDatabase } from "../lib/watched-db";
 
 const STORE = "Cloudflare-CDN-Cache-Control";
@@ -85,6 +85,19 @@ test("each MCP call in a batch counts, and a busy database gives a plain message
   const busy = await send(call("busy", 1), 5) as { result: { content: Array<{ text: string }> } };
   assert.equal(busy.result.content[0].text, BUSY_TEXT);
   assert.ok((await send(Array.from({ length: 21 }, (_, id) => call("ok", id)), 99) as { error?: unknown }).error);
+});
+
+test("a removal empties the stored pages and works on a busy day; a refused form does not empty them", () => {
+  const form = (result: string) => new Response(null, { status: 303, headers: { Location: `/removal?result=${result}#answer` } });
+  assert.equal(removesPerson("POST", "/api/removal", form("hidden")), true);
+  for (const result of ["received", "invalid", "busy", "failed"]) assert.equal(removesPerson("POST", "/api/removal", form(result)), false, result);
+  for (const path of ["/api/internal/people", "/api/internal/removals"]) {
+    assert.equal(removesPerson("POST", path, new Response("{}")), true, path);
+    assert.equal(removesPerson("GET", path, new Response("{}")), false, path);
+    assert.equal(removesPerson("POST", path, new Response("{}", { status: 401 })), false, path);
+  }
+  for (const path of ["/removal?result=hidden", "/api/removal", "/privacy", "/terms"]) assert.equal(rowLimit(new URL(path, "https://site.example")), Infinity, path);
+  assert.equal(isCounted("/api/removal") || isCounted("/removal"), false);
 });
 
 test("the daily stop counts the rows of all Workers, stops searches first, and starts again the next day", async (t) => {

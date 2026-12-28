@@ -31,13 +31,13 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Company, job, raises pages | `app/company/[slug]/page.tsx`, `app/job/[id]/page.tsx`, `app/companies/page.tsx`, `app/raises/page.tsx` |
 | Colours and shared styles | `app/globals.css`, then `app/design-a.css`, then `app/looks.css`: the last one wins |
 | Plain-sentence search | `lib/find-jobs.ts`, `lib/natural-language-job-search.ts`, `lib/job-query-match.ts`; meaning: `lib/meaning-search.ts`; the paid check that hides jobs that do not fit (website only): `lib/search-check.ts` |
+| What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
+| Limits for one visitor or agent | `lib/request-limits.ts` |
+| The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
-| What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
-| Limits for one visitor or agent | `lib/visitor-limit.ts` |
-| The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | Text on `/how-it-works` | `app/how-it-works/page.tsx`, `lib/home/methods.ts`. Change it when you change a counting rule |
 
 ### Add a job filter

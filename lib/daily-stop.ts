@@ -18,11 +18,11 @@ export const ROWS_A_DAY = {
 
 export const PAUSE_TEXT = "New searches are paused until 00:00 UTC, because today's free database allowance is used. The main pages and recent searches still work.";
 
-const MAIN_PAGE = /^\/(?:postings|companies|raises|connect|how-it-works|about|skill\.md|llms\.txt|robots\.txt|agent-policy\.json|home-lists\/[a-z]+)?$/;
+const MAIN_PAGE = /^\/(?:postings|companies|raises|connect|how-it-works|about|privacy|terms|skill\.md|llms\.txt|robots\.txt|agent-policy\.json|home-lists\/[a-z]+)?$/;
 const ONE_PAGE = /^\/(?:(?:company|job|logo|site-shots)\/|[^?]*\.rsc$|_)/;
 const JOB_READS = /^\/api\/v1\/(?:coverage|boards|pipeline|raises|companies|trackers)(?:\/|$)/;
-/** MCP asks for a stored answer first, and then stops by itself (app/api/mcp). */
-const NEVER = /^\/(?:api\/(?:internal\/|mcp$)|assets\/)/;
+/** MCP asks for a stored answer first, and then stops by itself (app/api/mcp). A person can ask for removal on each day. */
+const NEVER = /^\/(?:api\/(?:internal\/|mcp$|removal$)|removal$|assets\/)/;
 /** What a link from a newsletter or another site adds to an address. It asks for nothing. */
 const LINK_MARK = /^(?:utm_.*|ref|gclid|fbclid)$/;
 

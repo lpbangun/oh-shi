@@ -13,7 +13,7 @@ const FOR_THE_STORE = "Cloudflare-CDN-Cache-Control";
 
 /** Used as it is for 10 minutes. For 5 more, the old copy is sent while a new one is made. */
 const PAGE = "max-age=600, stale-while-revalidate=300, stale-if-error=3600";
-const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|company\/[^/]+|job\/[^/]+)?(?:\.rsc)?$/;
+const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|privacy|terms|company\/[^/]+|job\/[^/]+)?(?:\.rsc)?$/;
 
 /**
  * The scheduled jobs and the alarm read these directly after a write, so they must be new each time.
@@ -22,6 +22,14 @@ const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|compan
 const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline)(?:\/|$)/;
 
 export const isStoredPage = (method: string, path: string) => (method === "GET" || method === "HEAD") && PAGES.test(path);
+
+/** True when this answer took a person off the site, or can have. Then the stored pages must go too. */
+export function removesPerson(method: string, path: string, response: Response) {
+  if (method !== "POST") return false;
+  // Only a request that hid somebody: a robot that sends the form must not empty the store each time.
+  if (path === "/api/removal") return /[?&]result=hidden\b/.test(response.headers.get("Location") || "");
+  return response.ok && (path === "/api/internal/people" || path === "/api/internal/removals");
+}
 
 export function withStoreRules(method: string, { pathname: path, searchParams }: URL, response: Response, databaseFailed: boolean): Response {
   const headers = new Headers(response.headers);

@@ -8,7 +8,7 @@ import { pastH1b } from "@/lib/h1b";
 import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
 import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
-import { BUSY_TEXT, mayPass } from "@/lib/visitor-limit";
+import { BUSY_TEXT, mayPass } from "@/lib/request-limits";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";

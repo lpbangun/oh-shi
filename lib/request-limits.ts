@@ -40,6 +40,6 @@ export async function mayPass(env: LimitBindings, own: "VISITOR_LIMIT" | "AGENT_
   return await passes(env[own], visitorKey(address)) && await passes(env.ALL_LIMIT, "all");
 }
 
-/** Pictures and fixed texts do not search the database. MCP counts each call itself (app/api/mcp). */
-const NOT_COUNTED = /^\/(?:api\/internal\/|api\/mcp$|logo\/|site-shots\/|_|assets\/|skill\.md$|llms\.txt$|robots\.txt$|agent-policy\.json$)/;
+/** Pictures and fixed texts do not search the database. A removal request has its own limits and must work in a crowd. MCP counts each call itself (app/api/mcp). */
+const NOT_COUNTED = /^\/(?:api\/internal\/|api\/mcp$|api\/removal$|removal$|logo\/|site-shots\/|_|assets\/|skill\.md$|llms\.txt$|robots\.txt$|agent-policy\.json$)/;
 export const isCounted = (path: string) => !NOT_COUNTED.test(path);

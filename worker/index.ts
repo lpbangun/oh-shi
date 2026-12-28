@@ -3,9 +3,9 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import handler from "vinext/server/app-router-entry";
 import { withEnv } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
-import { isStoredPage, withStoreRules } from "../lib/edge-cache";
+import { isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
-import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/visitor-limit";
+import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/request-limits";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
@@ -97,9 +97,15 @@ const worker = {
     // A page is made while it is sent. Wait for its end, to know if a part of it failed.
     if (isStoredPage(request.method, url.pathname) && response.ok) response = new Response(await response.arrayBuffer(), response);
     // A person who asked to be deleted must leave the stored pages too.
-    if (url.pathname === "/api/internal/people" && request.method === "POST" && response.ok) {
-      const purged = await ctx.cache?.purge({ purgeEverything: true }).catch(() => null);
-      if (ctx.cache && !purged?.success) console.error("The stored pages were not deleted; they end after 15 minutes.");
+    if (ctx.cache && removesPerson(request.method, url.pathname, response)) {
+      const { cache } = ctx;
+      const empty = async () => {
+        const purged = await cache.purge({ purgeEverything: true }).catch(() => null);
+        if (!purged?.success) console.error("The stored pages were not deleted; they end after 15 minutes.");
+      };
+      await empty();
+      // A page that was being made at that moment can still hold the person, and is stored after it.
+      ctx.waitUntil(new Promise((done) => setTimeout(done, 10_000)).then(empty));
     }
     if (isPublic) ctx.waitUntil(bookRows(env.DB));
     return withStoreRules(request.method, url, response, databaseFailed);
