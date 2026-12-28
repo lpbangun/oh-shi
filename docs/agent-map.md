@@ -114,6 +114,7 @@ When something looks wrong:
 - A scheduled job that reads a public address sends the ingest token (`scripts/own-job.mjs`), or the visitor limits and the daily stop can hold it.
 - The key of a stored answer has no host name. Before the site gets a second address (`ohshi.work`), send one of the two to the other, or pages show links to the wrong one.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
+- A search with a city costs the most: when it finds little, it asks again with one rule less. `matchWordsOnce` in `lib/find-jobs.ts` and the kept list of places in `lib/data.ts` stop it from reading all jobs each time. Measure `meta.rows_read` after a change there.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.

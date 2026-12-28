@@ -117,7 +117,7 @@ const ROWS: Row[] = [
   ["support", "Customer Support Specialist", "acme", "Boston", "On-site", "See posting", 5, 1],
 ];
 
-async function site(t: { after(fn: () => unknown): void }, model: MeaningModel | null = null, addRows?: (database: D1Database, posted: string) => D1PreparedStatement[]) {
+async function site(t: { after(fn: () => unknown): void }, model: MeaningModel | null = null, addRows?: (database: D1Database, posted: string) => D1PreparedStatement[], planned: JobSearchInput[] = []) {
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "find" } });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB") as unknown as D1Database;
@@ -135,6 +135,7 @@ async function site(t: { after(fn: () => unknown): void }, model: MeaningModel |
   ]);
   if (addRows) await database.batch(addRows(database, daysAgo(2)));
   const plan = async (query: JobSearchInput, columns: string) => {
+    planned.push(query);
     const places = findPlaces(query.location);
     const known = [...ROWS.map((row) => row[3]), "Chicago", "Toronto", "Montreal"];
     const inCountry = known.filter((location) => locationCountries(location).has(query.country as "us" | "ca"));
@@ -173,6 +174,15 @@ test("no match in 14 days: look back 30 days, then say so and give the closest j
   const early = await find("chief of staff at an early startup in San Francisco");
   assert.match(early.noMatch!, /Seed or Series A/);
   assert.deepEqual(ids(early), ["cos"]);
+});
+
+test("a search that drops one rule after the other compares the words with all open jobs only once", async (t) => {
+  const planned: JobSearchInput[] = [];
+  const find = await site(t, null, undefined, planned);
+  assert.deepEqual((await find("nurse in Montreal")).jobs.map(({ id }) => id), ["nurse-remote"]);
+  const allDates = planned.filter(({ postedSince, status }) => !postedSince && status === "verified_open");
+  assert.ok(allDates.some(({ jobIds }) => jobIds?.length === 1), "the next questions use the ids");
+  for (const wordsIn of ["all", "title"]) assert.ok(allDates.filter(({ q, wordsIn: place }) => q && (place || "all") === wordsIn).length <= 1, wordsIn);
 });
 
 test("\"sales\" is not Salesforce, and a pay limit says how many jobs it hides", async (t) => {

@@ -517,7 +517,8 @@ export function buildJobSearchSql(
     bindings.push(input.postingKind);
   }
   if (input.jobIds) {
-    where.push("jobs.id IN (SELECT value FROM json_each(?))");
+    // For a long list, "+" keeps SQLite on the search index: to look up each id reads the job rows, with the posting text.
+    where.push(`${input.jobIds.length > 300 ? "+" : ""}jobs.id IN (SELECT value FROM json_each(?))`);
     bindings.push(JSON.stringify(input.jobIds));
   }
   if (excludedCompanyIds.length) {
