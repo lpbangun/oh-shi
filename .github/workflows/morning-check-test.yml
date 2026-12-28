@@ -55,7 +55,9 @@ jobs:
           pnpm exec tsx scripts/sources/board-list.ts out --lists lists --limit 60 --guess-limit 0 --website-limit 100 --live https://ohshi.lpbangun.workers.dev | tee list.txt
       - name: New startup roles (log)
         run: |
-          wc -l out/new-jobs.csv out/morning-boards.txt out/seen-jobs.txt
+          # A quiet morning gives no morning-boards.txt; that is a correct answer.
+          [ -f out/morning-boards.txt ] || echo "No company with a new startup role."
+          wc -l out/*.txt out/new-jobs.csv
           ls -la out
           cat out/new-jobs.csv
       - name: Import, dry run
