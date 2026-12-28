@@ -8,7 +8,7 @@
  */
 import { completeJson, type LlmDeps } from "../radar/llm";
 import { classifyByRules, outsideUsCanada, type XPost } from "../radar/x-signals";
-import { pointsToJob, type LinkedInPost } from "./linkedin";
+import { pointsToJob, US_CANADA, type LinkedInPost } from "./linkedin";
 import { POSTERS, type BoardStatus, type ContactAsk, type HiringStatement, type PoolPerson, type Poster } from "./store";
 
 /** Statements older than this are never shown or checked again. */
@@ -58,6 +58,8 @@ export type StatementLabel = {
   company: string;
   title: string | null;
   place: string | null;
+  /** ISO code of the company or the role, when the post says or clearly shows it. */
+  country: string | null;
   roles: string[];
   contact: ContactAsk | null;
   confidence: number;
@@ -123,6 +125,7 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
         title: typeof item.title === "string" && item.title.trim() && !/^null$/i.test(item.title) ? item.title.trim().slice(0, 60) : null,
         roles: Array.isArray(item.roles) ? [...new Set(item.roles.map((role) => String(role).trim().slice(0, 80)).filter(Boolean))].slice(0, linkedin ? 8 : 6) : [],
         contact: ["dm", "email", "form", "comment"].includes(String(item.contact)) ? item.contact as ContactAsk : null,
+        country: typeof item.country === "string" && /^[A-Za-z]{2}$/.test(item.country) ? item.country.toUpperCase() : null,
         place: placeInPost(item.place, batch.find((post) => post.id === id)!.text),
         confidence,
       });
@@ -153,6 +156,16 @@ export type PublishCheck = {
 };
 const REFUSED = { publish: false, poster: "other", asks: null, ownWords: false, large: false } as const;
 
+/** True when the post or the bio itself puts the job or the company in the US or Canada. */
+export function saysUsOrCanada(post: XPost, country: string | null) {
+  return /^(US|CA)$/.test(country || "") || US_CANADA.test(`${post.text} ${post.authorBio}`);
+}
+
+/** The post takes people from any country, so it says nothing for the US or Canada. */
+export const isOpenAnywhere = (post: XPost) => /\bany country\b|\banyone,? anywhere\b|\bwork from anywhere\b/i.test(post.text);
+/** Money only for each sale is not a job. */
+const COMMISSION_ONLY = /\bcommission[- ](?:only|based)\b/i;
+
 /** The job title decides when it is clear. The AI's answer counts for the rest. */
 export function posterKind(title: string | null, answer: unknown): Poster {
   if (/\b(?:co-?)?founder\b(?!['\u2019]s)|\bceo\b/i.test(title || "")) return "founder";
@@ -182,9 +195,9 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
   const checks = new Map<string, PublishCheck>();
   const failed: string[] = [];
   const named = items.filter(({ post, label }) => {
-    if (companyIsNamed(label.company, post)) return true;
-    checks.set(post.id, { ...REFUSED, reason: "company not named" });
-    return false;
+    const reason = !companyIsNamed(label.company, post) ? "company not named" : COMMISSION_ONLY.test(post.text) ? "commission only" : null;
+    if (reason) checks.set(post.id, { ...REFUSED, reason });
+    return !reason;
   });
   const lost = await askTwice(named, 8, async (batch) => {
     const reply = await completeJson<Array<Record<string, unknown>>>({
