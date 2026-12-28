@@ -38,5 +38,8 @@ export function textProof(texts: string[]): TextProof {
 }
 
 export const ownTextSaysStartup = (proof: TextProof | undefined) => Boolean(proof && proof.startup >= 0.3);
-/** An agency also names the startups that it works for, so the more frequent sign decides. */
-export const ownTextSaysAgency = (proof: TextProof | undefined) => Boolean(proof && proof.agency >= 0.3 && proof.agency > proof.startup);
+/**
+ * An agency also names the startups that it works for, so the more frequent sign
+ * decides. When half of the jobs or more serve clients, the company is out in any case.
+ */
+export const ownTextSaysAgency = (proof: TextProof | undefined) => Boolean(proof && (proof.jobs >= 3 && proof.agency >= 0.5 || proof.agency >= 0.3 && proof.agency > proof.startup));

@@ -48,6 +48,12 @@ test("a company passes with proof in its own job texts, or as a technology start
   assert.equal(classifyBoard({ ...facts, provider: "ashby", roles: tech, text: textProof(["You will work on client sites.", "We are a leading consulting firm."]) }), "agency");
 });
 
+test("an accounting group with investors is still a services company", () => {
+  const group = { provider: "greenhouse", name: "Ascend", domain: "ascend.com", northAmericaJobs: 96 };
+  assert.equal(classifyBoard({ ...group, text: { jobs: 96, startup: 0.9, agency: 0.6 } }), "agency");
+  assert.equal(classifyBoard({ ...group, text: { jobs: 28, startup: 1, agency: 0.3 } }), "startup");
+});
+
 test("only what a company says about itself is proof", () => {
   for (const line of ["We raised a $40M Series A.", "Founded by two engineers, Socket has raised $ https://socket.dev/blog/series-b125M in funding from angels.", "The company is backed by Quinbrook, a leading investor.", "We are a venture-backed company.", "As an early-stage startup, we move fast."]) assert.equal(saysStartup(line), true, line);
   for (const line of ["Experience at a Series A startup is a plus.", "Our clients span venture-backed start-ups.", "We’re not a start-up.", "Pricing is backed by clear analysis.", "Reduce application startup time."]) assert.equal(saysStartup(line), false, line);
