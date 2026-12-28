@@ -8,12 +8,12 @@ export type LimitBindings = { VISITOR_LIMIT?: Limiter; AGENT_LIMIT?: Limiter; AL
 
 /** The numbers go into the deploy through vite.config.ts. */
 export const LIMITS = {
-  /** One address, pages and API. */
-  VISITOR_LIMIT: { limit: 120, period: 60 },
+  /** One address, pages and API. One page view can fetch 10 more pages in advance. */
+  VISITOR_LIMIT: { limit: 240, period: 60 },
   /** One address, MCP calls. Higher, because all people who use one chat app can share its addresses. */
   AGENT_LIMIT: { limit: 300, period: 60 },
   /** Everybody in one Cloudflare place together: it keeps the database free for the scheduled jobs. */
-  ALL_LIMIT: { limit: 100, period: 10 },
+  ALL_LIMIT: { limit: 80, period: 10 },
 } as const;
 
 export const BUSY_TEXT = "Too many requests at this moment. Wait 10 seconds, then send the same request again.";
