@@ -1385,6 +1385,13 @@ export async function countJobs(input: JobSearchInput) {
   return Number(await env.DB.prepare(plan.countSql).bind(...plan.bindings).first<number>("total") || 0);
 }
 
+/** Is there one? It stops at the first match; a count reads every job. */
+export async function anyJob(input: JobSearchInput) {
+  await ensureDatabase();
+  const plan = await readJobSearchPlan(input, "jobs.id");
+  return Boolean(await env.DB.prepare(`${plan.idsSql} LIMIT 1`).bind(...plan.bindings).first());
+}
+
 export async function searchJobs(input: JobSearchInput): Promise<JobSearchResult> {
   await ensureDatabase();
   const { excluded, ...plan } = await readJobSearchPlan(input, "jobs.id, COUNT(*) OVER () AS total");
@@ -1745,11 +1752,10 @@ export async function getJobsForCompany(companyId: string): Promise<Job[]> {
 
 export async function getChangesForCompany(companyId: string): Promise<ChangeEvent[]> {
   await ensureDatabase();
-  const jobIds = await env.DB.prepare("SELECT id FROM jobs WHERE company_id = ?")
-    .bind(companyId).all<{ id: string }>();
-  const ids = jobIds.results.map((item) => item.id);
-  const all = await listChanges();
-  return all.filter((change) => change.entityId === companyId || ids.includes(change.entityId));
+  const { results } = await env.DB.prepare(`SELECT ${changeColumns} FROM changes
+    WHERE entity_id IN (SELECT id FROM jobs WHERE company_id = ?1 UNION ALL SELECT ?1)
+    ORDER BY occurred_at DESC, id DESC`).bind(companyId).all<ChangeEvent>();
+  return results;
 }
 
 export async function getJobById(id: string): Promise<Job | null> {

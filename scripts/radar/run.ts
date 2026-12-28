@@ -48,6 +48,7 @@ import { createDriver } from "../../lib/radar/free-check/driver";
 import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
+import { ownJob } from "../own-job.mjs";
 import { openRunLedger } from "./ledger";
 import { evidenceTerms, homepageEvidenceAllowed, isNotCompanySite, pacedFetcher, raisesNeedingDomain, raisesWithDomainToQueue, resolveRaiseDomain, ashbyWebsiteForName } from "../../lib/radar/domain-resolve";
 import { NEWS_DOMAINS, NEWS_QUERIES, dayWindows, domainFromSnippet, hitToRssItem, searchNews, type NewsWindow, type SearchProvider } from "../../lib/radar/news-search";
@@ -148,7 +149,7 @@ async function context<T>(part: string): Promise<T[]> {
 }
 
 async function publicCompanies(): Promise<Company[]> {
-  const response = await fetch(`${baseUrl()}/api/v1/companies`, { signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(`${baseUrl()}/api/v1/companies`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`/api/v1/companies -> HTTP ${response.status}`);
   const payload = await response.json() as { data: Array<Record<string, unknown>> };
   return payload.data.map((item) => ({

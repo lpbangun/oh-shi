@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { countJobs, planJobSearch, searchJobs } from "./data";
+import { anyJob, countJobs, planJobSearch, searchJobs } from "./data";
 import { findJobs, type FindContext, type FindOptions } from "./find-jobs";
 import { parseJobSearch, type JobSearchInput } from "./job-search";
 import { meaningModel, type VectorCache } from "./meaning-search";
@@ -29,7 +29,7 @@ export const CHECK_THESE = "These are candidates, not answers: some do not fit. 
 
 /** The search that the website and the agents share, with the full record of each job. */
 export async function findFullJobs(query: JobSearchInput, options: FindOptions) {
-  const context: FindContext = { database: env.DB, model: meaningModel(env), cache: vectorCache, plan: planJobSearch, count: countJobs };
+  const context: FindContext = { database: env.DB, model: meaningModel(env), cache: vectorCache, plan: planJobSearch, count: countJobs, any: anyJob };
   const found = await findJobs(context, query, options);
   if (!found.jobs.length) return { ...found, jobs: [], sameTitle: found.sameTitle && [] };
   const order = new Map(found.jobs.map((job, index) => [job.id, { ...job, index }]));

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobListingDates, getJobsForCompany } from "@/lib/data";
 import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
 import { CANARY_BOARDS } from "@/lib/refresh-alarms";
@@ -7,14 +7,43 @@ import { answerJobSearch } from "@/lib/agent-answer";
 import { pastH1b } from "@/lib/h1b";
 import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
+import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
+import { BUSY_TEXT, mayPass } from "@/lib/request-limits";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
 
+async function stopWhenUsedUp() {
+  if (await isUsedUp(env.DB, ROWS_A_DAY.search)) throw new Error(PAUSE_TEXT);
+}
+
+/**
+ * MCP questions come as POST, and Cloudflare stores only GET. So the Worker asks
+ * its own web address for the same answer: a question that somebody asked in the
+ * last minutes then needs no database work.
+ */
+async function storedSearch(params: URLSearchParams): Promise<unknown> {
+  // We promise that the companies a person leaves out are not stored.
+  if (params.has("exclude_companies")) {
+    await stopWhenUsedUp();
+    return answerJobSearch(params);
+  }
+  const self = (exports as { default?: Partial<Fetcher> }).default;
+  const query = new URLSearchParams([...params, ["view", "jobs"], ["format", "short"]]);
+  query.sort();
+  const response = await self?.fetch?.(`https://ohshi.internal/api/v1/intelligence?${query}`);
+  if (response && response.status >= 500) {
+    await stopWhenUsedUp();
+    throw new Error(BUSY_TEXT);
+  }
+  // A wrong question gets its own message on the direct way.
+  return response?.ok ? response.json() : answerJobSearch(params);
+}
+
 function tools() {
   const db = env.DB;
-  return radarTools({
-    searchJobs: answerJobSearch,
+  const all = radarTools({
+    searchJobs: storedSearch,
     async getJob(id) {
       const job = await getJobById(id);
       if (!job) return { found: false, id };
@@ -72,10 +101,12 @@ function tools() {
       };
     },
   });
+  // A stored search still answers during the daily stop, so that tool stops by itself.
+  return all.map((tool) => tool.name === "search_jobs" ? tool : { ...tool, run: async (args: Record<string, unknown>) => { await stopWhenUsedUp(); return tool.run(args); } });
 }
 
 export function POST(request: Request) {
-  return handleMcpHttp(request, tools());
+  return handleMcpHttp(request, tools(), () => mayPass(env, "AGENT_LIMIT", request.headers.get("cf-connecting-ip")));
 }
 
 export function GET(request: Request) {

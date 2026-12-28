@@ -33,7 +33,10 @@ export const CHECKS = [
     const { response, ms } = await get(path);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await response.arrayBuffer();
-    return `200 in ${ms} ms`;
+    // The second request shows if Cloudflare stored the page (HIT); that is no reason to roll back.
+    const again = await get(path);
+    await again.response.arrayBuffer();
+    return `200 in ${ms} ms, again in ${again.ms} ms (${again.response.headers.get("cf-cache-status") || "no store"})`;
   }]),
   ["agent check (MCP)", async () => {
     const { execFileSync } = await import("node:child_process");

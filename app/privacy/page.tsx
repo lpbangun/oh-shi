@@ -19,7 +19,8 @@ export default function PrivacyPage() {
         <ul>
           <li>Cloudflare runs our website. It receives your IP address and the usual technical details of each request.</li>
           <li>We read the words that you search for, to find jobs. When you search with three words or more, we can send those words and the public job facts to an AI model through OpenRouter. We send nothing else about you.</li>
-          <li>To stop robots, we count requests for each IP address in memory for at most a day. We do not save the address.</li>
+          <li>To answer faster, Cloudflare keeps a copy of our pages and search answers for a short time, most of the time about 20 minutes and at most about 80 minutes. The address of a search answer holds the words that you typed. The copy does not hold your IP address.</li>
+          <li>To stop robots, we and Cloudflare count requests for each IP address. Cloudflare counts for one minute, and we count in memory for at most a day. We do not save the address.</li>
           <li>We do not load X or LinkedIn until you open a post. When you do, X or LinkedIn receives your IP address and can set its own cookies, under its own privacy rules.</li>
         </ul>
       </LegalSection>

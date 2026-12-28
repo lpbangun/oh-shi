@@ -31,6 +31,9 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Company, job, raises pages | `app/company/[slug]/page.tsx`, `app/job/[id]/page.tsx`, `app/companies/page.tsx`, `app/raises/page.tsx` |
 | Colours and shared styles | `app/globals.css`, then `app/design-a.css`, then `app/looks.css`: the last one wins |
 | Plain-sentence search | `lib/find-jobs.ts`, `lib/natural-language-job-search.ts`, `lib/job-query-match.ts`; meaning: `lib/meaning-search.ts`; the paid check that hides jobs that do not fit (website only): `lib/search-check.ts` |
+| What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
+| Limits for one visitor or agent | `lib/request-limits.ts` |
+| The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
@@ -105,6 +108,10 @@ When something looks wrong:
 - `.openai/hosting.json` and `build/sites-vite-plugin.ts` look old, but the build needs them.
 - `lib/data.ts` is large (2,000 lines). Search in it; do not read it all. A query over all jobs must not select `description`: the answer is too big for D1.
 - `.job-row` rules in `app/globals.css` and `.a-list-row` in `app/design-a.css` belong to the old site. Nothing uses them.
+- Cloudflare stores public pages and answers for some minutes, so a data change is not visible at once. `/api/v1/coverage` and `/pipeline` are always new. A deploy starts with an empty store.
+- A scheduled job that reads a public address sends the ingest token (`scripts/own-job.mjs`), or the visitor limits and the daily stop can hold it.
+- The key of a stored answer has no host name. Before the site gets a second address (`ohshi.work`), send one of the two to the other, or pages show links to the wrong one.
+- D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.
