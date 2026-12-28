@@ -17,12 +17,10 @@ ashby:lemlist
 ashby:almedia
 ashby:dealroom inc
 ashby:buffer
-ashby:wistia
 ashby:datasnipper
 lever:jobscan-2
 greenhouse:donorbox,donorbox.org
 greenhouse:cartesiansystems
 greenhouse:heliosx,heliosx.com
 ashby:vultr
-greenhouse:canonical
 greenhouse:launch2
