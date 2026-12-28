@@ -103,6 +103,19 @@ test("the live reader takes a plain role only with its own page, a US or Canada 
   assert.deepEqual(jobs.map((job) => [job.title, job.location, job.canonicalUrl]), [["Founding Engineer", "San Francisco, CA", "https://acme.ai/careers/founding-engineer"]]);
 });
 
+test("on a hiring service that companies share, only the company's own folder is read", async () => {
+  const ad = `<h1>Fractional recruiters</h1><p>Berkeley, CA</p><p>${"We work with recruiters for our customers each week. ".repeat(6)}</p>`;
+  const asked: string[] = [];
+  const pages: Record<string, string> = {
+    "https://jobs.dover.com/acme?src=app": `<a href="/acme/1234">Software Engineer</a><a href="https://www.dover.com/careers/recruiters">Fractional recruiters</a><a href="/other/jobs/1">Sales Lead</a>`,
+    "https://www.dover.com/careers/recruiters": ad, "https://jobs.dover.com/other/jobs/1": ad, "https://jobs.dover.com/jobs": ad,
+  };
+  const fetcher = (async (input: string | URL | Request) => { asked.push(String(input)); return pages[String(input)]
+    ? new Response(pages[String(input)], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 }); }) as typeof fetch;
+  await fetchStructuredCareerSource("https://jobs.dover.com/acme?src=app", fetcher).catch(() => null);
+  assert.deepEqual(asked.filter((url) => !/robots|sitemap|jobs\.dover\.com\/acme/.test(url)), []);
+});
+
 const lookupRow = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
 
 test("every raise of the last 30 days is checked once a day, then older ones; not other countries or companies on the site", () => {

@@ -12,7 +12,7 @@ import {
   urlsFromSitemap,
 } from "./public-web";
 import type { NormalizedJob } from "./ats-adapters";
-import { blocks, rolesFromCareersPage, statedPlace } from "./careers-page-roles";
+import { FORM_HOST, blocks, rolesFromCareersPage, statedPlace } from "./careers-page-roles";
 
 export const STRUCTURED_CAREER_ADAPTER_VERSION = "1.0";
 
@@ -35,7 +35,15 @@ const iso = (value: unknown) => {
   const parsed = new Date(value);
   return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : null;
 };
+/**
+ * On a hiring service that many companies share (jobs.dover.com/acme), a company's site is only its own
+ * folder. The rest belongs to the service or to other companies: Dover's own ad once went live under a customer.
+ */
+const sharedFolder = (url: URL) => FORM_HOST.test(url.hostname) && /^(?:(?:www|jobs|apply|app|careers)\.)?[^.]+\.[a-z]+$/i.test(url.hostname)
+  ? url.pathname.split("/")[1]?.toLowerCase() || "" : null;
 const sameSite = (left: URL, right: URL) => {
+  const folder = sharedFolder(right) ?? sharedFolder(left);
+  if (folder !== null) return left.hostname === right.hostname && sharedFolder(left) === sharedFolder(right);
   const normalize = (hostname: string) => hostname.toLowerCase().replace(/^www\./, "");
   const a = normalize(left.hostname);
   const b = normalize(right.hostname);
@@ -354,7 +362,7 @@ async function crawlStructuredCareerSite(
   const roots = [
     { url: site.href, required: requireEntry },
     ...["/careers", "/careers/", "/jobs", "/jobs/", "/join-us", "/work-with-us"]
-      .map((path) => ({ url: new URL(path, site).href, required: false })),
+      .map((path) => new URL(path, site)).filter((url) => sameSite(url, site)).map((url) => ({ url: url.href, required: false })),
   ];
   const sitemapCandidates = await session.sitemapUrls(site.origin);
   for (const sitemapUrl of sitemapCandidates.slice(0, 2)) {
