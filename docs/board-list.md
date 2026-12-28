@@ -1,6 +1,6 @@
 # The OH SHI board list
 
-One row per public company job board on Ashby, Greenhouse and Lever: where we
+One row per public company job board on Ashby, Greenhouse, Lever, Gem and Rippling: where we
 found it, when we last asked it, and what it answered. The files are in
 `data/board-index/` (the first full check) and, after each daily run, on the
 branch `board-list-data`.
@@ -10,6 +10,9 @@ branch `board-list-data`.
 | `boards.csv` | Every board, with its sources, status, job counts and dates |
 | `changes.csv` | One line for each new board and each board that started or stopped hiring |
 | `boards.json` | Only the boards with US or Canada jobs, in the shape that `scripts/sources/import-board-index.ts` reads |
+| `new-jobs.csv` | The morning check: jobs with a startup role that were not on the board at the check before; the last 3 days |
+| `morning-boards.txt` | Boards with such a job that the site does not follow yet; the import takes them first |
+| `seen-jobs.txt` | A short print of each open job, to know tomorrow what is new |
 | `guesses.csv` | Startup names that we asked for on Ashby and Greenhouse, and when |
 | `summary.json` | The totals of the last run |
 
@@ -42,6 +45,32 @@ not exist) or `unchecked`.
 The list is a file and not a D1 table. A check of all boards costs no database
 writes and no money. A board enters the site only through the import step, which
 sorts startups from other employers.
+
+## The morning check
+
+`lib/morning-jobs.ts` has the rules, with no AI:
+
+- **New** means that the board did not have the job at its last check and the
+  employer did not publish it more than 7 days ago. For a board without an
+  earlier check, the job must be at most 26 hours old.
+- **Startup role** means that the title names one: software, data and AI,
+  product, design, sales (SDR, BDR, account executive), marketing and growth,
+  customer success, operations (chief of staff) or recruiting.
+- There is no minimum number of jobs. A holiday with few new jobs is a correct
+  answer.
+- The list says that a job is new on a board. It does not say that the company
+  is a startup: the import decides that.
+
+The import adds a company only with proof (`lib/startup-proof.ts`,
+`lib/board-index.ts`): it is in the Y Combinator directory or on our raise list,
+or at least 30% of its job texts say that it has investors or is a startup, or it
+uses Ashby or Gem (or an address such as `.ai`) and a quarter of its jobs are
+engineering, data or product. Agencies, consultancies and stock-listed companies
+are out. A company without proof waits as `needs_evidence`.
+
+Not used: Workday (0 of 50 random boards were startups), BambooHR,
+SmartRecruiters, JazzHR and Breezy (few startups in many small employers),
+Personio and Recruitee (few jobs in the US or Canada). Checked on 2026-12-28.
 
 ## Sources and credit
 

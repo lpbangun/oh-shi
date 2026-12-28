@@ -25,11 +25,11 @@ test("the clock starts a daily job that did not start, and starts a failed one a
 
   assert.ok(missed(list, []) && missed(imp, []));
   assert.equal(isMissed(imp, [], now, {}).missed, false, "the job's own switch is respected");
-  assert.equal(missed(imp, [], at("24T12:40")), false, "GitHub gets 15 minutes");
-  assert.equal(missed(imp, [], at("24T12:50")), true);
+  assert.equal(missed(imp, [], at("24T09:10")), false, "GitHub gets 15 minutes");
+  assert.equal(missed(imp, [], at("24T09:20")), true);
   assert.equal(missed(imp, [run("24T16:00", null)]), false, "a queued or running one counts");
   assert.equal(missed(imp, [run("23T12:31")]), true, "yesterday's run does not count");
-  assert.equal(missed(list, [run("24T09:20")], at("25T09:00")), false, "a run counts until the next slot, 24 hours later");
+  assert.equal(missed(list, [run("24T09:20")], at("25T07:50")), false, "a run counts until the next slot, 24 hours later");
   assert.equal(missed(free, [run("24T15:50", "success", "Radar 50 */3 * * 1-5")]), true, "news search is another job");
   assert.equal(missed(free, [run("24T14:00", "success", "Radar all-free")]), false);
   assert.equal(missed(list, [run("24T10:00", "cancelled")]), true, "a run that the queue cancelled did nothing");
@@ -90,4 +90,17 @@ test("the Worker's timer checks boards and reads new companies through its own r
   assert.deepEqual([seen[0].method, seen[0].headers.get("authorization"), seen[0].headers.get("idempotency-key")], ["POST", "Bearer tok", "cron-boards-600000"]);
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(500, { error: "D1 down" })), /D1 down/);
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, undefined, send(200, {})), /INGEST_TOKEN/);
+});
+
+test("the Worker's timer opens the home page twice an hour, and a broken home page never stops it", async () => {
+  const seen: string[] = [];
+  const send = async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    seen.push(path);
+    if (path === "/") throw new Error("home is down");
+    return Response.json({ discovery: { candidates_processed: 1 } });
+  };
+  for (const minute of [5, 15, 25, 35, 45, 55]) await runWorkerCron({ cron: DISCOVERY_CRON, scheduledTime: Date.UTC(2026, 11, 28, 6, minute) }, "tok", send);
+  assert.equal(seen.filter((path) => path === "/").length, 2);
+  assert.equal(seen.filter((path) => path === "/api/internal/refresh").length, 6, "each tick still does its own work");
 });

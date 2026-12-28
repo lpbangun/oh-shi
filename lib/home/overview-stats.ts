@@ -100,9 +100,8 @@ async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
   const mondayThis = addDays(todayUtc, -((todayUtc.getUTCDay() + 6) % 7));
   const firstMonday = addDays(mondayThis, -7 * (WEEKS - 1));
 
-  const [totals, fam, weekRows, topRows, roleRows, raises, freshRows, dayRows] = await Promise.all([
+  const [totals, boards, fam, weekRows, topRows, roleRows, raises, freshRows, dayRows] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS open, COUNT(DISTINCT jobs.company_id) AS companies,
-        COUNT(DISTINCT jobs.provider || ':' || jobs.source_id) AS sources,
         SUM(CASE WHEN jobs.published_at >= ?1 AND jobs.published_at <= ?2 THEN 1 ELSE 0 END) AS posted_day,
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) < 90 THEN 1 ELSE 0 END) AS u90,
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) >= 90 AND julianday(?2) - julianday(${AGE_TS}) < 180 THEN 1 ELSE 0 END) AS d180,
@@ -110,6 +109,9 @@ async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
         SUM(CASE WHEN julianday(?2) - julianday(${AGE_TS}) >= 365 THEN 1 ELSE 0 END) AS o365,
         MAX(jobs.last_verified_at) AS checked_at
       FROM jobs WHERE ${OPEN}`).bind(dayAgo, nowIso).first<Record<string, number | string | null>>(),
+    // Alone, because the index of the query above has no source_id: together they read each posting with its long text.
+    db.prepare(`SELECT COUNT(*) AS n FROM (SELECT DISTINCT provider, source_id FROM jobs INDEXED BY jobs_source_status_idx
+      WHERE status = 'verified_open')`).first<{ n: number }>(),
     db.prepare(`SELECT jobs.role_family AS family, COUNT(*) AS n FROM jobs WHERE ${OPEN}
       GROUP BY jobs.role_family ORDER BY n DESC`).all<{ family: string; n: number }>(),
     db.prepare(`SELECT date(${AGE_TS}, '-6 days', 'weekday 1') AS wk, jobs.role_family AS family, COUNT(*) AS n
@@ -205,7 +207,7 @@ async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
   }
 
   return {
-    open, companies: num(totals?.companies), postedDay: num(totals?.posted_day), fresh, sources: num(totals?.sources),
+    open, companies: num(totals?.companies), postedDay: num(totals?.posted_day), fresh, sources: num(boards?.n),
     over90, over90Pct: open ? Math.round((over90 / open) * 100) : 0, age,
     checkedAt: (totals?.checked_at as string | null) || null,
     families, weeks, days, weeksTotal: weeks.reduce((s, w) => s + w.total, 0), weeksSince: dayMonth(weeks[0].start),

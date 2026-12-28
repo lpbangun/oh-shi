@@ -48,10 +48,12 @@ test("Wikidata facts match by website, or by name only when the site name agrees
 });
 
 test("a Greenhouse or Lever board on a .com site needs startup evidence", () => {
+  const tech = { jobs: 8, startup: 0.7, tech: 0.4 };
+  assert.equal(classifyBoard({ provider: "ashby", name: "Leavitt", domain: "leavitt.com", northAmericaJobs: 40 }), "needs_evidence");
   assert.equal(classifyBoard({ provider: "greenhouse", name: "Van Metre", domain: "vanmetre.com", northAmericaJobs: 12 }), "needs_evidence");
-  assert.equal(classifyBoard({ provider: "greenhouse", name: "Chainguard", domain: "chainguard.dev", northAmericaJobs: 54 }), "startup");
+  assert.equal(classifyBoard({ provider: "greenhouse", name: "Chainguard", domain: "chainguard.dev", northAmericaJobs: 54, roles: tech }), "startup");
   assert.equal(classifyBoard({ provider: "lever", name: "Tend", domain: "hellotend.com", northAmericaJobs: 23, knownStartup: true }), "startup");
-  assert.equal(classifyBoard({ provider: "ashby", name: "Gorgias", domain: "gorgias.com", northAmericaJobs: 8 }), "startup");
+  assert.equal(classifyBoard({ provider: "ashby", name: "Gorgias", domain: "gorgias.com", northAmericaJobs: 8, roles: tech }), "startup");
   assert.equal(classifyBoard({ provider: "ashby", name: "Fresno Summit Advisors", domain: "fresnosummit.com", northAmericaJobs: 9 }), "agency");
 });
 
@@ -59,7 +61,7 @@ test("agencies, investors and workforce firms on Ashby are not startups", () => 
   for (const name of ["United Talent Agency", "GreenLight Workforce Solutions Inc", "TriEdge Investments", "Embedding VC", "Ria Money Transfer", "Strategic Growth Partners"]) {
     assert.equal(classifyBoard({ provider: "ashby", name, domain: "example.com", northAmericaJobs: 10 }), "agency", name);
   }
-  assert.equal(classifyBoard({ provider: "ashby", name: "Form Energy, Inc", domain: "formenergy.com", northAmericaJobs: 169 }), "startup");
+  assert.equal(classifyBoard({ provider: "ashby", name: "Form Energy, Inc", domain: "formenergy.com", northAmericaJobs: 169, text: { jobs: 169, startup: 1, agency: 0 } }), "startup");
 });
 
 test("the size rule is a setting; a parent company stays large", async () => {

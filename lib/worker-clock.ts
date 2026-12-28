@@ -9,11 +9,31 @@ export const BOARD_CRON = "*/10 * * * *";
 export const DISCOVERY_CRON = "5-59/10 * * * *";
 export const WORKER_CRONS = [BOARD_CRON, DISCOVERY_CRON];
 
+/**
+ * Opens the home page twice an hour. Its figures are kept for 3 hours (lib/home/saved-copy.ts):
+ * without a visitor in that time, the next one waited 4 seconds while they were made again.
+ * One new set reads about 1 million rows, so this is at most 48 million a day, inside the plan.
+ */
+export const isHomeTick = (scheduledTime: number) => new Date(scheduledTime).getUTCMinutes() % 30 === 5;
+
+/** It never fails the timer: the next tick, or a visitor, makes the figures. */
+async function keepHomeReady(send: Send) {
+  try {
+    const response = await send(new Request("https://worker.internal/", { headers: { Accept: "text/html" } }));
+    // The page is made while it is read.
+    await response.text();
+    console.log(`Timer home page: HTTP ${response.status}.`);
+  } catch (error) {
+    console.error("Timer home page failed", error);
+  }
+}
+
 type Send = (request: Request) => Promise<Response>;
 
 export async function runWorkerCron(event: { cron: string; scheduledTime: number }, token: string | undefined, send: Send) {
   if (!token) throw new Error("INGEST_TOKEN is not set, so the timer cannot start the refresh.");
   const boards = event.cron === BOARD_CRON;
+  if (!boards && isHomeTick(event.scheduledTime)) await keepHomeReady(send);
   const path = boards ? "phase=canonical" : "phase=discovery&sources=skip&limit=10";
   const response = await send(new Request(`https://worker.internal/api/internal/refresh?${path}`, {
     method: "POST",

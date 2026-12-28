@@ -19,9 +19,11 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { normalizeProvider, type NormalizedJob } from "../../lib/ats-adapters";
+import { extraEndpoint, parseExtraBoard } from "../../lib/ats-extra";
+import { isEarlyCareer, jobPrint, morningBoards, newJobs, readSeenJobs, startupRole, writeSeenJobs, type NewJobRow } from "../../lib/morning-jobs";
 import { aliasSlugCandidates, slugCandidates } from "../../lib/ats-slug-probe";
 import {
-  applyAnswer, BOARD_LIST_PROVIDERS, boardListKey, fromCsv, isDue, mergeSource, parseCsv, summarizeJobs, toCsv,
+  applyAnswer, BOARD_LIST_PROVIDERS, boardListKey, csvCell, fromCsv, isDue, mergeSource, parseCsv, summarizeJobs, toCsv,
   type BoardAnswer, type BoardChange, type BoardListProvider, type BoardRow,
 } from "../../lib/board-list";
 import { companyDomain, isExactWebsite, websiteFromJobText } from "../../lib/board-website";
@@ -40,12 +42,14 @@ const LISTS: Array<{ id: string; files: string[]; provider?: string; board: stri
 
 const USER_AGENT = "OH-SHI-discovery/1.0";
 /** Milliseconds between two requests to one host. Lever's robots.txt asks for one a second. */
-const GAP_MS: Record<BoardListProvider, number> = { ashby: 350, greenhouse: 250, lever: 1_050 };
+const GAP_MS: Record<BoardListProvider, number> = { ashby: 350, greenhouse: 250, lever: 1_050, gem: 600, rippling: 600 };
 const ENDPOINT: Record<BoardListProvider, (id: string) => string> = {
   ashby: (id) => `https://api.ashbyhq.com/posting-api/job-board/${id}`,
   // Without content=true: no descriptions, so the answer is about 50 times smaller.
   greenhouse: (id) => `https://boards-api.greenhouse.io/v1/boards/${id}/jobs`,
   lever: (id) => `https://api.lever.co/v0/postings/${id}?mode=json`,
+  gem: (id) => extraEndpoint("gem", decodeURIComponent(id)),
+  rippling: (id) => extraEndpoint("rippling", decodeURIComponent(id)),
 };
 
 const args = process.argv.slice(2);
@@ -64,6 +68,12 @@ const previous = await readFile(listFile, "utf8").catch((error: NodeJS.ErrnoExce
 const rows = fromCsv(previous);
 const firstRun = rows.size === 0;
 const changes: BoardChange[] = [];
+// The morning check: the jobs that each board did not have at its last check.
+const seenFile = join(folder, "seen-jobs.txt");
+const seen = readSeenJobs(await readFile(seenFile, "utf8").catch(() => ""));
+const onSite = new Set<string>();
+const newRows: NewJobRow[] = [];
+const newTotals = { allNewJobs: 0, startupRoles: 0 };
 
 function merge(source: string, entries: Array<{ provider: string; board: string; name?: string; website?: string }>) {
   const added = mergeSource(rows, source, entries, today);
@@ -79,6 +89,7 @@ if (live) {
   const response = await fetch(new URL("/api/v1/boards", live), { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`Live boards: HTTP ${response.status}`);
   const { data } = await response.json() as { data: { boards: Array<{ provider: string; boardId: string }> } };
+  for (const board of data.boards) onSite.add(boardListKey(board.provider, board.boardId));
   merge("ohshi", data.boards.map((board) => ({ provider: board.provider, board: board.boardId })));
 }
 const oldLinks = option("--old-links");
@@ -115,7 +126,8 @@ async function ask(row: BoardRow): Promise<{ answer: BoardAnswer; jobs: Normaliz
       if (response.status === 404) { await response.body?.cancel(); return { answer: { status: "gone" }, jobs: [] }; }
       if (response.ok) {
         const payload = await response.json() as unknown[] | { jobs?: unknown[] };
-        const all = Array.isArray(payload) ? payload : payload.jobs;
+        const extra = row.provider === "gem" || row.provider === "rippling";
+        const all = extra ? parseExtraBoard(row.provider as "gem" | "rippling", row.board, payload) : Array.isArray(payload) ? payload : payload.jobs;
         if (!Array.isArray(all)) return failed;
         const jobs = normalizeProvider(row.provider, payload, row.board);
         return { answer: summarizeJobs(jobs, all.length, now), jobs };
@@ -161,8 +173,40 @@ function guessNames({ name, domain }: Startup) {
   return [...new Set([...slugCandidates(base), ...aliasSlugCandidates(base, name)])].filter((slug) => words === 1 || slug !== firstWord || base.startsWith(`${slug}.`));
 }
 
+/** new-jobs.csv holds the last 3 days. A second run on the same day adds to it. */
+async function saveNewJobs() {
+  newTotals.startupRoles = newRows.length;
+  const file = join(folder, "new-jobs.csv");
+  const oldest = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const kept = parseCsv(await readFile(file, "utf8").catch(() => "")).filter((row) => row.found >= oldest);
+  const header = ["found", "provider", "board", "company", "title", "role", "early_career", "location", "posted", "on_site", "url"];
+  const rowsNow = newRows.map((row) => [row.found, row.provider, row.board, row.company, row.title, row.role, row.early ? "yes" : "no", row.location, row.posted, row.onSite ? "yes" : "no", row.url]);
+  const lines = [...rowsNow, ...kept.map((row) => header.map((name) => row[name] ?? ""))].map((cells) => cells.map(csvCell).join(","));
+  await writeFile(file, `${header.join(",")}\n${lines.join("\n")}\n`);
+  // The import takes these boards first. A run that found nothing keeps the list of the run before.
+  const boards = morningBoards(newRows);
+  if (boards.length) await writeFile(join(folder, "morning-boards.txt"), `${boards.join("\n")}\n`);
+  console.log(`New jobs: ${newTotals.allNewJobs}; startup roles: ${newRows.length}; boards not on the site yet: ${boards.length}.`);
+}
+
 async function save() {
   await writeFile(listFile, toCsv(rows.values()));
+}
+
+function noteNewJobs(row: BoardRow, jobs: NormalizedJob[]) {
+  const key = boardListKey(row.provider, row.board);
+  const fresh = newJobs(jobs, seen.get(key), now);
+  if (jobs.length) seen.set(key, new Set(jobs.map((job) => jobPrint(job.externalId))));
+  else seen.delete(key);
+  newTotals.allNewJobs += fresh.length;
+  for (const job of fresh) {
+    const role = startupRole(job.title);
+    if (!role) continue;
+    newRows.push({
+      found: today, provider: row.provider, board: row.board, company: row.name || row.board, title: job.title, role, early: isEarlyCareer(job.title),
+      location: job.location, posted: (job.publishedAt || "").slice(0, 10), onSite: onSite.has(key), url: job.canonicalUrl,
+    });
+  }
 }
 
 const totals = { checked: 0, failed: 0 };
@@ -180,6 +224,7 @@ async function checkProvider(provider: BoardListProvider) {
       if (answer.status === "failed") { totals.failed += 1; failuresInARow += 1; } else failuresInARow = 0;
       const change = applyAnswer(row, answer, today);
       if (change) changes.push(change);
+      if (answer.status !== "failed") noteNewJobs(row, jobs);
       if (jobsOut) {
         const lines = jobs.map((item) => JSON.stringify({
           board: boardListKey(provider, row.board), name: row.name, title: item.title, family: item.roleFamily, location: item.location,
@@ -197,6 +242,8 @@ async function checkProvider(provider: BoardListProvider) {
 await save();
 await Promise.all(BOARD_LIST_PROVIDERS.map(checkProvider));
 await save();
+await writeFile(seenFile, writeSeenJobs(seen));
+await saveNewJobs();
 
 // Ashby has the website on its own board page. For the others, read the job text
 // once.
@@ -214,6 +261,17 @@ async function findWebsite(row: BoardRow) {
     const jobs = await readJson(`${ENDPOINT.lever(id)}&limit=5`) as Array<{ description?: string; additional?: string }> | null;
     if (!Array.isArray(jobs)) return;
     texts = jobs.map((job) => `${job.description || ""} ${job.additional || ""}`);
+  } else if (row.provider === "gem") {
+    const jobs = parseExtraBoard("gem", row.board, await readJson(ENDPOINT.gem(id)));
+    if (!jobs) return;
+    texts = jobs.slice(0, 15).map((job) => job.description);
+  } else if (row.provider === "rippling") {
+    // The list has no job text, so read one job.
+    const jobs = parseExtraBoard("rippling", row.board, await readJson(ENDPOINT.rippling(id)));
+    if (!jobs?.length) return;
+    const job = await readJson(`${ENDPOINT.rippling(id)}/${encodeURIComponent(jobs[0].externalId)}`) as { description?: { company?: string; role?: string } | string } | null;
+    if (!job) return;
+    texts = [typeof job.description === "string" ? job.description : `${job.description?.company || ""} ${job.description?.role || ""}`];
   } else {
     const board = await readJson(`https://boards-api.greenhouse.io/v1/boards/${id}`) as { name?: string; content?: string } | null;
     const all = await readJson(`${ENDPOINT.greenhouse(id)}?content=true`) as { jobs?: Array<{ content?: string }> } | null;
@@ -225,7 +283,7 @@ async function findWebsite(row: BoardRow) {
   Object.assign(row, { website, websiteFrom: !website ? "none" : isExactWebsite(website, [row.board, name]) ? "job_text_exact" : "job_text" });
 }
 let websitesAsked = 0;
-await Promise.all((["greenhouse", "lever"] as const).map(async (provider) => {
+await Promise.all((["greenhouse", "lever", "gem", "rippling"] as const).map(async (provider) => {
   const open = [...rows.values()].filter((row) => row.provider === provider && row.status === "hiring" && !row.websiteFrom).slice(0, websiteLimit);
   const pending = new Set<Promise<void>>();
   for (const [index, row] of open.entries()) {
@@ -234,7 +292,7 @@ await Promise.all((["greenhouse", "lever"] as const).map(async (provider) => {
     pending.add(job);
     websitesAsked += 1;
     if (index % 250 === 249) { console.log(`${provider} websites: ${index + 1} of ${open.length}`); await save(); }
-    await sleep(provider === "greenhouse" ? 2 * GAP_MS.greenhouse : GAP_MS.lever);
+    await sleep(provider === "lever" ? GAP_MS.lever : 2 * GAP_MS[provider]);
   }
   await Promise.all(pending);
 }));
@@ -306,7 +364,7 @@ const summary = {
   usefulBoards: useful.length,
   usCaJobs: useful.reduce((sum, row) => sum + row.usCaJobs, 0),
   usCaNew7d: useful.reduce((sum, row) => sum + row.usCaNew7d, 0),
-  thisRun: { ...totals, namesAsked: guessList.length, foundByName: guessed, changes: changes.length, websitesAsked },
+  thisRun: { ...totals, namesAsked: guessList.length, foundByName: guessed, changes: changes.length, websitesAsked, ...newTotals },
   websites: useful.filter((row) => row.website).length,
 };
 await writeFile(join(folder, "summary.json"), `${JSON.stringify(summary, null, 1)}\n`);
