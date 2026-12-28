@@ -1,5 +1,5 @@
 -- Stop the use of Y Combinator job pages (their terms do not allow our automated reading).
--- 1. Close the open jobs that we know only from those pages (about 900 when this was written).
+-- 1. Close the open jobs that we know only from those pages (1,361 on 28 December 2026; 316 of them also stay on the site from the company's own board).
 -- 2. Turn those sources off.
 -- 3. Point each company's careers link to its own source, or else to its own website.
 UPDATE jobs SET status = 'verified_closed', closed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
