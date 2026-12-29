@@ -375,6 +375,11 @@ test("agents get the posts of the site, and raises without a person", async () =
     assert.doesNotMatch(JSON.stringify(await recentXSignals(db, { limit: 10, now })), /gus/i);
     await pausePerson(db, "bo");
     assert.deepEqual(await names(), ["raise"]);
+    // The site shows 30 people at most. A post after them is not on the site, so agents do not get it either.
+    await persistStatements(db, [statement({ id: "10012", personHandle: "di", companyName: "Tailspin", companyDomain: "tailspin.com", roles: [], unpostedRoles: [], contact: null, boardStatus: "unknown" })]);
+    assert.deepEqual(await names("tailspin.com"), ["di"]);
+    await persistStatements(db, Array.from({ length: 30 }, (_, index) => statement({ id: `2${index + 1000}`, personHandle: `p${index}`, companyName: `Company ${index}`, companyDomain: `c${index}.com` })));
+    assert.deepEqual(await names("tailspin.com"), []);
   } finally { await mf.dispose(); }
 });
 

@@ -34,3 +34,7 @@ export function pickStatements(rows: HiringStatement[], now = new Date()) {
     return true;
   });
 }
+
+/** The most posts that the site shows. Agents get posts from the same list. */
+export const MAX_PEOPLE = 30;
+export const shownStatements = (rows: HiringStatement[], now = new Date()) => pickStatements(rows, now).slice(0, MAX_PEOPLE);
