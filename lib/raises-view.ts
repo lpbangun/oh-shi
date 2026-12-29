@@ -4,6 +4,7 @@
  * not exist yet in older databases.
  */
 import { ensureDatabase } from "./data";
+import { isPublicSource } from "./people/links";
 import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
@@ -64,7 +65,7 @@ export function hiringStatusFrom(expectedJson: string | null, openRoles: number 
 }
 
 function toView(row: Row): RaiseView {
-  const evidence = parseJson<string[]>(row.evidence_json, []);
+  const evidence = [...parseJson<string[]>(row.evidence_json, []), row.source_url].filter(isPublicSource);
   return {
     id: row.id,
     companyName: row.company_name,
@@ -75,7 +76,7 @@ function toView(row: Row): RaiseView {
     amountUsd: row.amount_usd,
     announcedOn: row.announced_on,
     sourceKind: row.source_kind,
-    receiptUrl: evidence[0] || row.source_url,
+    receiptUrl: evidence[0] || "",
     confirmed: row.confirm_status === "confirmed",
     hiring: hiringStatusFrom(row.t_expected, row.c_open),
     jobs: { count: 0, newest: [] },
@@ -110,7 +111,7 @@ export async function listRaisesView(db: D1Database, options: {
     db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...binds).first<{ total: number; with_jobs: number }>(),
   ]);
   return {
-    raises: await addOpenJobs(db, rows.results.slice(0, limit).map(toView)), hasMore: rows.results.length > limit,
+    raises: await addOpenJobs(db, rows.results.slice(0, limit).map(toView).filter((raise) => raise.receiptUrl)), hasMore: rows.results.length > limit,
     total: Number(counts?.total || 0), withJobs: Number(counts?.with_jobs || 0),
   };
 }
@@ -141,10 +142,11 @@ export async function getCompanyOutlook(db: D1Database, domain: string): Promise
   await ensureRadarSchema(db);
   const raiseRow = await db.prepare(`${SQL_BASE} WHERE r.company_domain = ? ORDER BY r.announced_on DESC LIMIT 1`)
     .bind(domain).first<Row>();
+  const raise = raiseRow ? toView(raiseRow) : null;
   const tracker = await db.prepare("SELECT computed_at, expected_json, roles_json, ghost_json FROM tracker_snapshots WHERE company_domain = ?")
     .bind(domain).first<{ computed_at: string; expected_json: string; roles_json: string; ghost_json: string }>();
   return {
-    raise: raiseRow ? toView(raiseRow) : null,
+    raise: raise?.receiptUrl ? raise : null,
     expected: parseJson<CompanyOutlook["expected"]>(tracker?.expected_json, null),
     nextRoles: readNextRoles(tracker?.roles_json),
     posting: parseJson<CompanyOutlook["posting"]>(tracker?.ghost_json, null),

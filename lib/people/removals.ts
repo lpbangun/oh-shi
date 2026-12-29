@@ -80,16 +80,24 @@ export function validateRemoval(value: { kind?: unknown; link?: unknown; note?: 
 export async function askRemoval(db: D1Database, ask: { kind: Kind; link: string; note: string }, now = new Date()): Promise<{ id: string; status: "open" | "hidden" } | null> {
   await ensurePeopleSchema(db);
   await ensureRemovals(db);
-  const today = await db.prepare("SELECT COUNT(*) AS stored, COALESCE(SUM(handle IS NOT NULL), 0) AS people FROM removal_requests WHERE created_at >= ? AND status <> 'refused'")
-    .bind(ago(now, 1)).first<{ stored: number; people: number }>();
-  if ((today?.stored ?? 0) >= STORE_PER_DAY) return null;
+  const since = ago(now, 1);
   const handle = ask.kind === "person" ? await authorOf(db, ask.link) ?? handleFrom(ask.link) : null;
-  const status = handle && (today?.people ?? 0) < HIDE_PER_DAY ? "hidden" : "open";
   const id = crypto.randomUUID();
-  // The person is hidden first: a failure after it leaves too little on the page, never too much.
-  if (handle && status === "hidden") await pausePerson(db, handle, now.toISOString());
-  await db.prepare("INSERT INTO removal_requests (id, kind, handle, link, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, ask.kind, handle, ask.link, ask.note, status, now.toISOString()).run();
+  // One statement counts and stores, so many requests at the same time cannot pass the limits together.
+  const stored = await db.prepare(`INSERT INTO removal_requests (id, kind, handle, link, note, status, created_at)
+    SELECT ?1, ?2, ?3, ?4, ?5, CASE WHEN ?3 IS NOT NULL AND people < ${HIDE_PER_DAY} THEN 'hidden' ELSE 'open' END, ?6
+    FROM (SELECT COUNT(*) AS stored, COALESCE(SUM(handle IS NOT NULL), 0) AS people FROM removal_requests WHERE created_at >= ?7 AND status <> 'refused')
+    WHERE stored < ${STORE_PER_DAY} RETURNING status`)
+    .bind(id, ask.kind, handle, ask.link, ask.note, now.toISOString(), since).first<{ status: "open" | "hidden" }>();
+  if (!stored) return null;
+  const { status } = stored;
+  if (handle && status === "hidden") {
+    try { await pausePerson(db, handle, now.toISOString()); } catch (error) {
+      // The visitor sees an error and sends the form again. A request that says "hidden" must be true.
+      await db.prepare("DELETE FROM removal_requests WHERE id = ?").bind(id).run();
+      throw error;
+    }
+  }
   return { id, status };
 }
 
@@ -106,6 +114,14 @@ export async function finishRemovals(db: D1Database, now = new Date()) {
   await db.prepare("UPDATE removal_requests SET handle = NULL, link = '', note = '' WHERE status IN ('done','refused') AND closed_at < ? AND link <> ''")
     .bind(ago(now, KEEP_ANSWERED_DAYS)).run();
   return due.results.length;
+}
+
+/** People hidden in one day, above which the watch asks a person to look: the form can be used against others. */
+export const MANY_HIDDEN = 3;
+
+export async function hiddenToday(db: D1Database, now = new Date()) {
+  await ensureRemovals(db);
+  return (await db.prepare("SELECT COUNT(*) AS n FROM removal_requests WHERE status = 'hidden' AND created_at >= ?").bind(ago(now, 1)).first<{ n: number }>())?.n ?? 0;
 }
 
 export async function readRemovals(db: D1Database) {

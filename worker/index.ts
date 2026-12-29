@@ -7,6 +7,7 @@ import { isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
 import { refuseMethod } from "../lib/request-methods";
 import { BUSY_TEXT, isCounted, mayPass, type LimitBindings } from "../lib/request-limits";
+import { withSafeHeaders } from "../lib/safe-headers";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
@@ -122,4 +123,7 @@ const worker = {
   },
 };
 
-export default worker;
+export default {
+  ...worker,
+  fetch: async (request: Request, env: Env, ctx: ExecutionContext) => withSafeHeaders(await worker.fetch(request, env, ctx)),
+};

@@ -10,11 +10,12 @@ import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJ
 import { isSlowDay, quietDays } from "../lib/people/season";
 import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
-import { deletePerson, expirePosts, hidePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
+import { deletePerson, expirePosts, hidePerson, pausePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { domainsFromEvidence } from "../lib/radar/domain-resolve";
 import { memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
-import { persistXPosts, recentXSignals } from "../lib/radar/store";
+import { accountIn, isPublicSource } from "../lib/people/links";
+import { listRecentRaises, persistRaises, persistXPosts, recentXSignals } from "../lib/radar/store";
 import type { XPost } from "../lib/radar/x-signals";
 import { tregCall, tregConfigFromEnv } from "../lib/radar/treg";
 
@@ -338,14 +339,12 @@ test("X signals: removal covers them, and after 14 days the person is gone but t
       post: post({ id, authorHandle, postedAt, url: `https://x.com/${authorHandle}/status/${id}` }), companyDomain: "northwind.ai", jobLinks: [],
       label: { kind: "hiring", companyName: "Northwind", roles: ["Head of Design"], classifier: "rules", confidence: 90 } as unknown as Parameters<typeof persistXPosts>[1][number]["label"],
     });
-    const ids = async () => (await recentXSignals(db, { limit: 10, now })).map((row) => (row as { id: string }).id).sort();
+    const stored = async () => (await db.prepare("SELECT id FROM x_posts ORDER BY id").all<{ id: string }>()).results.map((row) => row.id);
     await persistXPosts(db, [signal("1", "Ann"), signal("2", "Bo"), signal("3", "cy"), signal("4", "Dee", "2026-12-08T11:59:00.000Z")]);
-    assert.deepEqual(await ids(), ["1", "2", "3"], "older than 14 days is never returned");
-    await hidePerson(db, "bo");
-    assert.deepEqual(await ids(), ["1", "3"]);
+    assert.deepEqual(await recentXSignals(db, { limit: 10, now }), [], "a post that the site does not show names nobody");
     assert.equal((await deletePerson(db, "@ann")).signals, 1);
     await persistXPosts(db, [signal("1", "Ann"), signal("5", "ANN")]);
-    assert.deepEqual(await ids(), ["3"], "a deleted person does not come back");
+    assert.deepEqual(await stored(), ["2", "3", "4"], "a deleted person does not come back");
 
     await persistStatements(db, [statement({ id: "10007", personHandle: "Dee", personName: "Dee Fox", postedAt: "2026-12-08T11:59:00.000Z", place: "Austin", poster: "founder" }), statement({ id: "10008", personHandle: "cy" })]);
     await expirePosts(db, now);
@@ -360,6 +359,54 @@ test("X signals: removal covers them, and after 14 days the person is gone but t
     assert.ok(old[1][0].company_name === "Northwind" && /Head of Design/.test(String(old[1][0].roles_json)));
     assert.deepEqual((await readStatements(db, 14, now)).map((row) => row.id), ["10008"], "newer posts do not change");
   } finally { await mf.dispose(); }
+});
+
+test("agents get the posts of the site, and raises without a person", async () => {
+  const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "agents" } });
+  try {
+    const db = await mf.getD1Database("DB") as unknown as D1Database;
+    const names = async (companyDomain?: string) => (await recentXSignals(db, { limit: 10, now, companyDomain })).map((row) => "author_handle" in row ? row.author_handle : row.kind);
+    await persistXPosts(db, [{ post: post({ id: "7", authorHandle: "Gus", postedAt: "2026-12-20T10:00:00.000Z", url: "https://x.com/Gus/status/7" }), companyDomain: "northwind.ai", jobLinks: [],
+      label: { id: "7", kind: "raise", companyName: "Northwind", roles: [], classifier: "llm", confidence: 90 } }]);
+    await persistStatements(db, [statement({ id: "10010", personHandle: "bo", companyName: "Fabrikam", companyDomain: "fabrikam.com" })]);
+    await persistStatements(db, [statement({ id: "10011", personHandle: "cy", companyName: "Contoso" })], undefined, true);
+    assert.deepEqual((await names()).sort(), ["bo", "raise"], "a post that waits for a check is not shown");
+    assert.deepEqual(await names("fabrikam.com"), ["bo"]);
+    assert.doesNotMatch(JSON.stringify(await recentXSignals(db, { limit: 10, now })), /gus/i);
+    await pausePerson(db, "bo");
+    assert.deepEqual(await names(), ["raise"]);
+  } finally { await mf.dispose(); }
+});
+
+test("the raises never show a link to a post, and forget it later", async () => {
+  const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "links" } });
+  try {
+    const db = await mf.getD1Database("DB") as unknown as D1Database;
+    const raise = (companyName: string, evidenceUrl: string) => ({
+      companyName, companyDomain: `${companyName.toLowerCase()}.com`, roundType: "seed", roundInferred: false, amountUsd: 5_000_000, announcedOn: "2026-12-15",
+      sourceKind: evidenceUrl.includes("x.com") ? "x" : "news", sourceUrl: evidenceUrl, evidenceUrl, investors: [], industry: null, region: null, country: "US", confidence: 60,
+    }) as Parameters<typeof persistRaises>[1][number];
+    const list = async () => (await listRecentRaises(db, { days: 30, limit: 10, offset: 0, now })).map((row) => [row.company_name, ...row.evidence]).sort();
+    const all = [raise("Contoso", "https://x.com/Ann/status/71"), raise("Fabrikam", "https://news.example/fabrikam"), raise("Fabrikam", "https://twitter.com/ann/status/72"), raise("Tailspin", "https://x.com/ann_b/status/73")];
+    await persistRaises(db, all);
+    const shown = [["Fabrikam", "https://news.example/fabrikam"]];
+    const stored = async () => JSON.stringify((await db.prepare("SELECT * FROM raises").all()).results);
+    assert.deepEqual(await list(), shown, "a raise with no public source is not shown");
+    await deletePerson(db, "ann");
+    await persistRaises(db, all);
+    assert.doesNotMatch(await stored(), /ann\/status/i, "a later import does not bring the links back");
+    await expirePosts(db, now);
+    assert.match(await stored(), /ann_b\/status/, "a new post stays for POST_DAYS");
+    await expirePosts(db, new Date("2026-12-31T00:00:00.000Z"));
+    await expirePosts(db, new Date("2026-12-31T00:00:00.000Z"));
+    assert.doesNotMatch(await stored(), /\/status\//);
+    assert.match(await stored(), /Tailspin/, "the fact about the company stays");
+    assert.deepEqual(await list(), shown);
+  } finally { await mf.dispose(); }
+  assert.deepEqual(["https://x.com/Ann/status/1?s=20", "https://www.linkedin.com/posts/ann-lee_hiring-1", "https://www.linkedin.com/in/ann-lee/", "https://x.com/ramp", "https://jobs.mavenrx.com/a", "https://news.example/a"].map(accountIn),
+    ["ann", "in/ann-lee", "in/ann-lee", "ramp", null, null]);
+  assert.deepEqual(["https://mobile.twitter.com/a/status/1", "https://www.linkedin.com/feed/update/urn:li:activity:1", "https://x.com/i/status/1", "", "https://netflix.com/a", "https://news.example/x.com/a"].map(isPublicSource),
+    [false, false, false, false, true, true]);
 });
 
 const linkedInPayload = (over: { url?: string; authorUrl?: string; type?: string; content?: string; info?: string; job?: object; links?: string[] } = {}) => {

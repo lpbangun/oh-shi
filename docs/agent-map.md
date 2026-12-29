@@ -36,6 +36,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
 | Limits for one visitor or agent | `lib/request-limits.ts` |
 | Which requests the Worker takes at all (pages only read; no server actions, no file uploads) | `lib/request-methods.ts` |
+| What browsers may do with our answers (security headers) | `lib/safe-headers.ts` |
+| No link to a personal post as the source of a raise or a funding change | `lib/people/links.ts` |
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |

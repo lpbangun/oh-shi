@@ -41,7 +41,7 @@ test("a person asks in private and leaves the home page at once", async ({ page,
 
   expect((await request.get("/api/internal/removals")).status()).toBe(401);
   const waiting = await (await request.get("/api/internal/removals?view=count", { headers: auth })).json();
-  expect(Object.keys(waiting)).toEqual(["waiting"]);
+  expect(Object.keys(waiting)).toEqual(["waiting", "many_hidden"]);
 });
 
 // A failed run must not leave a card that pushes the cards of the other tests off the page.

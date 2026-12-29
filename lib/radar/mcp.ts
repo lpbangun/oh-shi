@@ -1,5 +1,6 @@
 import { describeRequirements } from "../job-requirements";
 import { listingDates, type ListingDates } from "../listing-dates";
+import { PAUSE_TEXT } from "../daily-stop";
 import { BUSY_TEXT } from "../request-limits";
 import { isDatabaseBusy } from "../watched-db";
 
@@ -28,8 +29,7 @@ const known = (value: string | null | undefined) =>
   value && !/^(?:not published|unknown|see posting)$/i.test(value) ? value : null;
 
 /**
- * One search result, without the first words of the posting, in about 150 tokens. The full record holds the posting
- * text (about 9 KB), so 20 of them would fill an agent's context.
+ * One search result, without the summary, in about 150 tokens. Full records would fill an agent's context.
  */
 export function compactJob(job: SearchedJob, now = Date.now()) {
   const posted = Date.parse(job.publishedAt || "");
@@ -89,7 +89,7 @@ export type McpHandlers = {
   getCompany(key: string): Promise<unknown>;
   listRaises(days: number, limit: number): Promise<unknown>;
   listChanges(params: URLSearchParams): Promise<unknown>;
-  getTrackers(input: { company?: string; view: "expected" | "ghost"; limit: number }): Promise<unknown>;
+  getTrackers(input: { company?: string; view: "expected" | "posting_age"; limit: number }): Promise<unknown>;
   listXSignals(input: { company?: string; limit: number }): Promise<unknown>;
   /** Optional: data freshness and pipeline health (added with step 2). */
   getCoverage?(): Promise<unknown>;
@@ -106,7 +106,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
-      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match; a job that is only older is still open and can be a good answer. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role. An answer holds up to 30 candidates, and some do not fit: compare each one with every wish of the person (posting_starts gives the first words of the posting), drop the misfits, show at most 10 and say why each one fits. If few fit, show few. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for the full text and the history of the posting before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
+      description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match; a job that is only older is still open and can be a good answer. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role. An answer holds up to 30 candidates, and some do not fit: compare each one with every wish of the person (summary gives the facts in our words), drop the misfits, show at most 10 and say why each one fits. If few fit, show few. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for all facts and the history of the posting, and open url for the text of the employer, before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
       inputSchema: { type: "object", properties: {
         q: str("A plain sentence, or job titles separated by 'or'. No personal details"), company: str("Company slug"), role_family: str("Role family"),
         location: str("City, state or province, for example 'New York'. More than one: 'New York or San Francisco'; 'New York or Remote' also gives remote jobs"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"),
@@ -143,7 +143,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     }] : []),
     {
       name: "get_company",
-      description: "One company with its open jobs, latest raise, past H-1B sponsorship (company_past_h1b: history from US government records, not a promise), Expected-hiring window, next roles and ghost-posting metrics. tracker.next_roles gives the 3 types of role (such as sales or operations, not exact titles) that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable type with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
+      description: "One company with its open jobs, latest raise, past H-1B sponsorship (company_past_h1b: history from US government records, not a promise), Expected-hiring window, next roles and posting_age (how long its postings are open). tracker.next_roles gives the 3 types of role (such as sales or operations, not exact titles) that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable type with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
       inputSchema: { type: "object", required: ["company"], properties: { company: str("Company slug, id or domain") } },
       run: (args) => handlers.getCompany(String(args.company || "")),
     },
@@ -166,17 +166,17 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     {
       name: "get_trackers",
-      description: "Hiring trackers. view=expected lists companies likely to start posting soon; view=ghost lists the most stale-looking job boards with receipts. Each company has next_roles: the 3 most probable roles for its next posts in 30 days, plus early_signal (weak evidence) for a role that is not listed. Pass company for one company.",
-      inputSchema: { type: "object", properties: { company: str("Company domain"), view: { type: "string", enum: ["expected", "ghost"] }, limit: int("Results, default 25") } },
+      description: "Hiring trackers. view=expected lists companies likely to start posting soon; view=posting_age lists the companies with the most long-open or repeated postings, with the numbers behind it. A long-open posting can have good reasons, so do not call a company dishonest. Each company has next_roles: the 3 most probable roles for its next posts in 30 days, plus early_signal (weak evidence) for a role that is not listed. Pass company for one company.",
+      inputSchema: { type: "object", properties: { company: str("Company domain"), view: { type: "string", enum: ["expected", "posting_age"] }, limit: int("Results, default 25") } },
       run: (args) => handlers.getTrackers({
         company: typeof args.company === "string" && args.company ? args.company : undefined,
-        view: args.view === "ghost" ? "ghost" : "expected",
+        view: args.view === "posting_age" || args.view === "ghost" ? "posting_age" : "expected",
         limit: clampInt(args.limit, 25, 100),
       }),
     },
     {
       name: "list_x_signals",
-      description: "Recent X posts classified as hiring or raise announcements by startups or founders. Signals, not verified openings.",
+      description: "What X says in the last 14 days. kind=hiring: a person at the company wrote that they hire; these are the X posts that the website shows too. kind=raise: a company announced a round; it names no person. Signals, not verified openings.",
       inputSchema: { type: "object", properties: { company: str("Company domain"), limit: int("Results, default 25") } },
       run: (args) => handlers.listXSignals({
         company: typeof args.company === "string" && args.company ? args.company : undefined,
@@ -206,6 +206,14 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   ];
 }
 
+/** Our own messages help the agent. Any other error can hold database details, so it goes to our log only. */
+function toolError(error: unknown) {
+  const { name, message } = error instanceof Error ? error : { name: "", message: "" };
+  if (/^(?:JobSearchError|ChangeFeedError)$/.test(name) || message === PAUSE_TEXT || message === BUSY_TEXT) return message;
+  console.error("An MCP tool failed.", error);
+  return "The tool failed. Try again in a minute.";
+}
+
 type RpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 
 const rpcError = (id: RpcRequest["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
@@ -220,7 +228,7 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ohshi", title: "OH SHI startup hiring intelligence", version: "1.0.0" },
-        instructions: "Read-only. OH SHI lists startup jobs and does not know the person: use what you know about them, or ask. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and ghost scores are estimates with their basis included. Jobs carry a market label (us, remote_us, canada, remote_canada, us_and_canada, remote, other). Check get_pipeline_health before relying on freshness.",
+        instructions: "Read-only. OH SHI lists startup jobs and does not know the person: use what you know about them, or ask. Verified jobs come from employers' own boards; X and LinkedIn items are signals. Expected windows and posting_age scores are estimates with their basis included. Jobs carry a market label (us, remote_us, canada, remote_canada, us_and_canada, remote, other). Check get_pipeline_health before relying on freshness.",
       } };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
@@ -238,7 +246,7 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
         const value = await tool.run((message.params?.arguments as Record<string, unknown>) || {});
         return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(value) }], isError: false } };
       } catch (error) {
-        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: isDatabaseBusy(error) ? BUSY_TEXT : error instanceof Error ? error.message : "Tool failed" }], isError: true } };
+        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: isDatabaseBusy(error) ? BUSY_TEXT : toolError(error) }], isError: true } };
       }
     }
     default:
@@ -248,6 +256,8 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
 
 /** HTTP wrapper: POST one message or a batch; GET is not offered (no server stream). */
 const MAX_BATCH = 20;
+/** A search with 200 excluded companies is about 5 KB. */
+const MAX_BODY = 200_000;
 
 /** `mayCall` is asked before each tool call, so that one request with many calls is not a way around the limit. */
 export async function handleMcpHttp(request: Request, tools: McpTool[], mayCall: () => Promise<boolean> = async () => true) {
@@ -256,7 +266,9 @@ export async function handleMcpHttp(request: Request, tools: McpTool[], mayCall:
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   let body: unknown;
   try {
-    body = await request.json();
+    const text = await request.text();
+    if (text.length > MAX_BODY) return Response.json(rpcError(null, -32600, "The request is too large"), { status: 413, headers });
+    body = JSON.parse(text);
   } catch {
     return Response.json(rpcError(null, -32700, "Parse error"), { status: 400, headers });
   }

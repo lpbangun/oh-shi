@@ -172,7 +172,11 @@ async function removalProblems() {
   });
   if (response.status === 404) return []; // the site does not have this route yet
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()).waiting > 0 ? ["A request from the page /removal waits for an answer. Read it in the live database, table removal_requests, and never copy it here."] : [];
+  const { waiting, many_hidden: manyHidden } = await response.json();
+  return [
+    ...(waiting > 0 ? ["A request from the page /removal waits for an answer. Read it in the live database, table removal_requests, and never copy it here."] : []),
+    ...(manyHidden ? ["The page /removal hid several people in one day. Read table removal_requests in the live database: each person is deleted after 7 days, and a false request can be refused before that."] : []),
+  ];
 }
 
 async function lastRuns(file) {
