@@ -77,6 +77,31 @@ export async function getLastRefreshRun(database: D1Database): Promise<LastRefre
   }
 }
 
+const TIMER_KEY = /^cron-(boards|discovery)-\d+$/;
+
+/** Keeps the time of the Worker's own timer apart: GitHub's refresh checks the same boards and would hide its stop. */
+export async function recordTimerRun(database: D1Database, runKey: string, now: string) {
+  const part = TIMER_KEY.exec(runKey)?.[1];
+  if (part) await writeMeta(database, `timer:${part}`, now);
+}
+
+export async function lastTimerRuns(database: D1Database) {
+  return { boards: await readMeta(database, "timer:boards"), discovery: await readMeta(database, "timer:discovery") };
+}
+
+export const KEEP_REFRESH_RUNS_DAYS = 30;
+/**
+ * A finished run keeps its whole answer (up to 16 KB), only so that the same call can be
+ * repeated. About 490 come in each day; each board check deletes at most 50 old ones.
+ * It looks only at the oldest rows, because the table has no index on the time.
+ */
+export async function forgetOldRefreshRuns(database: D1Database, now: string) {
+  const before = new Date(Date.parse(now) - KEEP_REFRESH_RUNS_DAYS * 86_400_000).toISOString();
+  const result = await database.prepare(`DELETE FROM refresh_runs WHERE requested_at < ?
+    AND rowid IN (SELECT rowid FROM refresh_runs ORDER BY rowid LIMIT 50)`).bind(before).run();
+  return Number(result.meta.changes || 0);
+}
+
 export type PublicBoard = {
   sourceId: string;
   companyId: string;

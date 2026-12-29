@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 test("pipeline watch reports a stale refresh, no new jobs and a stuck queue", async () => {
@@ -106,4 +107,51 @@ test("the alarm sees when the public address stops showing our site", async () =
   assert.match((await check("old", "new"))[0], /another version or another site/);
   assert.match((await check(null, "new"))[0], /an error or no answer/);
   assert.deepEqual(await check("new", null), [], "the other checks report a Worker that does not answer");
+});
+
+test("a run that skipped its work is not a success, for the watch and for the clock", async () => {
+  const { lastRealSuccess } = await import("../scripts/health/pipeline-watch.mjs");
+  const { didNothing, isMissed, markEmptyRuns, DAILY_JOBS, WORK_STEPS } = await import("../scripts/health/start-missed-jobs.mjs");
+  const run = (id: number, event: string, conclusion: string, hour: string) => ({
+    id, event, conclusion, status: "completed", display_title: "Radar 15 12 * * *", created_at: `2026-12-28T${hour}:00Z`, updated_at: `2026-12-28T${hour}:30Z`,
+  });
+  const steps = (conclusion: string) => ({ jobs: [{ steps: [{ name: "Pick job", conclusion: "success" }, { name: WORK_STEPS["radar.yml"], conclusion }] }] });
+  const get = async (path: string) => steps(path.includes("/101/") ? "skipped" : "success");
+  const empty = run(101, "schedule", "success", "15:00"), real = run(102, "schedule", "success", "13:00"), failed = run(103, "workflow_dispatch", "failure", "12:30");
+  assert.equal(await didNothing("radar.yml", empty, get), true);
+  assert.equal(await didNothing("radar.yml", real, get), false);
+  assert.equal(await didNothing("radar.yml", run(104, "workflow_dispatch", "success", "13:00"), async () => { throw new Error("not needed"); }), false);
+  assert.equal(await lastRealSuccess("radar.yml", [empty, failed, real], (file: string, item: object) => didNothing(file, item, get)), real);
+  // The first run fails after the second one skipped: the clock must start the job again.
+  const job = DAILY_JOBS.find((item: { inputs: { job?: string } }) => item.inputs.job === "all-free");
+  const now = Date.parse("2026-12-28T17:00:00Z");
+  assert.equal(isMissed(job, [empty, failed], now).missed, false, "without the steps it looks done");
+  assert.equal(isMissed(job, await markEmptyRuns(job, [empty, failed], now, get), now).missed, true);
+});
+
+test("each workflow that can skip its slot names the step that does the work", async () => {
+  const { WORK_STEPS } = await import("../scripts/health/start-missed-jobs.mjs");
+  const files = readdirSync(".github/workflows").filter((file) => readFileSync(`.github/workflows/${file}`, "utf8").includes("start-missed-jobs.mjs --guard"));
+  assert.deepEqual(files.sort(), Object.keys(WORK_STEPS).sort());
+  for (const file of files) {
+    const after = readFileSync(`.github/workflows/${file}`, "utf8").split(`- name: ${WORK_STEPS[file as keyof typeof WORK_STEPS]}\n`)[1];
+    assert.match(after?.split("\n")[0] ?? "", /outputs\.skip != 'true'/, file);
+  }
+});
+
+test("the alarm sees a dead provider, an old board, a full site and a stopped timer", async () => {
+  const { boardProblems, roomProblems, timerProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const now = Date.parse("2026-12-28T12:00:00Z");
+  const board = (provider: string, id: number, good: string | null, failures = 0) => ({ sourceId: `${provider}:${id}`, provider, enabled: true, scheduled: true, lastSuccessfulAt: good, consecutiveFailures: failures });
+  const five = (provider: string, good: string | null) => [1, 2, 3, 4, 5].map((id) => board(provider, id, good, 5));
+  const today = "2026-12-28T08:00:00Z", old = "2026-12-20T08:00:00Z";
+  assert.match(boardProblems(five("gem", null), now)[0], /No gem board/);
+  assert.deepEqual(boardProblems([...five("gem", null), board("gem", 6, today)], now), [], "the provider answers again");
+  assert.deepEqual(boardProblems(five("gem", null).slice(1), now), [], "too few boards to tell");
+  assert.match(boardProblems([board("ashby", 1, old, 6), board("ashby", 2, today)], now)[0], /7 days.*ashby:1\.$/);
+  assert.deepEqual(boardProblems([board("ashby", 1, "2026-12-24T08:00:00Z", 6)], now), []);
+  assert.deepEqual(roomProblems(23_432, 25_000), []);
+  assert.match(roomProblems(24_990, 25_000)[0], /25000 open jobs/);
+  assert.deepEqual(timerProblems({ boards: "2026-12-28T11:50:00Z", discovery: "2026-12-28T11:45:00Z" }, now), []);
+  assert.equal(timerProblems({ boards: null, discovery: "2026-12-28T09:45:00Z" }, now).length, 2);
 });

@@ -253,6 +253,15 @@ source quarantine through the normal successful-refresh path. Small ordinary
 deltas, including the exact 50% boundary, retain authoritative-board closure
 behavior.
 
+Nobody has to release a held board. When at least three complete reads over 72
+hours (`HOLD_ACCEPT_AFTER_MS`) were held, the next complete read is accepted:
+only the jobs that every held read missed close at once, and a job that came
+back in one of them waits for the normal two misses. A board whose provider
+answers only 404 or 410 for seven days (`GONE_ACCEPT_AFTER_MS`, at least four
+checks) no longer exists, so its jobs close too, except jobs that another source
+still shows. Errors such as 401, 429, 5xx or bad data never close a job; the
+alarm names such a board after seven days.
+
 Protected `GET /api/internal/canonical/snapshots?snapshotId=...` is a DB-only,
 read-only inspection surface. Legacy snapshots without exact membership or
 board identity and parser/incomplete-payload quarantines are explicitly

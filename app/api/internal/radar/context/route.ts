@@ -6,6 +6,7 @@ import {
 } from "@/lib/radar/context";
 import { companiesWithoutField } from "@/lib/company-fields";
 import { contextRaiseChecks } from "@/lib/radar/raise-checks";
+import { lastTimerRuns } from "@/lib/pipeline-status";
 import { freeCheckHistory, monthSpend } from "@/lib/radar/store";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (part === "free-check") return Response.json({ part, rows: await freeCheckHistory(db) }, { headers });
   if (part === "spend") return Response.json(await monthSpend(db), { headers });
+  if (part === "timer") return Response.json(await lastTimerRuns(db), { headers });
   if (part === "company-fields") return Response.json({ part, rows: await companiesWithoutField(db, Math.min(limit, 100)) }, { headers });
   const reader = readers[part];
   if (!reader) return Response.json({ error: "Unknown part." }, { status: 400, headers });
