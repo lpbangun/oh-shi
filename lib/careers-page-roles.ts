@@ -57,7 +57,7 @@ export const blocks = (html: string) => decodeEntities(html
   .replace(/<(script|style|svg|noscript)[\s\S]*?<\/\1>/gi, " ")
   .replace(/<\/?(?:h[1-6]|p|div|li|ul|section|article|br|tr|td|button)\b[^>]*>/gi, "\n")
   .replace(/<\/span>\s*<span\b[^>]*>/gi, "\n")
-  .replace(/<[^>]+>/g, " "))
+  .replace(/<[^<>]+>/g, " "))
   .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
 
 function applyTarget(href: string, pageUrl: string): string | null {

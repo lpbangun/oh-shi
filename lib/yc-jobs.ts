@@ -46,7 +46,7 @@ const text = (value: unknown) =>
   typeof value === "string" ? value.trim()
     : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 const plain = (value: unknown) => text(value)
-  .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  .replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
 const iso = (value: unknown) => {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const parsed = new Date(value);

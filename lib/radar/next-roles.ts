@@ -61,7 +61,8 @@ export const ROLE_EXAMPLES: Record<string, string> = {
 /** Pages that collect resumes and do not describe one job. */
 const NOT_A_JOB = /talent (community|pool|network|pipeline)|(general|open|speculative|spontaneous) application|future (opportunit|opening|role)|don'?t see (a|your|the)|looking for another|join our (team|talent)|expression of interest/i;
 
-export function nextRoleOf(title: string): string | null {
+export function nextRoleOf(wholeTitle: string): string | null {
+  const title = wholeTitle.slice(0, 500);
   if (NOT_A_JOB.test(title) || !isSingleRole(title)) return null;
   return ROLE_RULES.find(([, , pattern]) => pattern.test(title))?.[0] ?? null;
 }
@@ -78,7 +79,7 @@ export function datedJobs(jobs: NextRoleJob[]): DatedJob[] {
     if (!isTestedBoard(job) || !Number.isFinite(published) || !role) return [];
     const closed = job.closedAt ? Date.parse(job.closedAt) : null;
     // One job in five cities is one title.
-    const titleKey = job.title.toLowerCase().replace(/\s*[-–(,|].*$/, "").trim();
+    const titleKey = job.title.slice(0, 500).toLowerCase().replace(/\s*[-–(,|].*$/, "").trim();
     return [{ role, titleKey, published, closed }];
   });
 }
@@ -96,7 +97,7 @@ export function roleSector(storedSector: string, jobs: NextRoleJob[]): RoleSecto
   if (/^(Healthcare|Biotechnology & Life Sciences)$/.test(storedSector)) return "health_bio";
   if (/^(Artificial Intelligence|Developer Tools|Cybersecurity|Enterprise Software)$/.test(storedSector)) return "ai_dev";
   const text = [...jobs].sort((a, b) => a.id < b.id ? -1 : 1).slice(0, 3).map((job) => job.summary || "").join(" ")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]*>/g, " ").toLowerCase();
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^<>]*>/g, " ").toLowerCase();
   if (!text.trim()) return "unknown";
   const hits = SECTOR_WORDS.map(([sector, words]) => ({ sector, count: text.match(words)?.length || 0 }));
   const best = hits.reduce((top, item) => item.count > top.count ? item : top);

@@ -4,6 +4,7 @@
  * orchestrator takes the first confirmation, else a conflict, else not_found.
  */
 import { eftsFormDUrl, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../form-d";
+import { readablePage } from "../../page-text";
 import { rssItems } from "../news";
 import type { ConfirmStatus, RoundType } from "../raises";
 import type { PageDriver } from "./driver";
@@ -159,7 +160,7 @@ export async function checkNews(raise: FreeRaise, deps: SourceDeps): Promise<Sou
   try {
     const response = await deps.fetcher(googleNewsUrl(raise.companyName), { headers: { "User-Agent": "Mozilla/5.0 (compatible; OH-SHI free-check)" }, signal: AbortSignal.timeout(20_000) });
     if (!response.ok) { await response.text().catch(() => ""); return miss(method, httpOutcome(response.status), `Google News HTTP ${response.status}`); }
-    const xml = await response.text();
+    const xml = readablePage((await response.text()).slice(0, 3_000_000));
     if (!/<rss[\s>]/.test(xml)) return miss(method, "blocked", "Google News returned a non-RSS page");
     return judgeNews(raise, googleNewsHits(xml));
   } catch (error) {

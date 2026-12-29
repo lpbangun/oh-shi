@@ -9,7 +9,7 @@
  * candidate, paced per host by the caller-supplied fetcher.
  */
 import { registrableDomain } from "../domain-registry";
-import { boundedText, discardResponseBody, PublicWebSession } from "../public-web";
+import { boundedPage, discardResponseBody, PublicWebSession } from "../public-web";
 import { inUsCanada, type RaiseRecord } from "./raises";
 import { ashbyOrganization } from "../ats-slug-probe";
 
@@ -247,7 +247,7 @@ export async function resolveRaiseDomain(
     let response: Response | null = null;
     try {
       response = await session.fetch(`https://${candidate}/`, 3);
-      const html = response.ok ? await boundedText(response, 1_000_000) : "";
+      const html = response.ok ? await boundedPage(response, 1_000_000) : "";
       if (!response.ok) await discardResponseBody(response);
       const score = scoreHomepage({ status: response.status, contentType: response.headers.get("content-type"), html, companyName: raise.companyName });
       tried.push({ domain: candidate, reason: score.reason });

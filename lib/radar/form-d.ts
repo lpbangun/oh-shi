@@ -57,7 +57,7 @@ export function eftsFormDUrl(startDate: string, endDate: string, from = 0) {
 
 function tag(xml: string, name: string) {
   const match = xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i"));
-  return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
+  return match ? match[1].replace(/<[^<>]+>/g, "").trim() : "";
 }
 
 const TECH_INDUSTRIES = new Set([

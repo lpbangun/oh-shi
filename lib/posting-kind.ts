@@ -47,7 +47,7 @@ const ROLE_WORD = /\b(?:\w+(?:ist|ian)s?|engineers?|developers?|designers?|scien
 const FILLER = /\b(?:join|our|us|the|a|an|at|for|to|you|your|we|here|apply|directly|feel|free|submit|any|all|levels?|remote|hybrid|on-?site|role|roles|position|positions|opportunit(?:y|ies)|looking|right|perfect|fit|what|are|is|see|seeing|find|job|jobs|not|currently|listed|interested|interest|general|application|applications|community|pool|network|talent|future|openings?|contract|open|another|different|other|have|background|lets?|connect|evergreen|here|couldn|can|didn|don|t)\b/gi;
 
 export function postingKind(title: string | null | undefined): PostingKind {
-  const text = String(title || "").replace(/\s+/g, " ").trim();
+  const text = String(title || "").slice(0, 500).replace(/\s+/g, " ").trim();
   if (!text || !INVITE.test(text)) return "role";
   const rest = text.replace(new RegExp(INVITE.source, "gi"), " ").replace(FILLER, " ");
   return ROLE_WORD.test(rest) ? "role_pool" : "open_application";

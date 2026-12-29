@@ -15,6 +15,7 @@
  */
 import { chromium, type Browser } from "playwright-core";
 import { checkCompany, makeRobotsChecker } from "../discovery/headless-detect";
+import { browserEnv } from "../../lib/browser-env.mjs";
 import { atsEvidenceUrlsFromHtml } from "../../lib/ats-adapters";
 import { parseStructuredCareerPage } from "../../lib/structured-career-page";
 import { CANARIES } from "../../lib/sources/canaries";
@@ -42,8 +43,8 @@ export function createRenderAdapter(env: Record<string, string | undefined> = pr
   const robotsAllowed = makeRobotsChecker();
   const launch = async () => {
     browser ??= await chromium.launch(env.HEADLESS_EXECUTABLE
-      ? { executablePath: env.HEADLESS_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage", ...chromeArgs] }
-      : { channel: env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage", ...chromeArgs] });
+      ? { env: browserEnv(), executablePath: env.HEADLESS_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage", ...chromeArgs] }
+      : { env: browserEnv(), channel: env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage", ...chromeArgs] });
     return browser;
   };
 

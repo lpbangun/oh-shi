@@ -102,7 +102,8 @@ const PLACE = { test: (text: string) => CITY.test(text) || STATE.test(text) };
  * not a repost; "Engineer (Backend)" and "(Frontend)" stay apart). Drops a
  * bracketed or dashed tail only when it looks like a place.
  */
-export function repostKey(title: string) {
+export function repostKey(wholeTitle: string) {
+  const title = wholeTitle.slice(0, 500);
   return title
     .replace(/\(([^)]*)\)|\[([^\]]*)\]/g, (match, a, b) => (PLACE.test(a ?? b ?? "") && (a ?? b ?? "").split(/\s+/).length <= 4 ? " " : match))
     .replace(/\s[-–—|]\s(.*)$/, (match, tail) => (PLACE.test(tail) && tail.split(/\s+/).length <= 4 ? " " : match))

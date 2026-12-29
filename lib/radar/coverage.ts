@@ -14,7 +14,7 @@ export function isRoundup(title: string) {
 
 export function articleText(html: string) {
   const body = html.match(/<article[\s\S]*?<\/article>/i)?.[0] || html;
-  return body.replace(/<(script|style|nav|footer|header)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ")
+  return body.replace(/<(script|style|nav|footer|header)[\s\S]*?<\/\1>/gi, " ").replace(/<[^<>]+>/g, " ")
     .replace(/&amp;/g, "&").replace(/&#8217;|&rsquo;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 14_000);
 }
 

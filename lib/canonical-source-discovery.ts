@@ -5,7 +5,7 @@ import {
 } from "./ats-adapters";
 import { registrableDomain } from "./domain-registry";
 import {
-  boundedText,
+  boundedPage,
   discardResponseBody,
   linksFromHtml,
   PublicWebSession,
@@ -189,7 +189,7 @@ export async function probeCanonicalSource(
         });
         continue;
       }
-      const html = await boundedText(response);
+      const html = await boundedPage(response);
       const links = linksFromHtml(html, finalUrl);
       for (const detection of detectAtsCandidatesFromHtml(html, finalUrl)) {
         const key = `${detection.provider}:${detection.boardId.toLowerCase()}`;

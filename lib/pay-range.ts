@@ -30,8 +30,9 @@ function decodeEntities(value: string) {
 }
 
 /** Greenhouse bodies arrive as HTML that is itself entity-escaped. */
-export function postingPlainText(value: string) {
-  return decodeEntities(decodeEntities(decodeEntities(value)).replace(/<[^>]*>/g, " "))
+export function postingPlainText(source: string) {
+  const value = source.slice(0, 200_000);
+  return decodeEntities(decodeEntities(decodeEntities(value)).replace(/<[^<>]*>/g, " "))
     .replace(/\s+/g, " ")
     // Editors split numbers across tags: "$1 61 ,000", "$175 ,000".
     .replace(/(\d) ,(?=\d{3}\b)/g, "$1,")

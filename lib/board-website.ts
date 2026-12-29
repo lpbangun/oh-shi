@@ -55,8 +55,8 @@ export function websiteFromJobText(texts: string[], names: string[]) {
   const counts = new Map<string, number>();
   for (const text of texts) {
     // Greenhouse sends HTML with its signs written as entities.
-    const clean = text.replace(/&(?:amp;)?(?:nbsp|quot|lt|gt|#39|#x2f);/gi, " ").replace(/&amp;/gi, "&").replace(/%40/g, "@");
-    const found = new Set([...clean.matchAll(/(?:https?:\/\/|@|www\.|\b)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)]
+    const clean = text.slice(0, 50_000).replace(/&(?:amp;)?(?:nbsp|quot|lt|gt|#39|#x2f);/gi, " ").replace(/&amp;/gi, "&").replace(/%40/g, "@");
+    const found = new Set([...clean.matchAll(/(?:https?:\/\/|@|www\.|\b)((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24})\b/gi)]
       // A real ending only: "logo.png" and "reviews.htm" are files.
       .filter((match) => parse(match[1]).isIcann).map((match) => registrableDomain(match[1])));
     for (const domain of found) if (domain && !COMMON_SITE.test(domain) && !JOB_HOST.test(domain)) counts.set(domain, (counts.get(domain) || 0) + 1);

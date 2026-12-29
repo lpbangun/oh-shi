@@ -182,7 +182,7 @@ export function parseSearchResults(payload: unknown, now: Date): StageEvidence[]
     const raw = String(row.date ?? row.published ?? "").trim();
     const ago = raw.match(/^(\d+)\s+(hour|day|week)s?\s+ago$/i);
     const at = ago ? now.getTime() - Number(ago[1]) * { hour: 3_600_000, day: 86_400_000, week: 604_800_000 }[ago[2].toLowerCase() as "day"] : Date.parse(raw);
-    return [{ title, url, date: Number.isFinite(at) ? new Date(at).toISOString() : null, text: String(row.snippet || row.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() }];
+    return [{ title, url, date: Number.isFinite(at) ? new Date(at).toISOString() : null, text: String(row.snippet || row.description || "").replace(/<[^<>]+>/g, " ").replace(/\s+/g, " ").trim() }];
   });
 }
 
