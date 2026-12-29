@@ -185,6 +185,16 @@ function namesCompany(match: RegExpExecArray | null) {
   return /^at\b/i.test(match[0]) && !/^(?:an?|the|my|our|your|their|least|all|any)\b/i.test(match[1]) && match[1].trim().split(/\s+/).length <= 3;
 }
 
+/** "New York, or" ends with words that join nothing. */
+function withoutLooseEnd(text: string) {
+  let end = text;
+  for (;;) {
+    const next = end.replace(/[\s,;.!?]+$/, "").replace(/[\s,;.!?](?:or|and)$/i, "");
+    if (next === end) return end.trim();
+    end = next;
+  }
+}
+
 /** Takes the company and location phrases out; "at a fintech startup" stays as words to match. */
 function splitDescriptions(text: string) {
   const company = namesCompany(COMPANY.exec(text)) ? consumeCapturedPhrase(text, COMPANY) : { value: null, text };
@@ -192,7 +202,7 @@ function splitDescriptions(text: string) {
   const location = consumeCapturedPhrase(described ? `${company.text} ${company.value}` : company.text, LOCATION);
   return {
     company: described ? null : company.value,
-    location: location.value?.replace(/^the\s+(?=bay area)/i, "").replace(/(?:[\s,;.!?]+(?:or|and)?)+$/i, "").trim() || null,
+    location: location.value && withoutLooseEnd(location.value.replace(/^the\s+(?=bay area)/i, "")) || null,
     q: location.text,
   };
 }
@@ -224,7 +234,7 @@ const IN_A_ROLE = /\b(?:in|as|for|into|to be in|want|need)\s+an?\s+((?:(?!at\b|i
 const MOVE_TO = /^(.*?)\b(?:(?:want|wants|wanting|looking|hoping|trying|like|ready)\s+to\s+)?(?:mov(?:e|ing)|switch(?:ing)?|break(?:ing)?|transition(?:ing)?|get(?:ting)?|go(?:ing)?)\s+(?:over\s+)?(?:from\s+.+?\s+)?(?:into|to)\s+(?!the\s+(?:us|usa)\b)(.+)$/i;
 
 /** "I used to be a teacher and want ...": the past job is not the one that is asked, but only if a wish follows. */
-const PAST_WORK = /\b(?:i\s+used to (?:be|work)|i\s+(?:have\s+)?(?:previously\s+|formerly\s+)?(?:was|worked)|(?:i\s+am\s+|i'm\s+)?(?:an?\s+)?former)\s+(?:(?:as\s+)?an?\s+|in\s+|at\s+)?(?:(?!(?:and|but|who|want|look)\b)[\w-]+\s*){1,4}(?:\b(?:and|but|who)\b|,)(?=.*\b(?:want|wants|looking|look|move|moving|switch|switching|like|love|interested|find|into|need)\b)/i;
+const PAST_WORK = /\b(?:i\s+used to (?:be|work)|i\s+(?:have\s+)?(?:previously\s+|formerly\s+)?(?:was|worked)|(?:i\s+am\s+|i'm\s+)?(?:an?\s+)?former)\s+(?:(?:as\s+)?an?\s+|in\s+|at\s+)?(?:(?!(?:and|but|who|want|look)\b)[\w-]+(?![\w-])\s*){1,4}(?:\b(?:and|but|who)\b|,)(?=.*\b(?:want|wants|looking|look|move|moving|switch|switching|like|love|interested|find|into|need)\b)/i;
 
 function takeCountry(text: string) {
   const match = COUNTRY_ANY_CASE.exec(text);
@@ -352,7 +362,7 @@ export function parseNaturalLanguageJobSearch(
 ): NaturalLanguageJobQuery {
   const original = input.trim().replace(/\s+/g, " ");
   let remaining = original.replace(/\b(i)['’]m\b/gi, "$1 am").replace(/\b(i)['’]d\b/gi, "$1 would").replace(/\b(i)['’]ve\b/gi, "$1 have")
-    .replace(/[,.;]?\s*what (?:can|could|should|would) i do\b.*$/i, "");
+    .replace(/([,;.!?])(?:\s?[,;.!?]){3,}/g, "$1").replace(/[,.;]?\s*what (?:can|could|should|would) i do\b.*$/i, "");
   const warnings: string[] = [];
   const filters: NaturalLanguageJobFilters = {
     q: null,

@@ -104,10 +104,16 @@ export class JobSearchError extends Error {
   }
 }
 
+/** A long sentence has about 200 characters. */
+export const MAX_TEXT = 500;
+const MAX_COMPANY_NAME = 100;
+
 function one(params: URLSearchParams, name: string) {
   const values = params.getAll(name);
   if (values.length > 1) throw new JobSearchError(`Parameter "${name}" may appear only once.`);
-  return values[0]?.trim() || null;
+  const text = values[0]?.replace(/[\s\u0000-\u001f]+/g, " ").trim() || null;
+  if (text && text.length > MAX_TEXT) throw new JobSearchError(`Parameter "${name}" takes at most ${MAX_TEXT} characters.`);
+  return text;
 }
 
 function boundedInteger(
@@ -257,8 +263,12 @@ export function parseJobSearch(
   if (postingKindRaw && !(POSTING_KIND_FILTERS as readonly string[]).includes(postingKindRaw)) {
     throw new JobSearchError(`posting_kind must be one of: ${POSTING_KIND_FILTERS.join(", ")}.`);
   }
-  const excludeCompanies = [...new Set((one(params, "exclude_companies") || "")
-    .split(/[,;\n]/).map((name) => name.trim()).filter(Boolean))];
+  const excluded = params.getAll("exclude_companies").join(",");
+  if (excluded.length > MAX_EXCLUDED_COMPANIES * MAX_COMPANY_NAME) throw new JobSearchError("exclude_companies is too long.");
+  const excludeCompanies = [...new Set(excluded.split(/[,;\n]/).map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  if (excludeCompanies.some((name) => name.length > MAX_COMPANY_NAME)) {
+    throw new JobSearchError(`A name in exclude_companies takes at most ${MAX_COMPANY_NAME} characters.`);
+  }
   if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
     throw new JobSearchError(`exclude_companies takes at most ${MAX_EXCLUDED_COMPANIES} companies.`);
   }
@@ -381,12 +391,16 @@ export function resolveExcludedCompanies(
 ) {
   const ids = new Set<string>();
   const unknown: string[] = [];
+  const byKey = new Map<string, string[]>();
+  for (const company of names.length ? companies : []) {
+    for (const key of new Set([company.id, company.name, company.slug, company.domain].map(companyKey))) {
+      if (key) byKey.set(key, [...(byKey.get(key) || []), company.id]);
+    }
+  }
   for (const name of names) {
-    const key = companyKey(name);
-    const found = key ? companies.filter((company) =>
-      [company.id, company.name, company.slug, company.domain].some((value) => companyKey(value) === key)) : [];
+    const found = byKey.get(companyKey(name)) || [];
     if (!found.length) unknown.push(name);
-    for (const company of found) ids.add(company.id);
+    for (const id of found) ids.add(id);
   }
   return { ids: [...ids], unknown };
 }
