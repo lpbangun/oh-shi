@@ -3,11 +3,12 @@
  * Pipeline watch: finds a silent failure before a person does.
  * It reads the live coverage API and the GitHub runs of each scheduled job,
  * and fails (red run) when a job has not run, has not succeeded, or has
- * added nothing for too long. Free: two public reads and a few GitHub API calls.
+ * added nothing for too long. Free: a few public reads and a few GitHub API calls.
  *
  * Env: OH_SHI_BASE_URL (default the workers.dev site), GITHUB_TOKEN, GITHUB_REPOSITORY.
  */
 import { appendFileSync } from "node:fs";
+import { SITE_URL } from "../../lib/connect-agent.ts";
 import { quietDays } from "../../lib/people/season.ts";
 import { ownJob } from "../own-job.mjs";
 
@@ -84,6 +85,32 @@ async function syncIssue(problems, text) {
     await github(`/issues/${open.number}`, { method: "PATCH", body: JSON.stringify({ state: "closed", state_reason: "completed" }) });
   }
   console.log(`Alarm issue: ${action}${open ? ` (#${open.number})` : ""}.`);
+}
+
+const ADDRESS_WAIT_MS = 20_000;
+/**
+ * The public address must show the same Worker as workers.dev, which the jobs use.
+ * Another host had this address until 28 Dec 2026, and a lost domain or DNS record
+ * shows here too. Three tries, because a deploy reaches both addresses seconds apart.
+ * No token in these requests: the address can be in other hands at that moment.
+ */
+export async function addressProblems(site = SITE_URL, compareWith = base, get = fetch, waitMs = ADDRESS_WAIT_MS) {
+  const version = async (origin) => {
+    try {
+      const response = await get(`${origin}/api/v1/coverage`, { signal: AbortSignal.timeout(20_000) });
+      return response.ok ? (await response.json()).deployed_sha || null : null;
+    } catch { return null; }
+  };
+  let shown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const [there, here] = await Promise.all([version(site), version(compareWith)]);
+    if (!here) shown = "unknown"; // The other checks report that the Worker itself does not answer.
+    else if (there === here) return [];
+    else shown = there ? "another site" : "no answer";
+  }
+  if (shown === "unknown") return [];
+  return [`${site} does not show our site (${shown === "no answer" ? "it gives an error or no answer" : "it shows another version or another site"}), but the Worker works on its workers.dev address. See "The public address" in docs/agent-map.md.`];
 }
 
 /** Limits on the live numbers. */
@@ -194,6 +221,7 @@ async function main() {
     problems.push(...coverageProblems(coverage));
     lines.push(`Open jobs ${coverage.verifiedOpenJobs}; jobs added in 24 h ${coverage.jobsAddedLast24Hours}; companies added in 1 day ${coverage.companiesAddedLast1Day}; queue waiting ${coverage.discoveryFunnel?.queue?.readyToProcess ?? "?"}; registry pending ${coverage.discoveryFunnel?.registry?.pending ?? "?"}.`, "");
   }
+  problems.push(...await addressProblems());
   try {
     const newest = await newestRaise();
     lines.push(`Newest raise: ${newest || "none"}.`, "");

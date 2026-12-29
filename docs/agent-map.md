@@ -105,6 +105,16 @@ When something looks wrong:
 - The alarm says that a removal request waits: read the table `removal_requests` in the live database, or `GET /api/internal/removals` with the ingest token. End it with `POST {id, answer}`. Never put its text in a log, an issue or a pull request.
 - Repository variables cannot always be read from a container. If you cannot read a switch, say so.
 
+### The public address
+
+The alarm says that `https://ohshi.work` does not show our site. The Worker, the data and the jobs still work on workers.dev. Compare `deployed_sha` in `/api/v1/coverage` on both addresses, then look in this order:
+
+1. The domain is registered (Dynadot, renewed by hand, ends 28 July 2027) and its name servers are the two of our Cloudflare zone.
+2. The Cloudflare zone is active, and `ohshi.work` is a custom domain of the Worker `ohshi`. If not, add it again: Worker, Domains, Add custom domain.
+3. `deployed_sha` starts with `72b1feb`: the old host (OpenAI Sites, until 28 December 2026) has the address again. Cloudflare gives such a host priority over our own zone. Do not change our records. Ask the support of the old host to delete the custom hostname `ohshi.work`, and tell Cloudflare that we own the zone. Until it is fixed, set `SITE_URL` in `lib/connect-agent.ts` to the workers.dev address, so that new links work.
+
+These steps need the owner's sign-in.
+
 ## Traps
 
 - Test data never holds real people. Invent the names, accounts and posts (`evals/fixtures/llm-bench.json`, `evals/removals.test.ts`).
