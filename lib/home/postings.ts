@@ -3,7 +3,7 @@ import { homeCopy } from "./home-copy";
 import { findFullJobs } from "@/lib/agent-answer";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
-import { parseJobSearch } from "@/lib/job-search";
+import { MAX_QUESTION, parseJobSearch } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { stageWithYear } from "@/lib/stage-label";
 import { placeOptions } from "@/lib/places";
@@ -16,7 +16,7 @@ export type PostingsRequest = { params: URLSearchParams; days?: number };
 /** Lean list rows from the shared searchJobs contract (no descriptions). */
 export async function queryPostings(params: URLSearchParams, defaults: { days: number | null; limit: number }): Promise<PostingsPage> {
   const search = new URLSearchParams();
-  const q = params.get("q")?.trim();
+  const q = params.get("q")?.trim().slice(0, MAX_QUESTION);
   if (q) search.set("q", q);
   const family = params.get("role_family")?.trim();
   if (family) search.set("role_family", family);

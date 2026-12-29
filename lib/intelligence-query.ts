@@ -163,6 +163,7 @@ export function parseIsoFilter(params: URLSearchParams, name: string) {
 
 export function stringFilter(params: URLSearchParams, name: string) {
   const raw = oneValue(params, name);
+  if (raw && raw.length > 500) throw new IntelligenceQueryError(`${name} takes at most 500 characters.`);
   return raw?.trim() || null;
 }
 

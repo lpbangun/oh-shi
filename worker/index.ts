@@ -5,7 +5,7 @@ import { withEnv, WorkerEntrypoint } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
 import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
-import { BUSY_TEXT, mayVisit, type LimitBindings } from "../lib/request-limits";
+import { BUSY_TEXT, mayVisit, withShortBody, type LimitBindings } from "../lib/request-limits";
 import { refuseMethod } from "../lib/request-methods";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
@@ -56,7 +56,9 @@ const worker = {
     if (!isOwn(request, env) && !await mayVisit(env, clean, request.headers.get("cf-connecting-ip"))) {
       return new Response(BUSY_TEXT, { status: 429, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "Retry-After": "10" } });
     }
-    const asked = clean.href === url.href ? request : new Request(clean, request);
+    let asked: Request | null = clean.href === url.href ? request : new Request(clean, request);
+    if (!isOwn(request, env)) asked = await withShortBody(asked);
+    if (!asked) return new Response("This request is too long.", { status: 413, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
     return ctx.exports?.Site ? ctx.exports.Site.fetch(asked) : answer(asked, env, ctx);
   },
 

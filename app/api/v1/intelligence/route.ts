@@ -378,9 +378,13 @@ export async function GET(request: Request) {
         investor,
         provider,
       });
+      // Sorted into companies once. A search through all jobs for each company takes seconds.
+      const jobsOf = Map.groupBy(jobs, (job) => job.companyId);
+      const companyOf = new Map(jobs.map((job) => [job.id, job.companyId]));
+      const changesOf = Map.groupBy(changes, (change) => companyOf.get(change.entityId) || "");
       rows = companies
         .map((company) => {
-          const receipts = companyReceipts(company, jobs, changes, calculationTime);
+          const receipts = companyReceipts(company, jobsOf.get(company.id) || [], changesOf.get(company.id) || [], calculationTime);
           return {
             ...company,
             hiringScore: receipts.signal.value,

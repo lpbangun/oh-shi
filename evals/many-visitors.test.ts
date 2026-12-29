@@ -4,7 +4,8 @@ import { Miniflare } from "miniflare";
 import { cleanAddress, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { handleMcpHttp, type McpTool } from "../lib/radar/mcp";
 import { bookRows, countRows, forgetRows, isUsedUp, pauseResponse, rowLimit, ROWS_A_DAY } from "../lib/daily-stop";
-import { BUSY_TEXT, isCounted, isSearch, mayCall, mayVisit, visitorKey } from "../lib/request-limits";
+import { BUSY_TEXT, isCounted, isSearch, mayCall, mayVisit, visitorKey, withShortBody } from "../lib/request-limits";
+import { JobSearchError, parseJobSearch } from "../lib/job-search";
 import { realDatabase, watchDatabase } from "../lib/watched-db";
 
 const STORE = "Cloudflare-CDN-Cache-Control";
@@ -75,6 +76,9 @@ test("limits count an address, let the Worker's own calls pass, and fail open", 
     assert.equal(await mayVisit({ ...all, [name]: limiter(name, false) }, at("/api/v1/jobs?q=a"), "1.2.3.4"), false, name);
   }
   seen.length = 0;
+  assert.equal(await mayVisit({ ...all, LOGO_LIMIT: limiter("logo", false) }, at("/logo/ramp.com"), "1.2.3.4"), false);
+  assert.equal(await mayVisit(all, at("/api/mcp"), "1.2.3.4"), true);
+  assert.deepEqual(seen.splice(0), ["logo 1.2.3.4", "visitor mcp 1.2.3.4"]);
   assert.equal(await mayCall(all, "1.2.3.4"), true);
   assert.deepEqual(seen, ["agent 1.2.3.4", "all all"]);
   assert.equal(await mayCall({ AGENT_LIMIT: limiter("agent"), ALL_LIMIT: limiter("all", false) }, "1.2.3.4"), false);
@@ -94,11 +98,34 @@ test("one address has a share of the day, not all of it", async () => {
   assert.equal(await mayVisit({}, new URL("https://site.example/"), "9.9.9.9"), true, "the main pages stay open");
 });
 
+test("a long text is refused before it is read to the end, and a short one arrives unchanged", async () => {
+  const send = (body: BodyInit, headers = {}) => new Request("https://site.example/api/mcp", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  assert.equal(await (await withShortBody(send("a=b&c=é", { "x-a": "1" })))!.text(), "a=b&c=é");
+  assert.equal(await withShortBody(send("x", { "content-length": "9000000" })), null);
+  let read = 0;
+  const endless = new ReadableStream({ pull(controller) { read += 1; controller.enqueue(new Uint8Array(50_000)); } });
+  assert.equal(await withShortBody(send(endless)), null);
+  assert.ok(read < 10, `${read} parts read`);
+  const page = new Request("https://site.example/");
+  assert.equal(await withShortBody(page), page);
+});
+
+test("a refused question is stored for a short time, and deep pages are refused before the search", () => {
+  assert.equal(rules("/api/v1/jobs?limit=zz", { status: 400 }).headers.get(STORE), "max-age=300");
+  assert.equal(rules("/api/v1/jobs?limit=zz&exclude_companies=a", { status: 400 }).headers.get(STORE), null);
+  assert.equal(rules("/api/v1/jobs?limit=zz", { status: 400 }, true).headers.get(STORE), null);
+  const ask = (query: string) => () => parseJobSearch(new URLSearchParams(query), { allowOffset: true, allowPage: true });
+  for (const query of ["cursor=v2.jobs.999999", "offset=999999", "page=99999", `q=${"a".repeat(501)}`]) assert.throws(ask(query), JobSearchError, query.slice(0, 30));
+  assert.equal(ask("cursor=v2.jobs.20000")().offset, 20_000);
+});
+
 test("words that change nothing leave the address before the store sees it", () => {
   const clean = (path: string) => cleanAddress(new URL(path, "https://site.example")).href.slice("https://site.example".length);
   for (const [path, wanted] of [
     ["/exports/jobs.jsonl?x=1", "/exports/jobs.jsonl"], ["/?x=1", "/"], ["/?q=nurse", "/?q=nurse"], ["/company/a?x=1&y=2", "/company/a"], ["/api/v1/pipeline/selftest?x=1", "/api/v1/pipeline/selftest"],
     ["/job/1.rsc?_rsc=ab&x=1", "/job/1.rsc?_rsc=ab"], ["/postings?q=a+b&utm_source=news&ref=x", "/postings?q=a+b"], ["/postings?q=a%20b", "/postings?q=a%20b"],
+    ["/postings?_rsc=ab&x=1&q=a", "/postings?q=a"], ["/postings.rsc?q=a&x=1&_rsc=ab", "/postings.rsc?q=a&_rsc=ab"], ["/raises?x=1&days=90", "/raises?days=90"],
+    ["/api/v1/companies?x=1", "/api/v1/companies"], ["/sitemap.xml?x=1", "/sitemap.xml"], ["/exports/daily-changes.json?x=1", "/exports/daily-changes.json"],
     ["/site-shots/a?small=1", "/site-shots/a?small=1"], ["/api/v1/jobs?limit=1&x=1", "/api/v1/jobs?limit=1&x=1"], ["/removal?result=hidden", "/removal?result=hidden"],
   ]) assert.equal(clean(path), wanted, path);
 });

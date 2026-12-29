@@ -104,6 +104,10 @@ export class JobSearchError extends Error {
   }
 }
 
+/** Longer questions and deeper pages are not real use, and each different one costs a new search. */
+export const MAX_QUESTION = 500;
+const MAX_OFFSET = 100_000;
+
 function one(params: URLSearchParams, name: string) {
   const values = params.getAll(name);
   if (values.length > 1) throw new JobSearchError(`Parameter "${name}" may appear only once.`);
@@ -169,6 +173,7 @@ export function parseJobSearch(
   const askedQuery = one(params, "q");
   const rawQuery = askedQuery?.replace(VISA_PHRASE, " ").trim() || null;
   const visaInQuery = Boolean(askedQuery && VISA_PHRASE.test(askedQuery));
+  if (rawQuery && rawQuery.length > MAX_QUESTION) throw new JobSearchError(`q takes at most ${MAX_QUESTION} characters.`);
   const natural = rawQuery ? parseNaturalLanguageJobSearch(rawQuery) : null;
   const status = statusRaw !== null
     ? statusRaw
@@ -183,7 +188,7 @@ export function parseJobSearch(
     throw new JobSearchError(`sort must be one of: ${JOB_SORTS.join(", ")}.`);
   }
   const limit = boundedInteger(params, "limit", options.defaultLimit || 50, 1, 100);
-  const page = options.allowPage ? boundedInteger(params, "page", 1, 1, 100_000) : 1;
+  const page = options.allowPage ? boundedInteger(params, "page", 1, 1, Math.floor(MAX_OFFSET / limit)) : 1;
   const cursor = one(params, "cursor");
   if (cursor && (params.has("offset") || params.has("page"))) {
     throw new JobSearchError("Use cursor, offset, or page; do not combine pagination modes.");
@@ -193,11 +198,11 @@ export function parseJobSearch(
     const match = /^v2\.jobs\.(\d+)$/.exec(cursor);
     if (!match) throw new JobSearchError("Invalid cursor for jobs.");
     cursorOffset = Number(match[1]);
-    if (!Number.isSafeInteger(cursorOffset) || cursorOffset < 0) {
+    if (!Number.isSafeInteger(cursorOffset) || cursorOffset > MAX_OFFSET) {
       throw new JobSearchError("Invalid cursor for jobs.");
     }
   }
-  const explicitOffset = options.allowOffset ? boundedInteger(params, "offset", 0, 0, 10_000_000) : 0;
+  const explicitOffset = options.allowOffset ? boundedInteger(params, "offset", 0, 0, MAX_OFFSET) : 0;
   const since = (name: string) => {
     const value = one(params, name);
     if (value === null) return null;

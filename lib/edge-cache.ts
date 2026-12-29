@@ -23,8 +23,20 @@ const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|privac
  */
 const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline(?!\/selftest$))(?:\/|$)/;
 
-/** These addresses take no words. vinext adds `_rsc` itself and checks it. */
+/** These addresses take no words. */
 const TAKES_NO_WORDS = /^\/(?:(?:connect|how-it-works|about|privacy|terms|skill\.md|llms\.txt|robots\.txt|sitemap\.xml|agent-policy\.json)?|(?:exports|home-lists|logo|company|job)\/.*|api\/v1\/(?:coverage|pipeline\/selftest))$/;
+/** These read some words and pass over all others. The other addresses refuse a word that they do not know. */
+const TAKES_ONLY: Array<[RegExp, Set<string>]> = [
+  [/^\/postings$/, "q family role_family location company sector country posted new stage min_pay status remote pay kind sort"],
+  [/^\/companies$/, "q sector stage hiring sort dir page"],
+  [/^\/raises$/, "q days stage jobs offset"],
+  [/^\/api\/v1\/dashboard\/postings$/, "q role_family location company sector country posted stage min_pay status remote pay kind sort days limit page"],
+  [/^\/api\/v1\/raises$/, "days limit offset"],
+  [/^\/api\/v1\/trackers$/, "company view limit offset"],
+  [/^\/api\/v1\/boards$/, "company"],
+  [/^\/api\/v1\/(?:companies|jobs)(?:\/.+)$|^\/api\/v1\/companies$/, ""],
+  [/^\/site-shots\//, "small"],
+].map(([path, names]) => [path as RegExp, new Set((names as string).split(" "))]);
 /** What a link from a newsletter or another site adds to an address. It asks for nothing. */
 export const LINK_MARK = /^(?:utm_.*|ref|gclid|fbclid)$/;
 
@@ -32,9 +44,12 @@ export const LINK_MARK = /^(?:utm_.*|ref|gclid|fbclid)$/;
 export function cleanAddress(url: URL): URL {
   if (oldSearchTarget(url)) return url;
   const clean = new URL(url);
-  const noWords = TAKES_NO_WORDS.test(url.pathname);
+  // The data of a page (.rsc) takes the words of its page. vinext adds `_rsc` to it, and checks it.
+  const isPageData = url.pathname.endsWith(".rsc");
+  const path = isPageData ? url.pathname.replace(/\.rsc$/, "") || "/" : url.pathname;
+  const taken = TAKES_NO_WORDS.test(path) ? new Set<string>() : TAKES_ONLY.find(([wanted]) => wanted.test(path))?.[1];
   for (const name of new Set(url.searchParams.keys())) {
-    if (LINK_MARK.test(name) || (noWords && name !== "_rsc")) clean.searchParams.delete(name);
+    if (name === "_rsc" ? !isPageData : LINK_MARK.test(name) || (taken && !taken.has(name))) clean.searchParams.delete(name);
   }
   return clean;
 }
@@ -54,7 +69,11 @@ export function withStoreRules(method: string, { pathname: path, searchParams }:
   let status = response.status;
   const said = headers.get("Cache-Control") || "";
   const seconds = Number((/s-maxage=(\d+)/.exec(said) || /^public\b.*max-age=(\d+)/.exec(said))?.[1] || 0);
-  if (databaseFailed || path.startsWith("/api/internal/") || !headers.has("Cache-Control")) {
+  if (method === "GET" && status === 400 && !databaseFailed && path.startsWith("/api/v1/") && !searchParams.has("exclude_companies")) {
+    // A wrong question stays wrong. Some are found only after a search, so the refusal is stored too.
+    headers.set("Cache-Control", "no-store");
+    headers.set(FOR_THE_STORE, "max-age=300");
+  } else if (databaseFailed || path.startsWith("/api/internal/") || !headers.has("Cache-Control")) {
     headers.set("Cache-Control", "no-store");
     // With an error status, the store keeps its last good copy and sends that one.
     // The browser reads .rsc parts by script and shows them only with status 200.
