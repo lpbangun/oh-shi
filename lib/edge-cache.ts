@@ -77,7 +77,7 @@ export function withStoreRules(method: string, { pathname: path, searchParams }:
     headers.set("Cache-Control", "no-store");
     // With an error status, the store keeps its last good copy and sends that one.
     // The browser reads .rsc parts by script and shows them only with status 200.
-    if (databaseFailed && status === 200 && !path.endsWith(".rsc")) {
+    if (databaseFailed && (status === 200 || status === 500) && !path.endsWith(".rsc")) {
       status = 503;
       headers.set("Retry-After", "10");
     }

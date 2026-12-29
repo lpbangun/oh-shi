@@ -38,6 +38,8 @@ test("a page with a missing part is not stored, and the last good copy can be sh
   assert.equal(page.headers.get("Cache-Control"), "no-store");
   assert.equal(page.headers.get(STORE), null);
   assert.equal(rules("/raises.rsc", cached("no-store"), true).status, 200);
+  const busy = rules("/find?q=a", { status: 500 }, true);
+  assert.deepEqual([busy.status, busy.headers.get("Retry-After")], [503, "10"], "a busy database is not a broken page");
 });
 
 test("the watched database works as the real one and reports failures", async (t) => {
