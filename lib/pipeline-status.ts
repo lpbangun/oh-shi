@@ -21,13 +21,13 @@ async function ensureAppMeta(database: D1Database) {
   ).run();
 }
 
-async function readMeta(database: D1Database, key: string) {
+export async function readMeta(database: D1Database, key: string) {
   await ensureAppMeta(database);
   return (await database.prepare("SELECT value FROM app_meta WHERE key=?")
     .bind(key).first<{ value: string }>())?.value ?? null;
 }
 
-async function writeMeta(database: D1Database, key: string, value: string) {
+export async function writeMeta(database: D1Database, key: string, value: string) {
   await ensureAppMeta(database);
   await database.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key, value).run();
@@ -79,14 +79,19 @@ export async function getLastRefreshRun(database: D1Database): Promise<LastRefre
 
 const TIMER_KEY = /^cron-(boards|discovery)-\d+$/;
 
-/** Keeps the time of the Worker's own timer apart: GitHub's refresh checks the same boards and would hide its stop. */
+export type RefreshStarter = "boards" | "discovery" | "github";
+export const readTimer = (database: D1Database, starter: RefreshStarter) => readMeta(database, `timer:${starter}`);
+
+/**
+ * Keeps the time of each starter apart: the Worker's own timer and GitHub check the same
+ * boards, so one would hide that the other stopped.
+ */
 export async function recordTimerRun(database: D1Database, runKey: string, now: string) {
-  const part = TIMER_KEY.exec(runKey)?.[1];
-  if (part) await writeMeta(database, `timer:${part}`, now);
+  await writeMeta(database, `timer:${TIMER_KEY.exec(runKey)?.[1] ?? "github"}`, now);
 }
 
 export async function lastTimerRuns(database: D1Database) {
-  return { boards: await readMeta(database, "timer:boards"), discovery: await readMeta(database, "timer:discovery") };
+  return { boards: await readTimer(database, "boards"), discovery: await readTimer(database, "discovery") };
 }
 
 export const KEEP_REFRESH_RUNS_DAYS = 30;

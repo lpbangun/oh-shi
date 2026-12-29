@@ -224,3 +224,34 @@ test("the timer keeps its own time, and only old refresh runs go away", async (t
   assert.equal(await forgetOldRefreshRuns(database, NOW), 0);
   assert.equal(Number((await database.prepare("SELECT COUNT(*) AS n FROM refresh_runs").first<{ n: number }>())?.n), 2);
 });
+
+test("the Worker sends one email a day while GitHub is silent, and none before", async (t) => {
+  const miniflare = new Miniflare({
+    modules: true, script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22", d1Databases: { DB: "silence-mail" },
+  });
+  t.after(() => miniflare.dispose());
+  const DB = await miniflare.getD1Database("DB") as unknown as D1Database;
+  const { recordTimerRun } = await import("../lib/pipeline-status");
+  const { mailWhenGitHubIsSilent } = await import("../lib/silence-mail");
+  const sent: Array<{ to: string; text: string }> = [];
+  let broken = false;
+  const ALARM_MAIL = { send: async (message: { to: string; text: string }) => { if (broken) throw new Error("E_SENDER_DOMAIN_NOT_CONFIGURED"); sent.push(message); } };
+  const env = { DB, ALARM_MAIL, ALARM_MAIL_TO: "owner@example.com" };
+  const at = (hour: number) => new Date(Date.parse(NOW) + hour * 3_600_000).toISOString();
+  assert.equal(await mailWhenGitHubIsSilent(env, NOW), "fine", "no refresh from GitHub is known yet");
+  await recordTimerRun(DB, "github-1-canonical", NOW);
+  await recordTimerRun(DB, "cron-boards-1798300000000", at(9.5));
+  assert.equal(await mailWhenGitHubIsSilent(env, at(8)), "fine");
+  assert.equal(await mailWhenGitHubIsSilent({ DB }, at(10)), "off", "not set up");
+  broken = true;
+  await assert.rejects(mailWhenGitHubIsSilent(env, at(10)));
+  broken = false;
+  assert.equal(await mailWhenGitHubIsSilent(env, at(10.2)), "sent", "a mail that failed is tried again");
+  assert.equal(await mailWhenGitHubIsSilent(env, at(20)), "already sent");
+  assert.equal(await mailWhenGitHubIsSilent(env, at(34.3)), "sent");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].to, "owner@example.com");
+  await recordTimerRun(DB, "github-2-canonical", at(35));
+  assert.equal(await mailWhenGitHubIsSilent(env, at(36)), "fine");
+});

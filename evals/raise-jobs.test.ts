@@ -36,4 +36,24 @@ test("a raise gets the open jobs of the company with the same domain, never of a
   assert.equal(unknown.jobs.count, 0);
   const { results } = await db.prepare(`SELECT r.id FROM raises r WHERE ${HAS_JOBS}`).all<{ id: string }>();
   assert.deepEqual(results.map((row) => row.id), ["r1"]);
+
+  // The cost follows the companies that raised, not all open jobs of the site.
+  await db.batch([
+    db.prepare("CREATE INDEX companies_domain_idx ON companies(domain)"),
+    db.prepare("CREATE INDEX jobs_company_idx ON jobs(company_id, status)"),
+    db.prepare("CREATE INDEX jobs_search_idx ON jobs(status, published_at, id, company_id, title, location, first_seen_at, posting_kind)"),
+    db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+      INSERT INTO jobs SELECT 'other-' || i, 'b', 'Other', 'New York', 'verified_open', 'role', '2026-12-02', '2026-12-01' FROM n`),
+  ]);
+  const again = await db.prepare(`SELECT r.id FROM raises r WHERE ${HAS_JOBS}`).all();
+  assert.equal(again.results.length, 1);
+  assert.ok(again.meta.rows_read < 100, `${again.meta.rows_read} rows read`);
+  let read = 0;
+  const counted = { prepare: (sql: string) => ({ bind: (...values: unknown[]) => ({ all: async () => {
+    const page = await db.prepare(sql).bind(...values).all();
+    read += page.meta.rows_read;
+    return page;
+  } }) }) } as unknown as D1Database;
+  assert.equal((await addOpenJobs(counted, [{ companyDomain: "mural.example" }]))[0].jobs.count, 4);
+  assert.ok(read > 0 && read < 100, `${read} rows read`);
 });
