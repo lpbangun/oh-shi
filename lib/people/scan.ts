@@ -163,8 +163,11 @@ export function saysUsOrCanada(post: XPost, country: string | null) {
 
 /** The post takes people from any country, so it says nothing for the US or Canada. */
 export const isOpenAnywhere = (post: XPost) => /\bany country\b|\banyone,? anywhere\b|\bwork from anywhere\b/i.test(post.text);
-/** Money only for each sale is not a job. */
-const COMMISSION_ONLY = /\bcommission[- ](?:only|based)\b/i;
+/** Money only for each sale, only shares, or pay that waits for a later raise is not a paid job. */
+const NO_FIXED_PAY = /\bcommission[- ](?:only|based)\b|\b(?:100\s?%|fully|purely|straight|all)[- ]commission\b|\b(?:equity[- ]only|sweat equity)\b|\bunpaid (?:role|position|internship)\b|\b(?:compensation|salary|pay|paid) (?:is )?(?:subject to|contingent on|dependent on|after|once we (?:get|secure|raise)) (?:the |our |a )?(?:funding|raise|round)\b/i;
+
+/** True when the post itself says that the work has no fixed pay now. */
+export const hasNoFixedPay = (post: XPost) => NO_FIXED_PAY.test(post.text);
 
 /** The job title decides when it is clear. The AI's answer counts for the rest. */
 export function posterKind(title: string | null, answer: unknown): Poster {
@@ -195,7 +198,7 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
   const checks = new Map<string, PublishCheck>();
   const failed: string[] = [];
   const named = items.filter(({ post, label }) => {
-    const reason = !companyIsNamed(label.company, post) ? "company not named" : COMMISSION_ONLY.test(post.text) ? "commission only" : null;
+    const reason = !companyIsNamed(label.company, post) ? "company not named" : hasNoFixedPay(post) ? "no fixed pay" : null;
     if (reason) checks.set(post.id, { ...REFUSED, reason });
     return !reason;
   });
