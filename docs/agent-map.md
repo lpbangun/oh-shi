@@ -36,6 +36,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
 | Limits for one visitor or agent | `lib/request-limits.ts` |
 | Which requests the Worker takes at all (pages only read; no server actions, no file uploads) | `lib/request-methods.ts` |
+| What browsers may do with our answers (security headers) | `lib/safe-headers.ts` |
+| No link to a personal post as the source of a raise or a funding change | `lib/people/links.ts` |
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
@@ -99,11 +101,23 @@ When something looks wrong:
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
+- The watch reads results, not only run status: late runs that skipped their work do not count, and it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
+- A new workflow that asks `start-missed-jobs.mjs --guard` needs its work step in `WORK_STEPS` there.
 - The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
 - A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.
 - The alarm says that a removal request waits: read the table `removal_requests` in the live database, or `GET /api/internal/removals` with the ingest token. End it with `POST {id, answer}`. Never put its text in a log, an issue or a pull request.
 - Repository variables cannot always be read from a container. If you cannot read a switch, say so.
+
+### The public address
+
+The alarm says that `https://ohshi.work` does not show our site. The Worker, the data and the jobs still work on workers.dev. Compare `deployed_sha` in `/api/v1/coverage` on both addresses, then look in this order:
+
+1. The domain is registered (Dynadot, renewed by hand, ends 28 July 2027) and its name servers are the two of our Cloudflare zone.
+2. The Cloudflare zone is active, and `ohshi.work` is a custom domain of the Worker `ohshi`. If not, add it again: Worker, Domains, Add custom domain.
+3. `deployed_sha` starts with `72b1feb`: the old host (OpenAI Sites, until 28 December 2026) has the address again. Cloudflare gives such a host priority over our own zone. Do not change our records. Ask the support of the old host to delete the custom hostname `ohshi.work`, and tell Cloudflare that we own the zone. Until it is fixed, set `SITE_URL` in `lib/connect-agent.ts` to the workers.dev address, so that new links work.
+
+These steps need the owner's sign-in.
 
 ## Traps
 
@@ -116,6 +130,8 @@ When something looks wrong:
 - The site has two addresses: `ohshi.work` (public) and workers.dev (scheduled jobs, live checks, older agent links). The key of a stored answer has no host name, so one copy serves both. Make each full link with `siteOrigin` in `lib/connect-agent.ts`, never from the address of the request, and never redirect one address to the other in the Worker.
 - D1 does one query at a time, and it refuses work when a few seconds of heavy queries come together. Ask "is there one?" with `LIMIT 1`, not with a count.
 - A search with a city costs the most: when it finds little, it asks again with one rule less. `matchWordsOnce` in `lib/find-jobs.ts` and the kept list of places in `lib/data.ts` stop it from reading all jobs each time. Measure `meta.rows_read` after a change there.
+- `job_words` holds the words of every job, so that a search reads only the jobs with that word. Triggers keep it equal to `jobs` and `companies`; no code writes to it. It gives candidates only: `matchSql` still decides. A new column in the search text (`SEARCH_TEXT` in `lib/job-search.ts`) needs new triggers and a new fill.
+- `wrangler d1 export` refuses a database with a search table such as `job_words`. Add `--compatibility sqlite3_cli_only` (that file cannot go back into D1), or use D1 Time Travel.
 - D1 limits: 100 bound values in a query, 50 bytes in a `LIKE` pattern.
 - The home page keeps a saved copy of its data (`lib/home/saved-copy.ts`). When the shape of that data changes, raise `SHAPE` in that file.
 - `lib/radar/next-roles-params.ts` and `lib/search-guide-vectors.json` are made by scripts. Do not edit them by hand.

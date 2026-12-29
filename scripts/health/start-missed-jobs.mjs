@@ -40,6 +40,36 @@ export const DAILY_JOBS = [
   // A red watch is a true answer, so it is never started again.
   ...["00:40", "06:40", "12:40", "18:40"].map((slot) => ({ file: "pipeline-watch.yml", slot, inputs: {}, retry: false })),
 ];
+/**
+ * The step that does the work, in each workflow that asks --guard. When the guard says
+ * "skip", GitHub still calls the run a success: only this step shows that it did nothing.
+ */
+export const WORK_STEPS = {
+  "board-import.yml": "Check new recent boards and import the startups",
+  "funding-stage.yml": "Look up funding stages",
+  "people-hiring.yml": "Scan",
+  "radar.yml": "Run radar job",
+  "raise-lookup.yml": "Look up new raises",
+};
+const emptyRuns = new Map();
+
+/** True for a green run that skipped its work. Only GitHub's own schedule can skip, so few runs need the extra read. */
+export async function didNothing(file, run, get = github) {
+  const step = WORK_STEPS[file];
+  if (!step || run.event !== "schedule" || run.conclusion !== "success") return false;
+  if (!emptyRuns.has(run.id)) {
+    const { jobs = [] } = await get(`/actions/runs/${run.id}/jobs`);
+    emptyRuns.set(run.id, jobs.some((job) => job.steps?.some((item) => item.name === step && item.conclusion === "skipped")));
+  }
+  return emptyRuns.get(run.id);
+}
+
+/** Marks the runs of this slot that did nothing as "skipped", so that they do not count as done. */
+export async function markEmptyRuns(job, runs, now, get = github) {
+  for (const run of slotRuns(job, runs, now)) if (await didNothing(job.file, run, get)) run.conclusion = "skipped";
+  return runs;
+}
+
 /** GitHub gets this long to start its own schedule. */
 export const GRACE_HOURS = 0.25;
 export const MAX_ATTEMPTS = 3;
@@ -99,7 +129,7 @@ async function pass(dry) {
     const label = `${job.file} ${job.slot}${job.inputs.job ? ` (${job.inputs.job})` : ""}`;
     try {
       if (!cache.has(job.file)) cache.set(job.file, await runsOf(job.file));
-      const runs = cache.get(job.file);
+      const runs = await markEmptyRuns(job, cache.get(job.file), now);
       const result = isMissed(job, runs, now, vars);
       if (!result.missed) { console.log(`${label}: fine, ${result.reason}.`); continue; }
       // GitHub keeps one waiting run per workflow and cancels the others, so a second start waits for a later pass.
@@ -123,7 +153,10 @@ async function main() {
   if (file) {
     const job = DAILY_JOBS.find((item) => item.file === file && (!value("--job") || item.inputs.job === value("--job")));
     if (!job) throw new Error(`no such daily job: ${file} ${value("--job") || ""}`);
-    const others = slotRuns(job, await runsOf(file), Date.now(), process.env.GITHUB_RUN_ID).filter(done);
+    const now = Date.now(), runs = await runsOf(file);
+    // If GitHub does not tell, the run counts as done: a second scan costs more than a late one.
+    await markEmptyRuns(job, runs, now).catch((error) => console.log(`Steps not read: ${error.message}`));
+    const others = slotRuns(job, runs, now, process.env.GITHUB_RUN_ID).filter(done);
     console.log(others.length ? `Skip: run ${others[0].id} (${others[0].created_at}) already did this slot of ${file}.` : `No other ${file} run since the ${job.slot} UTC slot: go on.`);
     console.log(`skip=${others.length > 0}`);
     return;

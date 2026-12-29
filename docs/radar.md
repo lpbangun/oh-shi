@@ -138,7 +138,7 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 ## Interfaces
 
 - `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
-- `GET /api/v1/trackers?view=expected|ghost` and `?company=<domain>`.
+- `GET /api/v1/trackers?view=expected|posting_age` and `?company=<domain>`.
 - `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
   `search_jobs`, `get_company`, `list_raises`, `list_changes`, `get_trackers`,
   `list_x_signals`.

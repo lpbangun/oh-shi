@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { refreshCanonicalBoards } from "@/lib/refresh";
 import { tidyPeople } from "@/lib/people/tidy";
+import { forgetOldRefreshRuns, recordTimerRun } from "@/lib/pipeline-status";
 import { indexJobVectors, meaningModel } from "@/lib/meaning-search";
 import { runDiscovery } from "@/lib/discovery";
 import { parseDiscoveryLimit } from "@/lib/discovery-policy";
@@ -138,6 +139,11 @@ export async function POST(request: Request) {
     );
   }
   const skipInvestorSources = params.get("sources") === "skip";
+  // The totals read about 200,000 rows. "skip": the caller does not use them (the Worker's timer).
+  // "recent": a copy of some minutes is enough (the second and later calls of one GitHub run).
+  const wantedCoverage = params.get("coverage");
+  const readCoverage = async () => wantedCoverage === "skip" ? null
+    : getCoverageMetrics(wantedCoverage === "recent" ? undefined : new Date());
   const runKey = request.headers.get("idempotency-key")?.trim() || "";
   if (!validRunKey(runKey)) {
     return Response.json(
@@ -163,7 +169,8 @@ export async function POST(request: Request) {
           processLimit: limit ?? undefined,
           skipInvestorSources,
         });
-        const coverage = await getCoverageMetrics(new Date());
+        if (discovery.overall_status !== "failed") await recordTimerRun(env.DB, runKey, discovery.completed_at);
+        const coverage = await readCoverage();
         return {
           completed: true,
           // Discovery failure is reported in the receipt but must not prevent
@@ -180,13 +187,15 @@ export async function POST(request: Request) {
 
       try {
         const canonical = await refreshCanonicalBoards();
+        await recordTimerRun(env.DB, runKey, canonical.refreshed_at);
+        await forgetOldRefreshRuns(env.DB, canonical.refreshed_at).catch((error) => console.error("Old refresh runs were not deleted.", error));
         const model = meaningModel(env);
         if (model) {
           // Search by words still works for a job that is not read yet.
           await indexJobVectors(env.DB, model, 200).catch((error) => console.error("Job vectors failed.", error));
         }
         await tidyPeople(env.DB).catch((error) => console.error("Old personal data was not deleted.", error));
-        const coverage = await getCoverageMetrics(new Date());
+        const coverage = await readCoverage();
         const discovery = emptyDiscovery(canonical.refreshed_at);
         const body = refreshEnvelope({ runKey, canonical, discovery, coverage });
         return {

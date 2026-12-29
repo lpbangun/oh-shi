@@ -25,7 +25,8 @@ import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
 import { findPlaces } from "./places";
-import { buildJobSearchSql, JOBS_SEARCH_INDEX, JOBS_SEARCH_INDEX_NAME, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
+import { homeCopy } from "./home/home-copy";
+import { buildJobSearchSql, JOB_WORDS_SQL, JOBS_BY_ID_INDEX, JOBS_BY_ID_INDEX_NAME, JOBS_SEARCH_INDEX, JOBS_SEARCH_INDEX_NAME, JobSearchError, resolveExcludedCompanies, type JobSearchInput } from "./job-search";
 import { seedChanges, seedCompanies, seedJobs } from "./seed";
 import {
   listActiveHiringSignalRecords,
@@ -914,6 +915,7 @@ async function prepareDatabase() {
   // Empty local databases and recognized legacy schemas retain the idempotent
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
+  await env.DB.batch(LOOKUP_INDEXES.map((sql) => env.DB.prepare(sql)));
   await ensureRefreshScheduleSchema();
   await ensureJobsSearchIndex();
   await backfillPostingKindsOnce();
@@ -922,11 +924,20 @@ async function prepareDatabase() {
 // The older index without posting_kind (jobs_search_idx) is replaced, not kept
 // beside it: it is dropped whenever it is found, also if an older Worker made it
 // again after the new one was built. This code never creates it.
+/** Without these, one job page read all boards, and each raise in a list read all companies. */
+export const LOOKUP_INDEXES = [
+  "CREATE INDEX IF NOT EXISTS companies_domain_idx ON companies(domain)",
+  "CREATE INDEX IF NOT EXISTS company_sources_company_idx ON company_sources(company_id, enabled)",
+];
+
 async function ensureJobsSearchIndex() {
   const found = new Set((await env.DB.prepare(
-    "SELECT name FROM sqlite_master WHERE type='index' AND name IN (?, 'jobs_search_idx')"
-  ).bind(JOBS_SEARCH_INDEX_NAME).all<{ name: string }>()).results.map((row) => row.name));
+    "SELECT name FROM sqlite_master WHERE name IN (?, ?, 'job_words', 'job_words_changed_company', 'jobs_search_idx')"
+  ).bind(JOBS_SEARCH_INDEX_NAME, JOBS_BY_ID_INDEX_NAME).all<{ name: string }>()).results.map((row) => row.name));
   if (!found.has(JOBS_SEARCH_INDEX_NAME)) await env.DB.prepare(JOBS_SEARCH_INDEX).run();
+  if (!found.has(JOBS_BY_ID_INDEX_NAME)) await env.DB.prepare(JOBS_BY_ID_INDEX).run();
+  // On the live database, drizzle/0040_job_words.sql did this before the first request.
+  if (!found.has("job_words") || !found.has("job_words_changed_company")) await env.DB.batch(JOB_WORDS_SQL.map((sql) => env.DB.prepare(sql)));
   if (found.has("jobs_search_idx")) await env.DB.prepare("DROP INDEX IF EXISTS jobs_search_idx").run();
 }
 
@@ -1102,7 +1113,10 @@ export async function persistStartupDomainPilot(entries: StartupDomainEntry[]) {
       review_status=CASE WHEN startup_domains.review_status='pending'
         THEN excluded.review_status ELSE startup_domains.review_status END,
       pilot_cohort=COALESCE(startup_domains.pilot_cohort, excluded.pilot_cohort),
-      last_seen_at=excluded.last_seen_at`).bind(
+      last_seen_at=excluded.last_seen_at
+    -- The directory comes 6 times a day with the same 4,359 companies: one write a day is enough.
+    WHERE substr(startup_domains.last_seen_at, 1, 10) <> substr(excluded.last_seen_at, 1, 10)
+      OR startup_domains.review_status='pending' AND excluded.review_status<>'pending'`).bind(
       entry.canonicalDomain,
       entry.companyName,
       entry.websiteUrl,
@@ -1132,7 +1146,9 @@ export async function persistStartupDomainPilot(entries: StartupDomainEntry[]) {
         permission_status=excluded.permission_status,
         source_terms_url=excluded.source_terms_url,
         observed_at=excluded.observed_at,
-        observed_website_urls_json=excluded.observed_website_urls_json`).bind(
+        observed_website_urls_json=excluded.observed_website_urls_json
+      WHERE substr(startup_domain_evidence.observed_at, 1, 10) <> substr(excluded.observed_at, 1, 10)
+        OR startup_domain_evidence.permission_status<>excluded.permission_status`).bind(
         entry.canonicalDomain,
         item.sourceKind,
         item.sourceId,
@@ -1352,7 +1368,7 @@ export type JobSearchResult = {
   unknownExcludedCompanies: string[];
 };
 
-/** A place that is new on the site can be searched by name after this time at most. */
+/** In memory for this time, then from the saved copy, which is made again every 30 minutes (lib/home/saved-copy.ts). */
 const LOCATIONS_MS = 5 * 60_000;
 let knownLocations: { database: D1Database; at: number; load: Promise<string[]> } | null = null;
 
@@ -1360,7 +1376,8 @@ let knownLocations: { database: D1Database; at: number; load: Promise<string[]> 
 function distinctLocations() {
   const database = realDatabase(env.DB), at = Date.now();
   if (knownLocations?.database === database && at - knownLocations.at < LOCATIONS_MS) return knownLocations.load;
-  const load = env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>().then((rows) => rows.results.map((row) => row.location));
+  const load = homeCopy(env.DB, "locations", async () =>
+    (await env.DB.prepare("SELECT DISTINCT location FROM jobs").all<{ location: string }>()).results.map((row) => row.location));
   const entry = { database, at, load };
   knownLocations = entry;
   load.catch(() => { if (knownLocations === entry) knownLocations = null; });
@@ -1379,7 +1396,7 @@ async function readJobSearchPlan(input: JobSearchInput, columns: string) {
   const excluded = resolveExcludedCompanies(input.excludeCompanies, companies);
   const countryLocations = country ? locations.filter((location) => matchesCountryFilter(location, country)) : [];
   const placeLocations = places ? locations.filter((location) => places.some((place) => place.pattern.test(location))) : null;
-  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids, placeLocations), excluded };
+  return { ...buildJobSearchSql(input, columns, countryLocations, excluded.ids, placeLocations, true), excluded };
 }
 
 /** The SQL for a job search, with its country and excluded companies looked up. */
@@ -1861,7 +1878,7 @@ async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
       env.DB.prepare(`SELECT COUNT(DISTINCT promotion.job_id) as openings,
         COUNT(DISTINCT promotion.company_id) as companies
         FROM hiring_signal_promotions promotion
-        JOIN jobs ON jobs.id=promotion.job_id
+        CROSS JOIN jobs ON jobs.id=promotion.job_id
         WHERE jobs.status='verified_open'`).first<{
           openings: number;
           companies: number;
@@ -2097,9 +2114,11 @@ async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
           outcomeCounts.results.map((item) => [item.outcome, Number(item.count)])
         ),
       },
-      needsReviewReasons: Object.fromEntries(
-        reviewReasons.results.map((item) => [item.reason, Number(item.count)])
-      ),
+      needsReviewReasons: reviewReasons.results.reduce<Record<string, number>>((all, item) => {
+        // An error text can name a board or a company, so all of those count as one reason.
+        const reason = /^[a-z0-9_]+$/.test(item.reason) ? item.reason : "board_error";
+        return { ...all, [reason]: (all[reason] || 0) + Number(item.count) };
+      }, {}),
       oldestReadyAt: discoveryQueue?.oldestReadyAt || null,
     },
     startupDomains: Number(registry?.total || 0),

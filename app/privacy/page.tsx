@@ -33,6 +33,7 @@ export default function PrivacyPage() {
         <ul>
           <li>We find these posts through search services. An AI model, used through OpenRouter, reads the public post, the author&apos;s name and the public profile text, to see if the post is about a job at the author&apos;s own company.</li>
           <li>We show a post for {POST_DAYS} days. Then we delete the name, title and links, and keep only the company, the roles and the date.</li>
+          <li>Some posts say that a company raised money. We keep the fact about the company. We do not show the link to the post, and we delete it after {POST_DAYS} days.</li>
           <li>We also keep a list that is not public: the names, account names and profile texts of public accounts that write about hiring. We use it only to find new posts. We delete a person from it after {POOL_MONTHS} months without a hiring post that we saw, or when that person asks us.</li>
           <li>We do not look for private email addresses or phone numbers, and we do not guess who a hiring manager is.</li>
         </ul>

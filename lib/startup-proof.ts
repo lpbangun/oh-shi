@@ -15,9 +15,13 @@ const NOT_ABOUT_US = /\b(?:experience|background|previous(?:ly)?|prior|worked|pr
 
 const AGENCY = /\b(?:(?:on behalf of |for )?(?:our|a|the) client(?:['’]s)?,? (?:is|are|in|seeks|has|a|an|located|based|who)\b|on behalf of (?:our|a) client|(?:staffing|recruitment|recruiting|talent acquisition|executive search|search|outsourcing|consulting|consultancy|professional services|advisory|design|digital|creative|marketing|advertising|media|seo) (?:agency|firm|consultancy|partner)\b|professional services platform|embedded (?:recruit|talent|partner)|(?:fractional|outsourced) (?:and (?:fractional|outsourced) )?(?:cfo|accounting|finance|hr|recruit|talent|sales|bookkeep)|(?:staff(?:ing)?|team) augmentation|client engagements?|client sites?|government contractor|systems integrator|bpo\b|call center services)/i;
 /** Notes to recruiters, and wishes for the applicant. */
-const NOT_AGENCY = /\b(?:unsolicited|do(?:es)? not accept|agencies|third[- ]party|resumes?|prior|previous|background|years|experience|ideally|preferred|plus|reports? to|vendors?|manage (?:our|external)|work(?:ing)? with (?:our|external))\b/i;
+const NOT_AGENCY = /\b(?:unsolicited|claiming|contacted by|do(?:es)? not accept|agencies|third[- ]party|resumes?|prior|previous|background|years|experience|ideally|preferred|plus|reports? to|vendors?|manage (?:our|external)|work(?:ing)? with (?:our|external))\b/i;
 
-export type TextProof = { jobs: number; startup: number; agency: number };
+/** A company that grew on its own money ("bootstrapped") names no investors, so it needs its own sign. */
+const SELF_FUNDED = /\b(?:bootstrapped(?! (?:founders?|start-?ups?|companies|teams|business(?:es)?|enterprise))|self[- ]funded(?! (?:insur|employer|plan|health|group|client|customer|space|market|medical|benefit|arrangement|payer|line|and fully|or fully))|without (?:(?:raising|taking|any) ){0,2}(?:outside|external|venture|vc|institutional) (?:funding|capital|money|investment|investors)|no (?:outside|external|venture|vc) (?:investors?|funding|capital|money|investment)|never (?:raised|taken|took) (?:any )?(?:venture|outside|external|vc|funding|money|capital|a dollar)|founder[- ](?:led|owned)(?:,| and) (?:profitable|independent)|profitable (?:since|from) (?:day|year) one|profitable and (?:independent|bootstrapped|founder)|independent(?:ly owned)? and profitable)/i;
+const NOT_OUR_MONEY = /\b(?:clients?|insurance|insurers?|medicare|medicaid|you have|experience|background|preferred)\b/i;
+
+export type TextProof = { jobs: number; startup: number; agency: number; selfFunded?: number };
 
 function sentences(text: string) {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>|https?:\/\/\S+?(?=[$€£]|\d+[MB]\b|\s|$)|&[a-z]+;|&#?\w+;/gi, " ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/);
@@ -31,10 +35,14 @@ export function saysAgency(text: string) {
   return sentences(text).some((line) => AGENCY.test(line) && !NOT_AGENCY.test(line));
 }
 
+export function saysSelfFunded(text: string) {
+  return sentences(text).some((line) => SELF_FUNDED.test(line) && !NOT_OUR_MONEY.test(line));
+}
+
 /** Which part of the jobs says each thing. */
 export function textProof(texts: string[]): TextProof {
   const part = (count: number) => (texts.length ? count / texts.length : 0);
-  return { jobs: texts.length, startup: part(texts.filter(saysStartup).length), agency: part(texts.filter(saysAgency).length) };
+  return { jobs: texts.length, startup: part(texts.filter(saysStartup).length), agency: part(texts.filter(saysAgency).length), selfFunded: part(texts.filter(saysSelfFunded).length) };
 }
 
 export const ownTextSaysStartup = (proof: TextProof | undefined) => Boolean(proof && proof.startup >= 0.3);
@@ -43,3 +51,5 @@ export const ownTextSaysStartup = (proof: TextProof | undefined) => Boolean(proo
  * decides. When half of the jobs or more serve clients, the company is out in any case.
  */
 export const ownTextSaysAgency = (proof: TextProof | undefined) => Boolean(proof && (proof.jobs >= 3 && proof.agency >= 0.5 || proof.agency >= 0.3 && proof.agency > proof.startup));
+/** Self-funded alone also fits a family firm: some of the jobs must be startup roles too (roleMix). */
+export const ownTextSaysSelfFunded = (proof: TextProof | undefined, startupRoles: number) => Boolean(proof && (proof.selfFunded ?? 0) >= 0.3 && startupRoles >= 0.25);

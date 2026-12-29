@@ -7,6 +7,7 @@
  * A Form D filing gives an amount and a date but never a stage: the round we
  * estimate from its amount is often wrong for later-stage companies.
  */
+import { isPublicSource } from "../people/links";
 import { completeJson, type LlmDeps } from "./llm";
 import { amountUsdFromText, normalizeCompanyName, roundTypeFromText, type RaiseRecord } from "./raises";
 
@@ -126,7 +127,7 @@ export function raiseEvidence(raise: StageRaise): StageEvidence {
   const inferred = Boolean(raise.roundInferred) || raise.roundType === "unknown";
   const round = inferred ? "round not stated" : raise.roundType === "series_d_plus" ? "Series D or later (letter not stated)" : raise.roundType.replace("pre_seed", "pre-seed").replace(/_/g, " ");
   let url = raise.sourceUrl;
-  try { url = (JSON.parse(raise.evidenceJson || "[]") as string[]).find((item) => /^https:/.test(item) && !/news\.google\.com/.test(item)) || url; } catch { /* keep sourceUrl */ }
+  try { url = (JSON.parse(raise.evidenceJson || "[]") as string[]).find((item) => /^https:/.test(item) && !/news\.google\.com/.test(item) && isPublicSource(item)) || url; } catch { /* keep sourceUrl */ }
   return {
     title: `${raise.companyName}${raise.companyDomain ? ` (${raise.companyDomain})` : ""}: ${raise.sourceKind === "form_d" ? "SEC Form D filing" : "funding story"}`,
     url, date: raise.announcedOn,
@@ -352,6 +353,6 @@ export function validateCompanyFunding(value: unknown): CompanyFundingRecord | s
   if (typeof item.title !== "string" || !item.title.trim() || item.title.length > 300) return "title";
   if (item.announcedOn !== null && (typeof item.announcedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.announcedOn) || Number.isNaN(Date.parse(item.announcedOn)))) return "announcedOn";
   if (item.amountUsd !== null && !(Number.isFinite(item.amountUsd) && Number(item.amountUsd) > 0)) return "amountUsd";
-  try { if (typeof item.sourceUrl !== "string" || new URL(item.sourceUrl).protocol !== "https:") return "sourceUrl"; } catch { return "sourceUrl"; }
+  try { if (typeof item.sourceUrl !== "string" || new URL(item.sourceUrl).protocol !== "https:" || !isPublicSource(item.sourceUrl)) return "sourceUrl"; } catch { return "sourceUrl"; }
   return item as unknown as CompanyFundingRecord;
 }

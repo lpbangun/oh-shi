@@ -198,3 +198,29 @@ test("greenhouse custom workplace fields set the remote tag", async () => {
   assert.equal(job([{ name: "Remote Eligible", value: "Yes" }]), "Remote");
   assert.equal(job([]), "On-site (inferred)");
 });
+
+test("the timer keeps its own time, and only old refresh runs go away", async (t) => {
+  const miniflare = new Miniflare({
+    modules: true, script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22", d1Databases: { DB: "timer-runs" },
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB") as unknown as D1Database;
+  const { forgetOldRefreshRuns, lastTimerRuns, recordTimerRun } = await import("../lib/pipeline-status");
+  await recordTimerRun(database, "github-52337980709-1-canonical", NOW);
+  assert.deepEqual(await lastTimerRuns(database), { boards: null, discovery: null }, "GitHub's refresh is not the timer");
+  await recordTimerRun(database, "cron-boards-1798300000000", NOW);
+  assert.deepEqual(await lastTimerRuns(database), { boards: NOW, discovery: null });
+
+  await database.prepare(`CREATE TABLE refresh_runs (run_key TEXT PRIMARY KEY, requested_at TEXT NOT NULL,
+    completed_at TEXT, status TEXT NOT NULL, http_status INTEGER, response_json TEXT)`).run();
+  const add = (key: string, at: string) => database.prepare("INSERT INTO refresh_runs (run_key, requested_at, status) VALUES (?, ?, 'completed')").bind(key, at);
+  await database.batch([
+    ...Array.from({ length: 60 }, (_, index) => add(`old-${index}`, "2026-11-01T00:00:00.000Z")),
+    add("29-days", "2026-11-21T12:00:00.000Z"), add("new", NOW),
+  ]);
+  assert.equal(await forgetOldRefreshRuns(database, NOW), 50);
+  assert.equal(await forgetOldRefreshRuns(database, NOW), 10);
+  assert.equal(await forgetOldRefreshRuns(database, NOW), 0);
+  assert.equal(Number((await database.prepare("SELECT COUNT(*) AS n FROM refresh_runs").first<{ n: number }>())?.n), 2);
+});

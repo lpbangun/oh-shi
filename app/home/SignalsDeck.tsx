@@ -29,12 +29,13 @@ const here = (open: () => void) => (event: React.MouseEvent) => {
 /** The first card of the board is large, the other four are half as wide. */
 const LEAD = "(max-width: 900px) 100vw, 50vw", SIDE = "25vw";
 
-/** "See the post" covers the card. The button is a second, separate thing to do. */
+/** "See the post" covers the card, so a click on the picture and its arrow opens the post too. The button is a second, separate thing to do. */
 function Face({ item, lead, onSee }: { item: DeckItem; lead: boolean; onSee: (item: DeckItem) => void }) {
   return (
     <div className="sg-face">
       <div className="sg-pic">
         <SitePicture src={item.shot} name={item.company} domain={item.domain} sizes={lead ? LEAD : SIDE} lazy />
+        <span className="sg-go" aria-hidden="true"><b>See the post</b><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></span>
       </div>
       <div className="sg-body">
         <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.listed

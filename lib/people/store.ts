@@ -2,6 +2,7 @@
 import { ensureRadarSchema } from "../radar/store";
 import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
 import { realDatabase } from "../watched-db";
+import { deleteRaiseLinks, forgetRaisePosts } from "./links";
 
 export type PoolPerson = { handle: string; name: string; bio: string };
 export type BoardStatus = "posted" | "unposted" | "unknown";
@@ -227,6 +228,7 @@ export async function deletePerson(db: D1Database, handle: string, now = new Dat
     db.prepare("DELETE FROM x_posts WHERE LOWER(author_handle)=?").bind(key),
     db.prepare("DELETE FROM hiring_post_contact WHERE person_handle=?").bind(key),
   ]);
+  await deleteRaiseLinks(db, key);
   return { statements: statements.meta.changes, pool: pool.meta.changes, signals: signals.meta.changes };
 }
 
@@ -257,6 +259,7 @@ export async function expirePosts(db: D1Database, now = new Date()) {
     db.prepare(`UPDATE x_posts SET id=${newId}, url='', author_handle='', text='', job_links_json='[]'
       WHERE posted_at < ? AND id NOT LIKE 'old-%'`).bind(before),
   ]);
+  await forgetRaisePosts(db, before);
 }
 
 export async function readPool(db: D1Database): Promise<PoolPerson[]> {

@@ -33,7 +33,7 @@ export const companies = sqliteTable("companies", {
   sourceUrl: text("source_url").notNull(),
   openJobCount: integer("open_job_count").notNull(),
   lastVerifiedAt: text("last_verified_at").notNull(),
-});
+}, (table) => [index("companies_domain_idx").on(table.domain)]);
 
 export const jobs = sqliteTable("jobs", {
   id: text("id").primaryKey(),
@@ -81,6 +81,11 @@ export const jobs = sqliteTable("jobs", {
   index("jobs_source_status_idx").on(table.provider, table.sourceId, table.status),
   // Holds every column that a search filters or sorts on (JOBS_SEARCH_INDEX in lib/job-search.ts).
   index("jobs_search_v2_idx").on(table.status, table.publishedAt, table.id, table.companyId, table.title, table.roleFamily,
+    table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
+    table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
+    table.postingKind),
+  // The same columns, for a search that has ids already (JOBS_BY_ID_INDEX). The table job_words is made only in SQL.
+  index("jobs_by_id_idx").on(table.id, table.status, table.publishedAt, table.companyId, table.title, table.roleFamily,
     table.location, table.remoteStatus, table.employmentType, table.compensation, table.firstSeenAt, table.lastVerifiedAt,
     table.provider, table.source, table.visaSponsorship, table.workEligibility, table.minYears, table.requirementsVersion,
     table.postingKind),

@@ -3,7 +3,9 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
-import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS } from "../people/store";
+import { pickStatements } from "../home/people-hiring-pick";
+import { isPublicSource, withoutRemoved } from "../people/links";
+import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS, readStatements } from "../people/store";
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
 import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
@@ -87,7 +89,7 @@ export async function persistRaises(db: D1Database, incoming: RaiseRecord[], now
   }
   const seen = new Set<string>();
   const unique = existing.filter((row) => !seen.has(row.id!) && seen.add(row.id!));
-  const merged = mergeRaises([...unique, ...incoming]);
+  const merged = mergeRaises([...unique, ...await withoutRemoved(db, incoming)]);
   const firstSeen = new Map(unique.map((row) => [row.id!, now]));
   const statements = merged.map((raise) => db.prepare(`INSERT INTO raises (
       id, company_name, company_domain, company_key, name_key, round_type, round_inferred, amount_usd,
@@ -122,8 +124,7 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
     AND (country IS NULL OR country IN ('US','CA'))
     ORDER BY announced_on DESC, company_name, id LIMIT ? OFFSET ?`)
     .bind(since, options.limit, options.offset).all<RaiseRow>();
-  return addChecks(db, rows.results.map((row) => {
-    const raise = rowToRaise(row);
+  return addChecks(db, rows.results.map((row) => ({ ...rowToRaise(row), evidence: rowToRaise(row).evidence.filter(isPublicSource) })).filter((raise) => raise.evidence.length).map((raise) => {
     return {
       id: raise.id, company_name: raise.companyName, company_domain: raise.companyDomain,
       round_type: raise.roundType, round_inferred: raise.roundInferred, amount_usd: raise.amountUsd,
@@ -254,6 +255,11 @@ type TrackerRow = {
   expected_json: string; roles_json: string; ghost_json: string;
 };
 
+function postingAge(json: string) {
+  const { label, ...rest } = JSON.parse(json) as { label?: string };
+  return { ...rest, label: label === "stale-heavy" ? "many long-open or repeated postings" : label };
+}
+
 function trackerRow(row: TrackerRow) {
   return {
     company_domain: row.company_domain,
@@ -262,7 +268,8 @@ function trackerRow(row: TrackerRow) {
     model_version: row.model_version,
     expected: JSON.parse(row.expected_json),
     next_roles: readNextRoles(row.roles_json),
-    ghost: JSON.parse(row.ghost_json),
+    // A neutral name: the numbers say how old the postings are, not that a company did something wrong.
+    posting_age: postingAge(row.ghost_json),
   };
 }
 
@@ -272,7 +279,7 @@ export async function readTracker(db: D1Database, companyDomain: string) {
   return row ? trackerRow(row) : null;
 }
 
-export async function listTrackers(db: D1Database, options: { view: "expected" | "ghost"; limit: number; offset: number }) {
+export async function listTrackers(db: D1Database, options: { view: "expected" | "posting_age"; limit: number; offset: number }) {
   await ensureRadarSchema(db);
   const sql = options.view === "expected"
     ? `SELECT * FROM tracker_snapshots WHERE expected_status='expected'
@@ -283,17 +290,32 @@ export async function listTrackers(db: D1Database, options: { view: "expected" |
   return rows.results.map(trackerRow);
 }
 
-/** Posts of the last POST_DAYS days, without the people who asked us to hide them. */
+/**
+ * What X says about hiring and raises in the last POST_DAYS days. A hiring post
+ * names its author only when the site shows that post too: the scan in lib/people
+ * checked that the author hires for the own company. All other posts that we
+ * read stay private. A raise is a fact about a company, so it names no person.
+ */
 export async function recentXSignals(db: D1Database, options: { companyDomain?: string; limit: number; now?: Date }) {
   await ensureRadarSchema(db);
-  await ensurePeopleSchema(db);
-  const since = new Date((options.now || new Date()).getTime() - POST_DAYS * 86_400_000).toISOString();
-  const rows = await db.prepare(`SELECT id, url, author_handle, company_domain, company_name, posted_at, kind, roles_json, job_links_json, confidence
-    FROM x_posts WHERE kind<>'other' AND posted_at >= ? ${options.companyDomain ? "AND company_domain=?" : ""}
+  const now = options.now || new Date();
+  const since = new Date(now.getTime() - POST_DAYS * 86_400_000).toISOString();
+  const ours = (domain: string | null) => !options.companyDomain || domain === options.companyDomain;
+  const posts = pickStatements(await readStatements(db, POST_DAYS, now), now).filter((row) => !row.personHandle.startsWith("in/") && ours(row.companyDomain));
+  const raises = await db.prepare(`SELECT company_domain, company_name, posted_at, confidence FROM x_posts
+    WHERE kind='raise' AND company_name IS NOT NULL AND posted_at >= ? AND posted_at <= ? ${options.companyDomain ? "AND company_domain=?" : ""}
       AND LOWER(author_handle) NOT IN (SELECT handle FROM people_pool WHERE hidden=1)
-    ORDER BY posted_at DESC LIMIT ?`).bind(since, ...(options.companyDomain ? [options.companyDomain] : []), options.limit).all();
-  return rows.results;
+    ORDER BY posted_at DESC LIMIT ?`).bind(since, now.toISOString(), ...(options.companyDomain ? [options.companyDomain] : []), options.limit)
+    .all<{ company_domain: string | null; company_name: string; posted_at: string; confidence: number }>();
+  return [
+    ...posts.map((row) => ({
+      kind: "hiring", company_name: row.companyName, company_domain: row.companyDomain, posted_at: row.postedAt, roles: row.roles,
+      id: row.id, url: row.url, author_handle: row.personHandle,
+    })),
+    ...raises.results.map((row) => ({ kind: "raise", ...row })),
+  ].sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, options.limit);
 }
+
 
 export async function recordSpend(db: D1Database, runKey: string, rows: Array<{ kind: SpendKind; provider: string; usd: number; units: number }>, now = new Date()) {
   await ensureRadarSchema(db);

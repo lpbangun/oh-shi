@@ -46,7 +46,7 @@ async function seedFirstMiss(
   ).run();
 }
 
-test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
+async function boardDatabase(t: { after(work: () => Promise<void>): void }) {
   const miniflare = new Miniflare({
     modules: true,
     script: "export default { fetch() { return new Response('ok') } }",
@@ -176,6 +176,11 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
     "2026-07-01T00:00:00.000Z",
     "2026-07-29T00:00:00.000Z"
   ).run();
+  return database;
+}
+
+test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
+  const database = await boardDatabase(t);
 
   const seedStatements = Array.from({ length: 100 }, (_, index) => {
     const externalId = `existing-${index}`;
@@ -862,4 +867,38 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       .first<{ description: string }>())?.description,
     revised.description
   );
+});
+
+test("a held board is accepted by itself after three days of reads that miss the same jobs", async (t) => {
+  const database = await boardDatabase(t);
+  const all = Array.from({ length: 24 }, (_, index) => job(`role-${index}`));
+  const check = (jobs: NormalizedJob[], now: string) => persistCanonicalSource(database, source, jobs, now, `run-${now}`);
+  const open = async () => Number((await database.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open'").first<{ n: number }>())?.n);
+  assert.equal((await check(all, "2026-08-01T00:00:00.000Z")).opened, 24);
+  const few = all.slice(0, 4);
+  assert.equal((await check(few, "2026-08-02T00:00:00.000Z")).status, "quarantined");
+  // One of the missing jobs comes back in one read: it is not proven gone.
+  assert.equal((await check([...few, all[4]], "2026-08-03T00:00:00.000Z")).status, "quarantined");
+  assert.equal((await check(few, "2026-08-04T12:00:00.000Z")).status, "quarantined", "three reads, but not three days");
+  assert.equal(await open(), 24);
+  const accepted = await check(few, "2026-08-05T01:00:00.000Z");
+  assert.deepEqual([accepted.status, accepted.closed], ["success", 19]);
+  assert.equal(await open(), 5);
+  assert.equal((await check(few, "2026-08-05T14:00:00.000Z")).closed, 1, "the last one closes after the normal two misses");
+});
+
+test("a board that the provider no longer knows closes its jobs after a week, and only then", async (t) => {
+  const database = await boardDatabase(t);
+  await persistCanonicalSource(database, source, [job("one"), job("two")], "2026-08-01T00:00:00.000Z", "run-0");
+  const fail = (now: string, text: string) => persistCanonicalFailure(database, source, now, `run-${now}`, new Error(text));
+  const gone = "ashby board integration-board returned 404";
+  for (const day of ["02", "04", "06"]) assert.equal((await fail(`2026-08-${day}T00:00:00.000Z`, gone)).closed, 0);
+  assert.equal((await fail("2026-08-07T00:00:00.000Z", gone)).closed, 0, "six days");
+  assert.equal((await fail("2026-08-09T00:00:00.000Z", "ashby board integration-board returned 503")).closed, 0, "a fault of the provider proves nothing");
+  const closed = await fail("2026-08-10T00:00:00.000Z", gone);
+  assert.deepEqual([closed.status, closed.closed], ["failed", 2]);
+  assert.equal(Number((await database.prepare("SELECT COUNT(*) AS n FROM changes WHERE change_type='job_closed'").first<{ n: number }>())?.n), 2);
+  assert.equal((await fail("2026-08-11T00:00:00.000Z", gone)).closed, 0);
+  // The board comes back: its jobs open again.
+  assert.equal((await persistCanonicalSource(database, source, [job("one")], "2026-08-12T00:00:00.000Z", "run-back")).opened, 1);
 });

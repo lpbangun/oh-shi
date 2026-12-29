@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { answerRemoval, askRemoval, DELETE_AFTER_DAYS, finishRemovals, handleFrom, HIDE_PER_DAY, KEEP_ANSWERED_DAYS, readRemovals, REMOVALS_SCHEMA, validateRemoval } from "../lib/people/removals";
+import { answerRemoval, askRemoval, DELETE_AFTER_DAYS, finishRemovals, handleFrom, hiddenToday, HIDE_PER_DAY, KEEP_ANSWERED_DAYS, readRemovals, REMOVALS_SCHEMA, validateRemoval } from "../lib/people/removals";
 import { expirePosts, persistPool, persistStatements, readPool, readStatements, type HiringStatement } from "../lib/people/store";
 import { tidyPeople } from "../lib/people/tidy";
 
@@ -65,6 +65,13 @@ test("a request for another person can be undone", () => withDb(async (db) => {
   assert.equal((await readStatements(db, 14, now)).length, 2);
   assert.deepEqual(await readPool(db), [{ handle: "ann", name: "Ann Lee", bio: "CEO" }]);
   assert.equal(await finishRemovals(db, later(30)), 0);
+}));
+
+test("requests at the same time cannot pass the daily limit together", () => withDb(async (db) => {
+  const answers = await Promise.all(Array.from({ length: HIDE_PER_DAY + 5 }, (_, index) => askRemoval(db, person(`@same${index}`), now)));
+  assert.equal(answers.filter((item) => item?.status === "hidden").length, HIDE_PER_DAY);
+  assert.equal(await hiddenToday(db, now), HIDE_PER_DAY);
+  assert.equal(await hiddenToday(db, later(2)), 0);
 }));
 
 test("one robot cannot hide everybody, and other requests wait for a person", () => withDb(async (db) => {

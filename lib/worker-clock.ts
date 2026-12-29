@@ -34,7 +34,8 @@ export async function runWorkerCron(event: { cron: string; scheduledTime: number
   if (!token) throw new Error("INGEST_TOKEN is not set, so the timer cannot start the refresh.");
   const boards = event.cron === BOARD_CRON;
   if (!boards && isHomeTick(event.scheduledTime)) await keepHomeReady(send);
-  const path = boards ? "phase=canonical" : "phase=discovery&sources=skip&limit=10";
+  // The timer reads only its own part of the answer. The totals of the whole site cost 94% of the rows of a tick.
+  const path = `${boards ? "phase=canonical" : "phase=discovery&sources=skip&limit=10"}&coverage=skip`;
   const response = await send(new Request(`https://worker.internal/api/internal/refresh?${path}`, {
     method: "POST",
     // One key for each tick: Cloudflare can deliver the same tick twice.
