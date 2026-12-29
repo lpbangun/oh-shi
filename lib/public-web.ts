@@ -1,3 +1,5 @@
+import { readablePage } from "./page-text";
+
 const USER_AGENT = "OH-SHI/1.0 structured-career-verifier";
 const MAX_PUBLIC_DOCUMENT_BYTES = 2_000_000;
 
@@ -5,7 +7,7 @@ function directivesFor(robots: string, userAgent: string) {
   const groups: Array<{ agents: string[]; directives: string[] }> = [];
   let current: { agents: string[]; directives: string[] } | null = null;
   for (const rawLine of robots.split(/\r?\n/)) {
-    const line = rawLine.replace(/\s*#.*$/, "").trim();
+    const line = rawLine.split("#", 1)[0].trim();
     if (!line) continue;
     const separator = line.indexOf(":");
     if (separator < 0) continue;
@@ -32,10 +34,18 @@ function pathMatches(rule: string, path: string) {
   if (!rule) return false;
   const anchored = rule.endsWith("$");
   const body = anchored ? rule.slice(0, -1) : rule;
-  const escaped = body
-    .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-    .replaceAll("*", ".*");
-  return new RegExp(`^${escaped}${anchored ? "$" : ""}`).test(path);
+  const [start, ...pieces] = body.split("*");
+  if (!path.startsWith(start)) return false;
+  let at = start.length;
+  // With "$" the last piece must stand at the end of the path; the others stand at their first place.
+  const last = anchored ? pieces.pop() : undefined;
+  for (const piece of pieces) {
+    const found = path.indexOf(piece, at);
+    if (found < 0) return false;
+    at = found + piece.length;
+  }
+  if (!anchored) return true;
+  return last === undefined ? path.length === at : path.length - last.length >= at && path.endsWith(last);
 }
 
 export function robotsAllows(robots: string, path: string, userAgent = USER_AGENT) {
@@ -71,12 +81,12 @@ export function linksFromHtml(html: string, baseUrl: string) {
 }
 
 export function sitemapUrlsFromRobots(robots: string) {
-  return [...robots.matchAll(/^\s*sitemap\s*:\s*(https:\/\/\S+)/gim)]
+  return [...robots.matchAll(/^[ \t]*sitemap[ \t]*:[ \t]*(https:\/\/\S+)/gim)]
     .map((match) => match[1]);
 }
 
 export function urlsFromSitemap(xml: string) {
-  return [...xml.matchAll(/<loc\b[^>]*>([\s\S]*?)<\/loc>/gi)]
+  return [...readablePage(xml).matchAll(/<loc\b[^>]*>([\s\S]*?)<\/loc>/gi)]
     .flatMap((match) => {
       const value = match[1].replace(/&amp;/g, "&").trim();
       try {
@@ -113,6 +123,11 @@ export async function boundedText(
     output += decoder.decode(value, { stream: true });
   }
   return output + decoder.decode();
+}
+
+/** A page of another site, safe for the rules that read tags. Not for JSON or feeds. */
+export async function boundedPage(response: Response, maxBytes = MAX_PUBLIC_DOCUMENT_BYTES) {
+  return readablePage(await boundedText(response, maxBytes));
 }
 
 /** Release the Worker's fetch slot whenever a response body will not be read. */

@@ -3,7 +3,7 @@
  * it runs the same against Cloudflare D1, Miniflare in tests, or any SQLite
  * adapter exposing the D1 prepare/bind/all/run/batch surface.
  */
-import { pickStatements } from "../home/people-hiring-pick";
+import { shownStatements } from "../home/people-hiring-pick";
 import { isPublicSource, withoutRemoved } from "../people/links";
 import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS, readStatements } from "../people/store";
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
@@ -301,7 +301,7 @@ export async function recentXSignals(db: D1Database, options: { companyDomain?: 
   const now = options.now || new Date();
   const since = new Date(now.getTime() - POST_DAYS * 86_400_000).toISOString();
   const ours = (domain: string | null) => !options.companyDomain || domain === options.companyDomain;
-  const posts = pickStatements(await readStatements(db, POST_DAYS, now), now).filter((row) => !row.personHandle.startsWith("in/") && ours(row.companyDomain));
+  const posts = shownStatements(await readStatements(db, POST_DAYS, now), now).filter((row) => !row.personHandle.startsWith("in/") && ours(row.companyDomain));
   const raises = await db.prepare(`SELECT company_domain, company_name, posted_at, confidence FROM x_posts
     WHERE kind='raise' AND company_name IS NOT NULL AND posted_at >= ? AND posted_at <= ? ${options.companyDomain ? "AND company_domain=?" : ""}
       AND LOWER(author_handle) NOT IN (SELECT handle FROM people_pool WHERE hidden=1)

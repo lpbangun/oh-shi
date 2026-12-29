@@ -6,7 +6,7 @@ import {
 } from "./ats-adapters";
 import type { AtsProvider } from "./source-registry";
 import { extraCareersUrl, isExtraAtsProvider } from "./ats-extra";
-import { boundedText, discardResponseBody, PublicWebSession } from "./public-web";
+import { boundedPage, boundedText, discardResponseBody, PublicWebSession } from "./public-web";
 
 export const ATS_SLUG_PROBE_VERSION = "1.3";
 
@@ -137,7 +137,7 @@ async function fetchProbePayload(
     await discardResponseBody(response);
     return null;
   }
-  return boundedText(response, 2_000_000);
+  return boundedPage(response, 2_000_000);
 }
 
 function providerBoardIds(provider: AtsProvider, slug: string) {

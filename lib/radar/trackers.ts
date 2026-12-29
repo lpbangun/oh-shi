@@ -156,8 +156,9 @@ export function ghostTracker(jobs: GhostJob[], headcount: HeadcountPoint[], now:
   // Reposts: a role closed and an identically named role opened within 30 days, last 180 days.
   const reposted: string[] = [];
   const closed = jobs.filter((job) => job.status === "closed" && job.closedAt && now.getTime() - Date.parse(job.closedAt) < 180 * DAY);
+  const closedByTitle = Map.groupBy(closed, (job) => repostKey(job.title));
   for (const job of jobs) {
-    const prior = closed.find((old) => old.id !== job.id && repostKey(old.title) === repostKey(job.title) &&
+    const prior = closedByTitle.get(repostKey(job.title))?.find((old) => old.id !== job.id &&
       Date.parse(job.firstSeenAt) >= Date.parse(old.closedAt!) &&
       Date.parse(job.firstSeenAt) - Date.parse(old.closedAt!) <= 30 * DAY);
     if (prior) reposted.push(job.url);

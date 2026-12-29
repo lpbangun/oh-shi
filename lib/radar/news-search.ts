@@ -63,7 +63,7 @@ function rowsToHits(rows: unknown, now: Date): NewsHit[] {
     if (!/^https:\/\//.test(url) || !title) continue;
     hits.push({
       title, url,
-      snippet: String(row.snippet || row.summary || row.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600),
+      snippet: String(row.snippet || row.summary || row.description || "").replace(/<[^<>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600),
       date: normalizeHitDate(row.date ?? row.published ?? row.published_date, now),
       publisher: String(row.publisher || row.source || row.site_name || ""),
     });

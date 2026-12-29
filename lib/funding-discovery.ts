@@ -1,4 +1,4 @@
-import { boundedText, PublicWebSession } from "./public-web";
+import { boundedPage, PublicWebSession } from "./public-web";
 import { registrableDomain, type StartupDomainEvidenceInput } from "./domain-registry";
 import type { Company } from "./types";
 
@@ -94,7 +94,7 @@ function decodeHtml(value: string) {
 }
 
 function stripTags(value: string) {
-  return decodeHtml(value.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " "));
+  return decodeHtml(value.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ").replace(/<[^<>]+>/g, " "));
 }
 
 function metaContent(html: string, keys: string[]) {
@@ -234,7 +234,7 @@ export function fundingDiscoveryFromPage(input: {
     companyId: input.company.id,
     companyName: input.company.name,
     title,
-    description: input.metadata.description || input.metadata.title,
+    description: input.metadata.description?.slice(0, 1_000) || input.metadata.title,
     occurredAt: new Date(occurred).toISOString(),
     sourceUrl: source.href,
     sourceKind: input.sourceKind,
@@ -380,7 +380,7 @@ async function mapWithConcurrency<T, U>(
 async function fetchPage(session: PublicWebSession, url: string) {
   const response = await session.fetch(url);
   if (!response.ok) throw new Error(`funding_source_http_${response.status}`);
-  return boundedText(response);
+  return boundedPage(response);
 }
 
 function officialSources(companies: Company[]): FundingSource[] {

@@ -99,7 +99,7 @@ const NON_NORTH_AMERICA_CITY =
 /** The countries we cover (US, Canada) that a location text names. */
 export function locationCountries(value: string | null | undefined): Set<Country> {
   const found = new Set<Country>();
-  for (const part of (value || "").split(/[;|/•]|\s+or\s+/i)) {
+  for (const part of (value || "").slice(0, 2_000).replace(/\s+/g, " ").split(/[;|/•]| or /i)) {
     const before = found.size;
     let place = part.replace(CANADA_COUNTRY_CODE, "$1, Canada");
     const withoutNamesakes = place.replace(US_NAMESAKE, " ");

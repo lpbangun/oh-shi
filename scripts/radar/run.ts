@@ -29,6 +29,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { aiMoneyUsed, llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { readablePage } from "../../lib/page-text";
 import { isPersonLink, isPublicSource } from "../../lib/people/links";
 import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps, waitForFreeCalls } from "../../lib/radar/treg";
@@ -211,10 +212,12 @@ async function getText(url: string, userAgent = UA) {
   const response = await fetch(url, { headers: { "User-Agent": userAgent, Accept: "text/html,application/xml,text/plain,*/*" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
   if (!response.ok) {
     let detail = "";
-    try { detail = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240); } catch { /* released */ }
+    try { detail = (await response.text()).replace(/<[^<>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240); } catch { /* released */ }
     throw new Error(`HTTP ${response.status} ${url}${detail ? ` :: ${detail}` : ""}`);
   }
-  return (await response.text()).slice(0, 3_000_000);
+  const text = (await response.text()).slice(0, 3_000_000);
+  // JSON and the SEC index files keep their form.
+  return /^\s*</.test(text) ? readablePage(text) : text;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1086,7 +1089,7 @@ async function probeSec() {
     const where = `${new URL(url).host}${new URL(url).pathname}`;
     try {
       const response = await fetch(url, { headers: { "User-Agent": userAgent, "Accept-Encoding": "gzip, deflate" }, signal: AbortSignal.timeout(20_000) });
-      const body = (await response.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const body = (await response.text()).replace(/<[^<>]+>/g, " ").replace(/\s+/g, " ").trim();
       console.log(`sec check ${where}: HTTP ${response.status}${response.ok ? "" : ` :: ${body.slice(0, 200)}`}`);
     } catch (error) {
       console.log(`sec check ${where}: ${(error as Error).message}`);

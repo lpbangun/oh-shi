@@ -6,6 +6,7 @@ import {
   summarizeCanonicalJob,
 } from "./job-normalization";
 import {
+  boundedPage,
   boundedText,
   linksFromHtml,
   PublicWebSession,
@@ -23,7 +24,7 @@ const object = (value: unknown): JsonRecord =>
 const array = (value: unknown) => Array.isArray(value) ? value : [value];
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 const plain = (value: unknown) => text(value)
-  .replace(/<[^>]*>/g, " ")
+  .replace(/<[^<>]*>/g, " ")
   .replace(/&nbsp;|&#160;/gi, " ")
   .replace(/&amp;/gi, "&")
   .replace(/&quot;|&#34;/gi, "\"")
@@ -145,15 +146,12 @@ function explicitApplyUrl(html: string, pageUrl: URL) {
   return null;
 }
 
-function stableExternalId(posting: JsonRecord, canonicalUrl: URL, html: string) {
+function stableExternalId(posting: JsonRecord, canonicalUrl: URL, requisition?: string) {
   const identifier = posting.identifier;
   const structured = typeof identifier === "object"
     ? text(object(identifier).value || object(identifier).name)
     : text(identifier);
-  const req = plain(html).match(
-    /\b(?:req(?:uisition)?|job)\s*(?:id|#)\s*[:#]?\s*([a-z0-9][a-z0-9._-]*)\b/i
-  );
-  return structured || req?.[1] || canonicalUrl.pathname.replace(/\/+$/, "").split("/").pop() ||
+  return structured || requisition || canonicalUrl.pathname.replace(/\/+$/, "").split("/").pop() ||
     canonicalUrl.href;
 }
 
@@ -167,15 +165,22 @@ function textByClass(html: string, classNames: string[]) {
   return "";
 }
 
+/** What all postings of one page share. */
+const pageFacts = (html: string, pageUrl: URL) => ({
+  applyUrl: explicitApplyUrl(html, pageUrl),
+  requisition: plain(html).match(
+    /\b(?:req(?:uisition)?|job)\s*(?:id|#)\s*[:#]?\s*([a-z0-9][a-z0-9._-]*)\b/i
+  )?.[1],
+});
+
 function normalizePosting(
   posting: JsonRecord,
-  html: string,
+  { applyUrl, requisition }: ReturnType<typeof pageFacts>,
   pageUrl: URL,
   now: string
 ): NormalizedJob | null {
   const title = text(posting.title);
   const description = plain(posting.description);
-  const applyUrl = explicitApplyUrl(html, pageUrl);
   const postingUrl = text(posting.url);
   let canonicalUrl: URL;
   try {
@@ -208,7 +213,7 @@ function normalizePosting(
   };
   if (!isNorthAmericaEligible(jobInput)) return null;
   return {
-    externalId: stableExternalId(posting, canonicalUrl, html),
+    externalId: stableExternalId(posting, canonicalUrl, requisition),
     title,
     roleFamily: classifyRole(title, jobInput.department),
     location: location.location || "US eligibility stated in posting",
@@ -260,8 +265,10 @@ export function parseStructuredCareerPage(
   now = new Date().toISOString()
 ) {
   const url = new URL(pageUrl);
-  const structured = jobPostingNodes(html)
-    .map((posting) => normalizePosting(posting, html, url, now))
+  const nodes = jobPostingNodes(html);
+  const facts = nodes.length ? pageFacts(html, url) : null;
+  const structured = nodes
+    .map((posting) => normalizePosting(posting, facts!, url, now))
     .filter((job): job is NormalizedJob => Boolean(job));
   if (structured.length) return structured;
   const semantic = semanticPosting(html, url);
@@ -307,7 +314,7 @@ async function plainRoleJobs(
         // A role page that is gone is a closed role. Another error is an incomplete read.
         if (response.status === 404 || response.status === 410) continue;
         if (!response.ok) throw new Error(`structured source returned ${response.status}`);
-        const body = blocks((await boundedText(response)).replace(/<(nav|footer|header)\b[\s\S]*?<\/\1>/gi, " "));
+        const body = blocks((await boundedPage(response)).replace(/<(nav|footer|header)\b[\s\S]*?<\/\1>/gi, " "));
         const at = body.findIndex((line) => line.toLowerCase().includes(role.title.toLowerCase()));
         if (at < 0) continue;
         lines = [...lines, ...body.slice(at)];
@@ -394,6 +401,7 @@ async function crawlStructuredCareerSite(
     seedMap.set(root.url, Boolean(seedMap.get(root.url) || root.required));
   }
   const queue = [...seedMap].map(([url, required]) => ({ url, depth: 0, required }));
+  const queued = new Set(seedMap.keys());
   const visited = new Set<string>();
   const jobs = new Map<string, NormalizedJob>();
   const careerPages: Array<{ url: string; html: string }> = [];
@@ -420,7 +428,7 @@ async function crawlStructuredCareerSite(
           ...candidate,
           // An address like "company.html#roles" says that the page is about roles; the answer drops the "#" part.
           url: (response.url || candidate.url).split("#")[0] + new URL(candidate.url).hash,
-          html: await boundedText(response),
+          html: await boundedPage(response),
         };
       } catch (error) {
         if (!candidate.required) return null;
@@ -443,8 +451,11 @@ async function crawlStructuredCareerSite(
           crawlableCareerPath(parsed) &&
           (!pageLocale || parsed.pathname.startsWith(pageLocale)) &&
           !visited.has(parsed.href) &&
-          !queue.some((candidate) => candidate.url === parsed.href)
-        ) queue.push({ url: parsed.href, depth: page.depth + 1, required: true });
+          !queued.has(parsed.href)
+        ) {
+          queued.add(parsed.href);
+          queue.push({ url: parsed.href, depth: page.depth + 1, required: true });
+        }
       }
     }
   }

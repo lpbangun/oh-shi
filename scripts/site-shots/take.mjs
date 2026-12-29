@@ -1,10 +1,11 @@
 /** Takes one picture of a company home page, or says why there is none. */
 import { chromium } from "@playwright/test";
+import { browserEnv } from "../../lib/browser-env.mjs";
 
 const REFUSED = /just a moment|attention required|access denied|verify (?:that )?you are (?:a )?human|are you a robot|checking your browser|request blocked|403 forbidden|404 not found|page not found|domain (?:is |may be )?for sale|buy this domain|available for acquisition|site is not available|is not available\.? if you want|site can.t be reached/i;
 const BANNERS = '[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], #onetrust-consent-sdk, #usercentrics-root, [data-shot-hide] { display: none !important; }';
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ env: browserEnv() });
 const encoder = await browser.newPage();
 export const close = () => browser.close();
 

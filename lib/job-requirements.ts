@@ -27,7 +27,7 @@ export type JobRequirements = {
 /** Raise this when a rule changes, so that the backfill reads old jobs again. */
 export const REQUIREMENTS_VERSION = 1;
 
-const BREAKS = /<\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b[^>]*>|&lt;\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b.*?&gt;/gi;
+const BREAKS = /<\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b[^<>]{0,2000}>|&lt;\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b(?:(?!&lt;).){0,2000}?&gt;/gi;
 
 /** Many boards send flat text, so a heading runs into the line before it. */
 const FLAT_HEADING = /\s+(?=(?:(?:Preferred|Minimum|Basic|Required|Additional|Desired|Optional|Bonus|Key|PREFERRED|MINIMUM|BASIC|REQUIRED|ADDITIONAL|DESIRED|OPTIONAL|BONUS) (?:Qualifications?|Requirements?|Skills|Experience|Points|QUALIFICATIONS?|REQUIREMENTS?|SKILLS|EXPERIENCE|POINTS)|Nice[- ][Tt]o[- ][Hh]aves?|NICE[- ]TO[- ]HAVES?|ITAR R|What (?:We|You|Makes|we|you)|WHAT (?:WE|YOU)|About (?:the|The|You|you|Us)|Compensation (?:and|&)|Benefits)\b)/;
