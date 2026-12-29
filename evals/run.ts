@@ -71,6 +71,7 @@ import "./many-visitors.test";
 import "./request-methods.test";
 import "./board-owner.test";
 import "./wikidata-startups.test";
+import "./own-product.test";
 import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";

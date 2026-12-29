@@ -3,7 +3,7 @@ import test from "node:test";
 import type { NormalizedJob } from "../lib/ats-adapters";
 import { classifyBoard, isListedName, listedNameSet, mergeCompanyFacts, roleMix } from "../lib/board-index";
 import { boardUrl } from "../lib/board-list";
-import { saysAgency, saysStartup, textProof } from "../lib/startup-proof";
+import { saysAgency, saysSelfFunded, saysStartup, textProof } from "../lib/startup-proof";
 import { isEarlyCareer, jobPrint, morningBoards, newJobs, readSeenJobs, startupRole, writeSeenJobs, type NewJobRow } from "../lib/morning-jobs";
 
 const now = new Date("2026-12-28T08:00:00Z");
@@ -71,4 +71,12 @@ test("stock-listed companies are out, also those from Y Combinator; one short wo
 test("a name match in Wikidata does not give a founding year", () => {
   const rows = [{ w: { value: "https://socket.com/" }, label: { value: "Socket" }, inception: { value: "1994-01-01" } }];
   assert.equal(mergeCompanyFacts([{ name: "Socket", domain: "socket.dev" }], rows, (host) => host).get("socket.dev")?.foundedYear ?? null, null);
+});
+
+test("a self-funded company passes without investors, a family firm does not", () => {
+  for (const line of ["We've run a profitable business from day one without raising venture funding.", "We’ve been bootstrapped and profitable for fifteen years, with no investors and no board.", "We are a small, self-funded team focused on design.", "We've remained self-funded while reaching 100 million downloads."]) assert.equal(saysSelfFunded(line), true, line);
+  for (const line of ["Sell to self-funded employers.", "Experience with self-funded insurance plans.", "Loved by bootstrapped founders.", "We use Bootstrap and React."]) assert.equal(saysSelfFunded(line), false, line);
+  const facts = { provider: "greenhouse", name: "Ahrefs", domain: "ahrefs.com", northAmericaJobs: 9, text: { jobs: 9, startup: 0, agency: 0, selfFunded: 0.7 } };
+  assert.equal(classifyBoard({ ...facts, roles: { jobs: 9, startup: 0.4, tech: 0 } }), "startup");
+  assert.equal(classifyBoard({ ...facts, roles: { jobs: 9, startup: 0.1, tech: 0 } }), "needs_evidence");
 });
