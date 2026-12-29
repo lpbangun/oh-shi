@@ -87,6 +87,7 @@ import "./cost-rule.test";
 import "./posting-start.test";
 import "./search-model.test";
 import "./broken-pages.test";
+import "./right-owner.test";
 import "./search-limits.test";
 import "./search-check.test";
 import "./company-fields.test";

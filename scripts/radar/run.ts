@@ -777,13 +777,15 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   }
   const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
   const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
+  // A raise that did not pass the checks is not stored as a post about a raise either.
+  const shown = new Set(placed.filter(({ raise }) => raises.includes(raise)).map(({ row }) => row));
   const answered = calls > 0 && failures < 5 && !labels.llmFallbackBatches && !placed.some(({ raise }) => unjudged.has(raise));
   state.xJudgedOn = answered ? dayBack(0) : since;
   if (!dryRun) await saveState(STATE, state);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
-    stored_posts: await write("x_posts", signals), stored_raises: await write("raises", raises),
+    stored_posts: await write("x_posts", signals.filter((row) => row.label.kind !== "raise" || shown.has(row))), stored_raises: await write("raises", raises),
   };
 }
 

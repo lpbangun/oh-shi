@@ -52,6 +52,9 @@ const hashId = (prefix: string, value: string) => {
   return `${prefix}_${(hash >>> 0).toString(36)}`;
 };
 
+/** The id of a new row. Two hashes, because with one of 32 bits two of 20,000 domains share an id in 1 of 20 cases. */
+const newId = (prefix: string, value: string) => `${hashId(prefix, value)}${hashId("", `${value}#`).slice(1)}`;
+
 const titleFromDomain = (domain: string) =>
   domain.split(".")[0].split(/[-_]/).map((part) =>
     part ? part[0].toUpperCase() + part.slice(1) : ""
@@ -135,10 +138,10 @@ export async function enqueueCandidate(candidate: {
     sourceTermsUrl: investor.termsUrl || undefined,
     observedAt: now,
   });
-  const id = hashId("candidate", domain);
   const existing = await env.DB.prepare(
     "SELECT id FROM discovery_queue WHERE normalized_domain=?"
   ).bind(domain).first<{ id: string }>();
+  const id = existing?.id || newId("candidate", domain);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO discovery_queue (
       id, normalized_domain, company_name, website_url, status, first_discovered_at, review_notes
@@ -275,8 +278,11 @@ export async function activateDiscoveredCandidate(
   const existingCompany = await env.DB.prepare(
     "SELECT id FROM companies WHERE lower(domain)=? LIMIT 1"
   ).bind(candidate.normalizedDomain).first<{ id: string }>();
-  const companyId = existingCompany?.id || hashId("company", candidate.normalizedDomain);
-  const slug = candidate.normalizedDomain.replace(/[^a-z0-9]+/g, "-");
+  const companyId = existingCompany?.id || newId("company", candidate.normalizedDomain);
+  // "a-b.com" and "a.b.com" give the same address on our site, so the second one gets a longer one.
+  const plainSlug = candidate.normalizedDomain.replace(/[^a-z0-9]+/g, "-");
+  const slugTaken = existingCompany ? null : await env.DB.prepare("SELECT id FROM companies WHERE slug=? LIMIT 1").bind(plainSlug).first();
+  const slug = slugTaken ? `${plainSlug}-${companyId.split("_")[1]}` : plainSlug;
   const canonicalSourceId = sourceKey(detection.provider, detection.boardId);
   // Discovery has no permitted source industry field. Keep that absence honest,
   // but use strong labels in the already-persisted company name/domain as
@@ -444,7 +450,7 @@ export async function promoteRegistryDomains(
       id, normalized_domain, company_name, website_url, status, first_discovered_at, review_notes
     ) VALUES (?, ?, ?, ?, 'discovered', ?, 'Promoted from the startup domain registry.')
     ON CONFLICT(normalized_domain) DO NOTHING`).bind(
-      hashId("candidate", domain.canonicalDomain),
+      newId("candidate", domain.canonicalDomain),
       domain.canonicalDomain,
       domain.companyName.trim() || titleFromDomain(domain.canonicalDomain),
       domain.websiteUrl,

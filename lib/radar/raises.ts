@@ -124,6 +124,23 @@ export function mergeRaises(records: RaiseRecord[]) {
       continue;
     }
     const current = merged.get(existingKey)!;
+    // A post can point to a raise, but it never changes what a filing or a news story says about it, and those replace the facts of a post.
+    if (record.sourceKind === "x" && current.sourceKind !== "x") {
+      if (!current.evidence.includes(record.evidenceUrl)) current.evidence.push(record.evidenceUrl);
+      continue;
+    }
+    const onlyPost = record.sourceKind !== "x" && current.sourceKind === "x";
+    if (onlyPost) {
+      current.sourceKind = record.sourceKind;
+      current.sourceUrl = record.sourceUrl;
+      current.evidenceUrl = record.evidenceUrl;
+      current.announcedOn = record.announcedOn;
+      if (record.amountUsd) current.amountUsd = record.amountUsd;
+      if (record.roundType !== "unknown") {
+        current.roundType = record.roundType;
+        current.roundInferred = record.roundInferred;
+      }
+    }
     if (record.announcedOn < current.announcedOn) current.announcedOn = record.announcedOn;
     if ((current.roundInferred || current.roundType === "unknown") && !record.roundInferred && record.roundType !== "unknown") {
       current.roundType = record.roundType;
@@ -145,7 +162,7 @@ export function mergeRaises(records: RaiseRecord[]) {
     current.region ||= record.region;
     current.country ||= record.country;
     current.investors = [...new Set([...current.investors, ...record.investors])];
-    current.confidence = Math.min(100, Math.max(current.confidence, record.confidence) + 10);
+    current.confidence = onlyPost ? record.confidence : Math.min(100, Math.max(current.confidence, record.confidence) + 10);
     if (!current.evidence.includes(record.evidenceUrl)) current.evidence.push(record.evidenceUrl);
   }
   return [...merged.values()].sort((a, b) => b.announcedOn.localeCompare(a.announcedOn) || a.companyName.localeCompare(b.companyName));
