@@ -62,6 +62,7 @@ import "./meaning-search.test";
 import "./companies-table.test";
 import "./h1b.test";
 import "./job-search-load.test";
+import "./job-words.test";
 import "./old-history.test";
 import "./page-meta.test";
 import "./old-links.test";
