@@ -271,7 +271,7 @@ for (const board of boards) {
       product = productProof(name, eligible);
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text, product }, sizeLimits);
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames, domain) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text, product }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles, text, product });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs} known=${isKnownStartup(domain) ? 1 : 0} text=${text.startup.toFixed(1)}/${text.agency.toFixed(1)} tech=${roles.tech.toFixed(1)} product=${product.product.toFixed(1)}/${product.growing.toFixed(1)}`);
 }

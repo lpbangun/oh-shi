@@ -82,7 +82,10 @@ do not say what the company makes.
 A company without proof waits as `needs_evidence`.
 
 The site holds at most 35,000 open jobs, and the import adds at most 2,000 jobs a
-day. A startup that finds no room today is checked again in the next run.
+day. A startup that finds no room today is checked again in the next run. `checked-boards.txt` on the branch
+`board-list-data` names the boards that were checked. Use a new file name in
+`board-import.yml` after a change of the rules, so that all boards are read again
+(`imported-boards.txt` is the list from before 29 December 2026).
 
 Not used: Workday (0 of 50 random boards were startups), BambooHR,
 SmartRecruiters, JazzHR and Breezy (few startups in many small employers),
