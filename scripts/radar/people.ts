@@ -35,7 +35,7 @@ import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-ho
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
 import { PlaywrightDriver, RobotsGuardedDriver } from "../../lib/radar/free-check/driver";
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
-import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { aiMoneyUsed, llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, TregBudgetExceeded, tregConfigFromEnv, TregCallError, waitForFreeCalls } from "../../lib/radar/treg";
 import { parseXSearch, type XPost } from "../../lib/radar/x-signals";
@@ -201,6 +201,13 @@ async function scan() {
   const ledger = await openRunLedger({ runKey, env });
   const llm: LlmDeps = { config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`) };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
+  // A known pause, not a fault: the run stays green, and the next scan with money reads the last week again.
+  const pause = async (what: string) => {
+    if (!await aiMoneyUsed(llm.config!, ledger)) return false;
+    console.log(`::warning title=AI money used up::The AI money that this run may use this month ($${llm.config!.monthlyBudgetUsd.toFixed(2)}) is used up. ${what}`);
+    return true;
+  };
+  if (await pause(dryRun ? "This test read no posts, so the change is not tried on real posts." : "Nothing was searched. The scan reads posts again on the 1st of next month (UTC).")) return;
   const treg = { config: tregConfig, ledger };
   const reader = withoutNotReadHosts();
   const fetcher = pacedFetcher(reader, { timeoutMs: 15_000 });
@@ -232,7 +239,7 @@ async function scan() {
       result = await searchAll({ endpoint: LINKEDIN_SEARCH, queries, parse: parseLinkedInSearch, fullPage: 50 }, treg);
     }
     const fresh = result.posts.filter((post) => !known.has(post.id));
-    const maybe = fresh.filter(network === "x" ? mayBeHiring : mayBeHiringOnLinkedIn);
+    const maybe = fresh.filter(network === "x" ? mayBeHiring : mayBeHiringOnLinkedIn).slice(0, flag("max-posts") || undefined);
     const { labels, failed } = await labelStatements(maybe, llm, network);
     const labelled = maybe.filter((post) => labels.has(post.id));
     const { checks, failed: unchecked } = await checkBeforePublish(labelled.map((post) => ({ post, label: labels.get(post.id)! })), llm);
@@ -283,7 +290,9 @@ async function scan() {
       posts_by_day: byDay(result.posts), hiring_by_day: byDay(labelled),
       left_out: reasons, not_listed: valid.filter((item) => item.boardStatus === "unposted").length, also_listed: valid.filter((item) => item.boardStatus === "posted").length, not_checked: valid.filter((item) => item.boardStatus === "unknown").length,
     };
-    if (!result.posts.length || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length)) process.exitCode = 1;
+    const noAnswer = (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length);
+    const paused = retry.size > 0 && await pause(`${retry.size} posts of ${network} wait for an answer.`);
+    if (!result.posts.length || (noAnswer && !paused)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
     // A pull request's test makes a few searches and stores nothing, so its newest post says nothing about the daily scan.
     if (!flag("max-calls") && (!newest || quietDays(new Date(newest), now) > SILENT_DAYS[network])) {
