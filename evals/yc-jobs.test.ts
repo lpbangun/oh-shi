@@ -9,7 +9,7 @@ import {
 } from "../lib/ats-adapters";
 import { probeCanonicalSource } from "../lib/canonical-source-discovery";
 import { resolveCanonicalSourceResult } from "../lib/canonical-discovery-attempt";
-import { parseYcJobsPage } from "../lib/yc-jobs";
+import { parseYcJobsPage, readYcPagesInTests } from "../lib/yc-jobs";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/yc/${name}`, import.meta.url), "utf8");
@@ -27,6 +27,8 @@ function ycFetcher(page: string | null, robots = "User-agent: *\nAllow: /", requ
     return html("Not found", 404);
   }) as typeof fetch;
 }
+
+readYcPagesInTests();
 
 test("yc data-page JSON is parsed by shape and normalized like other providers", async () => {
   const parsed = parseYcJobsPage(fixture("jobs-data-page.html"), "acme");

@@ -21,7 +21,8 @@ const NOT_ROLE = /\b(?:open (?:roles|positions)|we(?:'|’)?re hiring|our team|m
 const PRODUCT_WORD_LAST = /\b(?:solutions?|platform|customers?|resources)$/i;
 const CAREER_PAGE = /(?:^|\/)(?:careers?|jobs?|join(?:-us|-our-team)?|work-with-us|hiring|(?:job-|current-)?openings?|open-(?:roles|positions|jobs)|positions?|vacanc(?:y|ies))(?:\/|$)/i;
 const CAREER_HOST = /^(?:careers?|jobs|join|hiring)\./i;
-const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.so|airtable\.com|notion\.site|notion\.so|wellfound\.com|linkedin\.com|dover\.com|polymer\.co|teamtailor\.com|pinpointhq\.com|applytojob\.com|jazz\.co|kula\.ai|comeet\.com|paylocity\.com|trinethire\.com|zohorecruit\.com|freshteam\.com|homerun\.co|join\.com|careerpuck\.com|welcometothejungle\.com|hibob\.com|jobvite\.com|icims\.com|myworkdayjobs\.com|adp\.com|gusto\.com|indeed\.com)$/i;
+/** Services that hold the job pages of many companies. */
+export const FORM_HOST = /(?:^|\.)(?:forms\.gle|docs\.google\.com|typeform\.com|tally\.so|airtable\.com|notion\.site|notion\.so|wellfound\.com|linkedin\.com|dover\.com|polymer\.co|teamtailor\.com|pinpointhq\.com|applytojob\.com|jazz\.co|kula\.ai|comeet\.com|paylocity\.com|trinethire\.com|zohorecruit\.com|freshteam\.com|homerun\.co|join\.com|careerpuck\.com|welcometothejungle\.com|hibob\.com|jobvite\.com|icims\.com|myworkdayjobs\.com|adp\.com|gusto\.com|indeed\.com)$/i;
 
 export function isCareersPage(pageUrl: string) {
   const url = new URL(pageUrl);
