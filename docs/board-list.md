@@ -81,6 +81,9 @@ about 9 of 10 right. It misses about two thirds of the real ones: many job texts
 do not say what the company makes.
 A company without proof waits as `needs_evidence`.
 
+The site holds at most 35,000 open jobs, and the import adds at most 2,000 jobs a
+day. A startup that finds no room today is checked again in the next run.
+
 Not used: Workday (0 of 50 random boards were startups), BambooHR,
 SmartRecruiters, JazzHR and Breezy (few startups in many small employers),
 Personio and Recruitee (few jobs in the US or Canada). Checked on 2026-12-28.

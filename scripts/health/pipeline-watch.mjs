@@ -130,7 +130,7 @@ export function coverageProblems(coverage, nowMs = now) {
 }
 
 /** The daily imports stop here (LOOKUP_MAX_OPEN_JOBS), and they stop without an error. */
-export function roomProblems(openJobs, limit = Number(process.env.LOOKUP_MAX_OPEN_JOBS) || 25_000) {
+export function roomProblems(openJobs, limit = Number(process.env.LOOKUP_MAX_OPEN_JOBS) || 35_000) {
   return openJobs >= limit * 0.98 ? [`The limit of ${limit} open jobs is reached, so the daily imports add no new companies.`] : [];
 }
 
