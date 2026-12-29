@@ -1,4 +1,5 @@
 import { rowLimit, ROWS_A_DAY } from "./daily-stop";
+import { readAtMost } from "./read-at-most";
 import { visitorCount, visitorKey, visitorLimit } from "./visitor-limit";
 
 /**
@@ -85,20 +86,9 @@ export const isCounted = (path: string) => !NOT_COUNTED.test(path);
 /** The largest text that a visitor may send: 20 MCP calls with long questions fit in it. */
 const MAX_BODY = 200_000;
 
-/** The same request with its text read, or null when the text is too long. It stops to read there. */
+/** The same request with its text read, or null when the text is too long. */
 export async function withShortBody(request: Request): Promise<Request | null> {
   if (!request.body) return request;
-  if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return null;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (let next = await reader.read(); !next.done; next = await reader.read()) {
-    size += next.value.byteLength;
-    if (size > MAX_BODY) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(next.value);
-  }
-  return new Request(request.url, { method: request.method, headers: request.headers, body: await new Blob(parts as BlobPart[]).arrayBuffer(), redirect: "manual" });
+  const body = await readAtMost(request, MAX_BODY);
+  return body && new Request(request.url, { method: request.method, headers: request.headers, body, redirect: "manual" });
 }

@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
+import { readAtMost } from "@/lib/read-at-most";
 import { iconCandidates, isPublicHost } from "@/lib/site-icon";
 
 export const dynamic = "force-dynamic";
 
-const MONTH = 30 * 86_400, DAY = 86_400, HOUR = 3_600, MAX_BYTES = 300_000;
+const MONTH = 30 * 86_400, DAY = 86_400, HOUR = 3_600, MAX_BYTES = 300_000, MAX_PAGE = 3_000_000;
 type Icon = { bytes: ArrayBuffer; type: string };
 
 /** Cloudflare keeps each answer, so one company costs about one outside call a month. */
@@ -16,8 +17,8 @@ async function image(url: string): Promise<Icon | null> {
   const response = await get(url, "image/*");
   const type = response?.headers.get("content-type")?.split(";")[0].trim().toLowerCase() || "";
   if (!response?.ok || !type.startsWith("image/")) return null;
-  const bytes = await response.arrayBuffer().catch(() => null);
-  return bytes && bytes.byteLength > 60 && bytes.byteLength <= MAX_BYTES ? { bytes, type } : null;
+  const bytes = await readAtMost(response, MAX_BYTES).catch(() => null);
+  return bytes && bytes.byteLength > 60 ? { bytes, type } : null;
 }
 
 /** The free icon service of Google. It gives 404 when it knows no icon. */
@@ -31,7 +32,7 @@ const isKnown = async (domain: string) => Boolean(await env.DB.prepare(`SELECT 1
 /** The icons on the company's own home page. */
 async function fromSite(domain: string): Promise<Icon | null> {
   const page = await get(`https://${domain}/`, "text/html");
-  const html = page?.ok ? await page.text().catch(() => "") : "";
+  const html = page?.ok ? new TextDecoder().decode(await readAtMost(page, MAX_PAGE).catch(() => null) || undefined) : "";
   for (const url of iconCandidates(html, page?.url || `https://${domain}/`)) {
     const icon = isPublicHost(new URL(url).hostname) ? await image(url) : null;
     if (icon) return icon;
