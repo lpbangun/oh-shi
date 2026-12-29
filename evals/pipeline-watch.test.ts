@@ -90,3 +90,21 @@ test("a raises list that stops turns red after 4 normal days, but not over the h
   assert.match(raiseProblems("2026-12-23", Date.parse("2027-01-09T12:00:00Z"))[0], /No new raise since 2026-12-23/);
   assert.equal(raiseProblems(undefined).length, 1);
 });
+
+test("the alarm sees when the public address stops showing our site", async () => {
+  const { addressProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const site = "https://public.example", worker = "https://worker.example";
+  const calls: string[] = [];
+  const answers = (there: string | null, here: string | null) => (async (url: string, init?: RequestInit) => {
+    calls.push(url);
+    assert.equal(init?.headers, undefined, "no token goes to the public address");
+    const sha = url.startsWith(site) ? there : here;
+    return sha ? Response.json({ deployed_sha: sha }) : new Response("error code: 1034", { status: 403 });
+  }) as typeof fetch;
+  const check = (there: string | null, here: string | null) => addressProblems(site, worker, answers(there, here), 0);
+  assert.deepEqual(await check("new", "new"), []);
+  assert.equal(calls.length, 2, "one try when all is well");
+  assert.match((await check("old", "new"))[0], /another version or another site/);
+  assert.match((await check(null, "new"))[0], /an error or no answer/);
+  assert.deepEqual(await check("new", null), [], "the other checks report a Worker that does not answer");
+});

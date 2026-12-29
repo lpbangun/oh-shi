@@ -20,6 +20,8 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { normalizeProvider, type NormalizedJob } from "../../lib/ats-adapters";
 import { extraEndpoint, parseExtraBoard } from "../../lib/ats-extra";
+import { ownTextSaysSelfFunded, textProof } from "../../lib/startup-proof";
+import { roleMix } from "../../lib/board-index";
 import { isEarlyCareer, jobPrint, morningBoards, newJobs, readSeenJobs, startupRole, writeSeenJobs, type NewJobRow } from "../../lib/morning-jobs";
 import { aliasSlugCandidates, slugCandidates } from "../../lib/ats-slug-probe";
 import {
@@ -193,6 +195,13 @@ async function save() {
   await writeFile(listFile, toCsv(rows.values()));
 }
 
+// Companies that write that they are self-funded (bootstrapped). Greenhouse and
+// Rippling give no job text in their lists, so data/board-index/self-funded.txt holds those.
+const selfFunded = new Set<string>();
+function noteSelfFunded(row: BoardRow, jobs: NormalizedJob[]) {
+  if (ownTextSaysSelfFunded(textProof(jobs.map((job) => job.description || "")), roleMix(jobs.map((job) => job.title)).startup)) selfFunded.add(`${row.provider}:${row.board}`);
+}
+
 function noteNewJobs(row: BoardRow, jobs: NormalizedJob[]) {
   const key = boardListKey(row.provider, row.board);
   const fresh = newJobs(jobs, seen.get(key), now);
@@ -224,7 +233,7 @@ async function checkProvider(provider: BoardListProvider) {
       if (answer.status === "failed") { totals.failed += 1; failuresInARow += 1; } else failuresInARow = 0;
       const change = applyAnswer(row, answer, today);
       if (change) changes.push(change);
-      if (answer.status !== "failed") noteNewJobs(row, jobs);
+      if (answer.status !== "failed") { noteNewJobs(row, jobs); noteSelfFunded(row, jobs); }
       if (jobsOut) {
         const lines = jobs.map((item) => JSON.stringify({
           board: boardListKey(provider, row.board), name: row.name, title: item.title, family: item.roleFamily, location: item.location,
@@ -244,6 +253,7 @@ await Promise.all(BOARD_LIST_PROVIDERS.map(checkProvider));
 await save();
 await writeFile(seenFile, writeSeenJobs(seen));
 await saveNewJobs();
+if (selfFunded.size) await writeFile(join(folder, "self-funded.txt"), `${[...selfFunded].sort().join("\n")}\n`);
 
 // Ashby has the website on its own board page. For the others, read the job text
 // once.

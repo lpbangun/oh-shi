@@ -44,8 +44,7 @@ const isOwn = (request: Request, env: Env) => Boolean(env.INGEST_TOKEN) && reque
 /**
  * The front door: it sees each request before the store does (`exports` in
  * vite.config.ts). It counts the visitor and removes words that change nothing.
- * The limits must be here: behind the store, each address of the site can run on
- * another machine, and each machine has its own count.
+ * Limits belong here, because the store answers many requests itself.
  */
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

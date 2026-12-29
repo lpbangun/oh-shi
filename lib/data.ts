@@ -915,6 +915,7 @@ async function prepareDatabase() {
   // Empty local databases and recognized legacy schemas retain the idempotent
   // bootstrap path. Transport, authentication, and quota errors stay fatal.
   await initializeDatabase();
+  await env.DB.batch(LOOKUP_INDEXES.map((sql) => env.DB.prepare(sql)));
   await ensureRefreshScheduleSchema();
   await ensureJobsSearchIndex();
   await backfillPostingKindsOnce();
@@ -923,6 +924,12 @@ async function prepareDatabase() {
 // The older index without posting_kind (jobs_search_idx) is replaced, not kept
 // beside it: it is dropped whenever it is found, also if an older Worker made it
 // again after the new one was built. This code never creates it.
+/** Without these, one job page read all boards, and each raise in a list read all companies. */
+export const LOOKUP_INDEXES = [
+  "CREATE INDEX IF NOT EXISTS companies_domain_idx ON companies(domain)",
+  "CREATE INDEX IF NOT EXISTS company_sources_company_idx ON company_sources(company_id, enabled)",
+];
+
 async function ensureJobsSearchIndex() {
   const found = new Set((await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE name IN (?, ?, 'job_words', 'job_words_changed_company', 'jobs_search_idx')"
@@ -1106,7 +1113,10 @@ export async function persistStartupDomainPilot(entries: StartupDomainEntry[]) {
       review_status=CASE WHEN startup_domains.review_status='pending'
         THEN excluded.review_status ELSE startup_domains.review_status END,
       pilot_cohort=COALESCE(startup_domains.pilot_cohort, excluded.pilot_cohort),
-      last_seen_at=excluded.last_seen_at`).bind(
+      last_seen_at=excluded.last_seen_at
+    -- The directory comes 6 times a day with the same 4,359 companies: one write a day is enough.
+    WHERE substr(startup_domains.last_seen_at, 1, 10) <> substr(excluded.last_seen_at, 1, 10)
+      OR startup_domains.review_status='pending' AND excluded.review_status<>'pending'`).bind(
       entry.canonicalDomain,
       entry.companyName,
       entry.websiteUrl,
@@ -1136,7 +1146,9 @@ export async function persistStartupDomainPilot(entries: StartupDomainEntry[]) {
         permission_status=excluded.permission_status,
         source_terms_url=excluded.source_terms_url,
         observed_at=excluded.observed_at,
-        observed_website_urls_json=excluded.observed_website_urls_json`).bind(
+        observed_website_urls_json=excluded.observed_website_urls_json
+      WHERE substr(startup_domain_evidence.observed_at, 1, 10) <> substr(excluded.observed_at, 1, 10)
+        OR startup_domain_evidence.permission_status<>excluded.permission_status`).bind(
         entry.canonicalDomain,
         item.sourceKind,
         item.sourceId,
@@ -1866,7 +1878,7 @@ async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
       env.DB.prepare(`SELECT COUNT(DISTINCT promotion.job_id) as openings,
         COUNT(DISTINCT promotion.company_id) as companies
         FROM hiring_signal_promotions promotion
-        JOIN jobs ON jobs.id=promotion.job_id
+        CROSS JOIN jobs ON jobs.id=promotion.job_id
         WHERE jobs.status='verified_open'`).first<{
           openings: number;
           companies: number;

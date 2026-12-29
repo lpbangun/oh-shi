@@ -138,6 +138,11 @@ export async function POST(request: Request) {
     );
   }
   const skipInvestorSources = params.get("sources") === "skip";
+  // The totals read about 200,000 rows. "skip": the caller does not use them (the Worker's timer).
+  // "recent": a copy of some minutes is enough (the second and later calls of one GitHub run).
+  const wantedCoverage = params.get("coverage");
+  const readCoverage = async () => wantedCoverage === "skip" ? null
+    : getCoverageMetrics(wantedCoverage === "recent" ? undefined : new Date());
   const runKey = request.headers.get("idempotency-key")?.trim() || "";
   if (!validRunKey(runKey)) {
     return Response.json(
@@ -163,7 +168,7 @@ export async function POST(request: Request) {
           processLimit: limit ?? undefined,
           skipInvestorSources,
         });
-        const coverage = await getCoverageMetrics(new Date());
+        const coverage = await readCoverage();
         return {
           completed: true,
           // Discovery failure is reported in the receipt but must not prevent
@@ -186,7 +191,7 @@ export async function POST(request: Request) {
           await indexJobVectors(env.DB, model, 200).catch((error) => console.error("Job vectors failed.", error));
         }
         await tidyPeople(env.DB).catch((error) => console.error("Old personal data was not deleted.", error));
-        const coverage = await getCoverageMetrics(new Date());
+        const coverage = await readCoverage();
         const discovery = emptyDiscovery(canonical.refreshed_at);
         const body = refreshEnvelope({ runKey, canonical, discovery, coverage });
         return {
