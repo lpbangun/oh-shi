@@ -7,7 +7,9 @@ name: Board import (daily)
 # from board-list.yml). It waits for that job: both use the group "board-list".
 # Limits: BOARD_IMPORT_BOARDS boards checked a day (default 300, about 90
 # startups and 2,000 jobs) and no write that takes the site over
-# BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 25000, same as the raise lookup). Free: public board
+# BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 35000, same as the raise lookup).
+# It adds at most BOARD_IMPORT_MAX_NEW_JOBS jobs a day (default 2000), so that a load
+# problem shows before the site is full. Free: public board
 # feeds, Wikidata and company homepages. The companies go to the discovery
 # queue; the normal refresh checks their boards.
 on:
@@ -79,12 +81,13 @@ jobs:
         run: |
           set -o pipefail
           mode="--dry-run"
-          [ "$WRITE" = "on" ] && mode="--import --record out/imported-boards.txt"
+          [ "$WRITE" = "on" ] && mode="--import --record out/checked-boards.txt"
           order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order --first out/morning-boards.txt \
             --reviewed data/board-index/self-funded.txt --also out/self-funded.txt \
-            --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/imported-boards.txt --skip-tracked \
-            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '25000' }}" \
+            --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/checked-boards.txt --skip-tracked \
+            --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '35000' }}" \
+            --max-new-jobs "${{ vars.BOARD_IMPORT_MAX_NEW_JOBS || '2000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt
       - name: Save the list of checked boards
         if: ${{ steps.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.write == 'on') }}
