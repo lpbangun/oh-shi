@@ -69,17 +69,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Keeps the company universe growing on its own. Evidence only: this step
-      # never activates a company, so a directory change cannot publish a job.
-      - name: Sync the public startup directory into the domain registry
-        if: ${{ github.event_name == 'schedule' || inputs.mode == 'refresh' }}
-        id: directory_sync
-        continue-on-error: true
-        env:
-          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
-          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
-        run: pnpm exec tsx scripts/sync-startup-directory.ts
-
       - name: Preflight, refresh, and verify freshness
         if: ${{ github.event_name == 'schedule' || inputs.mode == 'refresh' }}
         env:
@@ -124,14 +113,6 @@ jobs:
           OH_SHI_REVIEW_REASON: ${{ inputs.review_reason }}
           OH_SHI_REVIEW_CONFIRMATION: ${{ inputs.confirmation }}
         run: node scripts/approve-discovery-review.mjs
-
-      # Keep the job red for visibility without letting a malformed directory
-      # record prevent already-persisted candidates from being refreshed.
-      - name: Report directory sync failure
-        if: ${{ (github.event_name == 'schedule' || inputs.mode == 'refresh') && steps.directory_sync.outcome == 'failure' }}
-        run: |
-          echo "::error::Directory sync failed; canonical refresh still ran."
-          exit 1
 
   # The clock. It keeps the four-hour cadence when GitHub drops scheduled runs:
   # it dispatches the next refresh four hours after this run starts, and until

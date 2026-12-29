@@ -50,9 +50,8 @@ jobs:
           git clone --quiet --depth 1 https://github.com/veresk06/open-ats-feed lists/open-ats-feed
           git clone --quiet --depth 1 https://github.com/kalil0321/ats-scrapers lists/stapply
           git clone --quiet --depth 1 https://github.com/mrvishal2k2/ats-job-hunter lists/ats-job-hunter
-          git clone --quiet --depth 1 https://github.com/yc-oss/api lists/yc
       - name: Check the boards that are due
-        run: pnpm exec tsx scripts/sources/board-list.ts out --lists lists --startups lists/yc/companies/all.json --old-links data/old-job-links.jsonl.gz --live "${{ vars.OH_SHI_BASE_URL }}"
+        run: pnpm exec tsx scripts/sources/board-list.ts out --lists lists --old-links data/old-job-links.jsonl.gz --live "${{ vars.OH_SHI_BASE_URL }}"
       - name: Save the list
         working-directory: out
         run: |

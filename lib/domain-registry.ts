@@ -1,5 +1,10 @@
 import { getDomain } from "tldts";
 
+/**
+ * What our own pipeline may do with a record: only "permitted" records enter
+ * discovery. It is not a legal statement, and it does not say that the source
+ * gave permission or has a license.
+ */
 export type DomainPermissionStatus =
   | "permitted"
   | "manual_only"

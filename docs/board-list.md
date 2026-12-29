@@ -27,9 +27,8 @@ not exist) or `unchecked`.
 2. It asks each board that is due, through the public JSON feed of its
    provider. Boards with US or Canada jobs are due each day, other boards each
    week, and boards that do not exist each month.
-3. It takes startups that no source has a board for: active Y Combinator
-   companies and recent raises. It asks Ashby and Greenhouse if a board with the
-   startup's name exists. This finds boards that no other list has. A board with
+3. It takes recent raises that no source has a board for. It asks Ashby
+   and Greenhouse if a board with the startup's name exists. This finds boards that no other list has. A board with
    the right name can belong to another company, so the import still checks the
    owner.
 4. It looks for the company's own website, once for each Greenhouse and Lever
@@ -62,7 +61,7 @@ sorts startups from other employers.
   is a startup: the import decides that.
 
 The import adds a company only with proof (`lib/startup-proof.ts`,
-`lib/board-index.ts`): it is in the Y Combinator directory or on our raise list,
+`lib/board-index.ts`): our own registry already holds it as a startup, it is on our raise list,
 or at least 30% of its job texts say that it has investors or is a startup, or it
 uses Ashby or Gem (or an address such as `.ai`) and a quarter of its jobs are
 engineering, data or product. Agencies, consultancies and stock-listed companies
@@ -102,11 +101,14 @@ gives them. Each count and date comes from our own request to the board.
 | [Open ATS Feed](https://github.com/veresk06/open-ats-feed) | Public domain (data) |
 | [ats-scrapers by Stapply](https://github.com/kalil0321/ats-scrapers) | MIT |
 | [ats-job-hunter](https://github.com/mrvishal2k2/ats-job-hunter) | Apache 2.0 |
-| [Y Combinator directory by yc-oss](https://github.com/yc-oss/api) | Startup names only, to ask for boards |
 | OH SHI's own boards (live site, first site, names we asked for) | This project |
 
 Most of these lists start from the [Common Crawl](https://commoncrawl.org/) URL
 index, so they are not independent of each other.
+
+Until 28 December 2026 the job also took startup names from
+[yc-oss](https://github.com/yc-oss/api), an unofficial copy of the Y Combinator
+directory with no license stated. It does not read that copy any more.
 
 Not used: the company lists of
 [job-board-aggregator](https://github.com/Riley-Dorrington/job-board-aggregator).

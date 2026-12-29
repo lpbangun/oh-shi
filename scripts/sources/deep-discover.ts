@@ -20,7 +20,7 @@
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
 import { tregConfigFromEnv } from "../../lib/radar/treg";
 import { openRunLedger, type RunLedger } from "../radar/ledger";
-import { loadYcDirectory, makeContext, nodeAdapters, pool, retryRateLimited, summary, ycIdentity } from "./shared";
+import { makeContext, nodeAdapters, pool, retryRateLimited, summary } from "./shared";
 
 type QueueItem = { domain: string; companyName: string; websiteUrl: string; careersUrl: string | null };
 
@@ -37,16 +37,6 @@ async function main() {
   });
   if (!queueResponse.ok) throw new Error(`headless-queue -> HTTP ${queueResponse.status}: ${(await queueResponse.text()).slice(0, 300)}`);
   const { rows } = await queueResponse.json() as { rows: QueueItem[] };
-
-  const ycByDomain = new Map<string, string>();
-  try {
-    for (const company of await loadYcDirectory()) {
-      const identity = ycIdentity(company);
-      if (identity?.ycSlug) ycByDomain.set(identity.domain, identity.ycSlug);
-    }
-  } catch (error) {
-    console.warn(`yc-oss unavailable, YC route skipped: ${(error as Error).message}`);
-  }
 
   const { adapters, close } = nodeAdapters();
   const free = adapters.filter((adapter) => adapter.tier === "free");
@@ -70,7 +60,6 @@ async function main() {
         domain: row.domain,
         websiteUrl: row.websiteUrl,
         careersUrl: row.careersUrl,
-        ycSlug: ycByDomain.get(row.domain) || null,
       }, free, context, "first");
       results.push(result);
       console.log(`${row.domain}: ${result.board ? `${result.foundBy} -> ${result.board.provider}:${result.board.boardId} (${result.board.jobs})` : result.structuredUrl ? "json-ld" : "nothing"}`);
