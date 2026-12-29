@@ -28,7 +28,8 @@
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { aiMoneyUsed, llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { isPersonLink, isPublicSource } from "../../lib/people/links";
 import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps, waitForFreeCalls } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
@@ -91,7 +92,7 @@ const unansweredNews: NewsHit[] = [];
 
 /** Strict second check on every raise before it is stored (mistake #1: a wrong raise). */
 async function checkedRaises(all: RaiseCandidate[], llm: LlmDeps) {
-  const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${raise.evidenceUrl}`;
+  const describe = (raise: RaiseRecord) => `${raise.companyName} | ${raise.roundType} | ${raise.amountUsd ? `$${(raise.amountUsd / 1e6).toFixed(1)}M` : "amount ?"} | ${raise.sourceKind} | ${isPublicSource(raise.evidenceUrl) ? raise.evidenceUrl : "a post"}`; // the log is public
   // Old rounds dressed as new are rejected on dates alone, before the LLM.
   const candidates = all.filter((candidate) => {
     const problem = staleRaiseProblem(candidate.raise, now, candidate.firstSale, maxRaiseAgeDays);
@@ -171,7 +172,7 @@ async function publicCompanies(): Promise<Company[]> {
 async function write(kind: string, records: unknown[]) {
   if (!records.length) return 0;
   if (dryRun) {
-    console.log(`[dry-run] would write ${records.length} ${kind}; samples:\n${JSON.stringify(records.slice(0, 3), null, 1).slice(0, 2500)}`);
+    console.log(`[dry-run] would write ${records.length} ${kind}${kind === "x_posts" ? "" : `; samples:\n${JSON.stringify(records.slice(0, 3), (key, value) => (typeof value === "string" && isPersonLink(value) ? "a post" : value), 1).slice(0, 2500)}`}`);
     return records.length;
   }
   let stored = 0;
@@ -1169,7 +1170,7 @@ async function main() {
   counters.newCompanies = newCompanyFlags(keptRaises, companies);
   counters.llmConfigured = Boolean(llm.config);
   counters.llmCalls = usage.calls;
-  counters.aiMoneyUsed = Boolean(raiseLlm.config) && (await ledger.spentThisMonth("llm") >= raiseLlm.config!.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd);
+  counters.aiMoneyUsed = Boolean(raiseLlm.config) && await aiMoneyUsed(raiseLlm.config!, ledger);
   counters.llmErrors = Object.fromEntries(llmErrors);
   counters.providerRates = providerFailureRates(usage.providers, counters.llmErrors);
   const health = checkHealth(counters);

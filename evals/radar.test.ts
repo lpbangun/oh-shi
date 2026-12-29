@@ -326,7 +326,7 @@ test("radar migration matches the bootstrap schema and the D1 store round-trips"
     expected: { status: "expected", window: { start: "2026-12-05", likely: "2026-12-20", end: "2027-01-10" } },
     roles: { roles: [] }, ghost: { score: 30, label: "mixed" } }]);
   assert.equal((await readTracker(db, "acmerobotics.com"))?.expected.status, "expected");
-  assert.equal((await listTrackers(db, { view: "ghost", limit: 5, offset: 0 })).length, 1);
+  assert.equal((await listTrackers(db, { view: "posting_age", limit: 5, offset: 0 })).length, 1);
   await recordSpend(db, "run-1", [{ kind: "treg", provider: "getxapi.x.search.posts", usd: 0.0033, units: 10 }], new Date("2026-12-10T00:00:00Z"));
   await recordSpend(db, "run-1", [{ kind: "treg", provider: "getxapi.x.search.posts", usd: 0.0033, units: 10 }], new Date("2026-12-10T00:00:00Z"));
   const spend = await monthSpend(db, new Date("2026-12-10T00:00:00Z"));
@@ -429,7 +429,7 @@ test("X recall check asks the LLM about posts the rules dropped and keeps what t
     }) as typeof fetch }, { recallSample: 20 });
   assert.equal(asked.length, 1, "only the recall batch reaches the LLM");
   assert.equal(labels.recallChecked, 3);
-  assert.deepEqual(labels.rulesMissed, ["@p1 (raise)"]);
+  assert.deepEqual(labels.rulesMissed, ["post p1 (raise)"]);
   assert.equal(labels.get("p1")?.kind, "raise");
 });
 

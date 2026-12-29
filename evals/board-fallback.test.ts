@@ -1,3 +1,4 @@
+import { readYcPagesInTests } from "../lib/yc-jobs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Miniflare } from "miniflare";
@@ -5,6 +6,8 @@ import { addYcFallbackSources } from "../lib/board-fallback";
 import { YC_SOURCE_KIND } from "../lib/startup-directory";
 
 const NOW = "2026-12-21T04:00:00.000Z";
+
+readYcPagesInTests();
 
 test("companies with no open jobs get their YC jobs page as an extra board, once", async (t) => {
   const miniflare = new Miniflare({

@@ -73,7 +73,7 @@ export function withStoreRules(method: string, { pathname: path, searchParams }:
     // A wrong question stays wrong. Some are found only after a search, so the refusal is stored too.
     headers.set("Cache-Control", "no-store");
     headers.set(FOR_THE_STORE, "max-age=300");
-  } else if (databaseFailed || path.startsWith("/api/internal/") || !headers.has("Cache-Control")) {
+  } else if (databaseFailed || path.startsWith("/api/internal/") || (!headers.has("Cache-Control") && !(isStoredPage(method, path) && status === 200))) {
     headers.set("Cache-Control", "no-store");
     // With an error status, the store keeps its last good copy and sends that one.
     // The browser reads .rsc parts by script and shows them only with status 200.

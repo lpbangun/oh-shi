@@ -5,6 +5,7 @@ import { CANARY_BOARDS } from "@/lib/refresh-alarms";
 import { CHECK_TIERS } from "@/lib/refresh-schedule";
 import { answerJobSearch } from "@/lib/agent-answer";
 import { pastH1b } from "@/lib/h1b";
+import { isPublicSource } from "@/lib/people/links";
 import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
 import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
@@ -71,9 +72,9 @@ function tools() {
         getChangesForCompany(company.id),
         readTracker(db, company.domain),
         pastH1b(db, [company.domain]),
-        db.prepare("SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises WHERE company_domain=? ORDER BY announced_on DESC LIMIT 3").bind(company.domain).all(),
+        db.prepare("SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises WHERE company_domain=? ORDER BY announced_on DESC LIMIT 3").bind(company.domain).all<{ roundType: string; amountUsd: number | null; announcedOn: string; evidence: string }>(),
       ]);
-      return { found: true, company, ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 20), raises: raises.results, tracker };
+      return { found: true, company, ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 20), raises: raises.results.map((raise) => ({ ...raise, evidence: (JSON.parse(raise.evidence || "[]") as string[]).filter(isPublicSource) })).filter((raise) => raise.evidence.length), tracker };
     },
     listRaises: (days, limit) => listRecentRaises(db, { days, limit, offset: 0 }),
     listChanges: (params) => readChangeFeed(params),

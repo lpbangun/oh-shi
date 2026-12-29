@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { refreshCanonicalBoards } from "@/lib/refresh";
 import { tidyPeople } from "@/lib/people/tidy";
+import { mailWhenGitHubIsSilent } from "@/lib/silence-mail";
+import { forgetOldRefreshRuns, recordTimerRun } from "@/lib/pipeline-status";
 import { indexJobVectors, meaningModel } from "@/lib/meaning-search";
 import { runDiscovery } from "@/lib/discovery";
 import { parseDiscoveryLimit } from "@/lib/discovery-policy";
@@ -168,6 +170,7 @@ export async function POST(request: Request) {
           processLimit: limit ?? undefined,
           skipInvestorSources,
         });
+        if (discovery.overall_status !== "failed") await recordTimerRun(env.DB, runKey, discovery.completed_at);
         const coverage = await readCoverage();
         return {
           completed: true,
@@ -185,6 +188,9 @@ export async function POST(request: Request) {
 
       try {
         const canonical = await refreshCanonicalBoards();
+        await recordTimerRun(env.DB, runKey, canonical.refreshed_at);
+        await mailWhenGitHubIsSilent(env, canonical.refreshed_at).catch((error) => console.error("The alarm email was not sent.", error));
+        await forgetOldRefreshRuns(env.DB, canonical.refreshed_at).catch((error) => console.error("Old refresh runs were not deleted.", error));
         const model = meaningModel(env);
         if (model) {
           // Search by words still works for a job that is not read yet.

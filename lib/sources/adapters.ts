@@ -6,7 +6,7 @@
 import { tregCall, TregBudgetExceeded } from "../radar/treg";
 import { probeAtsBySlug } from "../ats-slug-probe";
 import { probeCanonicalSource } from "../canonical-source-discovery";
-import { isValidYcSlug, ycJobsUrl } from "../yc-jobs";
+import { isValidYcSlug, ycJobsUrl, ycPagesAreRead } from "../yc-jobs";
 import { CANARIES } from "./canaries";
 import type { AdapterFinding, CompanyIdentity, SourceAdapter, SourceContext } from "./registry";
 
@@ -281,7 +281,7 @@ export const paidPageReaderAdapter: SourceAdapter = {
 /** Registry order: cheapest and most exact first. The renderer is appended in Node. */
 export const WEB_ADAPTERS: SourceAdapter[] = [
   siteCrawlAdapter,
-  ycAdapter,
+  ...(ycPagesAreRead() ? [ycAdapter] : []),
   atsSlugAdapter,
   hnHiringAdapter,
   tregJobIndexAdapter,

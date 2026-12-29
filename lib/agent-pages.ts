@@ -100,7 +100,7 @@ export function findPage(origin: string, params: URLSearchParams, answer: Answer
     ].filter(Boolean).join("; ");
     return `${offset + index + 1}. ${job.title} at ${job.company || "a company with no name"}
    Place: ${job.location}${job.arrangement && !job.location.toLowerCase().includes(job.arrangement.toLowerCase()) ? ` (${job.arrangement})` : ""}
-   Facts: ${facts}${job.posting_starts ? `\n   The posting starts: “${job.posting_starts}”` : ""}${job.why_not_a_full_match ? `\n   Not a full match: ${job.why_not_a_full_match}` : ""}${job.matched_by === "meaning" ? "\n   The title does not hold the words of the search. Check that it fits." : ""}
+   Facts: ${facts}${job.summary ? `\n   Summary: ${job.summary}` : ""}${job.why_not_a_full_match ? `\n   Not a full match: ${job.why_not_a_full_match}` : ""}${job.matched_by === "meaning" ? "\n   The title does not hold the words of the search. Check that it fits." : ""}
    Apply on the employer's page: ${job.url}
    More facts here: ${origin}/job/${encodeURIComponent(job.id)}`;
   });

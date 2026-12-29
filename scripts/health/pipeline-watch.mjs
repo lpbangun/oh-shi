@@ -11,6 +11,7 @@ import { appendFileSync } from "node:fs";
 import { SITE_URL } from "../../lib/connect-agent.ts";
 import { quietDays } from "../../lib/people/season.ts";
 import { ownJob } from "../own-job.mjs";
+import { didNothing } from "./start-missed-jobs.mjs";
 
 const base = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
 const repo = process.env.GITHUB_REPOSITORY || "lpbangun/oh-shi";
@@ -33,6 +34,8 @@ export const WATCHED_WORKFLOWS = [
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekday: 0 },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
+  { file: "repost-check.yml", name: "Repost check (weekly)", maxHours: 8 * 24 },
+  { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
 ];
 
 /** Runs of the watched job only (for radar.yml: one job by its run name). */
@@ -126,6 +129,61 @@ export function coverageProblems(coverage, nowMs = now) {
   return problems;
 }
 
+/** The daily imports stop here (LOOKUP_MAX_OPEN_JOBS), and they stop without an error. */
+export function roomProblems(openJobs, limit = Number(process.env.LOOKUP_MAX_OPEN_JOBS) || 25_000) {
+  return openJobs >= limit * 0.98 ? [`The limit of ${limit} open jobs is reached, so the daily imports add no new companies.`] : [];
+}
+
+/** The Worker's own timer (every 10 minutes). GitHub's refresh hides its stop: both check the same boards. */
+export function timerProblems(last, nowMs = now) {
+  return [["boards", "job boards"], ["discovery", "new companies"]]
+    .filter(([part]) => !(nowMs - Date.parse(last[part]) < 2 * 3_600_000))
+    .map(([, work]) => `The Worker's timer for ${work} did not finish a run for more than 2 h. The GitHub refresh still does the work, more slowly.`);
+}
+
+const FEWEST_BOARDS = 5, BOARD_DAYS = 7;
+/**
+ * Boards that we can't read. One bad board is normal and is tried again; a provider that
+ * gives nothing for a day, or a board with old jobs for a week, is not.
+ * The text has names and no counts, so the alarm does not repeat.
+ */
+export function boardProblems(boards, nowMs = now) {
+  const problems = [], read = boards.filter((board) => board.enabled && board.scheduled);
+  const since = (iso) => (iso ? (nowMs - Date.parse(iso)) / 3_600_000 : Infinity);
+  const outage = new Set();
+  for (const provider of [...new Set(read.map((board) => board.provider))].sort()) {
+    const own = read.filter((board) => board.provider === provider);
+    if (own.length < FEWEST_BOARDS || own.some((board) => since(board.lastSuccessfulAt) < 24)) continue;
+    outage.add(provider);
+    problems.push(`No ${provider} board could be read for 24 h.`);
+  }
+  const old = read.filter((board) => !outage.has(board.provider) && board.consecutiveFailures > 0
+    && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24);
+  if (old.length) problems.push(`Boards with no good read for more than ${BOARD_DAYS} days, which still show jobs or wait for a check: ${old.map((board) => board.sourceId).sort().join(", ")}.`);
+  return problems;
+}
+
+async function publicBoards() {
+  const response = await fetch(`${base}/api/v1/boards`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()).data.boards;
+}
+
+async function lastTimer() {
+  const response = await fetch(`${base}/api/internal/radar/context?part=timer`, {
+    headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
+  });
+  if (response.status === 400) return null; // the Worker does not have this part yet
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+/** The newest green run that did its work. A run that GitHub started late skips its work and is green too. */
+export async function lastRealSuccess(file, runs, isEmpty = (name, run) => didNothing(name, run, github)) {
+  for (const run of runs) if (run.conclusion === "success" && !(await isEmpty(file, run))) return run;
+  return undefined;
+}
+
 /** Raises are announced on most working days. Holidays, slow seasons and Saturdays do not count, so silence over them is no alarm. */
 const RAISE_QUIET_DAYS = 4;
 export function raiseProblems(newestAnnouncedOn, nowMs = now) {
@@ -157,6 +215,13 @@ export function moneyProblems(totals, env = process.env) {
   return problems;
 }
 
+const PAUSE_DAYS = 4;
+/** A limit reached in the last days of a month is a known pause (owner, 28 Dec 2026): it stands in the report and is no alarm. Earlier in the month it is one. */
+export function isKnownPause(nowMs = now) {
+  const day = new Date(nowMs);
+  return (Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1) - nowMs) / 86_400_000 <= PAUSE_DAYS;
+}
+
 async function monthTotals() {
   const response = await fetch(`${base}/api/internal/radar/context?part=spend`, {
     headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
@@ -172,7 +237,11 @@ async function removalProblems() {
   });
   if (response.status === 404) return []; // the site does not have this route yet
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()).waiting > 0 ? ["A request from the page /removal waits for an answer. Read it in the live database, table removal_requests, and never copy it here."] : [];
+  const { waiting, many_hidden: manyHidden } = await response.json();
+  return [
+    ...(waiting > 0 ? ["A request from the page /removal waits for an answer. Read it in the live database, table removal_requests, and never copy it here."] : []),
+    ...(manyHidden ? ["The page /removal hid several people in one day. Read table removal_requests in the live database: each person is deleted after 7 days, and a false request can be refused before that."] : []),
+  ];
 }
 
 async function lastRuns(file) {
@@ -218,7 +287,7 @@ async function main() {
   else {
     const body = await coverageResponse.json();
     const coverage = body.data || body;
-    problems.push(...coverageProblems(coverage));
+    problems.push(...coverageProblems(coverage), ...roomProblems(coverage.verifiedOpenJobs));
     lines.push(`Open jobs ${coverage.verifiedOpenJobs}; jobs added in 24 h ${coverage.jobsAddedLast24Hours}; companies added in 1 day ${coverage.companiesAddedLast1Day}; queue waiting ${coverage.discoveryFunnel?.queue?.readyToProcess ?? "?"}; registry pending ${coverage.discoveryFunnel?.registry?.pending ?? "?"}.`, "");
   }
   problems.push(...await addressProblems());
@@ -227,11 +296,23 @@ async function main() {
     lines.push(`Newest raise: ${newest || "none"}.`, "");
     problems.push(...raiseProblems(newest));
   } catch (error) { problems.push(`The list of raises can't be read (${error.message}).`); }
+  try {
+    const boards = await publicBoards();
+    const failing = boards.filter((board) => board.enabled && board.consecutiveFailures >= 3);
+    lines.push(`Boards that failed 3 times or more: ${failing.length} of ${boards.length}${failing.length ? ` (${failing.slice(0, 40).map((board) => board.sourceId).join(", ")})` : ""}.`, "");
+    problems.push(...boardProblems(boards));
+  } catch (error) { problems.push(`The list of boards can't be read (${error.message}).`); }
   if (process.env.OH_SHI_INGEST_TOKEN) {
+    try {
+      const last = await lastTimer();
+      if (last) problems.push(...timerProblems(last));
+    } catch (error) { problems.push(`The time of the Worker's timer can't be read (${error.message}).`); }
     try {
       const totals = await monthTotals();
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
-      problems.push(...moneyProblems(totals));
+      const reached = moneyProblems(totals);
+      if (isKnownPause()) lines.push(...reached.flatMap((line) => [`Known pause: ${line}`, ""]));
+      else problems.push(...reached);
     } catch (error) { problems.push(`The spend of this month can't be read (${error.message}), so paid calls stop.`); }
     try { problems.push(...await removalProblems()); } catch (error) { problems.push(`The removal requests can't be read (${error.message}).`); }
   }
@@ -241,7 +322,8 @@ async function main() {
     try { runs = await lastRuns(workflow.file); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
     const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
-    const success = done.find((run) => run.conclusion === "success");
+    let success;
+    try { success = await lastRealSuccess(workflow.file, done); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
     const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekday);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
     if (gap > workflow.maxHours) {

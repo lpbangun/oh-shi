@@ -46,7 +46,7 @@ async function seedFirstMiss(
   ).run();
 }
 
-test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
+async function boardDatabase(t: { after(work: () => Promise<void>): void }) {
   const miniflare = new Miniflare({
     modules: true,
     script: "export default { fetch() { return new Response('ok') } }",
@@ -176,6 +176,11 @@ test("D1 quarantine prevents mutation, recovers, and later permits a narrow clos
     "2026-07-01T00:00:00.000Z",
     "2026-07-29T00:00:00.000Z"
   ).run();
+  return database;
+}
+
+test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
+  const database = await boardDatabase(t);
 
   const seedStatements = Array.from({ length: 100 }, (_, index) => {
     const externalId = `existing-${index}`;
@@ -862,4 +867,90 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
       .first<{ description: string }>())?.description,
     revised.description
   );
+});
+
+test("a held board is accepted by itself after three days of reads that miss the same jobs", async (t) => {
+  const database = await boardDatabase(t);
+  const all = Array.from({ length: 24 }, (_, index) => job(`role-${index}`));
+  const check = (jobs: NormalizedJob[], now: string) => persistCanonicalSource(database, source, jobs, now, `run-${now}`);
+  const open = async () => Number((await database.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open'").first<{ n: number }>())?.n);
+  assert.equal((await check(all, "2026-08-01T00:00:00.000Z")).opened, 24);
+  const few = all.slice(0, 4);
+  assert.equal((await check(few, "2026-08-02T00:00:00.000Z")).status, "quarantined");
+  // One of the missing jobs comes back in one read: it is not proven gone.
+  assert.equal((await check([...few, all[4]], "2026-08-03T00:00:00.000Z")).status, "quarantined");
+  assert.equal((await check(few, "2026-08-04T12:00:00.000Z")).status, "quarantined", "three reads, but not three days");
+  assert.equal(await open(), 24);
+  const accepted = await check(few, "2026-08-05T01:00:00.000Z");
+  assert.deepEqual([accepted.status, accepted.closed], ["success", 19]);
+  assert.equal(await open(), 5);
+  assert.equal((await check(few, "2026-08-05T14:00:00.000Z")).closed, 1, "the last one closes after the normal two misses");
+});
+
+test("a board that the provider no longer knows closes its jobs after a week, and only then", async (t) => {
+  const database = await boardDatabase(t);
+  await persistCanonicalSource(database, source, [job("one"), job("two")], "2026-08-01T00:00:00.000Z", "run-0");
+  const fail = (now: string, text: string) => persistCanonicalFailure(database, source, now, `run-${now}`, new Error(text));
+  const gone = "ashby board integration-board returned 404";
+  for (const day of ["02", "04", "06"]) assert.equal((await fail(`2026-08-${day}T00:00:00.000Z`, gone)).closed, 0);
+  assert.equal((await fail("2026-08-07T00:00:00.000Z", gone)).closed, 0, "six days");
+  assert.equal((await fail("2026-08-09T00:00:00.000Z", "ashby board integration-board returned 503")).closed, 0, "a fault of the provider proves nothing");
+  const closed = await fail("2026-08-10T00:00:00.000Z", gone);
+  assert.deepEqual([closed.status, closed.closed], ["failed", 2]);
+  assert.equal(Number((await database.prepare("SELECT COUNT(*) AS n FROM changes WHERE change_type='job_closed'").first<{ n: number }>())?.n), 2);
+  assert.equal((await fail("2026-08-11T00:00:00.000Z", gone)).closed, 0);
+  // The board comes back: its jobs open again.
+  assert.equal((await persistCanonicalSource(database, source, [job("one")], "2026-08-12T00:00:00.000Z", "run-back")).opened, 1);
+});
+
+test("a job that did not change is written once with the time of the check, and ends up the same as after a full write", async (t) => {
+  const short = await boardDatabase(t);
+  const full = await boardDatabase(t);
+  const indexes = [
+    ...(await readFile("drizzle/0030_posting_kind.sql", "utf8")).match(/CREATE INDEX[^;]+/g) || [],
+    (await readFile("drizzle/0040_job_words.sql", "utf8")).match(/CREATE INDEX[^;]+/)![0],
+    "CREATE INDEX jobs_company_idx ON jobs(company_id, status)",
+    "CREATE INDEX jobs_source_status_idx ON jobs(provider, source_id, status)",
+    "CREATE INDEX job_observations_job_status_idx ON job_observations(job_id, status)",
+    "CREATE INDEX job_observations_company_url_idx ON job_observations(company_id, normalized_canonical_url)",
+    "CREATE INDEX job_observations_source_status_idx ON job_observations(provider, source_id, status)",
+  ];
+  const board = Array.from({ length: 60 }, (_, index) => ({ ...job(`role-${index}`), updatedAt: "2026-07-05T00:00:00.000Z" }));
+  // One edit of each kind; the other jobs stay as they are.
+  const edits: Array<Partial<NormalizedJob>> = [
+    { title: "Staff engineer" }, { location: "Boston, MA" }, { compensation: "$150K" },
+    { description: "New text. 5+ years of experience." }, { updatedAt: "2026-07-20T00:00:00.000Z" },
+    { publishedAt: "2026-06-20T00:00:00.000Z" }, { canonicalUrl: "https://jobs.ashbyhq.com/integration-board/moved" },
+  ];
+  const edited = board.map((item, index) => ({ ...item, ...edits[index] }));
+  const written = async (database: D1Database, work: (counted: D1Database) => Promise<unknown>) => {
+    let rows = 0;
+    await work({
+      prepare: (sql: string) => database.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const results = await database.batch(statements);
+        for (const result of results) rows += result.meta.rows_written;
+        return results;
+      },
+    } as unknown as D1Database);
+    return rows;
+  };
+  const rows: number[] = [];
+  for (const database of [short, full]) {
+    for (const sql of indexes) await database.prepare(sql).run();
+    await persistCanonicalSource(database, source, board, "2026-08-01T00:00:00.000Z", "run-1");
+    await seedFirstMiss(database, source.id, "job-seen-again", "2026-08-01T00:00:00.000Z");
+    // Another parser version makes every job take the full write.
+    if (database === full) await database.prepare("UPDATE jobs SET parser_version='older'").run();
+    await database.prepare("UPDATE fragile_job_misses SET job_id=(SELECT id FROM jobs WHERE external_id='role-20')").run();
+    rows.push(await written(database, (counted) => persistCanonicalSource(counted, source, edited, "2026-08-02T00:00:00.000Z", "run-2")));
+  }
+  for (const table of ["jobs", "job_observations", "changes", "fragile_job_misses", "company_sources"]) {
+    const read = async (database: D1Database) => (await database.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()).results;
+    assert.deepEqual(await read(short), await read(full), table);
+  }
+  assert.equal((await short.prepare("SELECT COUNT(*) AS n FROM fragile_job_misses").first<{ n: number }>())?.n, 0);
+  assert.equal((await short.prepare("SELECT COUNT(*) AS n FROM jobs WHERE last_verified_at='2026-08-02T00:00:00.000Z'").first<{ n: number }>())?.n, 60);
+  t.diagnostic(`rows written: ${rows[0]} (short) and ${rows[1]} (full)`);
+  assert.ok(rows[0] * 2 < rows[1], `${rows[0]} rows is not clearly less than ${rows[1]}`);
 });

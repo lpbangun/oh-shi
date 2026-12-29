@@ -5,6 +5,7 @@ import hostingConfig from "./.openai/hosting.json";
 import { fontPreloads } from "./build/font-preloads";
 import { sites } from "./build/sites-vite-plugin";
 import { LIMITS } from "./lib/request-limits";
+import { ALARM_MAIL_FROM } from "./lib/silence-mail";
 import { WORKER_CRONS } from "./lib/worker-clock";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
@@ -48,6 +49,8 @@ const localBindingConfig = {
     // Not in front of the default part: that part counts each visitor (worker/index.ts).
     exports: { default: { type: "worker" as const, cache: { enabled: false } }, Site: { type: "worker" as const, cache: { enabled: true } } },
     ratelimits: Object.entries(LIMITS).map(([name, simple], index) => ({ name, namespace_id: String(5201 + index), simple })),
+    // The email when GitHub is silent (lib/silence-mail.ts). It sends only when the secret ALARM_MAIL_TO is set.
+    send_email: [{ name: "ALARM_MAIL", allowed_sender_addresses: [ALARM_MAIL_FROM] }],
   } : {}),
   // Search by meaning. Without it, the search uses words only.
   ...(process.env.CLOUDFLARE_AI === "1" ? { ai: { binding: "AI" } } : {}),

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
-import { headers } from "next/headers";
 import Link from "@/app/components/SiteLink";
 import { Suspense } from "react";
-import { siteOrigin } from "@/lib/connect-agent";
+import { SITE_URL } from "@/lib/connect-agent";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
 import { SiteBar } from "./home/SiteBar";
@@ -14,12 +13,10 @@ const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["l
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 
-export async function generateMetadata(): Promise<Metadata> {
-  const h = await headers();
-  const hostName = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
-  const protocol = h.get("x-forwarded-proto") || (hostName.startsWith("localhost") ? "http" : "https");
+export function generateMetadata(): Metadata {
   return {
-    metadataBase: new URL(siteOrigin(`${protocol}://${hostName}`)),
+    // Never from the request: a stored page serves everybody.
+    metadataBase: new URL(SITE_URL),
     ...pageMeta({
       title: "OH SHI: startup jobs and hiring signals",
       description: "Open jobs at startups in the US and Canada, read from the companies' own job boards, with the raises and signals behind them.",

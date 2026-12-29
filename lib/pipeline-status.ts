@@ -21,13 +21,13 @@ async function ensureAppMeta(database: D1Database) {
   ).run();
 }
 
-async function readMeta(database: D1Database, key: string) {
+export async function readMeta(database: D1Database, key: string) {
   await ensureAppMeta(database);
   return (await database.prepare("SELECT value FROM app_meta WHERE key=?")
     .bind(key).first<{ value: string }>())?.value ?? null;
 }
 
-async function writeMeta(database: D1Database, key: string, value: string) {
+export async function writeMeta(database: D1Database, key: string, value: string) {
   await ensureAppMeta(database);
   await database.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key, value).run();
@@ -75,6 +75,36 @@ export async function getLastRefreshRun(database: D1Database): Promise<LastRefre
   } catch {
     return null;
   }
+}
+
+const TIMER_KEY = /^cron-(boards|discovery)-\d+$/;
+
+export type RefreshStarter = "boards" | "discovery" | "github";
+export const readTimer = (database: D1Database, starter: RefreshStarter) => readMeta(database, `timer:${starter}`);
+
+/**
+ * Keeps the time of each starter apart: the Worker's own timer and GitHub check the same
+ * boards, so one would hide that the other stopped.
+ */
+export async function recordTimerRun(database: D1Database, runKey: string, now: string) {
+  await writeMeta(database, `timer:${TIMER_KEY.exec(runKey)?.[1] ?? "github"}`, now);
+}
+
+export async function lastTimerRuns(database: D1Database) {
+  return { boards: await readTimer(database, "boards"), discovery: await readTimer(database, "discovery") };
+}
+
+export const KEEP_REFRESH_RUNS_DAYS = 30;
+/**
+ * A finished run keeps its whole answer (up to 16 KB), only so that the same call can be
+ * repeated. About 490 come in each day; each board check deletes at most 50 old ones.
+ * It looks only at the oldest rows, because the table has no index on the time.
+ */
+export async function forgetOldRefreshRuns(database: D1Database, now: string) {
+  const before = new Date(Date.parse(now) - KEEP_REFRESH_RUNS_DAYS * 86_400_000).toISOString();
+  const result = await database.prepare(`DELETE FROM refresh_runs WHERE requested_at < ?
+    AND rowid IN (SELECT rowid FROM refresh_runs ORDER BY rowid LIMIT 50)`).bind(before).run();
+  return Number(result.meta.changes || 0);
 }
 
 export type PublicBoard = {

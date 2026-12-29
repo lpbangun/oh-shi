@@ -20,7 +20,7 @@ import {
   homepageProfile, parseSearchResults, PLACEHOLDER_PROFILE, raiseEvidence, raisesFor, raisesToAdd, rankEvidence, readStage, stageQueries, stageTargets,
   type CompanyFundingRecord, type CompanyRaise, type StageCompany, type StageEvidence, type StageRaise,
 } from "../../lib/radar/funding-stage";
-import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { aiMoneyUsed, llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { paidStepsOff, summarizeSpend } from "../../lib/radar/spend";
 import { openRunLedger } from "./ledger";
 
@@ -100,7 +100,7 @@ async function lookUp() {
   const ledger = await openRunLedger({ runKey, env });
   const config = llmConfigFromEnv(env);
   if (!config) throw new Error("LLM_API_KEY is required");
-  if (await ledger.spentThisMonth("llm") >= config.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd) {
+  if (await aiMoneyUsed(config, ledger)) {
     console.log(`::warning title=Funding stage::Money limit: the AI money left this month is kept for the daily post scans (this job may use $${config.monthlyBudgetUsd.toFixed(2)}). Nothing was looked up.`);
     return;
   }

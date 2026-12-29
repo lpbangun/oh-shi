@@ -1,18 +1,18 @@
 import { env } from "cloudflare:workers";
-import { answerRemoval, readRemovals } from "@/lib/people/removals";
+import { answerRemoval, hiddenToday, MANY_HIDDEN, readRemovals } from "@/lib/people/removals";
 import { ingestDenied } from "@/lib/radar/auth";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 const denied = (request: Request) => ingestDenied(request, (env as typeof env & { INGEST_TOKEN?: string }).INGEST_TOKEN);
 
-/** The requests that are not finished. "?view=count" gives only how many wait for an answer, for jobs with a public log. */
+/** The requests that are not finished. "?view=count" gives only how many wait for an answer, and if many people were hidden today, for jobs with a public log. */
 export async function GET(request: Request) {
   const refusal = denied(request);
   if (refusal) return refusal;
   const requests = await readRemovals(env.DB);
   const waiting = requests.filter((row) => row.status === "open").length;
-  return Response.json(new URL(request.url).searchParams.get("view") === "count" ? { waiting } : { waiting, requests }, { headers });
+  return Response.json(new URL(request.url).searchParams.get("view") === "count" ? { waiting, many_hidden: await hiddenToday(env.DB) >= MANY_HIDDEN } : { waiting, requests }, { headers });
 }
 
 /** {id, answer: "done" | "refused"} */

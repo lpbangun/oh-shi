@@ -1,5 +1,5 @@
 import { POSTING_KIND_VERSION, postingKind } from "./posting-kind";
-import { requirementBindings } from "./job-requirements";
+import { REQUIREMENTS_VERSION, requirementBindings } from "./job-requirements";
 import { PAY_UNKNOWN } from "./pay-range";
 import {
   ATS_ADAPTER_VERSION,
@@ -29,6 +29,34 @@ export const MISS_STALE_AFTER_MS = 10 * 86_400_000;
 
 export function missConfirmGapMs(provider: string) {
   return provider === "structured" ? STRUCTURED_MISS_CONFIRM_GAP_MS : MISS_CONFIRM_GAP_MS;
+}
+
+// A held board (most of its jobs went away at once) used to wait for a person. It is
+// accepted by itself when complete reads over three days all miss the same jobs.
+export const HOLD_ACCEPT_AFTER_MS = 72 * 3_600_000;
+export const HOLD_MIN_READS = 3;
+// The provider says that the board does not exist (404 or 410): after a week of only such
+// answers, the employer no longer lists its jobs there.
+export const GONE_ACCEPT_AFTER_MS = 7 * 86_400_000;
+export const GONE_MIN_FAILURES = 4;
+
+/** The jobs that every held read since the last good check missed; null while the hold is too young. */
+async function missedInEveryHeldRead(database: D1Database, sourceId: string, now: string) {
+  const held = await database.prepare(`SELECT COUNT(*) AS reads, MIN(captured_at) AS first
+    FROM canonical_source_snapshots WHERE source_id=?1 AND status='quarantined'
+      AND quarantine_reason='mass_deletion_guard'
+      AND captured_at > COALESCE((SELECT last_successful_at FROM company_sources WHERE id=?1), '')`)
+    .bind(sourceId).first<{ reads: number; first: string | null }>();
+  if (!held?.first || held.reads < HOLD_MIN_READS ||
+    Date.parse(now) - Date.parse(held.first) < HOLD_ACCEPT_AFTER_MS) return null;
+  const missed = await database.prepare(`SELECT member.external_id AS externalId
+    FROM canonical_source_snapshots snap JOIN canonical_snapshot_members member
+      ON member.snapshot_id=snap.id AND member.kind='missing'
+    WHERE snap.source_id=? AND snap.status='quarantined'
+      AND snap.quarantine_reason='mass_deletion_guard' AND snap.captured_at >= ?
+    GROUP BY member.external_id HAVING COUNT(DISTINCT snap.id)=?`)
+    .bind(sourceId, held.first, held.reads).all<{ externalId: string }>();
+  return new Set(missed.results.map((row) => row.externalId));
 }
 
 export type CanonicalCompanySource = {
@@ -92,6 +120,35 @@ const parserVersionFor = (provider: AtsProvider) =>
 const discoveryChannelFor = (provider: AtsProvider) =>
   provider === "structured" ? "first_party_career_page" : "public_ats";
 
+// These two mirror the SET lists of the full writes below: a column added there belongs here too.
+type StoredPosting = {
+  title: string; location: string; employmentType: string; canonicalUrl: string;
+  description: string | null; summary: string; publishedAt?: string | null; parserVersion?: string;
+};
+const samePosting = (stored: StoredPosting, posting: NormalizedJob, parserVersion: string) =>
+  stored.title === posting.title && stored.location === posting.location &&
+  stored.employmentType === posting.employmentType && stored.canonicalUrl === posting.canonicalUrl &&
+  stored.description === posting.description && stored.summary === posting.summary &&
+  stored.parserVersion === parserVersion &&
+  // The full write moves the date of publication only back in time.
+  (!posting.publishedAt || Boolean(stored.publishedAt && stored.publishedAt <= posting.publishedAt));
+
+function storedJobIsSame(
+  stored: StoredPosting & {
+    roleFamily: string; remoteStatus: string; compensation: string; sourceUpdatedAt?: string | null;
+    requirementsVersion?: number | null; postingKindVersion?: number | null;
+  },
+  posting: NormalizedJob,
+  parserVersion: string
+) {
+  const updatedAt = posting.updatedAt ?? posting.publishedAt;
+  return samePosting(stored, posting, parserVersion) &&
+    stored.roleFamily === posting.roleFamily && stored.remoteStatus === posting.remoteStatus &&
+    stored.compensation === posting.compensation &&
+    stored.requirementsVersion === REQUIREMENTS_VERSION && stored.postingKindVersion === POSTING_KIND_VERSION &&
+    (!updatedAt || Boolean(stored.sourceUpdatedAt && stored.sourceUpdatedAt >= updatedAt));
+}
+
 export async function persistCanonicalSource(
   database: D1Database,
   source: CanonicalCompanySource,
@@ -110,10 +167,17 @@ export async function persistCanonicalSource(
     status: string;
     description: string | null;
     summary: string;
+    title: string;
+    location: string;
+    employmentType: string;
+    publishedAt: string | null;
+    parserVersion: string;
   };
   const observations = await database.prepare(`SELECT id, job_id as jobId, provider,
     source_id as sourceId, external_id as externalId, canonical_url as canonicalUrl,
-    status, description, summary FROM job_observations WHERE company_id=?`)
+    status, description, summary, title, location, employment_type as employmentType,
+    published_at as publishedAt, parser_version as parserVersion
+    FROM job_observations WHERE company_id=?`)
     .bind(source.companyId)
     .all<ObservationRow>();
   const existing = observations.results
@@ -125,7 +189,20 @@ export async function persistCanonicalSource(
       .map((item) => [item.externalId, item])
   );
   const observed = new Set(normalized.map((job) => job.externalId));
-  const closurePlan = planCanonicalClosures(existing, [...observed]);
+  let closurePlan = planCanonicalClosures(existing, [...observed]);
+  let provenMissing = new Set<string>();
+  if (closurePlan.assessment.status === "quarantined") {
+    const missed = await missedInEveryHeldRead(database, source.id, now);
+    if (missed?.size) {
+      const missing = existing.filter((item) => item.status === "verified_open" && !observed.has(item.externalId));
+      provenMissing = missed;
+      closurePlan = {
+        assessment: { ...closurePlan.assessment, status: "accepted", reason: null },
+        closingJobIds: missing.map((item) => item.id),
+        closingExternalIds: missing.map((item) => item.externalId),
+      };
+    }
+  }
   const snapshot = closurePlan.assessment;
   const snapshotId = `${runId}:${source.id}`;
   const snapshotStatement = database.prepare(`INSERT INTO canonical_source_snapshots (
@@ -200,13 +277,19 @@ export async function persistCanonicalSource(
     compensation: string;
     description: string | null;
     lastVerifiedAt: string;
+    sourceUpdatedAt?: string | null;
+    parserVersion?: string;
+    requirementsVersion?: number | null;
+    postingKindVersion?: number | null;
   };
   const canonical = await database.prepare(`SELECT id, company_id as companyId,
     provider, source_id as sourceId, external_id as externalId,
     canonical_url as canonicalUrl, title, location, employment_type as employmentType,
     role_family as roleFamily, remote_status as remoteStatus, compensation,
     description, summary, published_at as publishedAt, status,
-    last_verified_at as lastVerifiedAt
+    last_verified_at as lastVerifiedAt, source_updated_at as sourceUpdatedAt,
+    parser_version as parserVersion, requirements_version as requirementsVersion,
+    posting_kind_version as postingKindVersion
     FROM jobs WHERE company_id=?`)
     .bind(source.companyId)
     .all<CanonicalMaterial>();
@@ -225,6 +308,8 @@ export async function persistCanonicalSource(
   }
   const resolvedJobIds = new Set<string>();
   const openedJobIds = new Set<string>();
+  // Jobs that this read found exactly as stored: they get only the time of the check.
+  const sameJobs: Array<{ job: string; observation: string }> = [];
   let opened = 0;
   let closed = 0;
   for (const job of normalized) {
@@ -248,6 +333,13 @@ export async function persistCanonicalSource(
       (current?.description || "").trim() ? current : ownsCanonical ? primary : null
     );
     const wasOpen = primary?.status === "verified_open";
+    if (current?.jobId === id && ownsCanonical && wasOpen &&
+      storedJobIsSame(primary, posting, parserVersionFor(source.provider)) &&
+      samePosting(current, posting, parserVersionFor(source.provider))) {
+      sameJobs.push({ job: id, observation: current.id });
+      resolvedJobIds.add(id);
+      continue;
+    }
     if (!primary) {
       statements.push(database.prepare(`INSERT OR IGNORE INTO jobs (
         id, company_id, external_id, provider, source_id, title, role_family, location,
@@ -390,6 +482,21 @@ export async function persistCanonicalSource(
     }
   }
 
+  for (let index = 0; index < sameJobs.length; index += 500) {
+    const part = sameJobs.slice(index, index + 500);
+    const jobIds = JSON.stringify(part.map((item) => item.job));
+    statements.push(
+      database.prepare(`UPDATE jobs SET last_seen_at=?, last_verified_at=?, snapshot_run_id=?
+        WHERE id IN (SELECT value FROM json_each(?))`).bind(now, now, runId, jobIds),
+      database.prepare(`UPDATE job_observations SET last_seen_at=?, last_verified_at=?, snapshot_run_id=?
+        WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(now, now, runId, JSON.stringify(part.map((item) => item.observation))),
+      // A job seen again cancels any pending miss.
+      database.prepare(`DELETE FROM fragile_job_misses
+        WHERE source_id=? AND job_id IN (SELECT value FROM json_each(?))`).bind(source.id, jobIds)
+    );
+  }
+
   // Absence is meaningful only after the adapter validates a complete
   // authoritative response. Callers must never invoke this for partial data.
   const closingExternalIds = new Set(closurePlan.closingExternalIds);
@@ -412,7 +519,7 @@ export async function persistCanonicalSource(
   const actualClosures: typeof existing = [];
   for (const job of existing) {
     if (!closingExternalIds.has(job.externalId)) continue;
-    {
+    if (!provenMissing.has(job.externalId)) {
       const miss = fragileByJob.get(job.id);
       if (miss?.lastRunId === runId) continue;
       const elapsed = miss ? Date.parse(now) - Date.parse(miss.firstMissAt) : 0;
@@ -532,6 +639,37 @@ function unsafeSnapshotReason(error: unknown) {
   return null;
 }
 
+/** Closes the jobs that only a board that no longer exists shows. Jobs seen at another source stay open. */
+async function closeJobsOfGoneBoard(
+  database: D1Database, source: CanonicalCompanySource, now: string, runId: string, message: string
+) {
+  // A career page can move inside the same site, so only the provider's own answer counts.
+  if (source.provider === "structured" || !/ returned (404|410)$/.test(message)) return 0;
+  const board = await database.prepare(`SELECT last_successful_at AS good, consecutive_failures AS failures
+    FROM company_sources WHERE id=?`).bind(source.id).first<{ good: string | null; failures: number }>();
+  if (!board?.good || board.failures + 1 < GONE_MIN_FAILURES ||
+    Date.parse(now) - Date.parse(board.good) < GONE_ACCEPT_AFTER_MS) return 0;
+  const jobs = (await database.prepare(`SELECT DISTINCT job_id AS id FROM job_observations AS seen
+    WHERE provider=? AND source_id=? AND status='verified_open' AND NOT EXISTS (
+      SELECT 1 FROM job_observations other WHERE other.job_id=seen.job_id
+        AND other.source_id<>seen.source_id AND other.status='verified_open')`)
+    .bind(source.provider, source.id).all<{ id: string }>()).results;
+  if (!jobs.length) return 0;
+  await batchInChunks(database, jobs.flatMap(({ id }) => [
+    database.prepare(`INSERT OR IGNORE INTO changes (
+      id, entity_type, entity_id, change_type, title, description, occurred_at, source_url
+    ) SELECT ?, 'job', id, 'job_closed', title || ' closed', ?, ?, canonical_url
+      FROM jobs WHERE id=? AND status='verified_open'`).bind(changeEventId("close", id, runId),
+        `The ${source.provider} board of the employer no longer exists.`, now, id),
+    database.prepare(`UPDATE jobs SET status='verified_closed', closed_at=?, last_verified_at=?
+      WHERE id=? AND status='verified_open'`).bind(now, now, id),
+    // Last, so that a stop in the middle is finished by the next check.
+    database.prepare(`UPDATE job_observations SET status='verified_closed', closed_at=?, last_verified_at=?
+      WHERE job_id=? AND source_id=?`).bind(now, now, id, source.id),
+  ]));
+  return jobs.length;
+}
+
 export async function persistCanonicalFailure(
   database: D1Database,
   source: CanonicalCompanySource,
@@ -542,6 +680,7 @@ export async function persistCanonicalFailure(
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
   const quarantineReason = unsafeSnapshotReason(error);
   if (!quarantineReason) {
+    const closed = await closeJobsOfGoneBoard(database, source, now, runId, message);
     await database.prepare(`UPDATE company_sources SET last_attempted_at=?, last_error=?,
       consecutive_failures=consecutive_failures+1 WHERE id=?
       AND (last_attempted_at IS NULL OR last_attempted_at <= ?)`)
@@ -554,7 +693,7 @@ export async function persistCanonicalFailure(
       observed: 0,
       verified: 0,
       opened: 0,
-      closed: 0,
+      closed,
       error: message,
     };
   }

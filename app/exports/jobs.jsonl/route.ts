@@ -36,12 +36,11 @@ export async function GET(request: Request) {
         written += next.value.length;
         controller.enqueue(encoder.encode(next.value.map((item) => JSON.stringify(item)).join("\n") + "\n"));
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        console.error("The jobs export did not finish.", error);
         controller.enqueue(encoder.encode(JSON.stringify({
           error: "export_incomplete",
           written,
           expected: count,
-          reason,
           retry: "The database was busy. Download the file again in a minute.",
         }) + "\n"));
         controller.error(error);

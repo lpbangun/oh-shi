@@ -7,6 +7,7 @@ import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../li
 import { oldSearchTarget } from "../lib/old-search";
 import { BUSY_TEXT, bookVisitorRows, mayVisit, withRows, withShortBody, type LimitBindings } from "../lib/request-limits";
 import { refuseMethod } from "../lib/request-methods";
+import { withSafeHeaders } from "../lib/safe-headers";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
 
@@ -69,7 +70,10 @@ const worker = {
   },
 };
 
-export default worker;
+export default {
+  ...worker,
+  fetch: async (request: Request, env: Env, ctx: ExecutionContext) => withSafeHeaders(await worker.fetch(request, env, ctx)),
+};
 
 /** The site behind the store. It empties the store itself, because a purge reaches only the part that calls it. */
 export class Site extends WorkerEntrypoint<Env> {

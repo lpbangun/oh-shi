@@ -14,6 +14,7 @@ import {
   HEADLESS_USER_AGENT, detectFromRenderedPage, pickCareersLink,
   type AnchorLink, type HeadlessDetection,
 } from "../../lib/headless-detect";
+import { NOT_READ_CHROME_ARGS } from "../../lib/not-read-hosts";
 import { PublicWebSession, robotsAllows } from "../../lib/public-web";
 
 export type QueueItem = { domain: string; companyName: string; websiteUrl: string; careersUrl: string | null };
@@ -119,8 +120,8 @@ async function main() {
   console.log(`queue=${rows.length}`);
 
   const browser = await chromium.launch(process.env.HEADLESS_EXECUTABLE
-    ? { executablePath: process.env.HEADLESS_EXECUTABLE, args: ["--no-sandbox"] }
-    : { channel: process.env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage"] });
+    ? { executablePath: process.env.HEADLESS_EXECUTABLE, args: ["--no-sandbox", ...NOT_READ_CHROME_ARGS] }
+    : { channel: process.env.HEADLESS_CHANNEL || "chrome", args: ["--disable-dev-shm-usage", ...NOT_READ_CHROME_ARGS] });
   const deps: Deps = { robotsAllowed: makeRobotsChecker() };
   const results: CompanyResult[] = [];
   let next = 0;

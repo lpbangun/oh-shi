@@ -25,6 +25,8 @@ test("public pages are stored; answers that must be new or private are not", () 
   for (const path of ["/api/v1/coverage", "/api/v1/pipeline", "/find?q=a&exclude_companies=acme"]) {
     assert.equal(rules(path, cached("public, max-age=180, s-maxage=600")).headers.get(STORE), "no-store", path);
   }
+  // vinext gives no header with a page that reads nothing.
+  assert.match(rules("/connect").headers.get(STORE)!, /^max-age=600,/);
   // Without a header, Cloudflare stores an answer for 2 hours.
   assert.equal(rules("/api/new").headers.get("Cache-Control"), "no-store");
   assert.equal(rules("/api/internal/people", cached("public, s-maxage=600")).headers.get("Cache-Control"), "no-store");

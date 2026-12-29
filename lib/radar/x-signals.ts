@@ -267,8 +267,8 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
       for (const item of check.value || []) {
         if (item.kind === "other") continue;
         results.set(item.id, item);
-        const post = pick.find((candidate) => candidate.id === item.id);
-        rulesMissed.push(`@${post?.authorHandle} (${item.kind})`);
+        // This goes in a public log: the id finds the post, and names nobody.
+        rulesMissed.push(`post ${item.id} (${item.kind})`);
       }
     }
   }
@@ -277,7 +277,9 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
 
 export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | null {
   if (label.kind !== "raise") return null;
-  const company = label.companyName || post.authorName;
+  // The name of the author is not the name of a company.
+  const company = label.companyName;
+  if (!company) return null;
   return {
     companyName: company,
     companyDomain: domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName),

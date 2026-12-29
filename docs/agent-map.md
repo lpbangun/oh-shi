@@ -36,6 +36,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | What Cloudflare stores, and for how long | `lib/edge-cache.ts`; a new page needs its path there |
 | Limits for one visitor or agent | `lib/request-limits.ts` |
 | Which requests the Worker takes at all (pages only read; no server actions, no file uploads) | `lib/request-methods.ts` |
+| What browsers may do with our answers (security headers) | `lib/safe-headers.ts` |
+| No link to a personal post as the source of a raise or a funding change | `lib/people/links.ts` |
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
@@ -99,6 +101,9 @@ When something looks wrong:
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
+- The watch reads results, not only run status: late runs that skipped their work do not count, and it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
+- If GitHub itself is silent for 9 hours, the Worker's timer sends one email a day (`lib/silence-mail.ts`). The address is the Worker secret `ALARM_MAIL_TO`, set in the Cloudflare dashboard; without it, no email goes out.
+- A new workflow that asks `start-missed-jobs.mjs --guard` needs its work step in `WORK_STEPS` there.
 - The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
 - A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.

@@ -2114,9 +2114,11 @@ async function computeCoverageMetrics(now: Date): Promise<CoverageMetrics> {
           outcomeCounts.results.map((item) => [item.outcome, Number(item.count)])
         ),
       },
-      needsReviewReasons: Object.fromEntries(
-        reviewReasons.results.map((item) => [item.reason, Number(item.count)])
-      ),
+      needsReviewReasons: reviewReasons.results.reduce<Record<string, number>>((all, item) => {
+        // An error text can name a board or a company, so all of those count as one reason.
+        const reason = /^[a-z0-9_]+$/.test(item.reason) ? item.reason : "board_error";
+        return { ...all, [reason]: (all[reason] || 0) + Number(item.count) };
+      }, {}),
       oldestReadyAt: discoveryQueue?.oldestReadyAt || null,
     },
     startupDomains: Number(registry?.total || 0),
