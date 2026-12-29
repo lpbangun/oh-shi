@@ -28,8 +28,8 @@ const NEVER = /^\/(?:api\/(?:internal\/|mcp$|removal$)|removal$|assets\/)/;
 
 /** The rows after which this address stops. A question in the address makes a new answer, so it is a search. */
 export function rowLimit({ pathname, searchParams }: URL) {
-  const names = [...searchParams.keys()].filter((name) => name !== "_rsc");
-  const asks = names.some((name) => !LINK_MARK.test(name));
+  const names = [...searchParams.keys()];
+  const asks = names.some((name) => name !== "_rsc" && !LINK_MARK.test(name));
   const marked = names.length > 0;
   if (NEVER.test(pathname) || (!asks && !marked && MAIN_PAGE.test(pathname))) return Infinity;
   if (JOB_READS.test(pathname)) return ROWS_A_DAY.jobs;

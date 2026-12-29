@@ -36,8 +36,10 @@ async function storedSearch(params: URLSearchParams): Promise<unknown> {
     await stopWhenUsedUp();
     throw new Error(BUSY_TEXT);
   }
+  if (response?.ok) return response.json();
   // A wrong question gets its own message on the direct way.
-  return response?.ok ? response.json() : answerJobSearch(params);
+  await stopWhenUsedUp();
+  return answerJobSearch(params);
 }
 
 function tools() {

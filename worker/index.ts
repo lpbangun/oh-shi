@@ -5,7 +5,7 @@ import { withEnv, WorkerEntrypoint } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
 import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { oldSearchTarget } from "../lib/old-search";
-import { BUSY_TEXT, mayVisit, withShortBody, type LimitBindings } from "../lib/request-limits";
+import { BUSY_TEXT, bookVisitorRows, mayVisit, withRows, withShortBody, type LimitBindings } from "../lib/request-limits";
 import { refuseMethod } from "../lib/request-methods";
 import { watchDatabase } from "../lib/watched-db";
 import { runWorkerCron } from "../lib/worker-clock";
@@ -59,7 +59,10 @@ const worker = {
     let asked: Request | null = clean.href === url.href ? request : new Request(clean, request);
     if (!isOwn(request, env)) asked = await withShortBody(asked);
     if (!asked) return new Response("This request is too long.", { status: 413, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
-    return ctx.exports?.Site ? ctx.exports.Site.fetch(asked) : answer(asked, env, ctx);
+    const made = await (ctx.exports?.Site ? ctx.exports.Site.fetch(asked) : answer(asked, env, ctx));
+    const response = new Response(made.body, made);
+    bookVisitorRows(response.headers, request.headers.get("cf-connecting-ip"));
+    return response;
   },
 
   async scheduled(event: { cron: string; scheduledTime: number }, env: Env, ctx: ExecutionContext) {
@@ -119,8 +122,9 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   if (!isOwnJob && await isUsedUp(env.DB, rowLimit(url))) return pauseResponse(url);
 
   let databaseFailed = false;
+  let rowsRead = 0;
   const isPublic = !isOwnJob && !url.pathname.startsWith("/api/internal/");
-  const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }, isPublic ? countRows : undefined) };
+  const watchedEnv = { ...env, DB: watchDatabase(env.DB, () => { databaseFailed = true; }, isPublic ? (rows) => { rowsRead += rows; countRows(rows); } : undefined) };
   let response = await (withEnv(watchedEnv, () => handler.fetch(request, watchedEnv, ctx)) as Promise<Response>);
   if (isPublicAgentRoute) {
     const headers = new Headers(response.headers);
@@ -145,6 +149,13 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     // A page that was being made at that moment can still hold the person, and is stored after it.
     ctx.waitUntil(new Promise((done) => setTimeout(done, 10_000)).then(empty));
   }
-  if (isPublic) ctx.waitUntil(bookRows(env.DB));
-  return withStoreRules(request.method, url, response, databaseFailed);
+  if (isPublic && response.body && url.pathname.startsWith("/exports/")) {
+    // An export reads the database while it is sent. Its rows are known at the end.
+    const { readable, writable } = new TransformStream();
+    ctx.waitUntil(response.body.pipeTo(writable).catch(() => {}).then(() => bookRows(env.DB)));
+    response = new Response(readable, response);
+  } else if (isPublic) ctx.waitUntil(bookRows(env.DB));
+  const answered = withStoreRules(request.method, url, response, databaseFailed);
+  withRows(answered.headers, rowsRead);
+  return answered;
 }

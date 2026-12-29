@@ -1,5 +1,5 @@
 import { rowLimit, ROWS_A_DAY } from "./daily-stop";
-import { visitorLimit } from "./visitor-limit";
+import { visitorCount, visitorKey, visitorLimit } from "./visitor-limit";
 
 /**
  * Limits for visitors and agents. The front door (worker/index.ts) asks them
@@ -8,7 +8,7 @@ import { visitorLimit } from "./visitor-limit";
  * sudden crowd; the daily stop (lib/daily-stop.ts) is the limit on cost.
  */
 export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
-export type LimitBindings = { VISITOR_LIMIT?: Limiter; AGENT_LIMIT?: Limiter; ALL_LIMIT?: Limiter; SEARCH_LIMIT?: Limiter; LOGO_LIMIT?: Limiter };
+export type LimitBindings = { VISITOR_LIMIT?: Limiter; AGENT_LIMIT?: Limiter; ALL_LIMIT?: Limiter; SEARCH_LIMIT?: Limiter; LOGO_LIMIT?: Limiter; BURST_LIMIT?: Limiter };
 
 /** The numbers go into the deploy through vite.config.ts. A new limit goes last, because its place in this list is its id at Cloudflare. */
 export const LIMITS = {
@@ -22,25 +22,29 @@ export const LIMITS = {
   SEARCH_LIMIT: { limit: 60, period: 60 },
   /** One address, company logos: one long list shows many. */
   LOGO_LIMIT: { limit: 600, period: 60 },
+  /** One address, searches and MCP calls in a short time, so that a few addresses cannot use all of ALL_LIMIT. 20 calls fit in one MCP request. */
+  BURST_LIMIT: { limit: 25, period: 10 },
 } as const;
 
-/** One address gets this many a day, so that it cannot use the daily rows of everybody. Counted in memory. */
-const SEARCHES_A_DAY = 1_200;
+/** One address may make the Worker read this many rows a day, a tenth of what all visitors have. Then its searches stop; the main pages stay open. */
+const ROWS_OF_ONE = ROWS_A_DAY.search / 10;
+const rowsOf = visitorCount();
+/** People who use one chat app can share its addresses, so an agent has a larger share. About 34,000 rows a call. */
 const CALLS_A_DAY = 4_000;
-const maySearchToday = visitorLimit(SEARCHES_A_DAY);
 const mayCallToday = visitorLimit(CALLS_A_DAY);
 
-export const BUSY_TEXT = "Too many requests at this moment. Wait 10 seconds, then send the same request again.";
+/** The Worker behind the store writes the rows of an answer here. The front door books them and removes the header. */
+const ROWS_HEADER = "x-rows-read";
+export const withRows = (headers: Headers, rows: number, now = Date.now()) => headers.set(ROWS_HEADER, `${rows}.${now}`);
 
-/** One home or office with IPv6 has many addresses, and they start with the same four groups. */
-export function visitorKey(address: string) {
-  if (!address.includes(":")) return address;
-  const [start, end] = address.toLowerCase().split("::");
-  const groups = start ? start.split(":") : [];
-  const last = end ? end.split(":") : [];
-  while (end !== undefined && groups.length + last.length < 8) groups.push("0");
-  return [...groups, ...last].slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":");
+/** A stored answer still has the header of its maker, but an old one: it read nothing now. */
+export function bookVisitorRows(headers: Headers, address: string | null, now = Date.now()) {
+  const [rows, made] = (headers.get(ROWS_HEADER) || "").split(".").map(Number);
+  headers.delete(ROWS_HEADER);
+  if (address && rows && now - made < 2_000) rowsOf(visitorKey(address), rows, new Date(now));
 }
+
+export const BUSY_TEXT = "Too many requests at this moment. Wait 10 seconds, then send the same request again.";
 
 const passes = async (limiter: Limiter | undefined, key: string) => {
   try { return limiter ? (await limiter.limit({ key })).success : true; } catch { return true; }
@@ -56,14 +60,14 @@ export async function mayVisit(env: LimitBindings, url: URL, address: string | n
   if (!isCounted(url.pathname)) return true;
   if (!await passes(env.VISITOR_LIMIT, key)) return false;
   if (!isSearch(url)) return true;
-  return await passes(env.SEARCH_LIMIT, key) && await passes(env.ALL_LIMIT, "all") && maySearchToday(key);
+  return rowsOf(key) < ROWS_OF_ONE && await passes(env.BURST_LIMIT, key) && await passes(env.SEARCH_LIMIT, key) && await passes(env.ALL_LIMIT, "all");
 }
 
 /** The same for one MCP call. */
 export async function mayCall(env: LimitBindings, address: string | null) {
   if (!address) return true;
   const key = visitorKey(address);
-  return await passes(env.AGENT_LIMIT, key) && await passes(env.ALL_LIMIT, "all") && mayCallToday(key);
+  return await passes(env.BURST_LIMIT, `mcp ${key}`) && await passes(env.AGENT_LIMIT, key) && await passes(env.ALL_LIMIT, "all") && mayCallToday(key);
 }
 
 /** Searches, lists and exports: all that stops before the pages of one job or company do. */

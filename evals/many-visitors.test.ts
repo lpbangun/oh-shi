@@ -4,7 +4,8 @@ import { Miniflare } from "miniflare";
 import { cleanAddress, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { handleMcpHttp, type McpTool } from "../lib/radar/mcp";
 import { bookRows, countRows, forgetRows, isUsedUp, pauseResponse, rowLimit, ROWS_A_DAY } from "../lib/daily-stop";
-import { BUSY_TEXT, isCounted, isSearch, mayCall, mayVisit, visitorKey, withShortBody } from "../lib/request-limits";
+import { BUSY_TEXT, bookVisitorRows, isCounted, isSearch, mayCall, mayVisit, withRows, withShortBody } from "../lib/request-limits";
+import { visitorKey, visitorLimit } from "../lib/visitor-limit";
 import { JobSearchError, parseJobSearch } from "../lib/job-search";
 import { realDatabase, watchDatabase } from "../lib/watched-db";
 
@@ -62,7 +63,7 @@ test("the watched database works as the real one and reports failures", async (t
 test("limits count an address, let the Worker's own calls pass, and fail open", async () => {
   const seen: string[] = [];
   const limiter = (name: string, success = true) => ({ limit: async ({ key }: { key: string }) => { seen.push(`${name} ${key}`); return { success }; } });
-  const all = { VISITOR_LIMIT: limiter("visitor"), SEARCH_LIMIT: limiter("search"), ALL_LIMIT: limiter("all"), AGENT_LIMIT: limiter("agent") };
+  const all = { VISITOR_LIMIT: limiter("visitor"), SEARCH_LIMIT: limiter("search"), ALL_LIMIT: limiter("all"), AGENT_LIMIT: limiter("agent"), BURST_LIMIT: limiter("burst") };
   const at = (path: string) => new URL(path, "https://site.example");
   assert.equal(await mayVisit({ VISITOR_LIMIT: limiter("visitor", false) }, at("/"), null), true);
   assert.equal(await mayVisit({ VISITOR_LIMIT: { limit: async () => { throw new Error("down"); } } }, at("/"), "1.2.3.4"), true);
@@ -71,7 +72,7 @@ test("limits count an address, let the Worker's own calls pass, and fail open", 
   assert.equal(await mayVisit({ ...all, SEARCH_LIMIT: limiter("search", false) }, at("/company/ramp-com"), "1.2.3.4"), true);
   assert.deepEqual(seen.splice(0), ["visitor 1.2.3.4"], "a page of one company is no search");
   assert.equal(await mayVisit(all, at("/postings?q=nurse"), "1.2.3.4"), true);
-  assert.deepEqual(seen.splice(0), ["visitor 1.2.3.4", "search 1.2.3.4", "all all"]);
+  assert.deepEqual(seen.splice(0), ["visitor 1.2.3.4", "burst 1.2.3.4", "search 1.2.3.4", "all all"]);
   for (const name of ["VISITOR_LIMIT", "SEARCH_LIMIT", "ALL_LIMIT"]) {
     assert.equal(await mayVisit({ ...all, [name]: limiter(name, false) }, at("/api/v1/jobs?q=a"), "1.2.3.4"), false, name);
   }
@@ -80,10 +81,12 @@ test("limits count an address, let the Worker's own calls pass, and fail open", 
   assert.equal(await mayVisit(all, at("/api/mcp"), "1.2.3.4"), true);
   assert.deepEqual(seen.splice(0), ["logo 1.2.3.4", "visitor mcp 1.2.3.4"]);
   assert.equal(await mayCall(all, "1.2.3.4"), true);
-  assert.deepEqual(seen, ["agent 1.2.3.4", "all all"]);
+  assert.deepEqual(seen, ["burst mcp 1.2.3.4", "agent 1.2.3.4", "all all"]);
   assert.equal(await mayCall({ AGENT_LIMIT: limiter("agent"), ALL_LIMIT: limiter("all", false) }, "1.2.3.4"), false);
   assert.equal(visitorKey("2001:0db8:0:1:aaaa::1"), visitorKey("2001:db8::1:bbbb:0:0:2"));
   assert.notEqual(visitorKey("2001:db8::1"), visitorKey("2001:db9::1"));
+  const once = visitorLimit(1);
+  assert.deepEqual([once("2001:db8::1"), once("2001:db8::2"), once("2001:db9::1")], [true, false, true]);
   assert.ok(isCounted("/postings") && isCounted("/api/v1/jobs"));
   assert.ok(!isCounted("/api/internal/refresh") && !isCounted("/logo/ramp.com") && !isCounted("/api/mcp"));
   assert.ok(isSearch(at("/exports/jobs.jsonl")) && isSearch(at("/api/v1/raises")) && !isSearch(at("/")) && !isSearch(at("/postings.rsc")));
@@ -91,9 +94,15 @@ test("limits count an address, let the Worker's own calls pass, and fail open", 
 
 test("one address has a share of the day, not all of it", async () => {
   const search = new URL("https://site.example/find?q=a");
-  let passed = 0;
-  for (let n = 0; n < 2_000; n += 1) if (await mayVisit({}, search, "9.9.9.9")) passed += 1;
-  assert.equal(passed, 1_200);
+  const answer = (made = Date.now()) => { const headers = new Headers(); withRows(headers, 15_000_000, made); return headers; };
+  const headers = answer();
+  bookVisitorRows(headers, "9.9.9.9");
+  assert.equal([...headers].length, 0, "nobody outside sees the count");
+  bookVisitorRows(answer(Date.now() - 60_000), "9.9.9.9");
+  bookVisitorRows(answer(), "9.9.9.9");
+  assert.equal(await mayVisit({}, search, "9.9.9.9"), true, "a stored answer reads nothing");
+  bookVisitorRows(answer(), "9.9.9.9");
+  assert.equal(await mayVisit({}, search, "9.9.9.9"), false);
   assert.equal(await mayVisit({}, search, "9.9.9.8"), true, "another visitor");
   assert.equal(await mayVisit({}, new URL("https://site.example/"), "9.9.9.9"), true, "the main pages stay open");
 });

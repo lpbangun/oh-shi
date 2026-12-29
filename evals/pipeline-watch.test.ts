@@ -73,13 +73,14 @@ test("other AI jobs leave money for the post scans, for each day left in the mon
 });
 
 test("a live check that fails once is tried again; a fault that stays still fails", async () => {
-  const { runCheck } = await import("../scripts/deploy/check-live.mjs");
+  const { NotNow, runCheck } = await import("../scripts/deploy/check-live.mjs");
   const noWait = async () => {};
   let calls = 0;
   const flaky = async () => { calls += 1; if (calls === 1) throw new Error("D1 DB is overloaded"); return "ok"; };
   assert.deepEqual(await runCheck(flaky, 0, noWait), { line: "ok", retried: true });
   await assert.rejects(runCheck(async () => { throw new Error("HTTP 500"); }, 0, noWait), /HTTP 500/);
   assert.deepEqual(await runCheck(async () => "fine", 0, noWait), { line: "fine", retried: false });
+  assert.match((await runCheck(async () => { throw new NotNow("paused"); }, 0, noWait)).line, /not checked: paused/);
 });
 
 test("a raises list that stops turns red after 4 normal days, but not over the holidays", async () => {
