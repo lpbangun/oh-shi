@@ -87,6 +87,7 @@ test("the Worker's timer checks boards and reads new companies through its own r
   assert.match(await runWorkerCron({ cron: DISCOVERY_CRON, scheduledTime: 900_000 }, "tok", send(200, { discovery: { candidates_processed: 10 } })), /read 10/);
   assert.match(await runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(502, { canonical: { boards: 40 } })), /boards 40/, "an alarm is not a failed tick");
   assert.deepEqual(seen.map((request) => new URL(request.url).search.slice(0, 16)), ["?phase=canonical", "?phase=discovery", "?phase=canonical"]);
+  assert.ok(seen.every((request) => new URL(request.url).searchParams.get("coverage") === "skip"), "a tick does not count the whole site");
   assert.deepEqual([seen[0].method, seen[0].headers.get("authorization"), seen[0].headers.get("idempotency-key")], ["POST", "Bearer tok", "cron-boards-600000"]);
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, "tok", send(500, { error: "D1 down" })), /D1 down/);
   await assert.rejects(runWorkerCron({ cron: BOARD_CRON, scheduledTime: 1 }, undefined, send(200, {})), /INGEST_TOKEN/);

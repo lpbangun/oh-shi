@@ -130,8 +130,10 @@ async function load(): Promise<LongOpenData> {
   };
 }
 
+/** Ages count in days, and this is 70% of the database time of the home figures: about 10 times a day is enough. */
+const LONG_OPEN_FRESH_MS = 2.25 * 60 * 60_000;
 /** Cached per request so LongOpen and HowItWorks share one read. */
-export const getLongOpenData = cache(() => homeCopy(env.DB, "long-open", load));
+export const getLongOpenData = cache(() => homeCopy(env.DB, "long-open", load, LONG_OPEN_FRESH_MS));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export function shortDate(iso: string, withYear = true) {
