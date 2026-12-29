@@ -2,7 +2,7 @@ import { ensureDatabase } from "@/lib/data";
 import { findFullJobs } from "@/lib/agent-answer";
 import { env } from "cloudflare:workers";
 import { countryMark } from "@/lib/job-normalization";
-import { parseJobSearch } from "@/lib/job-search";
+import { MAX_TEXT, parseJobSearch } from "@/lib/job-search";
 import { PAY_UNKNOWN } from "@/lib/pay-range";
 import { stageWithYear } from "@/lib/stage-label";
 import { placeOptions } from "@/lib/places";
@@ -15,7 +15,7 @@ export type PostingsRequest = { params: URLSearchParams; days?: number };
 /** Lean list rows from the shared searchJobs contract (no descriptions). */
 export async function queryPostings(params: URLSearchParams, defaults: { days: number | null; limit: number }): Promise<PostingsPage> {
   const search = new URLSearchParams();
-  const q = params.get("q")?.trim();
+  const q = params.get("q")?.trim().slice(0, MAX_TEXT);
   if (q) search.set("q", q);
   const family = params.get("role_family")?.trim();
   if (family) search.set("role_family", family);
@@ -24,7 +24,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   if (params.get("pay") === "1") search.set("has_pay", "true");
   for (const name of ["location", "company", "sector", "stage", "min_pay"]) {
-    const value = params.get(name)?.trim();
+    const value = params.get(name)?.trim().slice(0, MAX_TEXT);
     if (value) search.set(name, value);
   }
   // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
