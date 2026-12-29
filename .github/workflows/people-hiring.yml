@@ -21,7 +21,7 @@ on:
         type: boolean
         default: true
 
-  # A change of the scan is tried on real posts, and stores nothing on the site.
+  # A change of the scan is tried on 12 real posts (about $0.005), and stores nothing on the site.
   # Only for live/main: a second test for the copy to main would use up the free searches.
   pull_request:
     branches: [live/main]
@@ -80,6 +80,8 @@ jobs:
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          # A test may not use the money of the daily scan. With no money left for tests it reads no posts and says so.
+          LLM_RESERVE_USD_PER_DAY: ${{ github.event_name == 'pull_request' && '0.07' || '0' }}
           LLM_REASONING_EFFORT: low
           RADAR_CACHE_DIR: .people-cache
           # Networks whose posts go on the site. The repository variable with the value "none"
@@ -98,7 +100,7 @@ jobs:
           [[ "$NETWORK" =~ ^(x|linkedin|all)$ ]] || { echo "bad network"; exit 1; }
           extra=""
           if [ "$DRY" = "true" ]; then extra="--dry-run"; fi
-          if [ "$EVENT" = "pull_request" ]; then NETWORK=linkedin; extra="$extra --max-calls=4 --reread"; fi
+          if [ "$EVENT" = "pull_request" ]; then NETWORK=linkedin; extra="$extra --max-calls=1 --max-posts=12 --reread"; fi
           pnpm exec tsx scripts/radar/people.ts scan "--days=$DAYS" "--network=$NETWORK" $extra
       - name: Save the list of posts already read
         if: always()
