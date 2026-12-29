@@ -1,4 +1,5 @@
 import { YC_SOURCE_KIND } from "./startup-directory";
+import { ycPagesAreRead } from "./yc-jobs";
 
 // Step 3a/3b: companies that show no open jobs because their known board is
 // empty or wrong, while their Y Combinator company page lists jobs. For each
@@ -16,6 +17,7 @@ export async function addYcFallbackSources(
   now: string,
   limit = FALLBACK_SOURCES_PER_RUN
 ): Promise<FallbackAdded[]> {
+  if (!ycPagesAreRead()) return [];
   const rows = await database.prepare(`SELECT c.id AS companyId,
       MIN(e.source_id) AS evidenceId
     FROM companies c

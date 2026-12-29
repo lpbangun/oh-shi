@@ -68,12 +68,15 @@ async function readRaisesBand(db: D1Database, now = new Date()): Promise<RaisesB
     const month30 = await count(day(30));
     const windowDays: 30 | 90 = month30 > 0 ? 30 : 90;
 
-    // The open roles are counted once for each company. A count for each raise read every open job 355 times.
-    const rows = await db.prepare(`WITH roles AS (SELECT company_id, COUNT(*) AS n FROM jobs WHERE status = 'verified_open' AND ${singleRoleSql()} GROUP BY company_id),
-        tracked AS (SELECT c.domain, MIN(c.slug) AS slug, SUM(roles.n) AS open_roles FROM companies c LEFT JOIN roles ON roles.company_id = c.id GROUP BY c.domain)
+    // The open roles are counted once for each company that raised, not for each raise or for every company.
+    const rows = await db.prepare(`WITH raised AS MATERIALIZED (SELECT DISTINCT r.company_domain AS domain FROM raises r
+          WHERE r.announced_on >= ?1 AND r.announced_on <= ?2 AND ${SCOPE} AND r.company_domain IS NOT NULL),
+        tracked AS MATERIALIZED (SELECT c.domain, MIN(c.slug) AS slug, COUNT(j.id) AS open_roles
+          FROM raised CROSS JOIN companies c ON c.domain = raised.domain
+          LEFT JOIN jobs j ON j.company_id = c.id AND +j.status = 'verified_open' AND ${singleRoleSql("j")} GROUP BY c.domain)
       SELECT r.id, r.company_name, r.company_domain, r.round_type, r.amount_usd, r.announced_on, t.slug AS c_slug, t.open_roles
       FROM raises r LEFT JOIN tracked t ON t.domain = r.company_domain
-      WHERE r.announced_on >= ? AND r.announced_on <= ? AND ${SCOPE}
+      WHERE r.announced_on >= ?1 AND r.announced_on <= ?2 AND ${SCOPE}
       ORDER BY r.announced_on DESC, r.amount_usd DESC, r.company_name, r.id LIMIT 500`)
       .bind(day(windowDays), iso(now)).all<Row>();
 

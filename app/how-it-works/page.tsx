@@ -117,8 +117,7 @@ export default async function HowItWorksPage() {
             <Section id="jobs" title="Where jobs come from">
               <p>
                 Most startups publish jobs through hiring software such as Ashby, Greenhouse or Lever. We read that
-                public job board directly. For some companies we read the careers page on their own website, or their
-                jobs page on Y Combinator. Each job links to the original posting, and you apply there.
+                public job board directly. For some companies we read the careers page on their own website. Each job links to the original posting, and you apply there.
               </p>
               {data?.providers.length ? (
                 <table className="hm-table">

@@ -19,7 +19,7 @@ import { FEED_CANARIES } from "../../lib/sources/canaries";
 import { checkAdapterHealth, type CompanyIdentity } from "../../lib/sources/registry";
 import { loadYcDirectory, makeContext, nodeAdapters, summary, writeReport, ycIdentity } from "./shared";
 
-const CORE_FEEDS = new Set(["greenhouse", "lever", "ashby", "workable", "yc"]);
+const CORE_FEEDS = new Set(["greenhouse", "lever", "ashby", "workable"]);
 
 async function feedHealth() {
   const rows: Array<{ provider: string; ok: boolean; detail: string; core: boolean }> = [];

@@ -74,6 +74,11 @@ export function llmReserveUsd(env: Env, now = new Date()) {
   return positive(env.LLM_RESERVE_USD_PER_DAY, 0) * (daysInMonth - now.getUTCDate() + 1);
 }
 
+/** True when this job may make no more AI calls this month: its own AI limit, or the limit for all paid calls. */
+export async function aiMoneyUsed(config: Pick<LlmConfig, "monthlyBudgetUsd">, ledger: Pick<SpendLedger, "spentThisMonth" | "spentTotal" | "totalCapUsd">) {
+  return await ledger.spentThisMonth("llm") >= config.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd;
+}
+
 export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
   const apiKey = env.LLM_API_KEY?.trim();
   if (!apiKey || paidStepsOff(env).has("llm")) return null;
@@ -174,8 +179,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
       // A corrupt cache entry falls through to a fresh call.
     }
   }
-  const spent = await deps.ledger.spentThisMonth("llm");
-  if (spent >= config.monthlyBudgetUsd || await deps.ledger.spentTotal() >= deps.ledger.totalCapUsd) {
+  if (await aiMoneyUsed(config, deps.ledger)) {
     return { value: null, source: "fallback", reason: "budget", costUsd: 0 };
   }
   const fetcher = deps.fetcher || fetch;

@@ -28,7 +28,7 @@
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
+import { aiMoneyUsed, llmConfigFromEnv, type LlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { readablePage } from "../../lib/page-text";
 import { isPersonLink, isPublicSource } from "../../lib/people/links";
 import { summarizeSpend } from "../../lib/radar/spend";
@@ -1173,7 +1173,7 @@ async function main() {
   counters.newCompanies = newCompanyFlags(keptRaises, companies);
   counters.llmConfigured = Boolean(llm.config);
   counters.llmCalls = usage.calls;
-  counters.aiMoneyUsed = Boolean(raiseLlm.config) && (await ledger.spentThisMonth("llm") >= raiseLlm.config!.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd);
+  counters.aiMoneyUsed = Boolean(raiseLlm.config) && await aiMoneyUsed(raiseLlm.config!, ledger);
   counters.llmErrors = Object.fromEntries(llmErrors);
   counters.providerRates = providerFailureRates(usage.providers, counters.llmErrors);
   const health = checkHealth(counters);

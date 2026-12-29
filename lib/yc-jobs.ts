@@ -18,6 +18,15 @@ export const YC_ADAPTER_VERSION = "1.0";
 export const YC_ORIGIN = "https://www.ycombinator.com";
 export const YC_USER_AGENT = "OH-SHI/1.0 yc-jobs-verifier (https://ohshi.work/about)";
 
+/**
+ * Off since the owner's decision of December 2026: the terms of Y Combinator do not allow this
+ * reading. Each company's own board or careers page is the source. The parser stays for the case
+ * that Y Combinator gives permission; only the tests turn it on.
+ */
+let pagesAreRead = false;
+export const ycPagesAreRead = () => pagesAreRead;
+export function readYcPagesInTests() { pagesAreRead = true; }
+
 export type YcRawJob = {
   id: string;
   title: string;
