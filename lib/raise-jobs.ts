@@ -4,9 +4,13 @@ import { singleRoleSql } from "./posting-kind";
 /** How many open jobs the company has, and the newest three. */
 export type OpenJobs = { count: number; newest: Array<{ id: string; title: string; location: string | null }> };
 
-/** A match on the domain only: about 1 in 10 matches by name is a different company. */
-export const HAS_JOBS = `r.company_domain IN (SELECT c.domain FROM companies c JOIN jobs j ON j.company_id = c.id
-    WHERE j.status = 'verified_open' AND ${singleRoleSql("j")})`;
+/**
+ * A match on the domain only: about 1 in 10 matches by name is a different company.
+ * CROSS JOIN keeps the order: the company of the raise, then its jobs. The plus sign keeps SQLite off the
+ * indexes that start with the status: with one of them, each company read every open job.
+ */
+export const HAS_JOBS = `EXISTS (SELECT 1 FROM companies c CROSS JOIN jobs j ON j.company_id = c.id
+    WHERE c.domain = r.company_domain AND +j.status = 'verified_open' AND ${singleRoleSql("j")})`;
 
 export async function addOpenJobs<T extends { companyDomain: string | null }>(db: D1Database, raises: T[]): Promise<Array<T & { jobs: OpenJobs }>> {
   const none = raises.map((raise) => ({ ...raise, jobs: { count: 0, newest: [] } }));
@@ -16,8 +20,8 @@ export async function addOpenJobs<T extends { companyDomain: string | null }>(db
   const { results } = await db.prepare(`SELECT * FROM (SELECT c.domain, j.id, j.title, j.location,
       ROW_NUMBER() OVER (PARTITION BY c.domain ORDER BY COALESCE(j.published_at, j.first_seen_at) DESC, j.id) AS place,
       COUNT(*) OVER (PARTITION BY c.domain) AS total
-    FROM companies c JOIN jobs j ON j.company_id = c.id
-    WHERE c.domain IN (${domains.map(() => "?").join(",")}) AND j.status = 'verified_open' AND ${singleRoleSql("j")}) WHERE place <= 3 ORDER BY place`)
+    FROM companies c CROSS JOIN jobs j ON j.company_id = c.id
+    WHERE c.domain IN (${domains.map(() => "?").join(",")}) AND +j.status = 'verified_open' AND ${singleRoleSql("j")}) WHERE place <= 3 ORDER BY place`)
     .bind(...domains).all<{ domain: string; id: string; title: string; location: string | null; total: number }>();
   const byDomain = Map.groupBy(results, (row) => row.domain);
   return raises.map((raise) => {

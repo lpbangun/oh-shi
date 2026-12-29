@@ -65,6 +65,21 @@ test("the alarm names a reached money limit, with text that stays the same from 
   assert.deepEqual(moneyProblems({ llm: 3.01, treg: 0 }, {}), moneyProblems({ llm: 3.2, treg: 0 }, {}));
 });
 
+test("a money limit is a known pause in the last 4 days of a month, and an alarm before that", async () => {
+  const { isKnownPause } = await import("../scripts/health/pipeline-watch.mjs");
+  assert.equal(isKnownPause(Date.parse("2026-12-29T01:20:00Z")), true);
+  assert.equal(isKnownPause(Date.parse("2027-01-01T00:00:00Z")), false);
+  assert.equal(isKnownPause(Date.parse("2027-01-20T12:00:00Z")), false);
+});
+
+test("the AI money of a job is used up at its own limit or at the limit for all paid calls", async () => {
+  const { aiMoneyUsed } = await import("../lib/radar/llm");
+  const { memorySpendLedger } = await import("../lib/radar/spend");
+  assert.equal(await aiMoneyUsed({ monthlyBudgetUsd: 3 }, memorySpendLedger({ llm: 2.99, treg: 0 }, 5)), false);
+  assert.equal(await aiMoneyUsed({ monthlyBudgetUsd: 3 }, memorySpendLedger({ llm: 3, treg: 0 }, 5)), true);
+  assert.equal(await aiMoneyUsed({ monthlyBudgetUsd: 3 }, memorySpendLedger({ llm: 1, treg: 4 }, 5)), true);
+});
+
 test("other AI jobs leave money for the post scans, for each day left in the month", async () => {
   const { llmConfigFromEnv } = await import("../lib/radar/llm");
   const budget = (reserve: string, day: string) => llmConfigFromEnv({ LLM_API_KEY: "k", LLM_RESERVE_USD_PER_DAY: reserve }, new Date(`${day}T12:00:00Z`))!.monthlyBudgetUsd;

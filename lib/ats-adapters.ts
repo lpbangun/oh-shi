@@ -25,6 +25,7 @@ import {
   YC_USER_AGENT,
   ycJobsUrl,
   type YcRawJob,
+  ycPagesAreRead,
 } from "./yc-jobs";
 
 export const ATS_ADAPTER_VERSION = "1.0";
@@ -1243,6 +1244,7 @@ export async function fetchYcBoard(
   boardId: string,
   fetcher: typeof fetch = fetch
 ): Promise<CanonicalFetch> {
+  if (!ycPagesAreRead()) throw new Error("Y Combinator job pages are not read");
   const endpoint = canonicalEndpoint("yc", boardId);
   const response = await new PublicWebSession(fetcher, YC_USER_AGENT).fetch(endpoint);
   if (!response.ok) {

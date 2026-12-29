@@ -1,5 +1,5 @@
 import { POSTING_KIND_VERSION, postingKind } from "./posting-kind";
-import { requirementBindings } from "./job-requirements";
+import { REQUIREMENTS_VERSION, requirementBindings } from "./job-requirements";
 import { PAY_UNKNOWN } from "./pay-range";
 import {
   ATS_ADAPTER_VERSION,
@@ -120,6 +120,35 @@ const parserVersionFor = (provider: AtsProvider) =>
 const discoveryChannelFor = (provider: AtsProvider) =>
   provider === "structured" ? "first_party_career_page" : "public_ats";
 
+// These two mirror the SET lists of the full writes below: a column added there belongs here too.
+type StoredPosting = {
+  title: string; location: string; employmentType: string; canonicalUrl: string;
+  description: string | null; summary: string; publishedAt?: string | null; parserVersion?: string;
+};
+const samePosting = (stored: StoredPosting, posting: NormalizedJob, parserVersion: string) =>
+  stored.title === posting.title && stored.location === posting.location &&
+  stored.employmentType === posting.employmentType && stored.canonicalUrl === posting.canonicalUrl &&
+  stored.description === posting.description && stored.summary === posting.summary &&
+  stored.parserVersion === parserVersion &&
+  // The full write moves the date of publication only back in time.
+  (!posting.publishedAt || Boolean(stored.publishedAt && stored.publishedAt <= posting.publishedAt));
+
+function storedJobIsSame(
+  stored: StoredPosting & {
+    roleFamily: string; remoteStatus: string; compensation: string; sourceUpdatedAt?: string | null;
+    requirementsVersion?: number | null; postingKindVersion?: number | null;
+  },
+  posting: NormalizedJob,
+  parserVersion: string
+) {
+  const updatedAt = posting.updatedAt ?? posting.publishedAt;
+  return samePosting(stored, posting, parserVersion) &&
+    stored.roleFamily === posting.roleFamily && stored.remoteStatus === posting.remoteStatus &&
+    stored.compensation === posting.compensation &&
+    stored.requirementsVersion === REQUIREMENTS_VERSION && stored.postingKindVersion === POSTING_KIND_VERSION &&
+    (!updatedAt || Boolean(stored.sourceUpdatedAt && stored.sourceUpdatedAt >= updatedAt));
+}
+
 export async function persistCanonicalSource(
   database: D1Database,
   source: CanonicalCompanySource,
@@ -138,10 +167,17 @@ export async function persistCanonicalSource(
     status: string;
     description: string | null;
     summary: string;
+    title: string;
+    location: string;
+    employmentType: string;
+    publishedAt: string | null;
+    parserVersion: string;
   };
   const observations = await database.prepare(`SELECT id, job_id as jobId, provider,
     source_id as sourceId, external_id as externalId, canonical_url as canonicalUrl,
-    status, description, summary FROM job_observations WHERE company_id=?`)
+    status, description, summary, title, location, employment_type as employmentType,
+    published_at as publishedAt, parser_version as parserVersion
+    FROM job_observations WHERE company_id=?`)
     .bind(source.companyId)
     .all<ObservationRow>();
   const existing = observations.results
@@ -241,13 +277,19 @@ export async function persistCanonicalSource(
     compensation: string;
     description: string | null;
     lastVerifiedAt: string;
+    sourceUpdatedAt?: string | null;
+    parserVersion?: string;
+    requirementsVersion?: number | null;
+    postingKindVersion?: number | null;
   };
   const canonical = await database.prepare(`SELECT id, company_id as companyId,
     provider, source_id as sourceId, external_id as externalId,
     canonical_url as canonicalUrl, title, location, employment_type as employmentType,
     role_family as roleFamily, remote_status as remoteStatus, compensation,
     description, summary, published_at as publishedAt, status,
-    last_verified_at as lastVerifiedAt
+    last_verified_at as lastVerifiedAt, source_updated_at as sourceUpdatedAt,
+    parser_version as parserVersion, requirements_version as requirementsVersion,
+    posting_kind_version as postingKindVersion
     FROM jobs WHERE company_id=?`)
     .bind(source.companyId)
     .all<CanonicalMaterial>();
@@ -266,6 +308,8 @@ export async function persistCanonicalSource(
   }
   const resolvedJobIds = new Set<string>();
   const openedJobIds = new Set<string>();
+  // Jobs that this read found exactly as stored: they get only the time of the check.
+  const sameJobs: Array<{ job: string; observation: string }> = [];
   let opened = 0;
   let closed = 0;
   for (const job of normalized) {
@@ -289,6 +333,13 @@ export async function persistCanonicalSource(
       (current?.description || "").trim() ? current : ownsCanonical ? primary : null
     );
     const wasOpen = primary?.status === "verified_open";
+    if (current?.jobId === id && ownsCanonical && wasOpen &&
+      storedJobIsSame(primary, posting, parserVersionFor(source.provider)) &&
+      samePosting(current, posting, parserVersionFor(source.provider))) {
+      sameJobs.push({ job: id, observation: current.id });
+      resolvedJobIds.add(id);
+      continue;
+    }
     if (!primary) {
       statements.push(database.prepare(`INSERT OR IGNORE INTO jobs (
         id, company_id, external_id, provider, source_id, title, role_family, location,
@@ -429,6 +480,21 @@ export async function persistCanonicalSource(
         `Canonical ${source.provider} posting verified open.`, now, job.canonicalUrl
       ));
     }
+  }
+
+  for (let index = 0; index < sameJobs.length; index += 500) {
+    const part = sameJobs.slice(index, index + 500);
+    const jobIds = JSON.stringify(part.map((item) => item.job));
+    statements.push(
+      database.prepare(`UPDATE jobs SET last_seen_at=?, last_verified_at=?, snapshot_run_id=?
+        WHERE id IN (SELECT value FROM json_each(?))`).bind(now, now, runId, jobIds),
+      database.prepare(`UPDATE job_observations SET last_seen_at=?, last_verified_at=?, snapshot_run_id=?
+        WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(now, now, runId, JSON.stringify(part.map((item) => item.observation))),
+      // A job seen again cancels any pending miss.
+      database.prepare(`DELETE FROM fragile_job_misses
+        WHERE source_id=? AND job_id IN (SELECT value FROM json_each(?))`).bind(source.id, jobIds)
+    );
   }
 
   // Absence is meaningful only after the adapter validates a complete

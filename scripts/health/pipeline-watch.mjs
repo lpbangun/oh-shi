@@ -215,6 +215,13 @@ export function moneyProblems(totals, env = process.env) {
   return problems;
 }
 
+const PAUSE_DAYS = 4;
+/** A limit reached in the last days of a month is a known pause (owner, 28 Dec 2026): it stands in the report and is no alarm. Earlier in the month it is one. */
+export function isKnownPause(nowMs = now) {
+  const day = new Date(nowMs);
+  return (Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1) - nowMs) / 86_400_000 <= PAUSE_DAYS;
+}
+
 async function monthTotals() {
   const response = await fetch(`${base}/api/internal/radar/context?part=spend`, {
     headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
@@ -303,7 +310,9 @@ async function main() {
     try {
       const totals = await monthTotals();
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
-      problems.push(...moneyProblems(totals));
+      const reached = moneyProblems(totals);
+      if (isKnownPause()) lines.push(...reached.flatMap((line) => [`Known pause: ${line}`, ""]));
+      else problems.push(...reached);
     } catch (error) { problems.push(`The spend of this month can't be read (${error.message}), so paid calls stop.`); }
     try { problems.push(...await removalProblems()); } catch (error) { problems.push(`The removal requests can't be read (${error.message}).`); }
   }

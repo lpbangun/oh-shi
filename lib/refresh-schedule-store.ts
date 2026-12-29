@@ -19,7 +19,8 @@ import {
 
 export const SCHEDULED_PROVIDERS = [
   "ashby", "greenhouse", "lever", "workable", "recruitee", "personio",
-  "smartrecruiters", "yc", "structured",
+  "smartrecruiters", "structured",
+  // No "yc": the terms of Y Combinator do not allow our reading of its job pages.
   // Readers in lib/ats-extra.ts. Left out before, so 78 boards were found but
   // never checked (25 Dec 2026: Gem 31, Rippling 26, BambooHR 11, Breezy 10).
   "gem", "rippling", "breezy", "bamboohr",

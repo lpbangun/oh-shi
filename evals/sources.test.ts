@@ -1,3 +1,4 @@
+import { readYcPagesInTests } from "../lib/yc-jobs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectAtsCandidatesFromHtml, detectAtsCandidatesFromLinks, fetchCanonicalBoard, isCompleteProviderPayload, normalizeProvider } from "../lib/ats-adapters";
@@ -14,6 +15,8 @@ const context = (fetcher: typeof fetch, env: Record<string, string> = {}): Sourc
 });
 
 // ---------------------------------------------------------------- new ATS feeds
+
+readYcPagesInTests();
 
 test("Gem, Rippling, Breezy and BambooHR links are detected as boards", () => {
   const found = detectAtsCandidatesFromLinks([

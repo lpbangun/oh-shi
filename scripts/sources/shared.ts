@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { registrableDomain } from "../../lib/domain-registry";
+import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { YC_DIRECTORY_URL } from "../../lib/startup-directory";
 import type { CompanyIdentity, SourceAdapter, SourceContext } from "../../lib/sources/registry";
 import { WEB_ADAPTERS } from "../../lib/sources/adapters";
@@ -41,14 +42,14 @@ export function ycSample(all: YcCompany[], size: number) {
 
 export function makeContext(env = process.env): SourceContext {
   return {
-    fetcher: fetch,
+    fetcher: withoutNotReadHosts(),
     env,
     spend: { usd: 0, capUsd: Number(env.SOURCE_BUDGET_USD) || 0.5 },
   };
 }
 
 /** Web adapters plus the browser renderer, filtered by env flags. Free ones first, paid ones last. */
-export function nodeAdapters(env = process.env, chromeArgs: string[] = []) {
+export function nodeAdapters(env = process.env, chromeArgs: string[] = NOT_READ_CHROME_ARGS) {
   const render = createRenderAdapter(env, chromeArgs);
   const all = [...WEB_ADAPTERS, render.adapter];
   const ordered = [...all.filter((adapter) => adapter.tier === "free"), ...all.filter((adapter) => adapter.tier === "paid")];
