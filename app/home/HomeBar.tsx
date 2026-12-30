@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/app/components/Logo";
 import Link from "@/app/components/SiteLink";
 import { useEffect, useState } from "react";
 import type { TickerItem } from "@/lib/home/signal-feed";
@@ -54,7 +55,7 @@ export function HomeBar({ items, served }: { items: TickerItem[]; served: number
   return (
     <header className={moved ? "hb is-moved" : "hb"}>
       <div className="hb-bar">
-        <Link href="/" className="a-wordmark hb-mark" aria-label="OH SHI home">OH SHI</Link>
+        <Link href="/" className="hb-mark" aria-label="OH SHI home"><Logo glass /></Link>
         {items.length ? <RunningLine served={served} items={items} /> : <span className="tk" />}
         <nav className="hb-nav" aria-label="Primary navigation">{LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
         <Link href="/connect" className="a-btn hb-cta">Connect your agent</Link>

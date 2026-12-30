@@ -31,6 +31,34 @@ test("the wiki links to files that exist and names the MCP tools that exist", ()
   assert.deepEqual(named.sort(), real.sort());
 });
 
+test("each AI step in the code is in the wiki, and the wiki has no others", () => {
+  const page = read("docs/wiki/what-ai-does.md");
+  const code = files("{lib,scripts}/**/*.ts").filter((file) => !file.endsWith("-test.ts") && !read(file).includes("TEST ONLY"));
+  // The version at the end of a name changes with the words of the question; the wiki leaves it out.
+  const steps = new Set(code.flatMap((file) => read(file).split("\n").filter((line) => /\btask:/.test(line))
+    .flatMap((line) => [...line.matchAll(/"([a-z_]+)_v\d+"/g)].map((match) => match[1]))));
+  steps.delete("x_classify"); // no job asks it: only the model comparison (scripts/radar/llm-bench.ts)
+  const rows = page.split("\n").filter((line) => line.startsWith("| ") && line.includes("`"));
+  const named = rows.flatMap((line) => [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+  assert.ok(steps.size > 10, "the search for AI steps finds nothing");
+  assert.deepEqual(named.filter((name) => !name.includes("/")).sort(), [...steps].sort());
+  for (const file of code.filter((name) => /await decide\(/.test(read(name)) || /\.run\(\w+_MODEL\b/.test(read(name)))) {
+    assert.ok(named.includes(file), `${file} asks an AI model: add a row to docs/wiki/what-ai-does.md`);
+  }
+});
+
+test("each graph in the wiki is small, has no own colours, and has words for a screen reader", () => {
+  for (const page of files("docs/wiki/*.md")) {
+    for (const [, graph] of read(page).matchAll(/```mermaid\n([\s\S]*?)```/g)) {
+      assert.match(graph, /accTitle: \S/, `${page}: a graph has no accTitle`);
+      assert.match(graph, /accDescr: \S/, `${page}: a graph has no accDescr`);
+      assert.doesNotMatch(graph, /classDef|style |%%\{|linkStyle/, `${page}: own colours can be unreadable in dark mode`);
+      const boxes = new Set([...graph.matchAll(/\b(\w+)(?:\["|\{"|\("|\[\()/g)].map((match) => match[1]));
+      assert.ok(boxes.size <= 8, `${page}: a graph has ${boxes.size} boxes; make two graphs`);
+    }
+  }
+});
+
 test("each scheduled workflow is in the agent map, and the map has no others", () => {
   const scheduled = files(".github/workflows/*.yml")
     .filter((file) => /^\s*- cron:/m.test(read(file)) || DAILY_JOBS.some((job) => job.file === path.basename(file))).map((file) => path.basename(file));

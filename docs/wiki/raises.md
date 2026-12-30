@@ -2,18 +2,22 @@
 
 A raise is a funding round of a startup. New money often comes before new jobs, so we connect each raise to the company's job board when we can.
 
+**How does a raise lead to open jobs?**
+
 ```mermaid
 flowchart LR
-  N["Funding news"] --> R["Read company, amount and round"]
-  S["SEC Form D filings"] --> R
-  R --> V["Second check: is it a startup raise?"]
-  V --> M["Join reports of the same round"]
-  M --> W["Find the company's website"]
-  W --> B["Find its job board"]
-  B -->|"No open job yet: look again"| B
+  accTitle: From a raise to open jobs
+  accDescr: Funding news and SEC filings report a raise. We check that it is a real startup raise, find the company's own website, and then look for its job board.
+  source["Funding news or SEC filing"] -->|"reports a raise"| check["We check that it is a startup raise"]
+  check -->|"passes"| site["We find the company's own website"]
+  site -->|"leads to"| jobs["Its job board and open jobs"]
 ```
 
+A raise stays on the list also when we find no website or no job board.
+
 Almost all raises come from funding news and SEC filings. A few old ones came from public posts or funding lists. We list a raise only when we can link to a public source that is not a person's post.
+
+An SEC filing here is a Form D: a notice that a US company sends to the Securities and Exchange Commission, a government agency, when it sells shares privately.
 
 ## How often we look
 

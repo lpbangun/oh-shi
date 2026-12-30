@@ -4,7 +4,7 @@ import { retryWhenOverloaded } from "./d1-retry";
 import { listingDates } from "./listing-dates";
 import { env } from "cloudflare:workers";
 import { realDatabase } from "./watched-db";
-import { jobMarket, matchesCountryFilter, type CountryFilter } from "./job-normalization";
+import { jobMarket, matchesCountryFilter } from "./job-normalization";
 import { companyDiscoveryStatuses, deriveDiscoveryStatus } from "./pipeline-status";
 import { companyDiverseJobs } from "./derive";
 import { jobSummary, skillsNamed } from "./job-facts";
