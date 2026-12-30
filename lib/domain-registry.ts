@@ -357,17 +357,3 @@ export function buildStartupDomainPilot(
     },
   };
 }
-
-export function resolveCanonicalRegistryDomain(
-  value: string,
-  entries: StartupDomainEntry[]
-) {
-  const domain = registrableDomain(value);
-  if (!domain) return "";
-  const direct = entries.find((entry) => entry.canonicalDomain === domain);
-  if (direct) return direct.canonicalDomain;
-  const aliased = entries.find((entry) =>
-    entry.aliases.some((alias) => alias.aliasDomain === domain)
-  );
-  return aliased?.canonicalDomain || domain;
-}

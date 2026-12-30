@@ -2,7 +2,6 @@ import {
   normalizeSector,
   type ChangeEvent,
   type Company,
-  type DashboardJob,
   type Job,
   type MarketMovement,
   type MovementJobEvidence,
@@ -125,37 +124,6 @@ export function sectorStats(
       };
     })
     .sort((a, b) => b.openRoles - a.openRoles || a.name.localeCompare(b.name));
-}
-
-/** Distinct, sorted values for the column filter menus. */
-export function facetValues(
-  jobs: Array<DashboardJob & { company?: Company }>,
-  companies: Company[] = []
-) {
-  const companyById = new Map(companies.map((company) => [company.id, company]));
-  const companyOf = (job: DashboardJob & { company?: Company }) =>
-    job.company || companyById.get(job.companyId);
-  const collect = (pick: (job: DashboardJob) => string) =>
-    Array.from(new Set(jobs.map(pick).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-
-  return {
-    departments: collect((job) => job.roleFamily),
-    locations: collect((job) => job.location),
-    employmentTypes: collect((job) => job.employmentType),
-    providers: collect((job) => job.provider || job.source),
-    companies: Array.from(new Set(jobs.map((job) => companyOf(job)?.name || "").filter(Boolean))).sort(),
-    investors: Array.from(new Set(jobs.flatMap((job) => companyOf(job)?.investors || []))).sort(),
-    sectors: Array.from(
-      new Set(
-        jobs
-          .map((job) => {
-            const company = companyOf(job);
-            return company ? sectorForCompany(company) : "";
-          })
-          .filter(Boolean)
-      )
-    ).sort((a, b) => a.localeCompare(b)),
-  };
 }
 
 /**
@@ -440,22 +408,4 @@ export function fundingMovements(
     });
   }
   return sortMovements(movements);
-}
-
-export function deriveMarketMovements(
-  companies: Company[],
-  jobs: Job[],
-  changes: ChangeEvent[],
-  group: "company" | "sector" | "all" = "all"
-): MarketMovement[] {
-  if (group === "company") return sortMovements([
-    ...companyDayMovements(companies, jobs, changes),
-    ...fundingMovements(companies, changes),
-  ]);
-  if (group === "sector") return sectorDayMovements(companies, jobs, changes);
-  return sortMovements([
-    ...companyDayMovements(companies, jobs, changes),
-    ...sectorDayMovements(companies, jobs, changes),
-    ...fundingMovements(companies, changes),
-  ]);
 }

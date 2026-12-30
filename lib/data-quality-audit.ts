@@ -366,14 +366,3 @@ export function employerJobConcentration(
     shares,
   };
 }
-
-/** True when no single employer exceeds maxShare of the inventory (exclusive). */
-export function largestEmployerShareWithinLimit(
-  counts: EmployerJobCount[],
-  maxShare: number
-) {
-  if (!(maxShare > 0) || !Number.isFinite(maxShare)) return false;
-  const { largest, totalJobs } = employerJobConcentration(counts);
-  if (!totalJobs || !largest) return true;
-  return largest.share <= maxShare;
-}
