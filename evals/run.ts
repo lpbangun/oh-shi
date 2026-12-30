@@ -105,4 +105,5 @@ import "./ats-extra.test";
 import "./personio-xml.test";
 import "./read-at-most.test";
 import "./max-pay.test";
+import "./experience.test";
 import "./sector-sentences.test";

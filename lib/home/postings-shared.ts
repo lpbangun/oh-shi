@@ -19,6 +19,8 @@ export type PostingRow = {
   family: string;
   /** Pay as the posting states it; empty when it states none. */
   pay: string;
+  /** Lowest number of years that the posting asks for; null when it states none. */
+  years?: number | null;
   firstSeenAt: string;
   companySlug: string;
   /** Date the employer posted the job; null when the board gives none. */
@@ -44,6 +46,8 @@ export type PostingsPage = {
   noMatch?: string | null;
   /** Jobs that fit but state no pay, so the pay filter hides them. */
   withoutPay?: number | null;
+  /** Jobs that fit all else but are hidden because they state no pay or no years; null when nothing asks for that. */
+  unstated?: number | null;
   rows: PostingRow[];
   total: number;
   page: number;
@@ -93,7 +97,6 @@ export const STAGE_OPTIONS = [
 ] as const;
 /** Quick choices for the lowest yearly pay, in thousands. */
 export const PAY_CHOICES = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"]] as const;
-
 export type PostingsQuery = {
   q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
   /** A place from lib/places.ts, or any text that the location must contain. */
@@ -108,6 +111,10 @@ export type PostingsQuery = {
   minPay?: string;
   /** Highest yearly pay in thousands, as text. */
   maxPay?: string;
+  /** Years of experience that the reader has: "0" to "10", empty for any. See lib/my-years.ts. */
+  myYears?: string;
+  /** Also jobs that state no pay or no years, when a filter asks for them. */
+  unstated?: boolean;
   status?: string;
   /** Open applications and role pools ("Create your own role"), which the normal list leaves out. */
   pitch?: boolean;
@@ -150,6 +157,8 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
     stage: STAGE_OPTIONS.find(([id]) => id.toLowerCase() === get("stage").toLowerCase())?.[0] || "",
     minPay,
     maxPay,
+    myYears: /^(?:\d|10)$/.test(get("my_years")) ? get("my_years") : "",
+    unstated: get("unstated") === "1",
     status: option(STATUS_OPTIONS, status),
     remote: get("remote") === "1",
     pay: get("pay") === "1",
@@ -168,6 +177,8 @@ export function postingsHref(filters: Partial<PostingsFilters>) {
   }
   if (filters.minPay) p.set("min_pay", filters.minPay);
   if (filters.maxPay) p.set("max_pay", filters.maxPay);
+  if (filters.myYears) p.set("my_years", filters.myYears);
+  if (filters.unstated) p.set("unstated", "1");
   if (filters.remote) p.set("remote", "1");
   if (filters.pay) p.set("pay", "1");
   if (filters.pitch) p.set("kind", "pitch");
@@ -183,6 +194,8 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.country) p.set("country", query.country);
   if (query.minPay) p.set("min_pay", query.minPay);
   if (query.maxPay) p.set("max_pay", query.maxPay);
+  if (query.myYears) p.set("my_years", query.myYears);
+  if (query.unstated) p.set("unstated", "1");
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
   if (query.pitch) p.set("kind", "pitch");
@@ -201,5 +214,6 @@ export type PostingsApiBody = {
   read?: PostingsPage["read"];
   no_match?: string | null;
   without_pay?: number | null;
+  unstated?: number | null;
   page: { number: number; limit: number; total: number; next_page: number | null };
 };
