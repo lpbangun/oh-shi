@@ -41,5 +41,5 @@ test("free startup proof and a clear product are enough; without the proof the c
 });
 
 test("a board title is not always the company name", () => {
-  assert.deepEqual(["Kaseya Careers", "LILT (Production)", "Careers", "Socket"].map(boardCompanyName), ["Kaseya", "LILT", "Careers", "Socket"]);
+  assert.deepEqual(["Kaseya Careers", "LILT (Production)", "Coupang Internal", "Careers", "Socket"].map(boardCompanyName), ["Kaseya", "LILT", "Coupang", "Careers", "Socket"]);
 });

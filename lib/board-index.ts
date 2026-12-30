@@ -160,7 +160,7 @@ export function plainCompanyName(name: string) {
 
 /** The company in a board title: "Kaseya Careers" -> "Kaseya", "LILT (Production)" -> "LILT". */
 export function boardCompanyName(title: string) {
-  const name = title.replace(/\s+/g, " ").replace(/\s*\((?:production|prod|external|careers|us|usa)\)\s*$/i, "").replace(/\s+(?:careers|jobs)\s*$/i, "").trim();
+  const name = title.replace(/\s+/g, " ").replace(/\s*\((?:production|prod|external|careers|us|usa)\)\s*$/i, "").replace(/\s+(?:careers|jobs|internal)\s*$/i, "").trim();
   return name || title.trim();
 }
 
