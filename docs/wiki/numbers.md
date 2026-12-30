@@ -38,10 +38,10 @@ Each score is a sum of parts, from 0 to 100. A score is our calculation, not a f
 | Share of jobs open more than 60 days | 10 |
 | No new job for a long time | 10 |
 
-Posting health needs at least 3 open jobs. Team size comes from outside data services. It can be late or wrong, and we often have none; then that part counts as zero. A high number does not prove that a job is fake, or that the company did something wrong.
+Posting health needs at least 3 open jobs. Team size comes from outside data services. It can be late or wrong, and we often have none; then that part counts as zero. In this score, low is good. A high number does not prove that a job is fake, or that the company did something wrong.
 
 Code: `lib/hiring-score.ts`, `lib/radar/trackers.ts`
 
 ## Forecasts
 
-For companies with an Ashby board, we estimate which types of job come in the next 30 days. We save each forecast before we know the result, and we score it later. In our test of December 2026, one of our 3 types was correct in 79% of 415 cases. The 3 most common types were correct in 76%. So the gain is small. The [How it works page](https://ohshi.work/how-it-works#next-roles) shows the live score.
+For companies with an Ashby board, we estimate which types of job come in the next 30 days. We save each forecast before we know the result, and we score it later. In our test of December 2026, at least one of our 3 types was right in 79% of 415 cases. If you always name the 3 most common types, you are right in 76%. So our forecast is only a little better than that. The [How it works page](https://ohshi.work/how-it-works#next-roles) shows the live score.
