@@ -47,7 +47,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Privacy, terms, removal | `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/removal/page.tsx`. Each sentence on `/privacy` describes the code: change both together. Requests: `lib/people/removals.ts`, `app/api/removal/route.ts`; the daily delete of old personal data: `lib/people/tidy.ts` |
 | Pictures of company websites | `lib/home/site-shots.ts`. A site that shows people goes in `SHOWS_PEOPLE` |
 | Text and drawings on `/how-it-works` | `app/how-it-works/page.tsx`, `app/how-it-works/Diagrams.tsx`, `lib/home/methods.ts`. Change them when you change a counting rule |
-| The wiki (public, plain words) | `docs/wiki/`. Change it with the rule that it describes: jobs, posts, raises, scores, MCP tools |
+| The wiki (public, plain words) | `docs/wiki/`. Change it with the rule that it describes: jobs, posts, raises, scores, AI steps, MCP tools. See "Change the wiki" below |
 | The GitHub logo, or the address of this repository | `lib/open-source.ts` |
 
 ### Add a job filter
@@ -74,6 +74,20 @@ A one-time correction of live data goes in `scripts/sql/once/`; read the README 
 ### Add a test
 
 Put `evals/<name>.test.ts` next to the others **and import it in `evals/run.ts`**. Without the import nothing runs it. Many evals read source files as text, so a passing eval does not prove that a page works: use `e2e/` for that.
+
+### Change the wiki
+
+The reader is a person who looks for a job, or an auditor who does not know the project. Rules for each graph (Mermaid, so that GitHub draws it):
+
+1. One question for each graph. Write the question in bold above it.
+2. At most 8 boxes and one direction. Left to right for up to 4 steps in a row, else top to bottom. More boxes: make a second graph.
+3. The big picture first (`docs/wiki/README.md`), then the details on the other pages.
+4. Plain words in the boxes. No file names, table names or tools. Explain each short form in the text.
+5. Words on an arrow when it is not clear why it goes there. Each way out of a question has its answer.
+6. No own colours: GitHub then draws it for light and dark mode.
+7. `accTitle` and `accDescr` in each graph, for people who use a screen reader. The text must also make sense without the graph.
+
+`evals/agent-map.test.ts` checks rules 2, 6 and 7, and that each AI step and each MCP tool is in the wiki.
 
 ### Change a schedule
 
