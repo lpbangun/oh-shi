@@ -1,7 +1,7 @@
 name: Decent company test
 
 # Tests lib/decent-company.ts on companies with known answers. It writes nothing to the
-# site. A pull request runs the free rules only. The paid part (max $0.03) runs by hand,
+# site. A pull request runs the free rules only. The paid part (max $0.02) runs by hand,
 # or once when the label "paid-test" is put on the pull request.
 on:
   workflow_dispatch:

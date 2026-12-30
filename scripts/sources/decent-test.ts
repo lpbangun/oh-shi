@@ -1,9 +1,10 @@
 /**
  * Measures lib/decent-company.ts on companies whose answer is known
- * (data/board-index/decent-test.csv, read by hand on 30 Dec 2026). It changes
+ * (data/board-index/decent-test.csv, read by hand on 30 Dec 2026). The questions were
+ * tuned on the set "tuned"; the set "unseen" was labelled before its first run. It changes
  * nothing on the site.
  *   (no flag)  free rules only, no paid call
- *   --paid     also asks the decision model about the unclear ones, max $0.03
+ *   --paid     also asks the decision model about the unclear ones, max $0.02
  */
 import { readFile } from "node:fs/promises";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
@@ -14,7 +15,7 @@ import type { AtsProvider } from "../../lib/source-registry";
 import { openRunLedger } from "../radar/ledger";
 
 const STEP = "decent-company";
-const MAX_USD = 0.03;
+const MAX_USD = 0.0195;
 const paid = process.argv.includes("--paid");
 const config = paid ? llmConfigFromEnv(process.env) : null;
 if (paid && !canDecide(config)) throw new Error("The decision model needs an OpenRouter key.");
@@ -24,7 +25,7 @@ const cases = (await readFile("data/board-index/decent-test.csv", "utf8")).trim(
 const count = new Map<string, number>();
 let spent = 0;
 try {
-  for (const [board, website, known] of cases) {
+  for (const [board, website, known, set] of cases) {
     const at = board.indexOf(":");
     const texts = await fetchCanonicalBoard(board.slice(0, at) as AtsProvider, board.slice(at + 1), fetch, 30_000)
       .then(({ jobs }) => jobs.map((job) => job.description), () => [] as string[]);
@@ -49,7 +50,7 @@ try {
       by = "model";
       detail = JSON.stringify(answers);
     }
-    const key = `known ${known}, ${by} says ${answer}`;
+    const key = `${set}, known ${known}, ${by} says ${answer}`;
     count.set(key, (count.get(key) || 0) + 1);
     console.log(`DECENT ${known === answer ? "right" : answer === "unclear" ? "waits" : "WRONG"} ${board} known=${known} ${by}=${answer} jobs=${jobs.jobs} real=${jobs.realRoles.toFixed(1)} pay=${jobs.showsPay.toFixed(1)} site=${Number(site.read)} raised=${Number(jobs.raised)} ${detail}`);
   }
