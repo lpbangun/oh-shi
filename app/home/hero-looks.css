@@ -4,7 +4,6 @@
 .hero-inner::before { content: ""; position: absolute; z-index: -1; inset: -20px -90px; background: radial-gradient(closest-side, var(--bg) 74%, transparent); }
 .hero-go { position: absolute; right: 11px; top: 11px; height: 42px; padding: 0 20px; }
 .hero-input { box-shadow: 0 10px 34px rgba(16,15,15,.09); }
-.hero-agent-line { background: var(--panel); border: 1px solid var(--line); }
 .hero-key { position: relative; z-index: 2; margin: 0 auto; width: max-content; max-width: calc(100% - 36px); padding: 4px 12px; border-radius: 99px; background: var(--bg); font-size: 13px; color: var(--ink2); text-align: center; }
 
 .hero-tile { position: relative; display: block; }
