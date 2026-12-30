@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { OneClick } from "@/lib/connect-agent";
 
-/** A plain link, so it also works before the page is ready. Gemini has no filled-in form, so its link is copied first. */
+/** A plain link, so it also works before the page is ready. An app without a filled-in form gets the link copied first. */
 export function OneClickButton({ app }: { app: OneClick }) {
   const [copied, setCopied] = useState(false);
   const web = app.href.startsWith("https:");
