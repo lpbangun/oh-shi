@@ -8,7 +8,7 @@ OH SHI is a public list of startup jobs in the US and Canada, for people (websit
 
 ```bash
 corepack enable && pnpm install --frozen-lockfile
-pnpm check                                          # lint, typecheck, evals, build together: about 40 s
+pnpm check                                          # lint, typecheck, evals, build together: under a minute
 pnpm check --e2e                                    # also the browser tests: for page, API or MCP changes
 node scripts/run-evals.mjs evals/pay-range.test.ts  # one test file
 pnpm dev                                            # local site with sample data, no secrets needed

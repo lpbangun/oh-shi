@@ -11,6 +11,7 @@ import { parsePersonioPositions } from "./personio-xml";
 import { boundedText, discardResponseBody, linksFromHtml, PublicWebSession } from "./public-web";
 import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
+import { iso } from "./ats-values";
 import {
   EXTRA_ATS_HOST_URL_SOURCE,
   extraCareersUrl,
@@ -83,11 +84,6 @@ type JsonRecord = Record<string, unknown>;
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 const object = (value: unknown): JsonRecord => value && typeof value === "object" ? value as JsonRecord : {};
 const array = (value: unknown) => Array.isArray(value) ? value : [];
-const iso = (value: unknown) => {
-  if (typeof value !== "string" && typeof value !== "number") return null;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : null;
-};
 const plain = (value: unknown) => text(value).replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 function detectionFromLink(link: string): AtsDetection | null {
