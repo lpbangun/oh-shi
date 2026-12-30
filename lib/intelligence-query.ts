@@ -28,6 +28,7 @@ const VIEW_PARAMETERS: Record<IntelligenceView, Set<string>> = {
     "hide_us_persons_only",
     "max_years",
     "min_pay",
+    "max_pay",
     "entry_level",
     "exclude_companies",
     "sort",

@@ -24,7 +24,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   if (params.get("pay") === "1") search.set("has_pay", "true");
-  for (const name of ["location", "company", "sector", "stage", "min_pay"]) {
+  for (const name of ["location", "company", "sector", "stage", "min_pay", "max_pay"]) {
     const value = params.get(name)?.trim().slice(0, MAX_TEXT);
     if (value) search.set(name, value);
   }
@@ -65,7 +65,8 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     sourceName: job.provider === "structured" ? "Careers page" : providerLabel(job.provider || job.source),
   }));
   // What the reader set by hand is on the page already.
-  const read = q ? found.read.filter(({ name }) => !params.get(name)) : [];
+  const payByHand = Boolean(params.get("min_pay") || params.get("max_pay"));
+  const read = q ? found.read.filter(({ name }) => !((name === "min_pay" || name === "max_pay") ? payByHand : params.get(name))) : [];
   const facts = [
     found.noMatch || (read.length && read.map(({ label }) => label).join(", ")) || null,
     ...found.warnings,

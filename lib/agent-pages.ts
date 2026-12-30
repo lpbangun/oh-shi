@@ -71,7 +71,7 @@ ${READY_SEARCHES.map(({ group, searches }) => `### ${group}\n${searches.map(([la
 - Companies that raised money recently: ${link(origin, { q: "startups that raised money recently" })}
 
 ## More rules for a search
-Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (thousands of dollars a year), entry_level=true, max_years=3, hide_no_sponsorship=true (the person needs a visa sponsor; each job then also shows how many H-1B visas the company got before), hide_us_persons_only=true, posted_within_days=0 (any age), offset=30 (next jobs).
+Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (thousands of dollars a year), max_pay=160 (thousands of dollars a year: the stated range starts at or below this), entry_level=true, max_years=3, hide_no_sponsorship=true (the person needs a visa sponsor; each job then also shows how many H-1B visas the company got before), hide_us_persons_only=true, posted_within_days=0 (any age), offset=30 (next jobs).
 
 ## With MCP
 If the person's app can add an MCP server or connector, this one has the same search and more tools (company history, recent raises). It is read-only and needs no sign-in:

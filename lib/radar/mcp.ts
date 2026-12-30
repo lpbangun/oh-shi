@@ -111,8 +111,9 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
         q: str("A plain sentence, or job titles separated by 'or'. No personal details"), company: str("Company slug"), role_family: str("Role family"),
         location: str("City, state or province, for example 'New York'. More than one: 'New York or San Francisco'; 'New York or Remote' also gives remote jobs"), country: str("us | ca | not_stated"), remote_status: str("remote | hybrid | onsite"), has_pay: str("true = only jobs whose posting states pay"),
         min_pay: { type: "integer", minimum: 0, maximum: 10000000, description: "Lowest yearly pay in thousands of dollars (120), or in dollars (120000): 120 = the top of the stated range is $120K or more. Leaves out jobs that state no pay (about half); the answer counts them" },
+        max_pay: { type: "integer", minimum: 0, maximum: 10000000, description: "Highest yearly pay in thousands of dollars (160), or in dollars (160000): 160 = the bottom of the stated range is $160K or less. Leaves out jobs that state no pay (about half); the answer counts them" },
         entry_level: str("true = for the first years of work: no senior titles, at most 2 years of experience asked"), posted_within_days: { type: "integer", minimum: 0, maximum: 3650, description: "Only jobs the employer posted in this many days. Default 14; 0 = any age, also jobs with no posting date" },
-        posted_since: str("ISO date, in place of posted_within_days"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("early (= Seed and Series A) | unknown | Seed | Series A | ... Most companies have no known stage, so this hides many jobs"), 
+        posted_since: str("ISO date, in place of posted_within_days"), new_since: str("ISO date: only jobs OH SHI first saw after it. A new board brings old jobs, so prefer posted_since"), stage: str("early (= Seed and Series A) | unknown | Seed | Series A | Bootstrapped (only companies that say so themselves) | ... Most companies have no known stage, so this hides many jobs"), 
         visa: str("offered | limited | not_offered | not_stated. Few postings state it, so 'offered' hides most jobs; prefer hide_no_sponsorship"),
         hide_no_sponsorship: str("true = drop jobs whose posting refuses visa sponsorship; keeps 'not stated'"),
         hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
@@ -126,7 +127,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
       run: (args) => {
         const params = new URLSearchParams();
         for (const key of ["q", "company", "role_family", "location", "country", "remote_status", "has_pay", "new_since", "posted_since", "posted_within_days", "offset", "stage", "sort",
-          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "entry_level", "exclude_companies", "posting_kind"]) {
+          "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "max_pay", "entry_level", "exclude_companies", "posting_kind"]) {
           // Agents also send true, 3 or ["a", "b"]; dropping them would hide a filter that was asked for.
           const value = Array.isArray(args[key]) ? args[key].join(",") : args[key];
           if (["string", "number", "boolean"].includes(typeof value) && value !== "") params.set(key, String(value));

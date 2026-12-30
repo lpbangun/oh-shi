@@ -6,6 +6,19 @@ import { findPlaces } from "./places";
 
 const SENIOR_TITLE = new RegExp(`\\b(?:${SENIOR_TITLE_WORDS.join("|")})\\b`);
 
+/** The bottom of a pay label in dollars a year, as annualPaySql reads it: hourly and Canadian dollars converted. */
+function yearlyLow(label: string): number | null {
+  const value = label.trim();
+  if (!/^(?:CA)?\$/.test(value) || !/[0-9]K|[0-9],[0-9]{3}|\/(?:hr|day|wk|mo)\b|hourly/i.test(value)) return null;
+  const match = /([\d,]+(?:\.\d+)?)(K?)/.exec(value);
+  if (!match) return null;
+  const amount = Number(match[1].replace(/,/g, "")) * (match[2] ? 1_000 : 1);
+  if (!(amount > 0)) return null;
+  const unit = value.match(/\/(?:hr|day|wk|mo)\b|\bhourly\b/i)?.[0].toLowerCase();
+  const perYear = !unit ? 1 : /hourly/.test(unit) ? 2_080 : { "/hr": 2_080, "/day": 260, "/wk": 52, "/mo": 12 }[unit] ?? 1;
+  return Math.round(amount * perYear * (/^CA\$/i.test(value) ? 0.72 : 1));
+}
+
 type JobFacts = {
   location: string; remoteStatus: string; compensation?: string | null; publishedAt?: string | null; minYearsExperience?: number | null;
   company?: { stage?: string | null; latestFundingDate?: string | null } | null;
@@ -35,9 +48,14 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, { unsureField, 
     else if (!stages.includes(stage.toLowerCase())) reasons.push(`the company is at ${stage}`);
   }
   if (query.raisedSince && !((job.company?.latestFundingDate || "") >= query.raisedSince)) reasons.push("we know of no recent raise by the company");
-  if (query.minPay) {
+  if (query.minPay || query.maxPay) {
     if (!job.compensation || job.compensation === PAY_UNKNOWN) reasons.push("the posting states no pay");
-    else if ((yearlyTop(job.compensation) || 0) < query.minPay * 1000) reasons.push(`the pay is ${job.compensation}`);
+    else {
+      const low = yearlyLow(job.compensation);
+      const belowMin = Boolean(query.minPay) && (yearlyTop(job.compensation) || 0) < query.minPay! * 1000;
+      const aboveMax = Boolean(query.maxPay) && (low === null || low > query.maxPay! * 1000);
+      if (belowMin || aboveMax) reasons.push(`the pay is ${job.compensation}`);
+    }
   }
   const years = job.minYearsExperience;
   const most = query.maxYears ?? (query.entryLevel ? 2 : null);

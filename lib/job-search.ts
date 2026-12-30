@@ -72,6 +72,8 @@ export type JobSearchInput = {
   jobIds?: string[];
   /** Lowest yearly pay in thousands. Jobs that state no pay do not match. */
   minPay?: number | null;
+  /** Highest yearly pay in thousands. Jobs that state no pay do not match. */
+  maxPay?: number | null;
   /** Leaves out senior titles and postings that ask for more than 2 years. */
   entryLevel?: boolean;
   /** Where the words of q must be. Default "all": also the work field, the place and the industry. */
@@ -142,7 +144,7 @@ const inThousands = (pay: number) => (pay >= 1000 ? Math.round(pay / 1000) : pay
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "posted_within_days", "stage", "sort",
-  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "entry_level", "exclude_companies", "posting_kind",
+  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "max_pay", "entry_level", "exclude_companies", "posting_kind",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
 
@@ -275,6 +277,19 @@ export function parseJobSearch(
   if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
     throw new JobSearchError(`exclude_companies takes at most ${MAX_EXCLUDED_COMPANIES} companies.`);
   }
+  const hasMinPay = params.has("min_pay");
+  const hasMaxPay = params.has("max_pay");
+  const minPayParam = hasMinPay ? inThousands(boundedInteger(params, "min_pay", 0, 0, 10_000_000)) : null;
+  const maxPayParam = hasMaxPay ? inThousands(boundedInteger(params, "max_pay", 0, 0, 10_000_000)) : null;
+  if (hasMinPay && hasMaxPay && minPayParam !== null && maxPayParam !== null && minPayParam > maxPayParam) {
+    throw new JobSearchError("min_pay must not be greater than max_pay.");
+  }
+  let minPay = hasMinPay ? minPayParam : natural?.filters.min_pay ?? null;
+  let maxPay = hasMaxPay ? maxPayParam : natural?.filters.max_pay ?? null;
+  if (minPay !== null && maxPay !== null && minPay > maxPay) {
+    if (hasMinPay && !hasMaxPay) maxPay = null;
+    else if (hasMaxPay && !hasMinPay) minPay = null;
+  }
   return {
     q: naturalQ,
     status: status as JobSearchInput["status"],
@@ -297,7 +312,8 @@ export function parseJobSearch(
     hideNoSponsorship: flag("hide_no_sponsorship"),
     hideUsPersonsOnly: flag("hide_us_persons_only"),
     maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : natural?.filters.max_years ?? null,
-    minPay: params.has("min_pay") ? inThousands(boundedInteger(params, "min_pay", 0, 0, 10_000_000)) : natural?.filters.min_pay ?? null,
+    minPay,
+    maxPay,
     entryLevel: params.has("entry_level") ? flag("entry_level") : natural?.filters.entry_level || false,
     topic: natural?.topic || null,
     wish: natural?.wish || null,
@@ -555,6 +571,10 @@ export function buildJobSearchSql(
   if (input.minPay) {
     where.push(`${annualPaySql("high")} >= ?`);
     bindings.push(input.minPay);
+  }
+  if (input.maxPay) {
+    where.push(`${annualPaySql("low")} <= ?`);
+    bindings.push(input.maxPay);
   }
   if (input.entryLevel) {
     where.push(`(jobs.min_years IS NULL OR jobs.min_years <= ${ENTRY_LEVEL_YEARS})`);

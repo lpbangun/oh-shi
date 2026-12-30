@@ -297,6 +297,41 @@ test.describe("unified agent contract", () => {
     expect((await invalid.json()).error).toBe("invalid_request");
   });
 
+  test("max_pay and stage=Bootstrapped filters are documented and applied", async ({ request }) => {
+    const capabilities = await (await request.get("/api/v1/intelligence")).json();
+    expect(capabilities.data.views.jobs.filters).toContain("max_pay");
+    expect(JSON.stringify(capabilities.data.views.jobs.filter_values)).toContain(
+      "Bootstrapped (only companies that say so themselves)"
+    );
+
+    const response = await request.get(
+      "/api/v1/intelligence?view=jobs&min_pay=100&max_pay=160&posted_within_days=0&limit=100"
+    );
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload.applied_filters.min_pay).toBe("100");
+    expect(payload.applied_filters.max_pay).toBe("160");
+
+    const invalid = await request.get(
+      "/api/v1/intelligence?view=jobs&min_pay=200&max_pay=100"
+    );
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).message).toContain("min_pay");
+
+    const bootstrapped = await request.get(
+      "/api/v1/intelligence?view=jobs&stage=Bootstrapped&posted_within_days=0&limit=100"
+    );
+    expect(bootstrapped.status()).toBe(200);
+    const bootPayload = await bootstrapped.json();
+    expect(bootPayload.applied_filters.stage).toBe("Bootstrapped");
+    expect(
+      bootPayload.data.every(
+        (job: { company?: { stage?: string } }) =>
+          job.company?.stage?.toLowerCase() === "bootstrapped"
+      )
+    ).toBe(true);
+  });
+
   test("natural-language job requests resolve into documented filters", async ({
     request,
   }) => {

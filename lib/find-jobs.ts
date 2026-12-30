@@ -118,7 +118,7 @@ const noWish = (query: JobSearchInput): JobSearchInput => ({ ...query, q: null, 
 const only = (query: JobSearchInput, part: Partial<JobSearchInput>): JobSearchInput => ({
   ...noWish(query), status: "all", company: null, sector: null, roleFamily: null, location: null, country: null, remoteStatus: null,
   hasPay: false, employmentType: null, orEmploymentType: null, provider: null, investor: null, newSince: null, postedSince: null, stage: null, raisedSince: null, visa: null,
-  hideNoSponsorship: false, hideUsPersonsOnly: false, maxYears: null, minPay: null, entryLevel: false, excludeCompanies: [], postingKind: null, ...part,
+  hideNoSponsorship: false, hideUsPersonsOnly: false, maxYears: null, minPay: null, maxPay: null, entryLevel: false, excludeCompanies: [], postingKind: null, ...part,
 });
 
 /** A longer list of ids costs more than it saves. */
@@ -426,7 +426,8 @@ function describe({ query, guessed, topic, topicOnly }: Understood, asked: JobSe
     ["company", query.company && `at ${query.company}`],
     ["stage", query.stage && (/^early$/i.test(query.stage) ? "Seed or Series A" : /^unknown$/i.test(query.stage) ? "company stage not known" : query.stage)],
     ["raised", query.raisedSince && `at companies that raised money since ${day(query.raisedSince)}`],
-    ["min_pay", query.minPay ? `$${query.minPay}K or more a year` : null],
+    ["min_pay", query.minPay && query.maxPay ? `$${query.minPay}K to $${query.maxPay}K a year` : query.minPay ? `$${query.minPay}K or more a year` : null],
+    ["max_pay", query.maxPay && !query.minPay ? `up to $${query.maxPay}K a year` : null],
     ["remote", query.remoteStatus],
     ["type", [query.employmentType, query.orEmploymentType].filter(Boolean).join(" or ")],
     ["entry_level", query.entryLevel && "first years of work"],
@@ -446,7 +447,7 @@ function describe({ query, guessed, topic, topicOnly }: Understood, asked: JobSe
  */
 function smallerRules(query: JobSearchInput): Array<Partial<JobSearchInput>> {
   const anyAge = { postedSince: null, newSince: null };
-  const samePlace = { stage: null, raisedSince: null, minPay: null, maxYears: null, ...anyAge };
+  const samePlace = { stage: null, raisedSince: null, minPay: null, maxPay: null, maxYears: null, ...anyAge };
   const places = findPlaces(query.location)?.filter(({ label }) => label !== "Remote") || [];
   const countries = new Set(places.map(({ label }) => placeCountry(label)));
   const country = countries.size === 1 && !query.country ? [...countries][0] : query.country;
@@ -454,7 +455,7 @@ function smallerRules(query: JobSearchInput): Array<Partial<JobSearchInput>> {
     ...(query.postedSince || query.newSince ? [anyAge] : []),
     ...(query.stage ? [{ stage: null }] : []),
     ...(query.raisedSince ? [{ raisedSince: null }] : []),
-    ...(query.minPay ? [{ minPay: null }] : []),
+    ...(query.minPay || query.maxPay ? [{ minPay: null, maxPay: null }] : []),
     ...(query.maxYears !== null ? [{ maxYears: null }] : []),
     samePlace,
     ...(query.employmentType ? [{ ...samePlace, employmentType: null, orEmploymentType: null }] : []),
@@ -484,15 +485,15 @@ export async function findJobs(given: FindContext, asked: JobSearchInput, option
   const older = async (shown: Ranked) => (query.usedDefaultPeriod && !understood.topicOnly
     ? await context.count({ ...query, postedSince: null }) - shown.total : null);
   const withoutPay = async () => {
-    if (!query.minPay) return null;
-    const anyPay = { ...query, minPay: null };
+    if (!query.minPay && !query.maxPay) return null;
+    const anyPay = { ...query, minPay: null, maxPay: null };
     const [all, stated] = await Promise.all([context.count(anyPay), context.count({ ...anyPay, hasPay: true })]);
     return all - stated;
   };
 
   /** Most companies have no known stage, so free places on the first page go to jobs that break no other rule. */
   const addUnknownStage = async (ranked: Ranked, rules: JobSearchInput) => {
-    if (!query.stage || /^unknown$/i.test(query.stage)) return ranked;
+    if (!query.stage || /^unknown$/i.test(query.stage) || /^bootstrapped$/i.test(query.stage)) return ranked;
     const unknown = { ...rules, stage: "unknown" };
     const free = query.offset ? 0 : query.limit - ranked.jobs.length;
     const [withoutStage, more] = await Promise.all([
