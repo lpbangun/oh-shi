@@ -3,16 +3,19 @@
 import Link from "@/app/components/SiteLink";
 import { useEffect, useState } from "react";
 import type { TickerItem } from "@/lib/home/signal-feed";
+import { dayWord } from "@/lib/home/when";
 import { HeroLogo } from "./HeroLogo";
+import { useNow } from "./useNow";
 import "./homebar.css";
 
 const LINKS = [["/postings", "Jobs"], ["/#signals", "Signals"], ["/companies", "Companies"], ["/raises", "Raises"]];
 
-function Items({ items, copy }: { items: TickerItem[]; copy?: boolean }) {
+function Items({ items, served, copy }: { items: TickerItem[]; served: number; copy?: boolean }) {
+  const now = useNow(served);
   return (
     <ul className="tk-list" aria-hidden={copy || undefined}>
       {items.map((item) => {
-        const inner = <><HeroLogo domain={item.domain} name={item.company} size={18} /><b>{item.company}</b> <span>{item.text}</span> <time>{item.when}</time></>;
+        const inner = <><HeroLogo domain={item.domain} name={item.company} size={18} /><b>{item.company}</b> <span>{item.text}</span> <time>{dayWord(item.at, now)}</time></>;
         const props = { className: `tk-item tk-${item.kind}`, tabIndex: copy ? -1 : undefined };
         return <li key={item.key}>{item.href.startsWith("http") ? <a {...props} href={item.href} target="_blank" rel="noreferrer">{inner}</a> : <Link {...props} href={item.href}>{inner}</Link>}</li>;
       })}
@@ -21,7 +24,7 @@ function Items({ items, copy }: { items: TickerItem[]; copy?: boolean }) {
 }
 
 /** The latest postings, people and raises. The button stops every moving part of the page. */
-function RunningLine({ items }: { items: TickerItem[] }) {
+function RunningLine({ items, served }: { items: TickerItem[]; served: number }) {
   const [paused, setPaused] = useState(false);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-still", paused);
@@ -33,14 +36,14 @@ function RunningLine({ items }: { items: TickerItem[] }) {
         <svg viewBox="0 0 10 10" width="11" height="11" aria-hidden="true"><path className="tk-stop" d="M1.5 1h2.5v8H1.5zM6 1h2.5v8H6z" /><path className="tk-go" d="M2 1l7 4-7 4z" /></svg>
       </button>
       <div className="tk-view">
-        <div className="tk-track" style={{ animationDuration: `${items.length * 6}s` }}><Items items={items} /><Items items={items} copy /></div>
+        <div className="tk-track" style={{ animationDuration: `${items.length * 6}s` }}><Items items={items} served={served} /><Items items={items} served={served} copy /></div>
       </div>
     </section>
   );
 }
 
 /** One bar on every page: clear at the top of the page, glass when the page moves. */
-export function HomeBar({ items }: { items: TickerItem[] }) {
+export function HomeBar({ items, served }: { items: TickerItem[]; served: number }) {
   const [moved, setMoved] = useState(false);
   useEffect(() => {
     const check = () => setMoved(window.scrollY > 24);
@@ -52,7 +55,7 @@ export function HomeBar({ items }: { items: TickerItem[] }) {
     <header className={moved ? "hb is-moved" : "hb"}>
       <div className="hb-bar">
         <Link href="/" className="a-wordmark hb-mark" aria-label="OH SHI home">OH SHI</Link>
-        {items.length ? <RunningLine items={items} /> : <span className="tk" />}
+        {items.length ? <RunningLine served={served} items={items} /> : <span className="tk" />}
         <nav className="hb-nav" aria-label="Primary navigation">{LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
         <Link href="/connect" className="a-btn hb-cta">Connect your agent</Link>
         <details className="hb-menu">

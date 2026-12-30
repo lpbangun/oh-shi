@@ -5,6 +5,7 @@ import { getShots } from "@/lib/home/load-shots";
 import { shotUrl } from "@/lib/home/site-shots";
 import { AGENT_INSTRUCTION, ONE_CLICK } from "@/lib/connect-agent";
 import { CopyButton } from "../connect/CopyButton";
+import { DayWord } from "./DayWord";
 import { DotField } from "./DotField";
 import { HeroLogo } from "./HeroLogo";
 import { HeroSearch } from "./HeroSearch";
@@ -27,7 +28,7 @@ function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
         {tile.kind === "raise" ? (
           <span className="hero-tile-title"><b>{tile.amount}</b> {tile.round === "raised" ? "raised" : tile.round}{tile.roles ? `, ${n(tile.roles)} roles` : ""}</span>
         ) : (
-          <><span className="hero-tile-title">{tile.title}</span><span className="hero-tile-when">Posted {tile.date}</span></>
+          <><span className="hero-tile-title">{tile.title}</span><span className="hero-tile-when">Posted <DayWord at={tile.date} served={new Date().getTime()} /></span></>
         )}
         <span className="hero-tile-go">{tile.kind === "role" ? "Open the job post" : tile.slug ? "See the company" : "See the raise"} <i aria-hidden="true">→</i></span>
       </span>
