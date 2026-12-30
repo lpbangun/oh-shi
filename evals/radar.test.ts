@@ -536,8 +536,6 @@ test("a backup model answers when the first one fails, and the failure is in the
   assert.deepEqual(await run({ "maker/a": good() }), { asked: ["maker/a"], value: { ok: true }, reason: undefined, failed: [] });
   assert.deepEqual(await run({ "maker/a": new Response("down", { status: 503 }), "other/b": good() }), { asked: ["maker/a", "other/b"], value: { ok: true }, reason: undefined, failed: ["maker/a (failed)"] });
   assert.deepEqual((await run({ "maker/a": new Response("no credit", { status: 402 }) })).asked, ["maker/a"], "an empty account stops every model");
-  const cut = await run({ "maker/a": Response.json({ choices: [{ message: { content: '{"ok":' }, finish_reason: "length" }] }) });
-  assert.deepEqual([cut.asked, cut.reason], [["maker/a"], "invalid_output"], "a cut answer needs a smaller question");
   assert.deepEqual(llmConfigFromEnv({ LLM_API_KEY: "k" })!.backups, []);
   assert.equal(llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!.backups.length, 2);
 });

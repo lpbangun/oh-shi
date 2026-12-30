@@ -173,7 +173,7 @@ function isOpenRouter(config: LlmConfig) {
   return config.baseUrl.includes("openrouter.ai");
 }
 
-/** Asks the model of the job, then its backups. An answer that was cut off goes back to the caller: a smaller question helps, another model does not. */
+/** Asks the model of the job, then its backups. The one place for backups: jobs do not add their own. */
 export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<LlmResult<T>> {
   const config = deps.config;
   if (!config) return { value: null, source: "fallback", reason: "no_key", costUsd: 0 };
@@ -284,6 +284,6 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
   } catch {
     const choice = payload.choices?.[0];
     deps.onError?.(`unparseable_output [provider:${payload.provider || "?"}] (finish=${choice?.finish_reason || "?"}): ${(choice?.message?.content || "").slice(0, 60)}`);
-    return { value: null, source: "fallback", reason: "invalid_output", costUsd, tryNext: choice?.finish_reason !== "length" };
+    return { value: null, source: "fallback", reason: "invalid_output", costUsd, tryNext: true };
   }
 }

@@ -94,8 +94,7 @@ The cron text is in the workflow twice when one workflow runs several jobs: unde
 | `site-shots.yml` | Pictures of company websites | none |
 | `sources.yml` | Weekly test of the board finders | none |
 | `repost-check.yml` | Weekly check of jobs posted again | none |
-| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well | none |
-| `weekly-check.yml` | Each Monday: money, AI models, jobs and early signals of the week, as a comment on the issue "OH SHI weekly check" | none |
+| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |
 
 When something looks wrong:
 
