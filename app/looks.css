@@ -19,10 +19,8 @@
 [data-look="pop"] body ::selection { color: #fff; }
 [data-look] .a-wrap { max-width: 1440px; padding: 0 clamp(18px, 3.4vw, 48px); }
 [data-look] :is(.a-h1, .a-h2, .a-h3, h2, h3) { letter-spacing: -0.03em; text-wrap: balance; }
-[data-look] :is(.po-fam, .co-row-date, .lo-sub, .lo-co-n, .lo-legend, .lo-of, .co-k, .po-tile .a-mono, .rb-thead, .rb-sub, .rb-confirmed, .a-note, .a-legal, .po-src) { font-size: 13px; }
+[data-look] :is(.po-fam, .co-row-date, .lo-legend, .co-k, .po-tile .a-mono, .rb-thead, .rb-sub, .rb-confirmed, .a-note, .a-legal, .po-src) { font-size: 13px; }
 [data-look] :is(.co-k, .rb-thead, .rb-thead *) { text-transform: none; letter-spacing: 0; }
-[data-look] .lo-rank { display: none; }
-[data-look] .lo-row { grid-template-columns: minmax(0, 1fr) 120px 64px; }
 
 /* The height of the bar, with its gap: every page starts below it. In a narrow window the running line has its own row. */
 @media (max-width: 1160px) { :root[data-look] { --bar-h: 102px; } :root[data-look="pop"] { --bar-h: 118px; } }
@@ -67,11 +65,6 @@
 [data-look] :is(.co-age, .co-roles, .co-evidence) { margin-bottom: 44px; }
 [data-look] .a-list-title { font-size: 17px; font-weight: 500; }
 [data-look] .co-row-title { font-size: 17px; font-weight: 500; }
-[data-look] .lo-section { padding: 0; }
-[data-look] .lo-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; margin: 0; align-items: start; }
-[data-look="pop"] .lo-top { gap: 2px; align-items: stretch; }
-[data-look] .lo-conc-row { grid-template-columns: 170px minmax(0, 1fr) 44px; }
-@media (max-width: 900px) { [data-look] .lo-top { grid-template-columns: minmax(0, 1fr); } }
 :root[data-look] body .lo-seg span { border-radius: 0; }
 
 /* Footer: the last block of the page. */
@@ -85,7 +78,6 @@
 [data-look] .a-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 760px) {
   .ph + * { margin-top: 24px; }
-  [data-look] .lo-row { grid-template-columns: minmax(0, 1fr) 56px; }
   [data-look] .co-tiles { gap: 20px; }
   [data-look] .a-footer { margin-top: 64px; }
 }

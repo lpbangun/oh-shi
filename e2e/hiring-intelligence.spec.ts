@@ -61,20 +61,27 @@ test.describe("design A home", () => {
     }
   });
 
-  test("phones get short lists, and one tap shows the full old-job lists", async ({ page }, testInfo) => {
-    const short = page.locator(".os"), full = page.locator("#long-open");
-    test.skip((await short.count()) === 0, "No long-open jobs in this dataset");
-    if (!isMobile(testInfo.project.name)) {
-      await expect(short).toBeHidden();
-      await expect(full).toBeVisible();
-      return;
+  test("What to Look Out For: each number opens the list behind it", async ({ page }, testInfo) => {
+    const section = page.locator("#old-jobs");
+    if (isMobile(testInfo.project.name)) {
+      expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
     }
-    expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
-    await expect(full).toBeHidden();
-    await short.getByText("Show the full lists").click();
-    await expect(full).toBeVisible();
-    await page.locator("footer").getByRole("link", { name: "Long-open roles" }).click();
-    await expect(short.getByRole("heading", { name: "Old jobs" })).toBeInViewport();
+    test.skip((await section.locator("h2").count()) === 0, "No old jobs in this dataset");
+    await page.locator("footer").getByRole("link", { name: "What to Look Out For" }).click();
+    await expect(section.getByRole("heading", { name: "What to Look Out For" })).toBeInViewport();
+    const dialog = page.getByRole("dialog");
+    for (const all of await section.getByRole("button", { name: /See all/ }).all()) {
+      await expect(async () => {
+        await all.click({ timeout: 1000 });
+        await expect(dialog).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await expect(dialog.getByRole("listitem").first()).toBeAttached();
+      const count = Number((await all.locator("b").innerText()).replace(/\D/g, ""));
+      await expect(dialog.getByRole("listitem")).toHaveCount(count);
+      await expect(dialog.getByRole("heading")).toContainText(count.toLocaleString("en-US"));
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toBeHidden();
+    }
   });
 
   test("the headline number is the total of the postings page", async ({ page, request }) => {

@@ -9,7 +9,6 @@
 @media (prefers-reduced-motion: no-preference) and (min-width: 1161px) and (min-height: 600px), (prefers-reduced-motion: no-preference) and (min-width: 1000px) and (min-height: 720px) {
   html[data-look="pop"]:has([data-snap]) { scroll-snap-type: y mandatory; }
   html[data-look="pop"] [data-snap] [data-screen] { height: 100svh; min-height: 0; scroll-margin: 0 !important; scroll-snap-align: start; scroll-snap-stop: always; }
-  html[data-look="pop"] [data-snap] [data-screen="Open for long"] { height: auto; min-height: 100svh; }
   html[data-look="pop"]:has([data-snap]) .a-footer { scroll-snap-align: end; }
 
   [data-snap] { --sec-top: var(--bar-h); }
@@ -24,7 +23,7 @@
   .rail button:focus-visible { outline: 2px solid currentColor; }
 
   /* Lists: a low title block, one row of choices, rows that fill the space, and the way out at the bottom. */
-  [data-snap] :is(.sec-jobs, .sec-companies, .sec-long) .a-wrap { padding-top: calc(var(--bar-h) + clamp(12px, 2.4svh, 30px)); padding-bottom: clamp(14px, 2.4svh, 28px) !important; }
+  [data-snap] :is(.sec-jobs, .sec-companies, .sec-before) .a-wrap { padding-top: calc(var(--bar-h) + clamp(12px, 2.4svh, 30px)); padding-bottom: clamp(14px, 2.4svh, 28px) !important; }
   [data-snap] .sec-head h2 { font-size: clamp(38px, min(5vw, 8.4svh), 76px); }
   [data-snap] :is(#postings, #companies) { display: flex; flex-direction: column; }
   [data-snap] :is(#postings, #companies) > .a-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; min-height: 0; padding-top: clamp(12px, 2svh, 24px); padding-bottom: clamp(12px, 2svh, 24px); }
@@ -42,18 +41,9 @@
   [data-snap] .nj-day span { margin: 0; font-size: 14px; }
   [data-snap] .nj-day br { display: block; }
 
-  [data-snap] .lo-section { display: flex; flex-direction: column; padding: 0; }
-  [data-snap] .lo-section > .a-wrap { flex: 1; display: flex; width: 100%; padding-top: clamp(12px, 2.4svh, 28px); padding-bottom: clamp(12px, 2.4svh, 28px); }
-  [data-snap] .lo-top { flex: 1; margin: 0; }
-  [data-snap] .lo-card { display: flex; flex-direction: column; padding: clamp(14px, 2.2svh, 26px); }
-  [data-snap] :is(.lo-list, .lo-conc-list) { flex: 1; display: grid; }
-  [data-snap] :is(.lo-row, .lo-conc-row) { min-height: 47px; }
-  [data-snap] .lo-conc-head { margin-bottom: 10px; }
-  [data-snap] .lo-foot { margin-top: 8px; line-height: 1.35; }
+  [data-snap] .lo { display: flex; flex-direction: column; }
+  [data-snap] .lo-blocks { flex: 1; min-height: 0; }
 }
-/* Fewer rows of old jobs in a low window, so that they still fit. */
-@media (min-width: 901px) and (max-height: 800px) { [data-snap] :is(.lo-row, .lo-conc-row):nth-child(n + 7), .on-list li:nth-child(n + 6) { display: none; } }
-@media (min-width: 901px) and (max-height: 690px) { [data-snap] :is(.lo-row, .lo-conc-row):nth-child(n + 5), .on-list li:nth-child(n + 5), .on-same li:nth-child(n + 3) { display: none; } }
 /* A low window: the first two screens use less height. */
 @media (min-width: 901px) and (max-height: 800px) {
   [data-snap] .hero-pop .hero-inner { padding: calc(var(--bar-h) + 6px) clamp(20px, 2.6vw, 52px) 52px; }
