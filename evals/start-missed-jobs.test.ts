@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { BOARD_CRON, DISCOVERY_CRON, runWorkerCron } from "../lib/worker-clock";
 
-type Job = { file: string; slot: string; weekday?: number; skipWeekday?: number; inputs: Record<string, string>; switchVar?: string; retry?: boolean };
+type Job = { file: string; slot: string; weekday?: number; skipWeekdays?: number[]; inputs: Record<string, string>; switchVar?: string; retry?: boolean };
 type Run = { id: number; created_at: string; updated_at?: string; status: string; conclusion: string | null; display_title?: string };
 const load = async () => await import("../scripts/health/start-missed-jobs.mjs") as unknown as {
   DAILY_JOBS: Job[]; MAX_ATTEMPTS: number;
@@ -46,14 +46,16 @@ test("the clock starts a daily job that did not start, and starts a failed one a
   assert.equal(missed(weekly, [monday], at("28T13:20")), false);
   assert.equal(missed(weekly, [monday], at("28T13:50")), true);
 
-  // 26 December 2026 is a Saturday. The Sunday 00:10 UTC slot is Saturday evening in the US.
+  // 26 December 2026 is a Saturday. The Sunday and Monday 00:10 UTC slots are Saturday and Sunday evening in the US.
   const posts = job("people-hiring.yml"), scan = { PEOPLE_SCAN: "on" };
   assert.equal(isMissed(posts, [run("26T00:20")], at("27T12:00"), scan).missed, false, "no post scan on Saturday");
-  assert.equal(isMissed(posts, [run("26T00:20")], at("28T00:30"), scan).missed, true, "the Sunday scan covers the weekend");
+  assert.equal(isMissed(posts, [run("26T00:20")], at("28T12:00"), scan).missed, false, "no post scan on Sunday");
+  assert.equal(isMissed(posts, [run("26T00:20")], at("29T00:30"), scan).missed, true, "the Monday scan covers the weekend");
   assert.equal(isMissed(posts, [], at("27T12:00"), scan).missed, true, "a Friday scan that is missing is still made up");
   const xPosts = job("radar.yml", "x"), friday = run("25T13:10", "success", "Radar x");
   assert.equal(missed(xPosts, [friday], at("26T20:00")), false);
-  assert.equal(missed(xPosts, [friday], at("27T13:20")), true);
+  assert.equal(missed(xPosts, [friday], at("27T20:00")), false);
+  assert.equal(missed(xPosts, [friday], at("28T13:20")), true);
 
   const shots = DAILY_JOBS.filter((item) => item.file === "site-shots.yml");
   assert.deepEqual(shots.map((item) => item.slot), ["05:40", "11:40", "17:40", "23:40"]);

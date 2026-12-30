@@ -19,8 +19,8 @@ const HOUR = 3_600_000;
 
 // A job: its slot (UTC), the inputs of a real run (some workflows make a dry
 // run by default), and how to tell its run apart (Radar runs many jobs; its
-// run name says which). weekday: 1 = only on Mondays. skipWeekday: no slot on that UTC day.
-// The post scans rest on Saturday (US Eastern) and read the whole weekend on Sunday.
+// run name says which). weekday: 1 = only on Mondays. skipWeekdays: no slot on those UTC days.
+// The post scans rest on Saturday and Sunday (US Eastern). The Monday scan reads the whole weekend.
 export const DAILY_JOBS = [
   { file: "headless-detect.yml", slot: "05:45", inputs: {} },
   { file: "board-list.yml", slot: "08:00", inputs: {} },
@@ -28,13 +28,13 @@ export const DAILY_JOBS = [
   { file: "daily-funding-discovery.yml", slot: "11:20", inputs: {} },
   { file: "board-import.yml", slot: "09:00", inputs: { write: "on" }, switchVar: "BOARD_IMPORT_DAILY" },
   { file: "radar.yml", slot: "12:15", inputs: { job: "all-free" }, title: /^Radar (all-free|15 12 \* \* \*)$/ },
-  { file: "radar.yml", slot: "13:00", skipWeekday: 6, inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
+  { file: "radar.yml", slot: "13:00", skipWeekdays: [6, 0], inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:30", weekday: 1, inputs: { job: "linkedin" }, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar (free-check|30 14 \* \* \*)$/ },
   { file: "repost-check.yml", slot: "14:15", weekday: 1, inputs: {} },
   { file: "funding-stage.yml", slot: "14:40", inputs: { mode: "write" } },
-  // 00:10 UTC on Sunday is Saturday evening in the US; 00:10 UTC on Monday is Sunday evening.
-  { file: "people-hiring.yml", slot: "00:10", skipWeekday: 0, inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
+  // 00:10 UTC on Sunday and Monday is Saturday and Sunday evening in the US.
+  { file: "people-hiring.yml", slot: "00:10", skipWeekdays: [0, 1], inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
   // Site pictures and the watch run four times a day; each slot is checked on its own.
   ...["05:40", "11:40", "17:40", "23:40"].map((slot) => ({ file: "site-shots.yml", slot, inputs: {} })),
   // A red watch is a true answer, so it is never started again.
@@ -77,18 +77,19 @@ export const RETRY_AFTER_HOURS = 1;
 const PASS_MINUTES = 10;
 
 // The last slot time at or before now.
-export function lastSlot(slot, now, weekday, skipWeekday) {
+/** @param {string} slot @param {number} now @param {number} [weekday] @param {number[]} [skipWeekdays] */
+export function lastSlot(slot, now, weekday, skipWeekdays = []) {
   const [hour, minute] = slot.split(":").map(Number);
   const day = new Date(now);
   let time = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute);
   if (time > now) time -= 24 * HOUR;
-  while ((weekday !== undefined && new Date(time).getUTCDay() !== weekday) || new Date(time).getUTCDay() === skipWeekday) time -= 24 * HOUR;
+  while ((weekday !== undefined && new Date(time).getUTCDay() !== weekday) || skipWeekdays.includes(new Date(time).getUTCDay())) time -= 24 * HOUR;
   return time;
 }
 
 // The runs of this job's last slot. A run cancelled by the queue did nothing.
 export function slotRuns(job, runs, now, ignoreRunId) {
-  const slot = lastSlot(job.slot, now, job.weekday, job.skipWeekday);
+  const slot = lastSlot(job.slot, now, job.weekday, job.skipWeekdays);
   return runs.filter((run) => String(run.id) !== String(ignoreRunId)
     && Date.parse(run.created_at) >= slot
     && run.conclusion !== "cancelled" && run.conclusion !== "skipped"
@@ -98,7 +99,7 @@ const done = (run) => run.status !== "completed" || run.conclusion === "success"
 
 export function isMissed(job, runs, now, vars = {}) {
   if (job.switchVar && vars[job.switchVar] !== "on") return { missed: false, reason: `${job.switchVar} is not on` };
-  if (now - lastSlot(job.slot, now, job.weekday, job.skipWeekday) < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
+  if (now - lastSlot(job.slot, now, job.weekday, job.skipWeekdays) < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
   const found = slotRuns(job, runs, now);
   if (!found.length) return { missed: true, reason: `no run since the ${job.slot} UTC slot` };
   if (found.some(done) || job.retry === false) return { missed: false, reason: `ran ${found[0].created_at}` };

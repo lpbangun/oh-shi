@@ -29,11 +29,12 @@ test("the button says what its link opens", () => {
   assert.equal(link({ contact: "email" }).href, statement().url);
 });
 
-test("an unposted company keeps all its roles and counts the hidden ones, and comes first", () => {
+test("an unposted company keeps all its roles and counts the hidden ones, and the newest post comes first", () => {
   const [hidden] = signalCompanies([statement({ unpostedRoles: ["Engineer"] })], true);
   assert.deepEqual([hidden.roles, hidden.hidden], [["Engineer", "Head of Design"], 1]);
-  const [general] = signalCompanies([statement({ id: "7541188948400963585", companyName: "Contoso", roles: [] })], false);
-  assert.deepEqual(deckOrder([hidden], [general]).map((item) => item.company), ["Northwind", "Contoso"]);
+  const other = (postedAt: string) => signalCompanies([statement({ id: "7541188948400963585", companyName: "Contoso", roles: [], postedAt })], false);
+  assert.deepEqual(deckOrder([hidden], other("2026-01-01T00:00:00.000Z")).map((item) => item.company), ["Northwind", "Contoso"]);
+  assert.deepEqual(deckOrder([hidden], other("2027-06-01T00:00:00.000Z")).map((item) => item.company), ["Contoso", "Northwind"]);
 });
 
 test("a card says not listed, also listed or not checked", () => {

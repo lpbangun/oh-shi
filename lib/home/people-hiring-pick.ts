@@ -9,8 +9,9 @@ export function byCompany(rows: HiringStatement[]) {
 
 /**
  * How useful the contact is: a person who can decide, asks for messages, works
- * at a small company, wrote lately and has few replies. Only an order for the
- * cards. We have no data on real answers, so the site never shows it.
+ * at a small company, wrote lately and has few replies. It only chooses between
+ * posts of one person or one company. We have no data on real answers, so the
+ * site never shows it.
  */
 export function contactValue(row: HiringStatement, now = new Date()) {
   const runsIt = row.poster === "founder" || row.poster === "manager" || (!row.poster && /\bfounder\b|\bceo\b/i.test(row.personTitle || ""));
@@ -20,7 +21,7 @@ export function contactValue(row: HiringStatement, now = new Date()) {
     - ((row.boardRoleCount || 0) >= 50 ? 2 : 0) - ((row.replies || 0) > 30 ? 1 : 0) - days / 4;
 }
 
-/** One row per person and company, and at most two people per company, the most useful contact first. */
+/** One row per person and company, and at most two people per company, the most useful contacts. The newest post comes first. */
 export function pickStatements(rows: HiringStatement[], now = new Date()) {
   const sorted = [...rows].sort((a, b) => contactValue(b, now) - contactValue(a, now) || b.postedAt.localeCompare(a.postedAt));
   const people = new Set<string>();
@@ -32,9 +33,9 @@ export function pickStatements(rows: HiringStatement[], now = new Date()) {
     people.add(person);
     companies.set(company, (companies.get(company) || 0) + 1);
     return true;
-  });
+  }).sort((a, b) => b.postedAt.localeCompare(a.postedAt));
 }
 
-/** The most posts that the site shows. Agents get posts from the same list. */
-export const MAX_PEOPLE = 30;
+/** The most posts that the site shows, so that the page stays light. Agents get posts from the same list. */
+export const MAX_PEOPLE = 100;
 export const shownStatements = (rows: HiringStatement[], now = new Date()) => pickStatements(rows, now).slice(0, MAX_PEOPLE);

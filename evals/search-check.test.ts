@@ -94,7 +94,7 @@ test("an unknown fact is left out, and short searches are not checked", () => {
 
 test("the deploy gives the Worker its settings without printing them", async () => {
   const { workerSettings } = await import("../scripts/deploy/worker-settings.mjs");
-  assert.deepEqual(workerSettings({}), { LLM_API_KEY: "off", PAID_STEPS_OFF: "none", PAID_MONTHLY_CAP_USD: "5", LLM_MONTHLY_BUDGET_USD: "3" });
+  assert.deepEqual(workerSettings({}), { LLM_API_KEY: "off", PAID_STEPS_OFF: "none", PAID_MONTHLY_CAP_USD: "10", LLM_MONTHLY_BUDGET_USD: "8" });
   assert.equal(workerSettings({ PAID_MONTHLY_CAP_USD: "0" }).PAID_MONTHLY_CAP_USD, "0");
   const script = await readFile("scripts/deploy/worker-settings.mjs", "utf8");
   assert.doesNotMatch(script, /console\.log\([^\n]*(?:env\.|\$\{settings\.LLM_API_KEY\}|\$\{key\})/);

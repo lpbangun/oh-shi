@@ -12,7 +12,7 @@
  * A company is looked up again after 30 days, or at once after a newer raise.
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN, TINYFISH_API_KEY, LLM_* (lib/radar/llm.ts),
- *      LLM_MODEL_FALLBACK (retry model when a reply is unusable), RADAR_CACHE_DIR.
+ *      RADAR_CACHE_DIR.
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -108,8 +108,6 @@ async function lookUp() {
   const errors: Record<string, number> = {};
   const count = (reason: string) => { errors[reason.slice(0, 120)] = (errors[reason.slice(0, 120)] || 0) + 1; };
   const llm: LlmDeps = { config, cache: memoryLlmCache(), ledger, onError: count };
-  const fallback = env.LLM_MODEL_FALLBACK?.trim();
-  const retry: LlmDeps | null = fallback ? { ...llm, config: { ...config, models: { fast: fallback, smart: fallback } } } : null;
 
   const [companies, raises] = await Promise.all([context<StageCompany>("companies"), context<StageRaise>("raises")]);
   const lookedUp = await readJson<Record<string, string>>("looked-up.json", {});
@@ -160,8 +158,7 @@ async function lookUp() {
       const hits: StageEvidence[] = [];
       for (const query of stageQueries(company)) hits.push(...await search(query));
       const evidence = [...raisesFor(company, raises).map(raiseEvidence), ...rankEvidence(hits, company)];
-      let outcome = await readStage(company, evidence, llm, now);
-      if (!outcome.answered && retry) outcome = await readStage(company, evidence, retry, now);
+      const outcome = await readStage(company, evidence, llm, now);
       if (hits.length && outcome.answered) answered.push(company.id);
       if (outcome.record) records.push(outcome.record);
       const record = outcome.record;

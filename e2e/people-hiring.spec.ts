@@ -16,7 +16,7 @@ test("search leads the home page; the people who said they are hiring and the ne
     headers: { Authorization: `Bearer ${token}` },
     data: { kind: "statements", records: [
       statement("900000000000000001", "e2e_posted", "Pia Posted", { personTitle: "VP Engineering", poster: "manager" }),
-      statement("900000000000000002", "e2e_unposted", "Uma Unposted", { boardStatus: "unposted", unpostedRoles: ["Product engineer"], postedAt: daysAgo(9), place: "New York" }),
+      statement("900000000000000002", "e2e_unposted", "Uma Unposted", { boardStatus: "unposted", unpostedRoles: ["Product engineer"], postedAt: daysAgo(0), place: "New York" }),
       statement("900000000000000003", "e2e_old", "Otto Old", { postedAt: daysAgo(20) }),
     ] },
   });
@@ -28,7 +28,7 @@ test("search leads the home page; the people who said they are hiring and the ne
   await expect(jobs.getByRole("heading", { level: 2 })).toContainText(/^New jobs/);
   await expect(jobs.getByRole("link", { name: /^See all .*open jobs/ })).toHaveAttribute("href", "/postings");
 
-  // A role that no job board shows comes first, and the card says so.
+  // The newest post comes first, and the card says when no job board shows the role.
   const signals = page.getByRole("region", { name: "Early signals" });
   await expect(signals).toContainText(/\d+ compan(y|ies) where a person wrote on/);
   const cards = signals.locator(".sg-card");
