@@ -27,12 +27,14 @@ function Share({ part, whole }: { part: number; whole: number }) {
 }
 const caption: Record<ListName, (item: Example) => string> = {
   again: (item) => item.note,
+  places: (item) => item.note,
   year: (item) => `${n(item.part!)} of ${n(item.whole!)} jobs are over a year old`,
   older: () => "",
 };
 
 function Picture({ name, item, today }: { name: ListName; item: Example; today: string }) {
   if (name === "again") return <Days days={item.days!} today={today} />;
+  if (name === "places") return <Share part={item.posts!} whole={item.posts!} />;
   if (name === "year") return <Share part={item.part!} whole={item.whole!} />;
   return <dl className="lo-dates"><div><dt>The job shows</dt><dd>{dayText(item.shown!, true)}</dd></div><div><dt>First posted</dt><dd>{month(item.first!)}</dd></div></dl>;
 }
@@ -42,7 +44,7 @@ function Arrow({ way, label, onClick }: { way: keyof typeof ARROW; label: string
   return <button type="button" onClick={onClick} aria-label={label}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ARROW[way]} /></svg></button>;
 }
 
-/** Three figures. Each one turns through its newest cases, and opens the list of all its jobs. */
+/** Four figures. Each one turns through its newest cases, and opens the list of all its jobs. */
 export function LookOutBlocks({ blocks, today }: { blocks: Block[]; today: string }) {
   const [at, setAt] = useState(() => blocks.map(() => 0));
   const [open, setOpen] = useState<Block | null>(null);
@@ -92,7 +94,7 @@ export function LookOutBlocks({ blocks, today }: { blocks: Block[]; today: strin
               <div className="lo-item">
                 <a key={item.id} href={`/job/${item.id}`}>
                   <HeroLogo key={item.domain} domain={item.domain} name={item.company} size={44} />
-                  <span><b>{item.company}</b><span>{block.name === "year" ? caption.year(item) : item.title}</span>{block.name === "again" ? <span>{caption.again(item)}</span> : null}{block.name === "older" ? <span className="sr-only">{item.note}</span> : null}</span>
+                  <span><b>{item.company}</b><span>{block.name === "year" ? caption.year(item) : item.title}</span>{block.name === "again" || block.name === "places" ? <span>{caption[block.name](item)}</span> : null}{block.name === "older" ? <span className="sr-only">{item.note}</span> : null}</span>
                 </a>
                 {block.examples.length > 1 ? <span className="lo-turn"><Arrow way="back" label="Previous example" onClick={() => move(index, -1)} /><Arrow way="on" label="Next example" onClick={() => move(index, 1)} /></span> : null}
               </div>
@@ -103,7 +105,7 @@ export function LookOutBlocks({ blocks, today }: { blocks: Block[]; today: strin
       <dialog className="sg-list lo-list" ref={dialog} aria-labelledby="lo-list-title" onClose={() => setOpen(null)} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
         {open ? <div>
           <header><h3 id="lo-list-title">{n(Array.isArray(rows) ? rows.length : open.count)} {open.says}</h3><button type="button" className="a-btn" onClick={() => dialog.current?.close()}>Close</button></header>
-          <p className="lo-note">Newest first. There can be a good reason: several openings, a job that is hard to fill, or software that posts it again. Ask if the job is still open before you apply.</p>
+          <p className="lo-note">{open.name === "places" ? "Newest first. Each row is one role. Each place can be a real opening, or the company can hire one person for all the places. Ask how many people the company hires before you apply to more than one." : "Newest first. There can be a good reason: several openings, a job that is hard to fill, or software that posts it again. Ask if the job is still open before you apply."}</p>
           {rows === "failed" ? <p className="lo-note" role="alert">The list did not load. <button type="button" onClick={() => show(open)}>Try again</button></p>
             : !rows ? <p className="lo-note" role="status">Loading the jobs…</p>
             : <ul>{rows.map((row) => (

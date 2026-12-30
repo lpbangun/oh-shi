@@ -1,11 +1,12 @@
 import Link from "@/app/components/SiteLink";
 import { getLookOut } from "@/lib/home/look-out";
-import { LISTS, WINDOW_DAYS, type ListName } from "@/lib/home/look-out-lists";
+import { LISTS, PLACES_MIN, WINDOW_DAYS, type ListName } from "@/lib/home/look-out-lists";
 import { LookOutBlocks } from "./LookOutBlocks";
 import "./lookout.css";
 
 const SAYS: Record<ListName, string> = {
-  again: `open jobs were posted more than once in ${WINDOW_DAYS} days`,
+  again: `open jobs were posted more than once in ${WINDOW_DAYS} days (reposts)`,
+  places: `roles are posted in ${PLACES_MIN} places or more, each place with its own post`,
   year: "open jobs were first posted more than a year ago",
   older: "open jobs are older than the date they show",
 };
@@ -22,7 +23,7 @@ export async function LookOut() {
       <header className="sec-head sec-before"><div className="a-wrap">
         <h2 className="a-h2" id="lo-title">What to Look Out For</h2>
         <div className="lo-text">
-          <p>Some companies post the same job again and again, or leave it up for years. There can be a good reason: several openings, a job that is hard to fill, or software that posts it again. But many open jobs do not always mean fast hiring.</p>
+          <p>Some companies post the same job again and again (a repost), post one role one time for each city, or leave a job up for years. There can be a good reason: several openings, a job that is hard to fill, or software that posts it again. But many posts do not always mean many jobs.</p>
           <p className="lo-when">Counted only on job boards that we could check. Updated {time(data.at)} ET. <Link href="/how-it-works#counts">How we count</Link></p>
         </div>
       </div></header>
