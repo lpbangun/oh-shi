@@ -50,6 +50,133 @@ test("one sentence gives the role, the place, the pay, the stage and the company
   assert.equal(read("head of sales, New York or remote").location, "New York or Remote");
 });
 
+test("a pay range gives lowest and highest pay, and a ceiling gives only highest pay", () => {
+  for (const [sentence, low, high] of [
+    ["between $120K and $160K", 120, 160],
+    ["$100k-$150k", 100, 150],
+    ["$100K – $150K", 100, 150],
+    ["from 120k to 160k", 120, 160],
+    ["120k to 160k", 120, 160],
+    ["$120,000 to $160,000", 120, 160],
+    ["$120-160k", 120, 160],
+  ] as const) {
+    assert.deepEqual(read(sentence), { min_pay: low, max_pay: high }, sentence);
+  }
+  for (const sentence of ["$160K-$120K", "from 160k to 120k"]) {
+    assert.deepEqual(read(sentence), { min_pay: 120, max_pay: 160 }, sentence);
+  }
+  assert.deepEqual(read("sales jobs between $120K and $160K"), { role_family: "GTM", min_pay: 120, max_pay: 160 });
+  assert.match(parseNaturalLanguageJobSearch("between $120K and $160K", NOW).interpretation, /\$120K.*\$160K/);
+
+  for (const [sentence, highest] of [
+    ["under $90K", 90], ["up to $150k", 150], ["less than $120k", 120],
+    ["below $150K", 150], ["at most $140k", 140], ["max $130k", 130],
+  ] as const) {
+    assert.deepEqual(read(sentence), { max_pay: highest }, sentence);
+    const parsed = parseNaturalLanguageJobSearch(sentence, NOW);
+    assert.equal(parsed.filters.min_pay, null);
+    assert.match(parsed.interpretation, new RegExp(`up to \\$${highest}K`));
+    assert.deepEqual(parsed.warnings, []);
+  }
+
+  assert.deepEqual(read("designer paying $50-$80 an hour"), { q: "designer", min_pay: 104, max_pay: 166 });
+  assert.deepEqual(read("designer paying $50-80 an hour"), { q: "designer", min_pay: 104, max_pay: 166 });
+  assert.deepEqual(read("engineer over $150K"), { role_family: "Engineering", min_pay: 150 });
+  for (const sentence of ["engineer with 5 to 7 years experience", "2024 to 2026", "401k", "10k users"]) {
+    const parsed = parseNaturalLanguageJobSearch(sentence, NOW);
+    assert.equal(parsed.filters.min_pay, null, sentence);
+    assert.equal(parsed.filters.max_pay, null, sentence);
+  }
+  assert.deepEqual(read("engineer with 5 to 7 years experience"), { role_family: "Engineering", max_years: 7 });
+  assert.deepEqual(read("with 5 to 7 years experience"), { max_years: 7 });
+});
+
+test("a second pay figure does not replace the first, and a company name can start with a figure", () => {
+  assert.equal(read("sales $120k base, $200k OTE").min_pay, 120);
+  const bonus = read("sales over $150K, up to $20K bonus");
+  assert.deepEqual([bonus.min_pay, bonus.max_pay], [150, undefined]);
+  for (const company of ["1Password", "10x Genomics"]) {
+    assert.deepEqual(read(`engineer at ${company}`), { company, role_family: "Engineering" });
+  }
+  assert.equal(read("data scientist from 2024 to 2026").company, undefined);
+});
+
+test("bootstrapped and self-funded companies are a stage, not a company field", () => {
+  for (const sentence of ["bootstrapped startups", "bootstrapped companies", "at a bootstrapped startup", "self-funded startup", "self funded companies"]) {
+    assert.deepEqual(read(sentence), { stage: "Bootstrapped" }, sentence);
+  }
+  assert.deepEqual(read("sales jobs at bootstrapped fintech startups"), { role_family: "GTM", stage: "Bootstrapped", topic: "fintech" });
+  assert.deepEqual(read("bootstrap developer"), { q: "bootstrap developer" });
+  assert.deepEqual(read("Bootstrap CSS"), { q: "Bootstrap CSS" });
+});
+
+test("a range joined by and needs between, and a percent is not pay", () => {
+  assert.deepEqual(read("sales over $100K and 50% remote"), { q: "sales 50%", remote_status: "Remote", min_pay: 100 });
+  for (const sentence of ["50% remote", "$50%", "engineer 50% salary"]) {
+    const parsed = parseNaturalLanguageJobSearch(sentence, NOW);
+    assert.equal(parsed.filters.min_pay, null, sentence);
+    assert.equal(parsed.filters.max_pay, null, sentence);
+  }
+});
+
+test("two pay limits in one sentence give the lowest and highest pay", () => {
+  for (const sentence of ["engineer over $120k and under $160k", "engineer at least $120k and up to $160k"]) {
+    assert.deepEqual(read(sentence), { role_family: "Engineering", min_pay: 120, max_pay: 160 }, sentence);
+  }
+  assert.deepEqual(read("under $160k but over $120k"), { min_pay: 120, max_pay: 160 });
+});
+
+test("no more than and not more than describe the highest pay only", () => {
+  for (const sentence of ["no more than $150k", "not more than $150k"]) {
+    assert.deepEqual(read(sentence), { max_pay: 150 }, sentence);
+    const parsed = parseNaturalLanguageJobSearch(sentence, NOW);
+    assert.equal(parsed.filters.min_pay, null);
+    assert.equal(parsed.filters.q, null);
+  }
+});
+
+test("an hourly range can repeat its unit on both sides", () => {
+  assert.deepEqual(read("designer $50/hr to $80/hr"), { q: "designer", min_pay: 104, max_pay: 166 });
+});
+
+test("decimal pay works for hourly pay and thousands", () => {
+  assert.deepEqual(read("$31.50–$38.50/hr"), { min_pay: 66, max_pay: 80 });
+  assert.deepEqual(read("$31.50 an hour"), { min_pay: 66 });
+  assert.deepEqual(read("$120.5k"), { min_pay: 121 });
+});
+
+test("401k and user counts are neither pay nor a company", () => {
+  for (const sentence of [
+    "software engineer with 401k",
+    "software engineer with 401K",
+    "software engineer with 401k and dental",
+    "software engineer with 10k users",
+    "software engineer with 10K USERS",
+  ]) {
+    const parsed = parseNaturalLanguageJobSearch(sentence, NOW);
+    assert.equal(parsed.filters.company, null, sentence);
+    assert.equal(parsed.filters.min_pay, null, sentence);
+    assert.equal(parsed.filters.max_pay, null, sentence);
+    assert.equal(parsed.filters.role_family, "Engineering", sentence);
+    assert.doesNotMatch(parsed.filters.q || "", /401k|10k users/i, sentence);
+  }
+});
+
+test("bootstrapped is a stage only when it describes the company", () => {
+  assert.deepEqual(read("bootstrapped"), { stage: "Bootstrapped" });
+  assert.deepEqual(read("bootstrapped saas"), { q: "saas", stage: "Bootstrapped" });
+  assert.deepEqual(read("sales jobs, bootstrapped, remote"), { role_family: "GTM", remote_status: "Remote", stage: "Bootstrapped" });
+  assert.deepEqual(read("companies that are bootstrapped"), { stage: "Bootstrapped" });
+  for (const [sentence, q] of [
+    ["self-funded health plans analyst", "self-funded health plans analyst"],
+    ["Experience with self-funded insurance plans", "Experience self-funded insurance plans"],
+    ["Sell to self-funded employers", "Sell to self-funded employers"],
+    ["Loved by bootstrapped founders", "Loved by bootstrapped founders"],
+  ] as const) {
+    assert.deepEqual(read(sentence), { q }, sentence);
+  }
+});
+
 test("a country, a first job, a recent raise and \"in an operations role\" are rules, not title words", () => {
   assert.deepEqual(read("product designer, remote US, over $150K"), { q: "product designer", country: "us", remote_status: "Remote", min_pay: 150 });
   assert.deepEqual(read("product designer, remote in the US"), { q: "product designer", country: "us", remote_status: "Remote" });
