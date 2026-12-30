@@ -32,6 +32,7 @@ Scheduled jobs also run from `main`, so a change to `.github/workflows/` or `scr
 - **This repository is public.** Do not write secrets, names of private people, server details or unpublished methods in code, documents, commits or pull requests.
 - **No invented facts.** A value that we do not know stays empty or "not stated". Only an employer's own board proves that a job is open, and a job closes only after complete checks miss it.
 - Do not run a script against the live site if it writes (`OH_SHI_INGEST_TOKEN`), unless the owner asked for that run.
+- **No promises about the future in public texts:** not about price, purpose or features. "Free" and "open source" are facts about today.
 - **The wiki tells the truth about the code.** A change to a scheduled job, a data source, an AI step, a rule or a page also changes its page in `docs/wiki/`, with its graph, in the same pull request. `evals/agent-map.test.ts` finds some gaps, not all. How to draw: "Change the wiki" in `docs/agent-map.md`.
 - Read a file before you trust an old document. `docs/old/` is history, not instructions.
 

@@ -1,6 +1,6 @@
 # Use the data
 
-Everything here is free to read and needs no account.
+Today, everything here is free to read and needs no account.
 
 ## With an AI agent
 
