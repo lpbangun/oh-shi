@@ -9,7 +9,7 @@ import { boardOwner } from "./board-identity";
 import { extraCareersUrl, isExtraAtsProvider } from "./ats-extra";
 import { boundedPage, boundedText, discardResponseBody, PublicWebSession } from "./public-web";
 
-export const ATS_SLUG_PROBE_VERSION = "1.4";
+export const ATS_SLUG_PROBE_VERSION = "1.3";
 
 const PROBE_USER_AGENT = "OH-SHI/1.0 ats-slug-probe (https://ohshi.work/about)";
 

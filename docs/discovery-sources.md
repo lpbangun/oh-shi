@@ -628,3 +628,12 @@ Official contract:
   with `GITHUB_TOKEN`. It runs after success or failure, not on cancel, and only
   on the default branch. Set repository variable `OH_SHI_REFRESH_CHAIN` to
   `off` to stop chaining; the cron stays as a backup.
+
+## Whose board is it?
+
+A board with the right name can belong to another company: `lever:distro` is not distro.app.
+On 30 Dec 2026, 91 of 1,360 boards on the site were wrong for this reason. `lib/board-identity.ts`
+reads which website the job posts name. `lib/ats-slug-probe.ts` refuses a board that names another
+website, and a board that names none under a short name when the company does not own that `.com`.
+Look for wrong ones with the read-only workflow `board-owner-check.yml` (about 10 minutes); compare
+`sitePitch` with `boardPitch` by eye, because a `.com` can be wrong too (plane.com and plane.so).
