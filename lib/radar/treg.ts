@@ -23,7 +23,7 @@
  * are `:free` daily allowances, which never bill: once used up, Treg refuses
  * the call instead of routing it to a paid provider.
  * - treg.x.search.posts:free          $0, 200 X searches a day
- * - treg.linkedin.search.posts:free   $0, 200 LinkedIn post searches a day
+ * - harvestapi.linkedin.post.search:free  $0, LinkedIn post search with a filter on the author, from the same 200 a day
  * - treg.web.search.news:free         $0, 30 news searches a day
  */
 import { paidStepsOff, type SpendLedger } from "./spend";
@@ -52,7 +52,7 @@ export const TREG_STEPS: Readonly<Record<string, { step: string; usdPerCall: num
   "branddev.web.scrape": { step: "page-reader", usdPerCall: 0.0026, monthlyCapUsd: 0.5 },
   // Free daily allowances: no cost, no cap, always tried first.
   "treg.x.search.posts:free": { step: "x-search-free", usdPerCall: 0, monthlyCapUsd: 0 },
-  "treg.linkedin.search.posts:free": { step: "linkedin-posts-free", usdPerCall: 0, monthlyCapUsd: 0 },
+  "harvestapi.linkedin.post.search:free": { step: "linkedin-posts-free", usdPerCall: 0, monthlyCapUsd: 0 },
   "treg.web.search.news:free": { step: "news-search-free", usdPerCall: 0, monthlyCapUsd: 0 },
   // Paid news search, only after the own TinyFish key and the free allowance fail.
   // About $0.03 a day if the key stops working; 0 when it works.
@@ -155,9 +155,11 @@ export async function tregCall<T = unknown>(
   const url = new URL(`${deps.config.baseUrl}/call/${endpointId}`);
   const query = Object.entries(request.query || {}).filter(([, value]) => value !== undefined && value !== "");
   // A routed id takes its input only as a JSON body ("needs exactly one identity variant in
-  // the JSON body", 26 Dec 2026). So a free call is always a POST, however the caller wrote it.
-  const body = free ? { ...Object.fromEntries(query), ...request.body } : request.body;
-  if (!free) for (const [key, value] of query) url.searchParams.set(key, String(value));
+  // the JSON body", 26 Dec 2026). So a routed free call is always a POST, however the caller wrote it.
+  // A provider's own free endpoint keeps its method ("is GET: send the fields as query parameters", 30 Dec 2026).
+  const routed = endpointId.startsWith("treg.");
+  const body = routed ? { ...Object.fromEntries(query), ...request.body } : request.body;
+  if (!routed) for (const [key, value] of query) url.searchParams.set(key, String(value));
   const headers: Record<string, string> = {
     "X-Treg-Token": deps.config.token,
     Accept: "application/json",
@@ -171,7 +173,7 @@ export async function tregCall<T = unknown>(
   if (body) headers["Content-Type"] = "application/json";
   const fetcher = deps.fetcher || fetch;
   const response = await fetcher(url, {
-    method: free ? "POST" : request.method,
+    method: routed ? "POST" : request.method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(45_000),

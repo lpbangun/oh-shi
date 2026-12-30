@@ -18,8 +18,8 @@ export function workerSettings(env) {
     LLM_API_KEY: key.startsWith("sk-or-") ? key : "off",
     PAID_STEPS_OFF: (env.PAID_STEPS_OFF || "").trim() || "none",
     // The same defaults as lib/radar/spend.ts and lib/radar/llm.ts.
-    PAID_MONTHLY_CAP_USD: (env.PAID_MONTHLY_CAP_USD || "").trim() || "5",
-    LLM_MONTHLY_BUDGET_USD: (env.LLM_MONTHLY_BUDGET_USD || "").trim() || "3",
+    PAID_MONTHLY_CAP_USD: (env.PAID_MONTHLY_CAP_USD || "").trim() || "10",
+    LLM_MONTHLY_BUDGET_USD: (env.LLM_MONTHLY_BUDGET_USD || "").trim() || "8",
   };
 }
 

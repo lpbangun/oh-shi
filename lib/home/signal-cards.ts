@@ -35,10 +35,10 @@ export function boardTag(item: Pick<SignalCompany, "unposted" | "hidden" | "role
   return item.listed ? "Also listed" : "Not checked";
 }
 
-/** The order of the deck: roles that no job board shows, then named roles, then general statements. Inside each part the rows keep the order of pickStatements. */
+/** The order of the deck: the newest post first. The tag on a card, not its place, says that a role is on no job board. */
 export function deckOrder(unposted: SignalCompany[], others: SignalCompany[]) {
-  const rank = (item: SignalCompany) => (item.unposted ? 0 : item.roles.length ? 1 : 2);
-  return [...unposted, ...others].sort((a, b) => rank(a) - rank(b));
+  const newest = (item: SignalCompany) => item.people.map((person) => person.iso).sort().at(-1) || "";
+  return [...unposted, ...others].sort((a, b) => newest(b).localeCompare(newest(a)));
 }
 
 /** "Product" alone does not read as a job. */

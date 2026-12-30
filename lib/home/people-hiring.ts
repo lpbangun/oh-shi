@@ -1,6 +1,6 @@
 /**
  * Read model for the signals column of the home page: people who said they are hiring in
- * the last 14 days, the most useful contact first. When there are too few, companies
+ * the last 14 days, the newest post first. When there are too few, companies
  * with a recent raise and live jobs fill the space. Old statements never do.
  */
 import { cache } from "react";

@@ -333,7 +333,11 @@ export async function monthSpend(db: D1Database, now = new Date()) {
     .all<{ kind: SpendKind; provider: string; micro: number; units: number }>();
   const totals = { llm: 0, treg: 0 } as Record<SpendKind, number>;
   for (const row of rows.results) totals[row.kind] += row.micro / 1_000_000;
-  return { month: monthKey(now), totals, byProvider: rows.results.map((row) => ({ ...row, usd: row.micro / 1_000_000 })) };
+  // Eight days for the weekly check and for the alarm on AI models that fail.
+  const recent = await db.prepare(`SELECT kind, provider, recorded_at AS at, usd_micro AS micro, units
+    FROM spend_ledger WHERE month >= ? AND recorded_at >= ? ORDER BY recorded_at DESC LIMIT 2000`).bind(monthKey(new Date(now.getTime() - 8 * 86_400_000)), new Date(now.getTime() - 8 * 86_400_000).toISOString())
+    .all<{ kind: SpendKind; provider: string; at: string; micro: number; units: number }>();
+  return { month: monthKey(now), totals, recent: recent.results.map(({ micro, ...row }) => ({ ...row, usd: micro / 1_000_000 })), byProvider: rows.results.map((row) => ({ ...row, usd: row.micro / 1_000_000 })) };
 }
 
 // ------------------------------------------------------------- free check

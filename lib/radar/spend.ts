@@ -18,8 +18,8 @@ export type SpendRecord = {
   note?: string;
 };
 
-/** Set by the owner on 2026-12-22: $5 here plus $5 for Cloudflare keeps the total at $10. */
-export const DEFAULT_TOTAL_CAP_USD = 5;
+/** Set by the owner on 2026-12-30: $10 here plus $5 for Cloudflare keeps the total at $15. */
+export const DEFAULT_TOTAL_CAP_USD = 10;
 
 type Env = Record<string, string | undefined>;
 

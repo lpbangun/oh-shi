@@ -3,7 +3,7 @@
  *
  * Configuration comes only from environment variables, never from code or
  * chat: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_SMART,
- * LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
+ * LLM_MODEL_BACKUPS (names with commas, or "none"), LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
  * Defaults target DeepSeek's API (deepseek-flash), or OpenRouter's
  * deepseek/deepseek-v4.1-flash when the key is an OpenRouter key (sk-or-).
  * Any OpenAI-compatible gateway works, including OpenCode Zen and the
@@ -23,6 +23,8 @@ export type LlmConfig = {
   baseUrl: string;
   apiKey: string;
   models: Record<LlmTier, string>;
+  /** Asked in this order when the model gives an error or an answer that we cannot use. */
+  backups: string[];
   monthlyBudgetUsd: number;
   priceInPerM: number;
   priceOutPerM: number;
@@ -79,6 +81,11 @@ export async function aiMoneyUsed(config: Pick<LlmConfig, "monthlyBudgetUsd">, l
   return await ledger.spentThisMonth("llm") >= config.monthlyBudgetUsd || await ledger.spentTotal() >= ledger.totalCapUsd;
 }
 
+/** Approved by the owner. DeepSeek V4.1 Flash is the most expensive model that we may use. */
+const OPENROUTER_BACKUPS = "deepseek/deepseek-v4.1-flash-1214,deepseek/deepseek-v4.1-flash-1017";
+/** Added to a model's name in the ledger: calls with no usable answer. They have a row of their own, and the alarm reads it. */
+export const FAILED_MARK = " (failed)";
+
 export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
   const apiKey = env.LLM_API_KEY?.trim();
   if (!apiKey || paidStepsOff(env).has("llm")) return null;
@@ -96,7 +103,8 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
       fast: env.LLM_MODEL_FAST?.trim() || defaultModel,
       smart: env.LLM_MODEL_SMART?.trim() || env.LLM_MODEL_FAST?.trim() || defaultModel,
     },
-    monthlyBudgetUsd: Math.max(0, positive(env.LLM_MONTHLY_BUDGET_USD, 3) - llmReserveUsd(env, now)),
+    backups: (env.LLM_MODEL_BACKUPS?.trim() || (openRouterKey ? OPENROUTER_BACKUPS : "none")).split(",").map((name) => name.trim()).filter((name) => name && name !== "none"),
+    monthlyBudgetUsd: Math.max(0, positive(env.LLM_MONTHLY_BUDGET_USD, 8) - llmReserveUsd(env, now)),
     // Peak-hour DeepSeek Flash list prices: conservative for budgeting.
     priceInPerM: positive(env.LLM_PRICE_IN_PER_M, 0.3),
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
@@ -165,10 +173,24 @@ function isOpenRouter(config: LlmConfig) {
   return config.baseUrl.includes("openrouter.ai");
 }
 
+/** Asks the model of the job, then its backups. An answer that was cut off goes back to the caller: a smaller question helps, another model does not. */
 export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<LlmResult<T>> {
   const config = deps.config;
   if (!config) return { value: null, source: "fallback", reason: "no_key", costUsd: 0 };
-  const model = config.models[job.tier || "fast"];
+  const first = config.models[job.tier || "fast"];
+  let last: LlmResult<T> = { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
+  for (const model of [...new Set([first, ...config.backups])]) {
+    const { tryNext, ...result } = await askModel(job, deps, config, model);
+    last = { ...result, costUsd: last.costUsd + result.costUsd };
+    if (result.reason === "provider_error" || result.reason === "invalid_output") {
+      await deps.ledger.record({ kind: "llm", provider: `${model}${FAILED_MARK}`, usd: 0, units: 1, note: job.task });
+    }
+    if (result.value !== null || !tryNext) break;
+  }
+  return last;
+}
+
+async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, model: string): Promise<LlmResult<T> & { tryNext?: boolean }> {
   const key = await sha256Hex(JSON.stringify([job.task, model, job.system, job.user]));
   const cached = await deps.cache.get(key);
   if (cached !== null) {
@@ -216,13 +238,14 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     });
   } catch (error) {
     deps.onError?.(`network: ${(error as Error).message}`);
-    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
+    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0, tryNext: true };
   }
   if (!response.ok) {
     let detail = "";
     try { detail = (await response.text()).slice(0, 200); } catch { /* released */ }
     deps.onError?.(`HTTP ${response.status}: ${detail}`);
-    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
+    // A refused key or an empty account stops every model.
+    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0, tryNext: ![401, 402].includes(response.status) };
   }
   let payload: {
     choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
@@ -236,7 +259,7 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     payload = await response.json();
   } catch (error) {
     deps.onError?.(`bad_json_body: ${(error as Error).message.slice(0, 80)}`);
-    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0 };
+    return { value: null, source: "fallback", reason: "provider_error", costUsd: 0, tryNext: true };
   }
   const usage = payload.usage || {};
   // OpenRouter reports the billed cost; otherwise estimate from list prices.
@@ -254,13 +277,13 @@ export async function completeJson<T>(job: JsonTask<T>, deps: LlmDeps): Promise<
     const value = job.validate(parsed);
     if (value === null) {
       deps.onError?.(`invalid_output [provider:${payload.provider || "?"}]`);
-      return { value: null, source: "fallback", reason: "invalid_output", costUsd };
+      return { value: null, source: "fallback", reason: "invalid_output", costUsd, tryNext: true };
     }
     await deps.cache.set(key, job.task, model, JSON.stringify(parsed));
     return { value, source: "llm", costUsd };
   } catch {
     const choice = payload.choices?.[0];
     deps.onError?.(`unparseable_output [provider:${payload.provider || "?"}] (finish=${choice?.finish_reason || "?"}): ${(choice?.message?.content || "").slice(0, 60)}`);
-    return { value: null, source: "fallback", reason: "invalid_output", costUsd };
+    return { value: null, source: "fallback", reason: "invalid_output", costUsd, tryNext: choice?.finish_reason !== "length" };
   }
 }

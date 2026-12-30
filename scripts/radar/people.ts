@@ -27,7 +27,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkBoard, findCompanySite, nameKey, wrongCompany } from "../../lib/people/board";
-import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost } from "../../lib/people/linkedin";
+import { followQueries, hasNextPage, LINKEDIN_QUERIES, LINKEDIN_SEARCH, linkedInSearchError, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost, type LinkedInQuery } from "../../lib/people/linkedin";
 import { checkBeforePublish, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, saysUsOrCanada, toStatement, whyLeftOut } from "../../lib/people/scan";
 import { isSlowDay, quietDays } from "../../lib/people/season";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
@@ -51,7 +51,7 @@ const dryRun = args.includes("--dry-run");
 const now = new Date();
 const runKey = `people:${now.toISOString().replace(/[:.]/g, "-")}`;
 type Stored = { pool: PoolPerson[]; statements: HiringStatement[]; held: HiringStatement[] };
-/** A network with no new statement for this many days is broken, even when every search works. Holidays, slow seasons and Saturdays do not count. */
+/** A network with no new statement for this many days is broken, even when every search works. Holidays, slow seasons and weekends do not count. */
 const SILENT_DAYS: Record<Network, number> = { linkedin: 3, x: 5 };
 /** The pool is read in parts, one a day: the free searches that this saves find more on LinkedIn. */
 const X_PARTS = 3;
@@ -78,15 +78,17 @@ async function api<T>(pathname: string, body?: unknown): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-/** The websites of the companies that we already follow, by name. */
-async function companiesByName() {
+/** The websites of the companies on our list, by name, and the LinkedIn pages that we know. */
+async function ownCompanies() {
+  const pages: string[] = [];
   const names = new Map<string, string[]>();
   for (let offset: number | null = 0; offset !== null;) {
-    const page: { rows: Array<{ name: string; domain: string | null }>; next_offset: number | null } = await api(`/api/internal/radar/context?part=companies&offset=${offset}`);
+    const page: { rows: Array<{ name: string; domain: string | null; linkedinUrl?: string | null }>; next_offset: number | null } = await api(`/api/internal/radar/context?part=companies&offset=${offset}`);
+    for (const row of page.rows) if (row.linkedinUrl) pages.push(row.linkedinUrl);
     for (const row of page.rows) if (row.domain) names.set(nameKey(row.name), [...(names.get(nameKey(row.name)) || []), row.domain]);
     offset = page.next_offset;
   }
-  return names;
+  return { names, pages };
 }
 
 async function store(kind: "pool" | "statements", records: unknown[], hold = false) {
@@ -121,7 +123,7 @@ function parseCsv(source: string) {
 type Network = "x" | "linkedin";
 /** LinkedIn first: it needs fewer searches and finds more posts. */
 const NETWORKS: Network[] = ["linkedin", "x"];
-/** 99 searches need three or four hours of free calls. The job stops at 330 minutes. */
+/** About 90 searches need three hours of free calls. The job stops at 330 minutes. */
 const SEARCH_DEADLINE = now.getTime() + 285 * 60_000;
 const listOf = (value: string | undefined) => NETWORKS.filter((network) => (value || "").toLowerCase().split(/[\s,]+/).includes(network));
 
@@ -144,19 +146,30 @@ function byDay(posts: XPost[]) {
   return days;
 }
 
-type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number; paid?: boolean };
+type SearchPlan<P> = { endpoint: string; queries: Array<Record<string, string>>; parse: (data: unknown) => P[]; fullPage: number; paid?: boolean; method?: "GET" | "POST";
+  /** The reason why an answer with status 200 is still a failure. */
+  failed?: (data: unknown) => string | null;
+  /** The search for the next page, or null at the end. */
+  next?: (data: unknown, query: Record<string, string>) => Record<string, string> | null;
+};
 
 /** Runs searches one by one. For free ones it waits for the next hour of free calls, and stops when the day's are used up. */
 async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<typeof tregCall>[2]) {
   const posts = new Map<string, P>();
+  const queries = [...plan.queries];
+  const again = new Set<Record<string, string>>();
   let calls = 0, full = 0, failures = 0, busy = 0, stopped: string | null = null;
-  for (let index = 0; index < plan.queries.length; index += 1) {
-    const query = plan.queries[index];
+  for (let index = 0; index < queries.length; index += 1) {
+    const query = queries[index];
     try {
       calls += 1;
       if (plan.paid) await sleep(3_000);
-      const { data } = await tregCall(plan.endpoint, plan.paid ? { method: "GET", query } : { method: "POST", body: query }, deps);
+      const { data } = await tregCall(plan.endpoint, plan.paid || plan.method === "GET" ? { method: "GET", query } : { method: "POST", body: query }, deps);
+      const failure = plan.failed?.(data);
+      if (failure) throw new Error(failure);
       const found = plan.parse(data);
+      const next = plan.next?.(data, query);
+      if (next) queries.splice(index + 1, 0, next);
       if (found.length >= plan.fullPage) full += 1;
       for (const post of found) posts.set(post.id, post);
       failures = 0;
@@ -175,9 +188,31 @@ async function searchAll<P extends XPost>(plan: SearchPlan<P>, deps: Parameters<
       // A provider that is down for a minute must not end the day's scan.
       await sleep(Math.min(60_000, 5_000 * 2 ** failures));
       if (failures >= 5) { stopped = "5 searches failed in a row"; break; }
+      if (!again.has(query)) { again.add(query); index -= 1; }
     }
   }
-  return { posts: [...posts.values()], report: { ...(plan.paid && { busy_answers: busy }), searches: calls, planned: plan.queries.length, stopped, full_pages: full, posts: posts.size } };
+  return { posts: [...posts.values()], report: { ...(plan.paid && { busy_answers: busy }), searches: calls, planned: queries.length, stopped, full_pages: full, posts: posts.size } };
+}
+
+/** The newest posts first, page by page, back to the last complete scan and at most one week. */
+function searchLinkedIn(treg: Parameters<typeof tregCall>[2], since: string, plan: LinkedInQuery[]) {
+  const limit = flag("max-calls");
+  const pagesLeft = new Map<Record<string, string>, number>();
+  const queries = plan.slice(0, limit || plan.length).map(({ pages, ...words }) => {
+    const query = { ...words, postedLimit: "week", sortBy: "date", page: "1" };
+    pagesLeft.set(query, limit ? 1 : pages);
+    return query;
+  });
+  return searchAll({
+    endpoint: LINKEDIN_SEARCH, method: "GET", parse: parseLinkedInSearch, fullPage: 50, failed: linkedInSearchError, queries,
+    next: (data, query) => {
+      const left = (pagesLeft.get(query) || 1) - 1, page = Number(query.page);
+      if (left < 1 || !hasNextPage(data, page, since)) return null;
+      const next = { ...query, page: String(page + 1) };
+      pagesLeft.set(next, left);
+      return next;
+    },
+  }, treg);
 }
 
 async function scan() {
@@ -189,6 +224,11 @@ async function scan() {
   let seen: string[] = [];
   try { seen = JSON.parse(await readFile(cacheFile, "utf8")); } catch { /* first run */ }
   const known = new Set(seen);
+  // The time of the last complete LinkedIn scan. With none, three days back.
+  const lastScanFile = path.join(path.dirname(cacheFile), "people-linkedin-until.txt");
+  const threeDaysAgo = new Date(now.getTime() - 3 * 86_400_000).toISOString();
+  const since = await readFile(lastScanFile, "utf8").then((text) => (Number.isFinite(Date.parse(text)) ? text.trim() : threeDaysAgo), () => threeDaysAgo);
+  let linkedInRead = false;
   const { pool, statements, held } = await api<Stored>("/api/internal/people");
   const stored = [...statements, ...held];
   for (const statement of stored) known.add(statement.id);
@@ -207,12 +247,20 @@ async function scan() {
     console.log(`::warning title=AI money used up::The AI money that this run may use this month ($${llm.config!.monthlyBudgetUsd.toFixed(2)}) is used up. ${what}`);
     return true;
   };
-  if (await pause(dryRun ? "This test read no posts, so the change is not tried on real posts." : "Nothing was searched. The scan reads posts again on the 1st of next month (UTC).")) return;
   const treg = { config: tregConfig, ledger };
+  if (await pause(dryRun ? "This test read no posts, so the AI is not tried on real posts." : "Nothing was searched. The scan reads posts again on the 1st of next month (UTC).")) {
+    // The searches are free, so a test still shows that they work.
+    if (dryRun && networks.includes("linkedin")) {
+      const { posts, report } = await searchLinkedIn(treg, since, LINKEDIN_QUERIES);
+      console.log(JSON.stringify({ linkedin: { ...report, for_the_ai: posts.filter(mayBeHiringOnLinkedIn).length } }, null, 2));
+      if (!posts.length) process.exitCode = 1;
+    }
+    return;
+  }
   const reader = withoutNotReadHosts();
   const fetcher = pacedFetcher(reader, { timeoutMs: 15_000 });
   const browser = new RobotsGuardedDriver(new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined, args: NOT_READ_CHROME_ARGS }), { fetcher: reader });
-  const companies = await companiesByName().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return new Map<string, string[]>(); });
+  const { names: companies, pages: companyPages } = await ownCompanies().catch((error) => { console.warn(`own companies not read: ${(error as Error).message}`); return { names: new Map<string, string[]>(), pages: [] as string[] }; });
   const boardDeps = { fetcher, llm, now, companies, search: searchWeb, readCareers: (url: string) => readCareers(url, browser) };
   const read: string[] = [];
   const report: Record<string, unknown> = {};
@@ -234,9 +282,9 @@ async function scan() {
       result = await searchAll({ endpoint: paid ? PAID_SEARCH : FREE_SEARCH, queries, parse: (data) => parseXSearch(data).posts, fullPage: 20, paid }, treg);
       result.posts = result.posts.map((post) => ({ ...post, authorBio: post.authorBio || people.get(post.authorHandle.toLowerCase())?.bio || "" }));
     } else {
-      // Always the last week: LinkedIn has no exact start date, and posts we already read cost nothing.
-      const queries = LINKEDIN_QUERIES.slice(0, flag("max-calls") || LINKEDIN_QUERIES.length).map((q) => ({ q, date_posted: "last-week", sort: "date" }));
-      result = await searchAll({ endpoint: LINKEDIN_SEARCH, queries, parse: parseLinkedInSearch, fullPage: 50 }, treg);
+      const follow = followQueries([...people.keys()], companyPages, Math.floor(now.getTime() / 86_400_000));
+      result = await searchLinkedIn(treg, since, [...LINKEDIN_QUERIES, ...follow]);
+      result.report.follow_searches = follow.length;
     }
     const fresh = result.posts.filter((post) => !known.has(post.id));
     const maybe = fresh.filter(network === "x" ? mayBeHiring : mayBeHiringOnLinkedIn).slice(0, flag("max-posts") || undefined);
@@ -244,6 +292,7 @@ async function scan() {
     const labelled = maybe.filter((post) => labels.has(post.id));
     const { checks, failed: unchecked } = await checkBeforePublish(labelled.map((post) => ({ post, label: labels.get(post.id)! })), llm);
     const retry = new Set([...failed, ...unchecked]);
+    if (network === "linkedin") linkedInRead = !result.report.stopped && !retry.size;
     read.push(...fresh.map((post) => post.id).filter((id) => !retry.has(id)));
     const found: HiringStatement[] = [];
     const leftOut = new Map<string, string>();
@@ -277,9 +326,9 @@ async function scan() {
     const valid = worth.map(validateStatement).filter((item): item is HiringStatement => typeof item !== "string");
     const publish = listOf(env.PEOPLE_PUBLISH).includes(network);
     await store("statements", valid, !publish);
-    // A founder who hired once on X hires there again: the next scans follow this person.
+    // A person whose post passed every check hires again: the next scans follow this person, also when the company is not on our list.
     const passed = new Set(valid.map((item) => item.id));
-    const newPeople = network === "x" ? labelled.filter((post) => passed.has(post.id) && !people.has(post.authorHandle.toLowerCase())) : [];
+    const newPeople = labelled.filter((post) => passed.has(post.id) && !people.has(post.authorHandle.toLowerCase()));
     await store("pool", newPeople.map((post) => ({ handle: post.authorHandle, name: post.authorName, bio: post.authorBio })));
     // Posts that passed the check while publishing was off come out now.
     const waiting = held.filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin") && (item.poster || passed.has(item.id))).map((item) => item.id);
@@ -296,7 +345,7 @@ async function scan() {
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();
     // A pull request's test makes a few searches and stores nothing, so its newest post says nothing about the daily scan.
     if (!flag("max-calls") && (!newest || quietDays(new Date(newest), now) > SILENT_DAYS[network])) {
-      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago (holidays and Saturdays not counted).`);
+      console.error(`::error::${network}: the newest hiring post is from ${newest || "never"}, more than ${SILENT_DAYS[network]} days ago (holidays and weekends not counted).`);
       process.exitCode = 1;
     }
   }
@@ -318,6 +367,7 @@ async function scan() {
   if (!dryRun) {
     await mkdir(path.dirname(cacheFile), { recursive: true });
     await writeFile(cacheFile, JSON.stringify([...new Set([...seen, ...read])].slice(-20_000)));
+    if (linkedInRead) await writeFile(lastScanFile, now.toISOString());
   }
   Object.assign(report, { people: people.size, checked_again: again.length, llm_usd: spend.reduce((sum, item) => sum + item.usd, 0) });
   console.log(JSON.stringify(report, null, 2));
