@@ -144,7 +144,7 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
   const sort = get("sort");
   const status = get("status").replace("verified_", "");
   return {
-    q: get("q"),
+    q: get("q").slice(0, 500),
     family: FAMILY_LABELS.find((label) => label.toLowerCase() === family) || "",
     location: get("location"),
     company: get("company"),

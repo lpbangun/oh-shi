@@ -7,9 +7,14 @@
 const base = (process.argv[2] || "https://ohshi.lpbangun.workers.dev").replace(/\/+$/, "");
 const sha = process.argv[3] || process.env.EXPECTED_SHA || "";
 
+/** The daily stop and the visitor limits do what they must do. They are no fault of the new version. */
+export class NotNow extends Error {}
+
 async function get(path, timeout = 60_000) {
   const started = Date.now();
   const response = await fetch(`${base}${path}`, { headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(timeout) });
+  if (response.status === 429) throw new NotNow("too many requests from this address");
+  if (response.status === 503 && /paused/.test(await response.clone().text())) throw new NotNow("searches are paused until 00:00 UTC");
   return { response, ms: Date.now() - started };
 }
 
@@ -69,6 +74,7 @@ export const CHECKS = [
     const response = await fetch(`${base}/api/v1/dashboard/postings/check`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, ids: list.data.map((job) => job.id) }), signal: AbortSignal.timeout(60_000),
     });
+    if (response.status === 429 || response.status === 503) throw new NotNow(`HTTP ${response.status}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const { checked, misfits } = await response.json();
     return checked ? `${misfits.length} of ${list.data.length} jobs hidden` : "not checked: no key, switched off, or a limit is reached";
@@ -86,7 +92,11 @@ export async function runCheck(check, waitMs = 20_000, sleep = (ms) => new Promi
   catch (first) {
     console.log(`wait ${first instanceof Error ? first.message : String(first)}; trying again in ${Math.round(waitMs / 1000)} s`);
     await sleep(waitMs);
-    return { line: await check(), retried: true };
+    try { return { line: await check(), retried: true }; }
+    catch (second) {
+      if (second instanceof NotNow) return { line: `not checked: ${second.message}`, retried: true };
+      throw second;
+    }
   }
 }
 

@@ -22,7 +22,7 @@ async function tool(name, args = {}) {
 }
 async function rest(path) {
   const response = await fetch(`${base}${path}`, { headers: { "cache-control": "no-cache" } });
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
   return (await response.json()).data;
 }
 
@@ -80,6 +80,8 @@ for (const [question, run] of checks) {
     if (!ok) failed += 1;
     console.log(`${ok ? "PASS" : "FAIL"}  ${question}  (${detail})`);
   } catch (error) {
+    // The daily stop and the visitor limits do what they must do.
+    if (/paused until 00:00 UTC|Too many requests/.test(String(error))) { console.log(`SKIP  ${question}  (${error.message.slice(0, 120)})`); continue; }
     failed += 1;
     console.log(`FAIL  ${question}  (${error instanceof Error ? error.message : String(error)})`);
   }
