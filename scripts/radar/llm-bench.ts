@@ -31,7 +31,7 @@ const DEFAULT_CANDIDATES = [
   "deepseek-off=^deepseek/deepseek-v4\\.1-flash-1214$@none",
   "deepseek-low=^deepseek/deepseek-v4\\.1-flash-1214$@low",
   "deepseek-max=^deepseek/deepseek-v4\\.1-flash-1214$@max",
-  "muse-ember-low=^meta/muse-ember-1\\.1$@low",
+  "hy-off=^tencent/hy4\\.1-flash$@none",
 ];
 
 // Monthly volumes at the current schedules (see docs/radar.md): X every 2 days
@@ -94,7 +94,7 @@ async function main() {
   await Promise.all(candidates.map(async (candidate) => {
     const found = models.filter((model) => candidate.pattern.test(model.id)).sort((a, b) => a.id.length - b.id.length)[0];
     if (!found) { rows.push(`${candidate.label}: not on OpenRouter (${candidate.pattern})`); return; }
-    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, backups: [], reasoningEffort: candidate.effort, sameEffort: true, hostsOff: candidate.label.includes("nobaidu") ? ["baidu"] : base.hostsOff, monthlyBudgetUsd: Math.min(base.monthlyBudgetUsd, spentBefore + MAX_RUN_USD) };
+    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, backups: [], reasoningEffort: candidate.effort, sameEffort: true, monthlyBudgetUsd: Math.min(base.monthlyBudgetUsd, spentBefore + MAX_RUN_USD) };
     const usage = { calls: 0, usd: 0, reasoning: 0, completion: 0, errors: [] as string[], hosts: {} as Record<string, number>, x: 0, news: 0 };
     let phase: "x" | "news" = "x";
     const deps: LlmDeps = {

@@ -52,8 +52,8 @@ commit them or paste them into chat.
 | `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1214` on OpenRouter, `deepseek-flash` on DeepSeek |
 | `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
 | `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 8 |
-| `LLM_HOSTS_OFF` | variable | Optional. OpenRouter hosts that never get our text, with commas between them, such as `baidu` |
-| `LLM_MODEL_BACKUPS` | variable | Optional. Models with commas between them, asked in this order when the first one fails; `none` turns them off. The default on OpenRouter is Muse Ember 1.1 (another maker), then DeepSeek V4.1 Flash 1017 |
+| `LLM_HOSTS_OFF` | variable | Optional. OpenRouter hosts that never get our text, with commas between them, `none` for no such host. The default on OpenRouter is `baidu` |
+| `LLM_MODEL_BACKUPS` | variable | Optional. Models with commas between them, asked in this order when the first one fails; `none` turns them off. The default on OpenRouter is Hy4.1 Flash (another maker, always without thinking), then DeepSeek V4.1 Flash 1017 |
 | `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. `free-check` then confirms raises that the free sources could not answer with `aviato.companies.funding_rounds` ($0.01 per success) |
 | `AVIATO_MAX_PER_RUN` | variable | Optional, default 10 Aviato calls per run |
 | `HEADCOUNT_PROVIDER` | variable | Optional, `scrapecreators` (default) or `blitz` (`blitzapi.companies.enrich`, $0.001 per hit) |

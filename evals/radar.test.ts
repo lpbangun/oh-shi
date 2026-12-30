@@ -145,7 +145,7 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
       return Response.json({ provider: "DeepInfra", choices: [{ message: { content: "{\"ok\":true}" } }],
         usage: { prompt_tokens: 100, completion_tokens: 900, cost: 0.00021, completion_tokens_details: { reasoning_tokens: 880 } } });
     }) as typeof fetch, onUsage: (item) => { seen = item.costUsd; reasoningTokens = item.reasoningTokens; } });
-  assert.deepEqual(routed.provider, { sort: "price" });
+  assert.deepEqual(routed.provider, { sort: "price", ignore: ["baidu"] });
   assert.deepEqual(routed.reasoning, { effort: "max", exclude: true });
   assert.equal(routed.max_tokens, 800 + 12_000, "reasoning gets headroom");
   assert.equal(seen, 0.00021, "reported cost wins over list prices");
@@ -157,12 +157,12 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
     asked.push(JSON.parse(String(init?.body)));
     return new Response("busy", { status: 503 });
   }) as typeof fetch;
-  await completeJson({ ...job, effort: "none" }, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(), fetcher: refuse });
+  await completeJson({ ...job, effort: "low" }, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(), fetcher: refuse });
   assert.deepEqual(asked.map((item) => [item.model, item.reasoning]), [
-    ["deepseek/deepseek-v4.1-flash-1214", { effort: "none" }],
-    ["meta/muse-ember-1.1", { effort: "low", exclude: true }],
-    ["deepseek/deepseek-v4.1-flash-1017", { effort: "none" }],
-  ], "the task sets the level, the next maker is asked first, and Muse Ember always thinks");
+    ["deepseek/deepseek-v4.1-flash-1214", { effort: "low", exclude: true }],
+    ["tencent/hy4.1-flash", { effort: "none" }],
+    ["deepseek/deepseek-v4.1-flash-1017", { effort: "low", exclude: true }],
+  ], "the task sets the level, the next maker is asked first, and Hy4.1 never thinks");
   assert.equal(isDeepSeekPeak(new Date("2026-12-10T07:00:00Z")), true);
   assert.equal(isDeepSeekPeak(new Date("2026-12-12T07:00:00Z")), false, "weekend is off-peak");
 });

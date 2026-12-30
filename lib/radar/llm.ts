@@ -86,7 +86,9 @@ export async function aiMoneyUsed(config: Pick<LlmConfig, "monthlyBudgetUsd">, l
 }
 
 /** Approved by the owner. DeepSeek V4.1 Flash is the most expensive model that we may use. */
-const OPENROUTER_BACKUPS = "meta/muse-ember-1.1,deepseek/deepseek-v4.1-flash-1017";
+const OPENROUTER_BACKUPS = "tencent/hy4.1-flash,deepseek/deepseek-v4.1-flash-1017";
+/** About three times cheaper, but the other hosts cost less than $0.50 a month more (measured 2026-12-30). "none" lets every host in. */
+const OPENROUTER_HOSTS_OFF = "baidu";
 /** Added to a model's name in the ledger: calls with no usable answer. They have a row of their own, and the alarm reads it. */
 export const FAILED_MARK = " (failed)";
 
@@ -114,7 +116,7 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
     reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
-    hostsOff: (env.LLM_HOSTS_OFF || "").split(",").map((name) => name.trim()).filter(Boolean),
+    hostsOff: (env.LLM_HOSTS_OFF?.trim() || (openRouterKey ? OPENROUTER_HOSTS_OFF : "none")).split(",").map((name) => name.trim()).filter((name) => name && name !== "none"),
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
   };
 }
@@ -213,9 +215,9 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
   }
   const fetcher = deps.fetcher || fetch;
   // Many models think by default, so only "none" goes without headroom.
-  // Muse Ember refuses a call with no reasoning, so it gets the lowest level that we tested.
+  // Hy4.1 Flash is as good as DeepSeek without thinking. With it, 16 of 37 checks got no answer (2026-12-30).
   const wanted = (!config.sameEffort && job.effort) || config.reasoningEffort;
-  const effort = wanted === "none" && model.startsWith("meta/") ? "low" : wanted;
+  const effort = !config.sameEffort && model.startsWith("tencent/") ? "none" : wanted;
   const reasoning = effort !== "none";
   let response: Response;
   try {
