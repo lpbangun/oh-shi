@@ -98,3 +98,6 @@ import "./board-identity.test";
 import "./one-click.test";
 import "./directory-listing.test";
 import "./decent-company.test";
+import "./ats-extra.test";
+import "./personio-xml.test";
+import "./read-at-most.test";

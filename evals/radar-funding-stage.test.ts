@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { decideStage, readStage, homepageProfile, parseSearchResults, rankEvidence, raiseEvidence, raisesToAdd, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
+import { decideStage, readStage, homepageProfile, moneyLabel, parseSearchResults, rankEvidence, raiseEvidence, raisesToAdd, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
 import { stageWithYear } from "../lib/stage-label";
 import { persistCompanyFunding } from "../lib/funding-store";
 import { memoryLlmCache } from "../lib/radar/llm";
@@ -22,6 +22,10 @@ test("funding stage: round names and what a text states", () => {
   assert.equal(textStatesAmount("raised $12.5 million", 15_000_000), false);
   assert.equal(textNamesCompany("Acmeology raises", company), false);
   assert.equal(textNamesCompany("Acme raises", company), true);
+});
+
+test("funding stage: money labels use the same limits as the raises page", () => {
+  assert.equal(moneyLabel(999_999), "$1M");
 });
 
 test("funding stage: the latest stated round wins, unstated claims are dropped", () => {

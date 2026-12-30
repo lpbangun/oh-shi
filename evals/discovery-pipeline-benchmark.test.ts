@@ -5,10 +5,7 @@ import {
   probeAtsBySlug,
   slugCandidates,
 } from "../lib/ats-slug-probe";
-import {
-  employerJobConcentration,
-  largestEmployerShareWithinLimit,
-} from "../lib/data-quality-audit";
+import { employerJobConcentration } from "../lib/data-quality-audit";
 import {
   buildStartupDomainPilot,
   MAX_PILOT_DOMAINS,
@@ -480,7 +477,7 @@ test("yield benchmark: slug-probe detection count matches the fixture-derived fl
 // G. Concentration benchmark
 // ---------------------------------------------------------------------------
 
-test("employer concentration helper ranks shares and enforces a max single-company threshold", () => {
+test("employer concentration helper ranks shares and merges duplicate rows", () => {
   // Mirrors the production failure mode: one employer holding ~47.6% of jobs.
   const concentrated = employerJobConcentration([
     { companyId: "harvey", jobCount: 476 },
@@ -494,14 +491,6 @@ test("employer concentration helper ranks shares and enforces a max single-compa
   assert.equal(concentrated.largest?.companyId, "harvey");
   assert.equal(concentrated.largest?.jobCount, 476);
   assert.ok(Math.abs((concentrated.largest?.share || 0) - 0.476) < 1e-12);
-  assert.equal(largestEmployerShareWithinLimit(concentrated.shares, 0.2), false);
-  assert.equal(largestEmployerShareWithinLimit([
-    { companyId: "harvey", jobCount: 476 },
-    { companyId: "vanta", jobCount: 200 },
-    { companyId: "ramp", jobCount: 150 },
-    { companyId: "watershed", jobCount: 100 },
-    { companyId: "other", jobCount: 74 },
-  ], 0.2), false);
 
   // Healthy breadth: no company above 20%.
   const healthyCounts = [
@@ -516,19 +505,14 @@ test("employer concentration helper ranks shares and enforces a max single-compa
   const healthy = employerJobConcentration(healthyCounts);
   assert.equal(healthy.totalJobs, 100);
   assert.ok((healthy.largest?.share || 1) <= 0.2);
-  assert.equal(largestEmployerShareWithinLimit(healthyCounts, 0.2), true);
-  assert.equal(largestEmployerShareWithinLimit(healthyCounts, 0.15), false);
 
-  // Empty / invalid inputs fail closed to zero inventory.
+  // Empty inputs fail closed to zero inventory.
   assert.deepEqual(employerJobConcentration([]), {
     totalJobs: 0,
     companyCount: 0,
     largest: null,
     shares: [],
   });
-  assert.equal(largestEmployerShareWithinLimit([], 0.2), true);
-  assert.equal(largestEmployerShareWithinLimit(healthyCounts, 0), false);
-  assert.equal(largestEmployerShareWithinLimit(healthyCounts, Number.NaN), false);
 
   // Duplicate company rows merge before share calculation.
   const merged = employerJobConcentration([

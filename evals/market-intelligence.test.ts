@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   companyDayMovements,
   companyDeltas,
-  facetValues,
   sectorDayMovements,
   sectorStats,
 } from "../lib/derive";
@@ -121,7 +120,7 @@ test("sector/day movements combine companies while retaining canonical evidence"
   assert.match(result[0].href, /sector=Healthcare/);
 });
 
-test("deltas, sector totals, and facets are derived from the same records", () => {
+test("deltas and sector totals are derived from the same records", () => {
   const now = Date.parse("2026-07-24T00:00:00.000Z");
   const deltas = companyDeltas(seedCompanies, seedJobs, seedChanges, now);
   assert.equal(deltas.get("company_cognition"), 1);
@@ -135,14 +134,4 @@ test("deltas, sector totals, and facets are derived from the same records", () =
     sectors.find((sector) => sector.name === "Developer Tools")?.delta30d,
     1
   );
-
-  const jobsWithCompanies = seedJobs.map((job) => ({
-    ...job,
-    company: seedCompanies.find((company) => company.id === job.companyId),
-  }));
-  const facets = facetValues(jobsWithCompanies);
-  assert.ok(facets.locations.includes("New York City"));
-  assert.ok(facets.departments.includes("Engineering"));
-  assert.deepEqual(facets.sectors, [...new Set(facets.sectors)].sort());
-  assert.ok(facets.sectors.includes("Healthcare"));
 });

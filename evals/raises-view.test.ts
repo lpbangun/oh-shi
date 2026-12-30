@@ -15,7 +15,7 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { formatAmount, hiringStatusFrom, hiringStatusText, roundLabel, sourceLabel } = await import("../lib/raises-view");
+const { formatAmount, hiringStatusFrom, roundLabel, sourceLabel } = await import("../lib/raises-view");
 hooks.deregister();
 
 test("hiringStatusFrom reads tracker status and tolerates missing or broken data", () => {
@@ -33,17 +33,6 @@ test("hiringStatusFrom reads tracker status and tolerates missing or broken data
   );
   assert.deepEqual(hiringStatusFrom('{"status":"expected"}', 2), { kind: "unknown" });
   assert.deepEqual(hiringStatusFrom('{"status":"no_recent_raise"}', 2), { kind: "unknown" });
-});
-
-test("hiringStatusText writes each status and counts roles", () => {
-  assert.equal(hiringStatusText({ kind: "hiring", openRoles: 3 }), "Hiring now, 3 open roles");
-  assert.equal(hiringStatusText({ kind: "hiring", openRoles: 1 }), "Hiring now, 1 open role");
-  assert.equal(hiringStatusText({ kind: "hiring", openRoles: 0 }), "Hiring now");
-  assert.equal(hiringStatusText({ kind: "hiring", openRoles: null }), "Hiring now");
-  assert.equal(hiringStatusText({ kind: "expected", start: "2027-01-10", end: "2027-03-20" }),
-    "Likely posts between 2027-01-10 and 2027-03-20");
-  assert.equal(hiringStatusText({ kind: "quiet" }), "Quiet");
-  assert.equal(hiringStatusText({ kind: "unknown" }), "No job board found yet");
 });
 
 test("formatAmount writes dollars in thousands, millions and billions", () => {
