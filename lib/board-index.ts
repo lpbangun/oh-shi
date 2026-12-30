@@ -19,7 +19,9 @@ export type BoardClass =
   | "old"
   | "no_us_jobs"
   | "no_website"
-  | "needs_evidence";
+  | "needs_evidence"
+  /** The decent-company check refused it (lib/decent-company.ts). */
+  | "not_decent";
 
 export type BoardFacts = {
   name: string;

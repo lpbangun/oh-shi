@@ -9,6 +9,8 @@
  * Usage:
  *   npx tsx scripts/sources/import-board-index.ts <commoncrawl-boards.json> --dry-run [--limit N] [--random]
  *   OH_SHI_BASE_URL=... OH_SHI_INGEST_TOKEN=... npx tsx ... <file> --import [--limit N]
+ * --decent: a company without a known raise must also pass the decent-company check (paid, small).
+ * --decent-list N: with --dry-run, print the first N new companies that the check lets in, then stop.
  * --limit stages the import (for example 300 boards first).
  */
 import { readFile, writeFile } from "node:fs/promises";
@@ -24,6 +26,7 @@ import { productProof, type ProductProof } from "../../lib/own-product";
 import { textProof, type TextProof } from "../../lib/startup-proof";
 import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
 import type { AtsProvider } from "../../lib/source-registry";
+import { DECENT_USD_PER_DAY, openDecentJudge } from "./decent-judge";
 
 const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
 const args = process.argv.slice(2);
@@ -238,6 +241,8 @@ console.log(`Listed-company domains ${listed.size}; registry startup domains ${h
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const JOB_BOARD_SITE = /^(?:ashbyhq|greenhouse|lever|gem|rippling|hs-sites|notion|linkedin)\./;
+/** The job texts of each board, for the decent-company check. */
+const boardTexts = new Map<string, string[]>();
 const results: Array<{ board: string; name: string; domain: string | null; jobs: number; northAmerica: number; class: BoardClass; careersUrl: string; roles: RoleMix; text: TextProof; product: ProductProof }> = [];
 for (const board of boards) {
   const key = `${board.provider}:${board.boardId}`;
@@ -259,6 +264,7 @@ for (const board of boards) {
     northAmerica = eligible.length;
     roles = roleMix(eligible.map((job) => job.title));
     text = textProof(eligible.map((job) => job.description));
+    boardTexts.set(key, eligible.map((job) => job.description));
     if (northAmerica > 0) {
       if (board.provider === "ashby") {
         const organization = await ashbyOrganization(board.boardId, fetcher);
@@ -295,7 +301,12 @@ for (const board of boards) {
 
 // Second pass: what Wikidata says about each kept company (listed, founded,
 // parent company, employees). One query per 30 companies.
-const kept = results.filter((item) => item.class === "startup" && item.domain);
+const useDecent = args.includes("--decent");
+const isProven = (item: (typeof results)[number]) => isKnownStartup(item.domain) || reviewedKeys.has(item.board.toLowerCase());
+// A company that has no proof yet, but still hires, gets a chance in the decent-company check.
+const canBeDecent = (item: (typeof results)[number]) => useDecent && !isProven(item) && Boolean(item.domain)
+  && (item.class === "startup" || (item.class === "needs_evidence" && item.product.jobs >= 3 && item.product.recentJobs >= 2));
+const kept = results.filter((item) => item.domain && (item.class === "startup" || canBeDecent(item)));
 const facts = await wikidataCompanyFacts(kept.map((item) => ({ name: item.name, domain: item.domain as string })), fetch, registrableDomain, USER_AGENT);
 for (const item of kept) {
   const fact = facts.get(item.domain as string);
@@ -303,6 +314,33 @@ for (const item of kept) {
   const next = classifyBoard({ provider: item.board.split(":")[0], name: item.name, domain: item.domain, northAmericaJobs: item.northAmerica, listedCompany: fact.listed, foundedYear: fact.foundedYear, hasParent: fact.hasParent, employees: fact.employees, knownStartup: isKnownStartup(item.domain) || reviewedKeys.has(item.board.toLowerCase()), roles: item.roles, text: item.text, product: item.product }, sizeLimits);
   if (next !== item.class) console.log(`wikidata ${item.board} "${item.name}" ${item.domain} -> ${next} ${JSON.stringify(fact)}`);
   item.class = next;
+}
+
+// Third pass: is the company decent? It decides alone for a company without a known raise.
+/** Not checked because the money of the day is used: the next run takes them again. */
+const unchecked = new Set<string>();
+if (useDecent) {
+  const listIndex = args.indexOf("--decent-list");
+  const wanted = listIndex >= 0 && mode === "dry-run" ? Number(args[listIndex + 1]) : Infinity;
+  const judge = await openDecentJudge({ maxUsd: wanted === Infinity ? DECENT_USD_PER_DAY : 0.04 });
+  const candidates = results.filter(canBeDecent);
+  let passed = 0;
+  let read = 0;
+  try {
+    for (const item of candidates) {
+      if (passed >= wanted) break;
+      const before = item.class;
+      const { answer, by, answers, pitch } = await judge.judge(item.name, item.domain as string, boardTexts.get(item.board) || []);
+      read += 1;
+      if (by === "limit") unchecked.add(item.board);
+      item.class = answer === "yes" ? "startup" : answer === "no" ? "not_decent" : "needs_evidence";
+      if (answer === "yes") passed += 1;
+      console.log(`DECENT ${answer.padEnd(7)} ${by} was=${before} ${item.board} "${item.name}" ${item.domain} na=${item.northAmerica} ${JSON.stringify(answers)} | ${pitch}`);
+    }
+  } finally {
+    await judge.save();
+  }
+  console.log(`Decent-company check: ${read} of ${candidates.length} read, ${passed} pass, ${unchecked.size} wait for money, $${judge.spent().toFixed(4)}.`);
 }
 
 const counts = results.reduce<Record<string, { boards: number; jobs: number }>>((sum, item) => {
@@ -315,7 +353,7 @@ console.log(`Classes: ${JSON.stringify(counts)}`);
 await writeFile("board-index-results.json", JSON.stringify(results, null, 1));
 
 /** Startups that found no room today. They are not recorded as checked, so the next run takes them again. */
-const waiting = new Set<string>();
+const waiting = new Set<string>(unchecked);
 let startups = results.filter((item) => item.class === "startup" && item.domain);
 // --max-open-jobs N: keep the site under N open jobs (the jobs of these boards
 // go live after discovery, so the room is counted now, before the write).
@@ -365,5 +403,5 @@ const recordIndex = args.indexOf("--record");
 if (recordIndex >= 0) {
   const { appendFile } = await import("node:fs/promises");
   await appendFile(args[recordIndex + 1], results.map((item) => item.board).filter((board) => !waiting.has(board)).join("\n") + "\n");
-  console.log(`Recorded ${results.length - waiting.size} checked boards in ${args[recordIndex + 1]}. ${waiting.size} startups wait for room.`);
+  console.log(`Recorded ${results.length - waiting.size} checked boards in ${args[recordIndex + 1]}. ${waiting.size} companies wait for room or for the check.`);
 }
