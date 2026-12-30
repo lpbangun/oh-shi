@@ -1000,7 +1000,8 @@ async function main() {
     await run("news", () => runNews(companies, llm));
   }
   // After raises are written, so stored ids exist; before trackers, so new domains count.
-  if (["form-d", "news", "news-search", "backfill", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
+  // Not after the second news search of the day: once a day is enough, and the raise lookup finds websites too.
+  if (["form-d", "news", "backfill", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "free-check") await run("free-check", () => runFreeCheckJob());
