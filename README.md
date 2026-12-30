@@ -138,7 +138,7 @@ source observation; `sourceUpdatedAt` is source-provided when available;
 `lastVerifiedAt` is Oh Shi's canonical verification time; `closedAt` is confirmed
 closure time; and change `occurredAt` is the event observation time. Jobsss owns
 profiles, saved searches, shortlists, application tracking, alerts, and delivery;
-Oh Shi intentionally remains a public discovery and read service.
+Today, Oh Shi covers discovery and reading.
 
 ## How it works
 
