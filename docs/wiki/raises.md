@@ -29,6 +29,37 @@ An SEC filing here is a Form D: a notice that a US company sends to the Securiti
 | Country | From the source, or "not stated" |
 | Confirmed | A second source agrees |
 
+## Quiet raises
+
+A quiet raise is a raise that we know only from an SEC filing, at a company with open jobs. It is a hint that fewer people look at the company now. It does not prove that the company will hire.
+
+**When is a raise "quiet"?**
+
+```mermaid
+flowchart TB
+  accTitle: When we call a raise quiet
+  accDescr: A raise is quiet when an SEC filing is its only source, it is under 50 million dollars, we have no news of a raise of that company in the same half year, and the company has open jobs.
+  filing{"Is an SEC filing the only source?"} -->|"yes"| size{"Under $50 million?"}
+  size -->|"yes"| news{"News of a raise within half a year?"}
+  news -->|"no"| jobs{"Does the company have open jobs?"}
+  jobs -->|"yes"| quiet["Quiet raise"]
+  filing -->|"no"| not["No label"]
+  size -->|"no"| not
+  news -->|"yes"| not
+  jobs -->|"no"| not
+```
+
+- "No news" means that **we** found none. We checked 20 by hand in December 2026, before the size limit and the second news test: 6 had a story that we had missed.
+- We leave out raises of $50 million or more. Such raises usually reach the news, also when we miss the story.
+
+## Likely next roles
+
+Beside a raise we show up to three types of role. They are estimates, not open jobs.
+
+- **With a percentage:** the forecast for that company, from its own job board. It is the same forecast as on the company's page.
+- **"Common after a Seed raise", without a percentage:** we have too little job history of that company. These are the types that other startups posted in the 30 days after such a round. "Seed-size" means that we estimated the round from the amount.
+- **Nothing:** we have neither.
+
 ## The right website
 
 Two companies can have the same name. So a name match is not proof. A fact from the raise must also be on the website, for example the phone number in the filing, a named person, or the round itself. Two equal candidates give no answer.

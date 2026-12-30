@@ -26,12 +26,13 @@ const firstPages = new Map(DAY_OPTIONS.flatMap((days) => STAGES.map(([stage]) =>
   lastGood(() => listRaisesView(env.DB, { days, stage, q: "", offset: 0 }), 5 * 60_000),
 ] as const)));
 
-type Params = { days?: string; stage?: string; jobs?: string; q?: string; offset?: string };
+type Params = { days?: string; stage?: string; jobs?: string; quiet?: string; q?: string; offset?: string };
 
-function href(state: { days: number; stage: RaiseStage; q: string; offset: number; withJobs: boolean }) {
+function href(state: { days: number; stage: RaiseStage; q: string; offset: number; withJobs: boolean; quiet: boolean }) {
   const params = new URLSearchParams();
   if (state.days !== 30) params.set("days", String(state.days));
   if (state.stage !== "all") params.set("stage", state.stage);
+  if (state.quiet) params.set("quiet", "1");
   if (state.withJobs) params.set("jobs", "1");
   if (state.q) params.set("q", state.q);
   if (state.offset > 0) params.set("offset", String(state.offset));
@@ -72,12 +73,29 @@ function OpenJobs({ raise }: { raise: RaiseView }) {
   );
 }
 
+/** Types of role, never job titles. A percentage only where the forecast is about this company. */
+function LikelyNext({ raise }: { raise: RaiseView }) {
+  const { likely } = raise;
+  if (!likely) return <div role="cell" className="rb-likely" />;
+  return (
+    <div role="cell" className="rb-likely">
+      <span className="rb-likely-head">{likely.kind === "forecast" ? "Likely in 30 days"
+        : `Common after a ${roundLabel(likely.roundType)}${likely.estimated ? "-size" : ""} raise`}</span>
+      {likely.kind === "forecast" ? (
+        <ul>{likely.roles.map((item) => (
+          <li key={item.role}><b>{item.role}</b> {item.percent}{item.listedNow ? null : <span className="rb-likely-new"> · no open job yet</span>}</li>
+        ))}</ul>
+      ) : <p>{likely.roles.join(", ")}</p>}
+    </div>
+  );
+}
+
 function RaiseTable({ raises, label }: { raises: RaiseView[]; label: string }) {
   return (
     <div className="rb-table" role="table" aria-label={label}>
       <div className="rb-thead" role="row">
         <span role="columnheader">Company</span><span role="columnheader">Round</span><span role="columnheader">Amount</span>
-        <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Open jobs</span>
+        <span role="columnheader">Announced</span><span role="columnheader">Source</span><span role="columnheader">Open jobs</span><span role="columnheader">Likely next roles</span>
       </div>
       {raises.map((raise) => (
         <div className="rb-tr" role="row" key={raise.id}>
@@ -90,9 +108,11 @@ function RaiseTable({ raises, label }: { raises: RaiseView[]; label: string }) {
           <div role="cell"><time className="a-mono rb-date" dateTime={raise.announcedOn} title={raise.announcedOn}>{shortDate(raise.announcedOn)}</time></div>
           <div role="cell" className="rb-src">
             <a href={raise.receiptUrl} target="_blank" rel="noreferrer">{sourceLabel(raise.sourceKind)}</a>
+            {raise.quiet ? <span className="a-pill rb-quiet" title="We know this raise only from an SEC filing. We found no news story.">Quiet raise</span> : null}
             {raise.confirmed ? <span className="a-pill rb-confirmed" title="Confirmed by a second source">confirmed</span> : null}
           </div>
           <OpenJobs raise={raise} />
+          <LikelyNext raise={raise} />
         </div>
       ))}
     </div>
@@ -108,8 +128,9 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const offset = Math.min(100_000, Math.max(0, Math.floor(Number(params.offset)) || 0));
 
   const withJobs = params.jobs === "1";
-  const state = { days, stage, q, offset, withJobs };
-  const firstPage = !q && !withJobs && offset === 0 ? firstPages.get(`${days} ${stage}`) : undefined;
+  const quiet = params.quiet === "1";
+  const state = { days, stage, q, offset, withJobs, quiet };
+  const firstPage = !q && !withJobs && !quiet && offset === 0 ? firstPages.get(`${days} ${stage}`) : undefined;
   const found = await (firstPage ? firstPage() : listRaisesView(env.DB, state)).catch((error) => {
     console.error("Raises could not load.", error);
     return null;
@@ -119,7 +140,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const hiringNow = firstPage && found?.withJobs
     ? await listRaisesView(env.DB, { ...state, withJobs: true, limit: 6 }).then((page) => page.raises, () => [])
     : [];
-  const jobsNote = found && !withJobs ? `${found.withJobs} of these ${found.total} raises have open jobs here.` : null;
+  const jobsNote = found && !withJobs && !quiet ? `${found.withJobs} of these ${found.total} raises have open jobs here.` : null;
 
   return (
     <main className="a-wrap rb-page">
@@ -137,6 +158,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
           <input type="hidden" name="days" value={days} />
           {stage !== "all" ? <input type="hidden" name="stage" value={stage} /> : null}
           {withJobs ? <input type="hidden" name="jobs" value="1" /> : null}
+          {quiet ? <input type="hidden" name="quiet" value="1" /> : null}
           <input className="a-input" name="q" defaultValue={q} placeholder="Search by company or domain" aria-label="Search raises by company" />
           <button type="submit" className="a-btn">Search</button>
         </form>
@@ -156,8 +178,14 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
         </nav>
         <nav className="rb-chips" aria-label="Open jobs">
           <Link href={href({ ...state, withJobs: !withJobs, offset: 0 })} className={withJobs ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={withJobs ? "true" : undefined}>With open jobs</Link>
+          <Link href={href({ ...state, quiet: !quiet, offset: 0 })} className={quiet ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={quiet ? "true" : undefined}>Quiet raises</Link>
         </nav>
       </div>
+
+      {quiet ? (
+        <p className="rb-note"><b>Quiet raise:</b> the company told the SEC about new money and has open jobs, but we found no news story. A story can still exist. In a check of 20, 6 had one that we missed.</p>
+      ) : null}
+      <p className="rb-note"><b>Likely next roles</b> are estimates for the next 30 days, not open jobs. A percentage is about that company. &ldquo;Common after&rdquo; is about other startups. <Link href="/how-it-works#next-roles">How we test this</Link></p>
 
       {!found ? (
         <p className="rb-empty">The raises did not load. The site is busy for a moment. <a className="a-link" href={href(state)}>Try again</a></p>

@@ -35,9 +35,9 @@ const TAKES_NO_WORDS = /^\/(?:(?:connect|how-it-works|about|privacy|terms|skill\
 const TAKES_ONLY: Array<[RegExp, Set<string>]> = [
   [/^\/postings$/, "q family role_family location company sector country posted new stage min_pay status remote pay kind sort"],
   [/^\/companies$/, "q sector stage hiring sort dir page"],
-  [/^\/raises$/, "q days stage jobs offset"],
+  [/^\/raises$/, "q days stage jobs quiet offset"],
   [/^\/api\/v1\/dashboard\/postings$/, "q role_family location company sector country posted stage min_pay status remote pay kind sort days limit page"],
-  [/^\/api\/v1\/raises$/, "days limit offset"],
+  [/^\/api\/v1\/raises$/, "days limit offset quiet"],
   [/^\/api\/v1\/trackers$/, "company view limit offset"],
   [/^\/api\/v1\/boards$/, "company"],
   [/^\/api\/v1\/(?:companies|jobs)(?:\/.+)$|^\/api\/v1\/companies$/, ""],

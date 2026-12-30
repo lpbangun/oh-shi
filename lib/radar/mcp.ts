@@ -89,7 +89,7 @@ export type McpHandlers = {
   /** Optional: one job with all its facts and its history. */
   getJob?(id: string): Promise<unknown>;
   getCompany(key: string): Promise<unknown>;
-  listRaises(days: number, limit: number): Promise<unknown>;
+  listRaises(days: number, limit: number, quiet: boolean): Promise<unknown>;
   getTrackers(input: { company?: string; view: "expected" | "posting_age"; limit: number }): Promise<unknown>;
   listXSignals(input: { company?: string; limit: number }): Promise<unknown>;
   /** Optional: how much we cover and how fresh it is. */
@@ -152,9 +152,9 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     {
       name: "list_raises",
       title: "List startup raises",
-      description: "Lists startups in the US and Canada that raised money, newest first, from SEC Form D and news, with round, amount, date and sources. Use it when a person wants to know who raised recently and can start to hire. has_open_jobs marks a company with open jobs that OH SHI found.",
-      inputSchema: { type: "object", properties: { days: int("Lookback in days, default 30", 365), limit: int("Results, default 25") } },
-      run: (args) => handlers.listRaises(clampInt(args.days, 30, 365), clampInt(args.limit, 25, 100)),
+      description: "Lists startups in the US and Canada that raised money, newest first, from SEC Form D and news, with round, amount, date and sources. Use it when a person wants to know who raised recently and can start to hire. has_open_jobs marks a company with open jobs that OH SHI found. quiet_raise marks a raise that we know only from an SEC filing, at a company with open jobs: we found no news story, but one can exist. likely_next_roles is an estimate of the types of role that the company will post in the next 30 days.",
+      inputSchema: { type: "object", properties: { days: int("Lookback in days, default 30", 365), limit: int("Results, default 25"), quiet: { type: "boolean", description: "Only quiet raises" } } },
+      run: (args) => handlers.listRaises(clampInt(args.days, 30, 365), clampInt(args.limit, 25, 100), args.quiet === true),
     },
     {
       name: "get_trackers",
