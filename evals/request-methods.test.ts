@@ -47,7 +47,7 @@ test("each answer tells the browser how to treat it, and a route can be stricter
 });
 
 test("MCP hides unknown errors and refuses a very large request", async () => {
-  const fails = (error: Error): McpTool[] => [{ name: "a", description: "", inputSchema: {}, run: async () => { throw error; } }];
+  const fails = (error: Error): McpTool[] => [{ name: "a", title: "Tool", description: "", inputSchema: {}, run: async () => { throw error; } }];
   const call = async (body: string, error = new Error("no such column: secret_name")) =>
     (await handleMcpHttp(new Request("https://site.example/api/mcp", { method: "POST", body }), fails(error)));
   const ask = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "a" } });

@@ -14,6 +14,8 @@ export const MCP_PROTOCOL_VERSION = "2025-06-18";
 type JsonSchema = Record<string, unknown>;
 export type McpTool = {
   name: string;
+  /** What the person reads when their app asks to allow the tool. */
+  title: string;
   description: string;
   inputSchema: JsonSchema;
   run: (args: Record<string, unknown>) => Promise<unknown>;
@@ -106,6 +108,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
   return [
     {
       name: "search_jobs",
+      title: "Search startup jobs",
       description: "Search open startup jobs in the US and Canada, read from the employers' own job boards. q takes a plain sentence ('GTM engineer New York City', 'sales at a climate startup over $120K', 'I like fixing problems for customers') or job titles separated by 'or'. You know the person, so exact titles give the best results: 'I want to help a founder run the company' becomes q='chief of staff or founder associate or business operations'. understood_as shows how q was read; check it, and use the filters when it is wrong. Results can include postings with a close meaning (matched_by says which). When no_match is present, no job fits: tell the person that sentence first, then show the jobs as the closest ones with why_not_a_full_match; a job that is only older is still open and can be a good answer. When no_exact_title is present, say so too, and offer jobs_with_that_title with their age. A broad request such as 'find me the best opportunities' needs the person's roles, places and interests: use what you know about them, and if you know none of it, ask one short question before you search. Then search once per kind of role. An answer holds up to 30 candidates, and some do not fit: compare each one with every wish of the person (summary gives the facts in our words), drop the misfits, show at most 10 and say why each one fits. If few fit, show few. Results cover the last 14 days, or 30 when those give nothing, best match first; older_or_undated_jobs counts the rest. Send what you know about the person as filters: hide_no_sponsorship if they need a visa sponsor, hide_us_persons_only if they are not a US citizen or green card holder, max_years for their experience, exclude_companies for companies they do not want. Visa, citizenship and experience are read from the posting text by simple rules. 'not stated' means that the posting says nothing: it is not a 'no', so keep those jobs and tell the person. For a person who needs a sponsor, company_past_h1b gives past US government records about the company, not about this job: an approval count (new petitions and renewals) with the latest fiscal year, or 'no record found', which is also not a 'no' (the company can be new or use another legal name). It is history, not a promise. Results are short; call get_job for all facts and the history of the posting, and open url for the text of the employer, before you recommend a job. updated_as_new_on means that an older job was updated later, so other job sites can show it as new. Give the person the url (the employer's own page, where they apply) and say how old the posting is (posted_days_ago). OH SHI gives facts and links only: it does not apply, write messages or look up contacts. Never send a resume, a name or contact details to it: the matching is your work.",
       inputSchema: { type: "object", properties: {
         q: str("A plain sentence, or job titles separated by 'or'. No personal details"), company: str("Company slug"), role_family: str("Role family"),
@@ -137,24 +140,28 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     ...(handlers.getJob ? [{
       name: "get_job",
+      title: "Get one job",
       description: "One job by id from search_jobs, with its facts (pay, experience, visa and citizenship rules, tools and skills that the posting names) and its history: when it was first listed, when an update made it look new again, when it closed, and each change that OH SHI saw. The dates are facts, not proof that a job is real or not. The employer's own text is only at url: open that page to check a rule or to read about the work.",
       inputSchema: { type: "object", required: ["id"], properties: { id: str("Job id") } },
       run: (args: Record<string, unknown>) => handlers.getJob!(String(args.id || "")),
     }] : []),
     {
       name: "get_company",
+      title: "Get one company",
       description: "One company with its open jobs, latest raise, past H-1B sponsorship (company_past_h1b: history from US government records, not a promise), Expected-hiring window, next roles and posting_age (how long its postings are open). tracker.next_roles gives the 3 types of role (such as sales or operations, not exact titles) that the company will most probably post in the next 30 days, each with a tested percentage, how it compares with a typical startup, and the reason. early_signal is the most probable type with no open job: weak evidence, so say that to the person. It is about job posts, not hires.",
       inputSchema: { type: "object", required: ["company"], properties: { company: str("Company slug, id or domain") } },
       run: (args) => handlers.getCompany(String(args.company || "")),
     },
     {
       name: "list_raises",
+      title: "List startup raises",
       description: "US and Canada startup raises from SEC Form D, news and X, newest first.",
       inputSchema: { type: "object", properties: { days: int("Lookback in days, default 30", 365), limit: int("Results, default 50") } },
       run: (args) => handlers.listRaises(clampInt(args.days, 30, 365), clampInt(args.limit, 50, 100)),
     },
     {
       name: "list_changes",
+      title: "List recent changes",
       description: "Job change events (opened, changed, closed) after a checkpoint, oldest first.",
       inputSchema: { type: "object", properties: { after: str("ISO timestamp checkpoint"), limit: int("Events, default 100", 500) } },
       run: (args) => {
@@ -166,6 +173,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     {
       name: "get_trackers",
+      title: "Get hiring trackers",
       description: "Hiring trackers. view=expected lists companies likely to start posting soon; view=posting_age lists the companies with the most long-open or repeated postings, with the numbers behind it. A long-open posting can have good reasons, so do not call a company dishonest. Each company has next_roles: the 3 most probable roles for its next posts in 30 days, plus early_signal (weak evidence) for a role that is not listed. Pass company for one company.",
       inputSchema: { type: "object", properties: { company: str("Company domain"), view: { type: "string", enum: ["expected", "posting_age"] }, limit: int("Results, default 25") } },
       run: (args) => handlers.getTrackers({
@@ -176,6 +184,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     {
       name: "list_x_signals",
+      title: "List hiring posts from X",
       description: "What X says in the last 14 days. kind=hiring: a person at the company wrote that they hire; these are the X posts that the website shows too. kind=raise: a company announced a round; it names no person. Signals, not verified openings.",
       inputSchema: { type: "object", properties: { company: str("Company domain"), limit: int("Results, default 25") } },
       run: (args) => handlers.listXSignals({
@@ -185,12 +194,14 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     },
     ...(handlers.getCoverage ? [{
       name: "get_coverage",
+      title: "Get data coverage",
       description: "How much OH SHI covers and how fresh it is: verified open jobs, active companies, last refresh time, discovery funnel and current source failures.",
       inputSchema: { type: "object", properties: {} },
       run: () => handlers.getCoverage!(),
     }] : []),
     ...(handlers.listBoards ? [{
       name: "list_boards",
+      title: "List job boards",
       description: "Job boards OH SHI checks, with last and next check time, check tier, failures and each company's board status (board_active, board_failing, board_quarantined, board_pending, no_board). Pass company (id) to narrow.",
       inputSchema: { type: "object", properties: { company: str("Company id") } },
       run: (args: Record<string, unknown>) => handlers.listBoards!({
@@ -199,6 +210,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     }] : []),
     ...(handlers.getPipelineHealth ? [{
       name: "get_pipeline_health",
+      title: "Check data freshness",
       description: "Last refresh run (status and alarms), canary boards and the rules for check cadence and job closure (a job closes after 2 clean misses). Use it to judge whether data is trustworthy right now.",
       inputSchema: { type: "object", properties: {} },
       run: () => handlers.getPipelineHealth!(),
@@ -233,10 +245,10 @@ export async function handleMcpMessage(message: RpcRequest, tools: McpTool[]) {
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
     case "tools/list":
-      return { jsonrpc: "2.0", id, result: { tools: tools.map(({ name, description, inputSchema }) => ({
-        name, description, inputSchema,
+      return { jsonrpc: "2.0", id, result: { tools: tools.map(({ name, title, description, inputSchema }) => ({
+        name, title, description, inputSchema,
         // ChatGPT asks the person to confirm each call of a tool without this hint.
-        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        annotations: { title, readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       })) } };
     case "tools/call": {
       const name = String(message.params?.name || "");

@@ -91,3 +91,4 @@ import "./search-limits.test";
 import "./search-check.test";
 import "./company-fields.test";
 import "./removals.test";
+import "./one-click.test";

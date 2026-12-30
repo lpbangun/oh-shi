@@ -1,4 +1,5 @@
 import type { answerJobSearch } from "./agent-answer";
+import { claudeConnectorLink } from "./connect-agent";
 import { PLACES } from "./places";
 
 /**
@@ -75,6 +76,8 @@ Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (th
 ## With MCP
 If the person's app can add an MCP server or connector, this one has the same search and more tools (company history, recent raises). It is read-only and needs no sign-in:
 ${origin}/api/mcp
+In Claude, the person can open this link and select Add: ${claudeConnectorLink(`${origin}/api/mcp`)}
+Other apps: ${origin}/connect
 It is optional. The links above work without it.
 
 Full reference: ${origin}/llms.txt

@@ -20,6 +20,14 @@ test("a person can copy the instruction, the link and a command for their agent"
     await page.getByRole("button", { name: /^(Copy|Copied)$/ }).first().click();
     expect(await clipboard()).toBe(AGENT_INSTRUCTION);
   }).toPass();
+  // Gemini has no filled-in form, so its button copies the link before it opens the page.
+  await context.route(/gemini\.google\.com/, (route) => route.fulfill({ body: "Gemini" }));
+  const gemini = context.waitForEvent("page");
+  await page.getByRole("link", { name: /^Copy link, open Gemini/ }).click();
+  await (await gemini).close();
+  await expect.poll(clipboard).toBe(MCP_URL);
+  await page.getByRole("button", { name: /^(Copy|Copied)$/ }).first().click();
+  await expect.poll(clipboard).toBe(AGENT_INSTRUCTION);
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect.poll(clipboard).toBe(MCP_URL);
 
