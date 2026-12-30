@@ -1,3 +1,4 @@
+import { boardOwnedByOtherCompany } from "./board-owner";
 import { env } from "cloudflare:workers";
 import {
   fetchCanonicalBoard,
@@ -470,6 +471,10 @@ export async function activateDiscoveryReviewCandidates(options: {
       );
       if (!canonical.jobs.length || freshFingerprint !== row.fingerprint) {
         rejected.push({ candidateId, reason: "canonical_board_changed_since_review" });
+        continue;
+      }
+      if (await boardOwnedByOtherCompany(env.DB, row.normalizedDomain, detection)) {
+        rejected.push({ candidateId, reason: "board_owned_by_other_company" });
         continue;
       }
       const now = new Date().toISOString();

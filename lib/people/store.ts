@@ -130,7 +130,7 @@ export async function persistPool(db: D1Database, people: PoolPerson[], now = ne
   await ensurePeopleSchema(db);
   return inBatches(db, await Promise.all(people.map(async (person) => db.prepare(`INSERT INTO people_pool (handle, name, bio, added_at)
     SELECT ?, ?, ?, ? ${NOT_REMOVED} ON CONFLICT(handle) DO UPDATE SET name=excluded.name, bio=excluded.bio
-    WHERE people_pool.name <> excluded.name OR people_pool.bio <> excluded.bio`)
+    WHERE people_pool.hidden=0 AND (people_pool.name <> excluded.name OR people_pool.bio <> excluded.bio)`)
     .bind(handleKey(person.handle), person.name, person.bio, now, await handleHash(person.handle)))));
 }
 
@@ -182,13 +182,16 @@ export async function reviewStatements(db: D1Database, approve: string[], reject
   await inBatches(db, [...approve, ...reject].map((id) => db.prepare("DELETE FROM hiring_review WHERE statement_id=?").bind(id)));
 }
 
+/** In the place of the bio: we hid this person ourselves, so a refused request must not show the person again. */
+const HIDDEN_BY_US = "hidden by us";
+
 /** Take a person off the page and stop reading their posts, but keep the records. Use deletePerson to remove them. */
 export async function hidePerson(db: D1Database, handle: string, now = new Date().toISOString()) {
   await ensurePeopleSchema(db);
   const key = handleKey(handle);
   await db.batch([
-    db.prepare(`INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', '', 1, ?)
-      ON CONFLICT(handle) DO UPDATE SET hidden=1, name='', bio=''`).bind(key, now),
+    db.prepare(`INSERT INTO people_pool (handle, name, bio, hidden, added_at) VALUES (?, '', ?, 1, ?)
+      ON CONFLICT(handle) DO UPDATE SET hidden=1, name='', bio=excluded.bio`).bind(key, HIDDEN_BY_US, now),
     db.prepare("UPDATE hiring_statements SET hidden=1, updated_at=? WHERE person_handle=?").bind(now, key),
   ]);
 }
@@ -205,8 +208,8 @@ export async function unpausePerson(db: D1Database, handle: string) {
   const key = handleKey(handle);
   await db.batch([
     // A row with no name was made by the pause: we did not read this person before.
-    db.prepare("DELETE FROM people_pool WHERE handle=? AND name=''").bind(key),
-    db.prepare("UPDATE people_pool SET hidden=0 WHERE handle=?").bind(key),
+    db.prepare("DELETE FROM people_pool WHERE handle=? AND name='' AND bio<>?").bind(key, HIDDEN_BY_US),
+    db.prepare("UPDATE people_pool SET hidden=0 WHERE handle=? AND bio<>?").bind(key, HIDDEN_BY_US),
   ]);
 }
 

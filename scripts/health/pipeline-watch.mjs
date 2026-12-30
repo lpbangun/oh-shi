@@ -56,6 +56,9 @@ export function issueAction(problems, openIssue, lastProblems) {
   return key === lastProblems ? "none" : "comment";
 }
 
+/** An issue or a comment that one of our own jobs wrote. */
+export const isOurs = (item) => item.user?.login === "github-actions[bot]" && item.user.type === "Bot";
+
 const PROBLEMS_MARK = /<!-- problems\n([\s\S]*?)\n-->/;
 
 async function github(path, init = {}) {
@@ -70,11 +73,11 @@ async function github(path, init = {}) {
 // The alarm: a GitHub issue assigned to the owner sends an email and a phone
 // notice at no cost (red for 15 h unseen, 25-26 Dec 2026).
 async function syncIssue(problems, text) {
-  const open = (await github(`/issues?state=open&per_page=100`)).find((issue) => issue.title === ISSUE_TITLE && !issue.pull_request);
+  const open = (await github(`/issues?state=open&per_page=100`)).find((issue) => isOurs(issue) && issue.title === ISSUE_TITLE && !issue.pull_request);
   let last = open ? open.body?.match(PROBLEMS_MARK)?.[1] ?? "" : "";
   if (open && open.comments) {
     const comments = await github(`/issues/${open.number}/comments?per_page=100`);
-    const marked = comments.map((comment) => comment.body?.match(PROBLEMS_MARK)?.[1]).filter((value) => value !== undefined);
+    const marked = comments.filter(isOurs).map((comment) => comment.body?.match(PROBLEMS_MARK)?.[1]).filter((value) => value !== undefined);
     if (marked.length) last = marked[marked.length - 1];
   }
   const action = issueAction(problems, open, last);

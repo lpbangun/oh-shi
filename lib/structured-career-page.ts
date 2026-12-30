@@ -424,6 +424,13 @@ async function crawlStructuredCareerSite(
         if (!response.ok) {
           throw new Error(`structured source returned ${response.status}`);
         }
+        // The jobs of a page that sends us to another site belong to that site.
+        if (!sameSite(new URL(response.url || candidate.url), site)) {
+          await response.body?.cancel().catch(() => {});
+          // When the careers page itself moved, we do not know if its jobs are closed.
+          if (candidate.required && candidate.depth === 0) throw new Error("structured source moved to another site");
+          return null;
+        }
         return {
           ...candidate,
           // An address like "company.html#roles" says that the page is about roles; the answer drops the "#" part.

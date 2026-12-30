@@ -294,7 +294,8 @@ export async function listTrackers(db: D1Database, options: { view: "expected" |
  * What X says about hiring and raises in the last POST_DAYS days. A hiring post
  * names its author only when the site shows that post too: the scan in lib/people
  * checked that the author hires for the own company. All other posts that we
- * read stay private. A raise is a fact about a company, so it names no person.
+ * read stay private. A raise is a fact about a company, so it names no person,
+ * and it counts only when the website of the author is the website of that company.
  */
 export async function recentXSignals(db: D1Database, options: { companyDomain?: string; limit: number; now?: Date }) {
   await ensureRadarSchema(db);
@@ -303,7 +304,7 @@ export async function recentXSignals(db: D1Database, options: { companyDomain?: 
   const ours = (domain: string | null) => !options.companyDomain || domain === options.companyDomain;
   const posts = shownStatements(await readStatements(db, POST_DAYS, now), now).filter((row) => !row.personHandle.startsWith("in/") && ours(row.companyDomain));
   const raises = await db.prepare(`SELECT company_domain, company_name, posted_at, confidence FROM x_posts
-    WHERE kind='raise' AND company_name IS NOT NULL AND posted_at >= ? AND posted_at <= ? ${options.companyDomain ? "AND company_domain=?" : ""}
+    WHERE kind='raise' AND company_name IS NOT NULL AND company_domain IS NOT NULL AND posted_at >= ? AND posted_at <= ? ${options.companyDomain ? "AND company_domain=?" : ""}
       AND LOWER(author_handle) NOT IN (SELECT handle FROM people_pool WHERE hidden=1)
     ORDER BY posted_at DESC LIMIT ?`).bind(since, now.toISOString(), ...(options.companyDomain ? [options.companyDomain] : []), options.limit)
     .all<{ company_domain: string | null; company_name: string; posted_at: string; confidence: number }>();

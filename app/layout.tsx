@@ -10,6 +10,8 @@ import "./globals.css";
 import { SiteBar } from "./home/SiteBar";
 import "./design-a.css";
 import "./looks.css";
+// The header can arrive after the page. Without its styles in the first file it is 1,640 px tall for a moment and moves the page.
+import "./home/homebar.css";
 
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
 const publicSans = Public_Sans({ variable: "--font-public", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
