@@ -102,7 +102,7 @@ When something looks wrong:
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
 - The watch reads results, not only run status: late runs that skipped their work do not count, and it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
-- If GitHub itself is silent for 9 hours, the Worker's timer sends one email a day (`lib/silence-mail.ts`). The address is the Worker secret `ALARM_MAIL_TO`, set in the Cloudflare dashboard; without it, no email goes out.
+- If GitHub itself is silent for 9 hours, the Worker's timer sends one email a day (`lib/silence-mail.ts`). The address is the Worker secret `ALARM_MAIL_TO`, set in the Cloudflare dashboard; without it, no email goes out. One test email goes out after the set-up.
 - A new workflow that asks `start-missed-jobs.mjs --guard` needs its work step in `WORK_STEPS` there.
 - The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.

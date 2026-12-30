@@ -239,6 +239,12 @@ test("the Worker sends one email a day while GitHub is silent, and none before",
   const ALARM_MAIL = { send: async (message: { to: string; text: string }) => { if (broken) throw new Error("E_SENDER_DOMAIN_NOT_CONFIGURED"); sent.push(message); } };
   const env = { DB, ALARM_MAIL, ALARM_MAIL_TO: "owner@example.com" };
   const at = (hour: number) => new Date(Date.parse(NOW) + hour * 3_600_000).toISOString();
+  broken = true;
+  await assert.rejects(mailWhenGitHubIsSilent(env, NOW));
+  broken = false;
+  assert.equal(await mailWhenGitHubIsSilent(env, NOW), "tested", "the test email is tried again until it goes out");
+  assert.equal(sent.length, 1);
+  sent.length = 0;
   assert.equal(await mailWhenGitHubIsSilent(env, NOW), "fine", "no refresh from GitHub is known yet");
   await recordTimerRun(DB, "github-1-canonical", NOW);
   await recordTimerRun(DB, "cron-boards-1798300000000", at(9.5));
