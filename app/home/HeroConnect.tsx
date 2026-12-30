@@ -7,11 +7,10 @@ import { CopyButton } from "../connect/CopyButton";
 import "./hero-connect.css";
 
 const MAIN = ["claude", "chatgpt", "gemini"].flatMap((id) => ONE_CLICK.filter((app) => app.id === id));
-/** The small logos: apps with a command to copy, and one whose link opens its own form. */
-const MORE = ["claude-code", "codex", "cursor", "opencode", "pi", "openclaw", "hermes"].map((id) => {
-  const link = id === "cursor" ? ONE_CLICK.find((app) => app.id === id) : undefined;
+/** The small logos: apps with a command to copy. */
+const MORE = ["claude-code", "codex", "opencode", "pi", "hermes"].map((id) => {
   const app = CONNECT_APPS.find((one) => one.id === id);
-  return { id, name: link?.name ?? app?.name ?? id, href: link?.href, command: app?.command ?? "" };
+  return { id, name: app?.name ?? id, command: app?.command ?? "" };
 });
 type Step = { id: string; copied: boolean };
 
@@ -34,8 +33,7 @@ export function HeroConnect() {
           const face = hasLogo(app.id) ? <AppMark id={app.id} /> : app.name;
           return (
             <li key={app.id} data-name={app.name}>
-              {app.href ? <a href={app.href} aria-label={`Add to ${app.name}`} onClick={() => setStep({ id: app.id, copied: false })}>{face}</a>
-                : <button type="button" aria-label={`Copy the command for ${app.name}`} onClick={() => choose(app.id, app.command)}>{face}</button>}
+              <button type="button" aria-label={`Copy the command for ${app.name}`} onClick={() => choose(app.id, app.command)}>{face}</button>
             </li>
           );
         })}
@@ -45,8 +43,6 @@ export function HeroConnect() {
         <div role="status">
           {step?.id === "gemini" && gemini ? (
             <p>{step.copied ? "Link copied. " : <>Copy <code>{gemini.copyFirst}</code>. </>}<a href={gemini.href} target="_blank" rel="noopener">Open Gemini</a> and paste it under “Custom apps”. Only on a computer, in the US.</p>
-          ) : more?.href ? (
-            <p>{more.name} opens its form, filled in. Nothing opened? The app must be on this computer.</p>
           ) : more ? (
             <p>{step?.copied ? `Copied for ${more.name}. Paste it in your terminal:` : `For ${more.name}, copy this into your terminal:`} <code>{more.command}</code></p>
           ) : null}

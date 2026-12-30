@@ -45,6 +45,11 @@ test("a person can copy the instruction, the link and a command for their agent"
   await (await gemini).close();
   await expect.poll(clipboard).toBe(MCP_URL);
 
+  // Muse has no link and no command: a person sends it a message.
+  await choose("Muse");
+  await main.getByRole("button", { name: "Copy message" }).click();
+  await expect.poll(clipboard).toContain(MCP_URL);
+
   await choose("Any other agent");
   await main.getByRole("button", { name: "Copy the line" }).click();
   await expect.poll(clipboard).toBe(AGENT_INSTRUCTION);

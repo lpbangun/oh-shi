@@ -12,7 +12,7 @@ function Line({ id, text, label }: { id: string; text: string; label: string }) 
   return <div className="cn-line"><code id={id}>{text}</code><CopyButton text={text} label={label} targetId={id} /></div>;
 }
 
-/** The shortest way for this app: a command, or its button. An agent that is not in the list gets the line. */
+/** The shortest way for this app: a command, a message or its button. An agent that is not in the list gets the line. */
 function Add({ app }: { app: ConnectApp }) {
   if (app.id === "other") {
     return (
@@ -27,6 +27,15 @@ function Add({ app }: { app: ConnectApp }) {
       <>
         <p>Run this in your terminal.</p>
         <Line id={`cn-cmd-${app.id}`} text={app.command} label="Copy command" />
+        {app.note ? <p className="cn-note">{app.note}</p> : null}
+      </>
+    );
+  }
+  if (app.message) {
+    return (
+      <>
+        <p>Send this message to {app.name}.</p>
+        <Line id={`cn-msg-${app.id}`} text={app.message} label="Copy message" />
         {app.note ? <p className="cn-note">{app.note}</p> : null}
       </>
     );
