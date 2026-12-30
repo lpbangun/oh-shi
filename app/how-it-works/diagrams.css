@@ -1,0 +1,56 @@
+/* Drawings on /how-it-works. Prefix hd-. Flat blocks, one blue, words on every mark. */
+.hd-path { list-style: none; display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: 2px; }
+.hd-path li { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 18px 16px 16px 24px; background: #fff; }
+.hd-path li + li::before { content: ""; position: absolute; left: 0; top: 22px; border: 7px solid transparent; border-left: 9px solid var(--pop-link); border-right: 0; }
+.hd-path li:first-child { padding-left: 16px; }
+.hd-path strong { font-size: 16px; font-weight: 500; line-height: 1.25; }
+.hd-path span { font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.hd-path a { text-decoration: underline; text-underline-offset: 3px; }
+.hd-path em { margin-top: auto; padding-top: 6px; font-style: normal; font-size: 14px; font-weight: 500; color: var(--pop-link); }
+
+.hd-close { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 15px; }
+.hd-close caption { padding-bottom: 8px; text-align: left; font-size: 14px; color: var(--muted); }
+.hd-close :is(th, td) { padding: 0; border: 0; background: none; text-align: left; vertical-align: middle; font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; color: var(--ink); }
+.hd-close th { padding-bottom: 4px; font-size: 13px; color: var(--muted); }
+.hd-close td > span { display: flex; align-items: center; min-height: 52px; padding: 6px 12px; line-height: 1.2; }
+.hd-close [data-check="Listed"] { background: var(--pop-link); color: #fff; }
+.hd-close [data-check="Missing"] { background: #fff; box-shadow: inset 0 0 0 2px var(--pop-link); }
+.hd-close [data-check="No answer"] { background: var(--bg3); }
+.hd-close td:last-child { padding-left: 12px; }
+.hd-close td strong { display: block; font-weight: 500; }
+.hd-close td small { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); }
+
+.hd-rhythm { display: grid; gap: 2px; padding: 18px 16px; background: #fff; }
+.hd-rhythm figcaption { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.hd-rhythm > div { display: grid; grid-template-columns: 210px minmax(0, 1fr) 70px; gap: 16px; align-items: center; font-size: 14px; }
+.hd-rhythm i { position: relative; display: block; height: 28px; font-style: normal; border-right: 1px solid var(--line);
+  background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+.hd-rhythm b { position: absolute; top: 6px; width: 4px; height: 16px; margin-left: -4px; background: var(--pop-link); }
+.hd-rhythm > div > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.hd-rhythm .hd-axis i { display: grid; grid-template-columns: repeat(3, 1fr); height: auto; border: 0; background: none; }
+.hd-axis small { font-size: 13px; color: var(--muted); }
+
+.hd-score { display: grid; gap: 6px; }
+.hd-body .hd-score p, .hd-score p { font-size: 15px; font-weight: 500; color: var(--ink); }
+.hd-score ul { list-style: none; display: grid; gap: 2px; }
+.hd-score li { min-width: 0; }
+.hd-score b { display: block; padding: 5px 8px; background: var(--pop-link); color: #fff; font-size: 14px; font-weight: 500; }
+.hd-score span { display: block; padding: 5px 6px 0 0; font-size: 13px; line-height: 1.3; color: var(--ink2); }
+
+@media (max-width: 1100px) {
+  .hd-path { grid-template-columns: minmax(0, 1fr); }
+  .hd-path li, .hd-path li:first-child { padding: 14px 16px; gap: 4px; }
+  .hd-path li + li { margin-top: 8px; }
+  .hd-path li + li::before { left: 18px; top: -8px; border: 7px solid transparent; border-top: 9px solid var(--pop-link); border-bottom: 0; }
+}
+@media (max-width: 760px) {
+  .hd-close { font-size: 13px; }
+  .hd-close td > span { padding: 6px; }
+  .hd-close td:last-child { padding-left: 6px; }
+  .hd-rhythm > div { grid-template-columns: minmax(0, 1fr) 70px; gap: 0 12px; }
+  .hd-rhythm > div > span:first-child { grid-column: 1 / -1; }
+  .hd-rhythm .hd-axis > span:first-child { display: none; }
+  .hd-score ul { grid-template-columns: minmax(0, 1fr) !important; }
+  .hd-score li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .hd-score span { padding: 0; font-size: 14px; }
+}

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
 import Link from "@/app/components/SiteLink";
 import { Suspense } from "react";
+import { GitHubLink } from "@/app/components/GitHubLink";
+import { SHOW_GITHUB_LOGO } from "@/lib/open-source";
 import { SITE_URL } from "@/lib/connect-agent";
 import { pageMeta } from "@/lib/page-meta";
 import "./globals.css";
@@ -57,10 +59,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/privacy">Privacy</Link>
                 <Link href="/terms">Terms</Link>
                 <Link href="/removal">Removal</Link>
+                {SHOW_GITHUB_LOGO ? <GitHubLink /> : null}
               </nav>
             </div>
             <p className="a-note">
-              Every role is read from the company&apos;s own job board or its Y Combinator jobs page · United States and Canada ·{" "}
+              Every role is read from the company&apos;s own job board or careers page · United States and Canada ·{" "}
               <Link href="/api/v1/raises">raises.json</Link> · <Link href="/exports/jobs.jsonl">jobs.jsonl</Link>
             </p>
             <p className="a-legal">

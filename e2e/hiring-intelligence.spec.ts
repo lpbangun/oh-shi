@@ -33,11 +33,13 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 test("the repository link is visible and keyboard accessible", async ({ page }) => {
   await page.goto("/how-it-works");
-  const repositoryLink = page.getByRole("link", { name: "Source code on GitHub" });
-  await expect(repositoryLink).toBeVisible();
-  await expect(repositoryLink).toHaveAttribute("href", "https://github.com/lpbangun/oh-shi");
-  await repositoryLink.focus();
-  await expect(repositoryLink).toBeFocused();
+  for (const place of ["main", "footer"]) {
+    const repositoryLink = page.locator(place).getByRole("link", { name: "Open source on GitHub" });
+    await expect(repositoryLink).toBeVisible();
+    await expect(repositoryLink).toHaveAttribute("href", "https://github.com/lpbangun/oh-shi");
+    await repositoryLink.focus();
+    await expect(repositoryLink).toBeFocused();
+  }
 });
 
 test.describe("design A home", () => {
