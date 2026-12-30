@@ -30,6 +30,8 @@ test.describe("raise radar pages", () => {
       raise({ companyName: "Late Stage Labs", companyDomain: "latestage.example.com", roundType: "series_c", amountUsd: 90_000_000, announcedOn: daysAgo(3) }),
       raise({ companyName: "Cognition", companyDomain: "cognition.ai", roundType: "series_a", announcedOn: daysAgo(10) }),
       raise({ companyName: "Old Money Inc", companyDomain: "oldmoney.example.com", announcedOn: daysAgo(60) }),
+      raise({ companyName: "Hotplate", companyDomain: "hotplate.com", roundType: "seed", roundInferred: true, announcedOn: daysAgo(5), sourceKind: "form_d",
+        sourceUrl: "https://www.sec.gov/Archives/edgar/data/1/primary_doc.xml", evidenceUrl: "https://www.sec.gov/Archives/edgar/data/1/primary_doc.xml" }),
     ])).status()).toBe(202);
     expect((await post(request, "trackers", [{
       companyDomain: "cognition.ai", companyName: "Cognition", modelVersion: "e2e",
@@ -58,6 +60,20 @@ test.describe("raise radar pages", () => {
 
     await page.goto("/raises?days=90&q=old+money");
     await expect(list.getByRole("row", { name: "Old Money Inc" })).toBeVisible();
+  });
+
+  test("shows the likely roles, and the filter gives only quiet raises", async ({ page }) => {
+    const list = page.getByLabel("Recent raises");
+    await page.goto("/raises");
+    await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/Likely in 30 days.*Sales/);
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toContainText("Common after a Seed raise");
+    await page.getByRole("link", { name: "Quiet raises" }).click();
+    await expect(page).toHaveURL(/quiet=1/);
+    await expect(page.getByText("A story can still exist.")).toBeVisible();
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
+    await expect(list.getByRole("row", { name: /Hotplate/ })).toContainText("Quiet raise");
+    const api = await (await page.request.get("/api/v1/raises?quiet=1")).json();
+    expect(api.data.raises.every((row: { quiet: boolean; source_kind: string }) => row.quiet && row.source_kind === "form_d")).toBe(true);
   });
 
   test("company page shows hiring outlook with receipts", async ({ page }) => {

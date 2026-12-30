@@ -54,6 +54,7 @@ import "./radar-domain-resolve.test";
 import "./people-hiring.test";
 import "./home-colour.test";
 import "./raise-jobs.test";
+import "./quiet-raise.test";
 import "./site-icon.test";
 import "./sources.test";
 import "./radar-news-search.test";

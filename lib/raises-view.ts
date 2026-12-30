@@ -6,6 +6,8 @@
 import { ensureDatabase } from "./data";
 import { formatAmount as formatDollarAmount } from "./money";
 import { isPublicSource } from "./people/links";
+import { likelyRoles, type LikelyRoles } from "./likely-roles";
+import { QUIET_RAISE } from "./quiet-raise";
 import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
@@ -37,19 +39,24 @@ export type RaiseView = {
   confirmed: boolean;
   hiring: HiringStatus;
   jobs: OpenJobs;
+  /** Known only from an SEC filing, with open jobs: lib/quiet-raise.ts. */
+  quiet: boolean;
+  likely: LikelyRoles | null;
 };
 
 type Row = {
   id: string; company_name: string; company_domain: string | null; round_type: string;
   round_inferred: number; amount_usd: number | null; announced_on: string; source_kind: string;
-  source_url: string; evidence_json: string; confirm_status?: string | null;
-  c_slug: string | null; c_open: number | null; t_expected: string | null;
+  source_url: string; evidence_json: string; confirm_status?: string | null; confirmed_by?: string | null;
+  c_slug: string | null; c_open: number | null; t_expected: string | null; t_roles: string | null; quiet: number;
 };
 
 const SQL_BASE = `SELECT r.*,
     (SELECT slug FROM companies WHERE domain = r.company_domain LIMIT 1) AS c_slug,
     (SELECT open_job_count FROM companies WHERE domain = r.company_domain LIMIT 1) AS c_open,
-    (SELECT expected_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS t_expected
+    (SELECT expected_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS t_expected,
+    (SELECT roles_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS t_roles,
+    ${QUIET_RAISE} AS quiet
   FROM raises r`;
 
 function parseJson<T>(value: string | null | undefined, fallback: T): T {
@@ -65,7 +72,7 @@ export function hiringStatusFrom(expectedJson: string | null, openRoles: number 
   return { kind: "unknown" };
 }
 
-function toView(row: Row): RaiseView {
+function toView(row: Row, now: Date): RaiseView {
   const evidence = [...parseJson<string[]>(row.evidence_json, []), row.source_url].filter(isPublicSource);
   return {
     id: row.id,
@@ -78,19 +85,23 @@ function toView(row: Row): RaiseView {
     announcedOn: row.announced_on,
     sourceKind: row.source_kind,
     receiptUrl: evidence[0] || "",
-    confirmed: row.confirm_status === "confirmed",
+    // The SEC check of a filing finds the same filing again: that is not a second source.
+    confirmed: row.confirm_status === "confirmed" && !(row.source_kind === "form_d" && row.confirmed_by === "free:sec"),
     hiring: hiringStatusFrom(row.t_expected, row.c_open),
     jobs: { count: 0, newest: [] },
+    quiet: Boolean(row.quiet),
+    likely: likelyRoles(readNextRoles(row.t_roles), { roundType: row.round_type, roundInferred: Boolean(row.round_inferred), announcedOn: row.announced_on }, now),
   };
 }
 
 export async function listRaisesView(db: D1Database, options: {
-  days: number; stage: RaiseStage; q: string; offset: number; limit?: number; now?: Date; withJobs?: boolean;
+  days: number; stage: RaiseStage; q: string; offset: number; limit?: number; now?: Date; withJobs?: boolean; quiet?: boolean;
 }) {
   await ensureDatabase();
   await ensureRadarSchema(db);
   const limit = options.limit ?? PAGE_SIZE;
-  const since = new Date((options.now || new Date()).getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
+  const now = options.now || new Date();
+  const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
   const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))"];
   const binds: Array<string | number> = [since];
   if (options.stage !== "all") {
@@ -103,7 +114,8 @@ export async function listRaisesView(db: D1Database, options: {
     where.push("(r.company_name LIKE ? ESCAPE '\\' OR r.company_domain LIKE ? ESCAPE '\\')");
     binds.push(`%${q}%`, `%${q}%`);
   }
-  if (options.withJobs) where.push(HAS_JOBS);
+  if (options.quiet) where.push(QUIET_RAISE);
+  else if (options.withJobs) where.push(HAS_JOBS);
   const filter = `WHERE ${where.join(" AND ")}`;
   const [rows, counts] = await Promise.all([
     db.prepare(`${SQL_BASE} ${filter}
@@ -112,7 +124,7 @@ export async function listRaisesView(db: D1Database, options: {
     db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...binds).first<{ total: number; with_jobs: number }>(),
   ]);
   return {
-    raises: await addOpenJobs(db, rows.results.slice(0, limit).map(toView).filter((raise) => raise.receiptUrl)), hasMore: rows.results.length > limit,
+    raises: await addOpenJobs(db, rows.results.slice(0, limit).map((row) => toView(row, now)).filter((raise) => raise.receiptUrl)), hasMore: rows.results.length > limit,
     total: Number(counts?.total || 0), withJobs: Number(counts?.with_jobs || 0),
   };
 }
@@ -143,7 +155,7 @@ export async function getCompanyOutlook(db: D1Database, domain: string): Promise
   await ensureRadarSchema(db);
   const raises = await db.prepare(`${SQL_BASE} WHERE r.company_domain = ? ORDER BY r.announced_on DESC LIMIT 5`)
     .bind(domain).all<Row>();
-  const raise = raises.results.map(toView).find((item) => item.receiptUrl) || null;
+  const raise = raises.results.map((row) => toView(row, new Date())).find((item) => item.receiptUrl) || null;
   const tracker = await db.prepare("SELECT computed_at, expected_json, roles_json, ghost_json FROM tracker_snapshots WHERE company_domain = ?")
     .bind(domain).first<{ computed_at: string; expected_json: string; roles_json: string; ghost_json: string }>();
   return {
