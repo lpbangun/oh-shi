@@ -18,12 +18,9 @@ It only reads. It has no sign-in. The [connect page](https://ohshi.work/connect)
 | `get_job` | One job, with its facts and history |
 | `get_company` | One company, with its jobs and latest raise |
 | `list_raises` | Recent raises |
-| `list_changes` | Jobs that opened, changed or closed |
 | `get_trackers` | Companies that can start to hire soon, and long-open postings |
 | `list_x_signals` | Recent public hiring posts |
 | `get_coverage` | How much we cover, and how fresh it is |
-| `list_boards` | Each job board, with its last and next check |
-| `get_pipeline_health` | The last run, and the rules |
 
 Keep your resume with your own agent. OH SHI needs only the search.
 
