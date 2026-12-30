@@ -71,6 +71,8 @@ export function decentByModel(answers: Record<string, Decision> | null, raised =
   const { kind, used, concrete, jobs_real: real } = answers || {};
   if (!kind?.choice || used?.yes === undefined || concrete?.yes === undefined || real?.yes === undefined) return "unclear";
   if (kind.choice !== "own_product" && kind.choice !== "unclear" && (kind.probability ?? 0) >= 0.6) return "no";
-  if (real.yes < 0.3 || concrete.yes < 0.3) return "no";
+  // One weak answer about a company that clearly makes its own product is doubt, not a refusal.
+  const clearProduct = kind.choice === "own_product" && (kind.probability ?? 0) >= 0.8;
+  if (!clearProduct && (real.yes < 0.3 || concrete.yes < 0.3)) return "no";
   return kind.choice === "own_product" && (kind.probability ?? 0) >= 0.6 && real.yes >= 0.5 && concrete.yes >= 0.6 && (raised || used.yes >= 0.5) ? "yes" : "unclear";
 }

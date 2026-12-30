@@ -19,7 +19,8 @@ test("model answers: every point must be clear, and no answer means wait", () =>
   assert.equal(decentByModel(good), "yes");
   assert.equal(decentByModel({ ...good, used: { yes: 0.2 } }), "unclear");
   assert.equal(decentByModel({ ...good, used: { yes: 0.2 } }, true), "yes");
-  assert.equal(decentByModel({ ...good, concrete: { yes: 0.1 } }), "no");
+  assert.equal(decentByModel({ ...good, concrete: { yes: 0.1 } }), "unclear");
+  assert.equal(decentByModel({ ...good, kind: { choice: "own_product", probability: 0.4 }, concrete: { yes: 0.1 } }), "no");
   assert.equal(decentByModel({ ...good, kind: { choice: "services", probability: 0.8 } }), "no");
   assert.equal(decentByModel({ ...good, kind: { choice: "services", probability: 0.4 } }), "unclear");
   assert.equal(decentByModel(null), "unclear");
