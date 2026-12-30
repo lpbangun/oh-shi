@@ -10,10 +10,10 @@ export const metadata = pageMeta({
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms" changed="28 December 2026" lede="These terms apply when you use the OH SHI website, API, exports or agent tools.">
+    <LegalPage title="Terms" changed="30 December 2026" lede="These terms apply when you use the OH SHI website, API, exports or agent tools.">
       <LegalSection id="what" title="What OH SHI is">
         <p>
-          OH SHI is a free search service for startup jobs. It is not an employer, a recruiter or an agent of any company
+          OH SHI is a search service for startup jobs. Today it is free to use. It is not an employer, a recruiter or an agent of any company
           here. A company name, logo or picture on this site does not mean that the company works with us.
         </p>
       </LegalSection>
@@ -22,7 +22,7 @@ export default function TermsPage() {
           <li>Our data comes from public sources. It can be wrong, late or incomplete. Open the original posting before you apply or decide.</li>
           <li>Scores, forecasts and categories are our own calculations. They are not facts about a company.</li>
           <li>A job that is open for a long time can have many reasons. It is not proof that the company does not want to hire.</li>
-          <li>The service can change or stop at any time.</li>
+          <li>The service, its features and its price can change or stop at any time.</li>
         </ul>
       </LegalSection>
       <LegalSection id="use" title="What you must not do">
