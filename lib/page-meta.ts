@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-const PREVIEW_IMAGE = { url: "/og.jpg", width: 1200, height: 630, alt: "OH SHI, startup hiring intelligence" };
+const PREVIEW_IMAGE = { url: "/og.jpg", width: 1200, height: 630, alt: "OH SHI: startup jobs and hiring signals" };
 
 /** The same title and text for the browser tab, search results and link previews. */
 export function pageMeta({ title, description, path, index = true }: {

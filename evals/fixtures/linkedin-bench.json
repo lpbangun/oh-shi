@@ -1,0 +1,325 @@
+{
+ "source": "Invented posts and invented names, in the style of real hiring posts on LinkedIn. No real person or company is meant.",
+ "posts": [
+  {
+   "id": "g16",
+   "title": "CEO at Saltbox Health",
+   "company": "Saltbox Health",
+   "text": "I am hiring two founding account executives at Saltbox Health. Last year we had no employees and $400 of revenue. Today we have 7 engineers and 37 customers. Self-funded and profitable. Nashville or remote.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g3",
+   "title": "Co-founder, Quillstack",
+   "company": "Quillstack",
+   "text": "Most growth marketers spend the week in reports. Ours will decide which bets to make. Quillstack is looking for a founding growth marketer in San Francisco. We raised our seed round in October. Email me at the address in my profile.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b10",
+   "title": "Regional Manager at Brookside Family Dental",
+   "company": "Brookside Family Dental",
+   "text": "Brookside Family Dental is hiring a front desk coordinator and a dental hygienist for our clinic in Tampa. Great team, great patients. Message me to apply.",
+   "good": false,
+   "why": "local clinic"
+  },
+  {
+   "id": "g13",
+   "title": "Engineering Manager at Vantry",
+   "company": "Vantry",
+   "text": "This is a security job where you write code. Not a checkbox job. I'm looking for a Senior Software Engineer, Security for my team at Vantry in San Francisco. We handle bookings for 9,000 dental offices, so the work matters.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g23",
+   "title": "Research lead at Aldertree AI",
+   "company": "Aldertree AI",
+   "text": "After three years at a big lab I moved to Aldertree AI, and it is the most fun I have had. We test language models for banks. There is room for one more research engineer next to me in New York. Curious? Write to me.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b7",
+   "title": "Partner at Greycliff Ventures",
+   "company": "Greycliff Ventures",
+   "text": "Our portfolio companies have more than 60 open roles right now. Marlowe needs a VP Sales, Tinker needs two engineers and Oona needs a designer. Links below.",
+   "good": false,
+   "why": "investor, many companies"
+  },
+  {
+   "id": "g10",
+   "title": "Chief of Staff at Runlet",
+   "company": "Runlet",
+   "text": "Runlet, San Francisco: founding engineer, founding GTM, SDR. Our customers run mobile tests on our remote machines. Two of these three roles did not exist last month. Ping me and I will introduce you to the founders.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g20",
+   "title": "VP People at Orchardly",
+   "company": "Orchardly",
+   "text": "Calling all recruiters who smile when a candidate says yes. I'm growing my own team at Orchardly and need a recruiter in Seattle. Monday you find a data engineer, Tuesday a farm expert. We build software for fruit growers.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b4",
+   "title": "Product Manager, open to work",
+   "company": "",
+   "text": "I was part of the layoffs at my company last week. I am looking for my next product manager role at a startup in the Bay Area. Any lead helps.",
+   "good": false,
+   "why": "seeks work"
+  },
+  {
+   "id": "g7",
+   "title": "Product Design Lead",
+   "company": "Fennel Robotics",
+   "text": "My calendar says holiday, my backlog says otherwise. Looking for a product designer to join me at Fennel Robotics. You'd be the second designer, so there is a lot to shape. Austin, three days in the office.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b14",
+   "title": "Founder at Inklet",
+   "company": "Inklet",
+   "text": "Inklet just launched its public beta! Try it free, and tell me what breaks. We built it so that hiring teams can write better job posts.",
+   "good": false,
+   "why": "product launch"
+  },
+  {
+   "id": "g17",
+   "title": "Founding GTM Engineer at Merrow (YC)",
+   "company": "Merrow",
+   "text": "Most PMs own a backlog. Ours own a business. At Merrow, an AI Product Manager runs a book of US healthcare clients from first call to renewal. We are adding one to the team now. Message me for the long version.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b1",
+   "title": "Senior Recruiter at Peakbridge Staffing",
+   "company": "Peakbridge Staffing",
+   "text": "My client, a fast-growing fintech in New York, is looking for a Senior Backend Engineer. $180K to $210K, hybrid. Send me your resume today.",
+   "good": false,
+   "why": "recruits for a client"
+  },
+  {
+   "id": "g4",
+   "title": "VP Finance at Harrowgate Labs",
+   "company": "Harrowgate Labs",
+   "text": "I joined Harrowgate Labs in June as the only finance person. That was fun for about a week. Now I'm building the team: a Controller and a Head of Strategic Finance, both in New York. Happy to talk about either role, my messages are open.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b11",
+   "title": "Community lead",
+   "company": "",
+   "text": "20 startups that are hiring this week: 1. Loomly 2. Parsec 3. Birdhouse. Follow me for a new list each Monday.",
+   "good": false,
+   "why": "list of companies"
+  },
+  {
+   "id": "g14",
+   "title": "Head of Operations at Lumenary",
+   "company": "Lumenary",
+   "text": "Lumenary turns two today. When we began, I packed every box by hand. Now we need a full-time operations manager in Los Angeles so that I can stop. We make connected lamps with an app. Tell me about the messiest process you ever fixed.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g1",
+   "title": "Founder & CEO at Tallowbrook",
+   "company": "Tallowbrook",
+   "text": "Four people, 31 paying clinics, and a support inbox that never sleeps. Time to grow. I'm hiring our first Customer Success Lead at Tallowbrook, in Denver. You would report to me and shape how we treat every customer. Send me a message if this sounds like you.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g24",
+   "title": "Founder at Cobbleway",
+   "company": "Cobbleway",
+   "text": "Hot take: early on, good execution beats strategy. Our customers keep telling us the same thing at Cobbleway, so we need one person to own customer success and account management. Remote, US or Canada. Is that you?",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b8",
+   "title": "Founder at Zestpath",
+   "company": "Zestpath",
+   "text": "Join Zestpath as a sales partner! Commission only at first, but no limit on what you can earn. Work from anywhere in the US. DM me.",
+   "good": false,
+   "why": "commission only"
+  },
+  {
+   "id": "g11",
+   "title": "Growth at Pebblecast",
+   "company": "Pebblecast",
+   "text": "98 interviews since October, 53 of them this month. If that did not give it away, Pebblecast is growing fast. My team needs help in growth operations and product marketing. Remote, US hours. What questions do you have?",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g21",
+   "title": "CEO @ Kestrel Pay",
+   "company": "Kestrel Pay",
+   "text": "Big thanks to all who came to our demo day in Miami. One thing I forgot to say on stage: Kestrel Pay needs a Head of Product and a Director of Engineering. Gyms and private clubs use us for payments. My inbox is open.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b5",
+   "title": "Founder at Sundarika Tech",
+   "company": "Sundarika Tech",
+   "text": "We are hiring! Sundarika Tech needs three React developers for our office in Pune. Notice period of 30 days at most. DM me your CV.",
+   "good": false,
+   "why": "India"
+  },
+  {
+   "id": "g8",
+   "title": "Founder, Brightweir",
+   "company": "Brightweir",
+   "text": "Looking for someone who wants to help build a company, not only join one. Brightweir needs a founding CTO. We sell safety training to building crews in Ohio and Michigan. Salary plus real equity. Comment or message me.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b15",
+   "title": "Engineer at Corvane",
+   "company": "Corvane",
+   "text": "So proud to share that I have accepted a role as Staff Engineer at Corvane in Seattle! Thank you to everyone who helped me on the way.",
+   "good": false,
+   "why": "new job of the author"
+  },
+  {
+   "id": "g18",
+   "title": "Head of Marketing at Tidewell",
+   "company": "Tidewell",
+   "text": "First year at Tidewell: done. Best part: the team. Next part: a senior lifecycle marketer who joins me in January. If you love a good onboarding email more than is healthy, we should speak. US remote.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b2",
+   "title": "Career coach",
+   "company": "",
+   "text": "Hiring managers do not read cover letters. After 400 interviews, here are five things that got people hired at startups this year.",
+   "good": false,
+   "why": "advice"
+  },
+  {
+   "id": "g5",
+   "title": "Sales Development Manager | Larkfield",
+   "company": "Larkfield",
+   "text": "Chicago network! Know a recent grad who wants to break into sales? We're adding six Business Development Representatives at Larkfield in January. I run the team, and I read every note. Our software helps trucking companies plan routes.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b12",
+   "title": "Director at Northlight Agency",
+   "company": "Northlight Agency",
+   "text": "Northlight Agency is hiring! We run ads for 80 brands, and I need a media buyer and two account managers in Chicago. Drop me a message.",
+   "good": false,
+   "why": "marketing agency"
+  },
+  {
+   "id": "g15",
+   "title": "Account Executive turned Sales Lead, Drayhorse",
+   "company": "Drayhorse",
+   "text": "Plan for the year: come for the product. Actual: stayed for the people. We are opening a startup sales team at Drayhorse in New York next quarter and I get to build it. If you sell to developers and want in, let's talk.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g2",
+   "title": "Head of Engineering at Pinemark",
+   "company": "Pinemark",
+   "text": "A small update on my earlier post: we signed one great backend engineer, and I still have two more spots on the team at Pinemark. Go or Rust, remote in the US. If you know someone, please tag them or DM me.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b9",
+   "title": "Founder, Moonharbor",
+   "company": "Moonharbor",
+   "text": "Moonharbor is looking for a founding engineer in Austin. We cannot pay yet: it is equity only until we close our round. If you believe in the mission, message me.",
+   "good": false,
+   "why": "shares only"
+  },
+  {
+   "id": "g12",
+   "title": "Co-founder & CEO | Copperleaf Energy",
+   "company": "Copperleaf Energy",
+   "text": "A third of our team left college to join us, and we would not be here without them. Copperleaf Energy raised $12M to make batteries for apartment buildings. We need people in engineering, sales and design in Boston. Degrees optional, curiosity not.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "g22",
+   "title": "Customer Success, Swiftmarrow",
+   "company": "Swiftmarrow",
+   "text": "Growing our customer success team at Swiftmarrow, and nothing beats a referral, so I start with my own network. We are in Salt Lake City and sell training tools to sales teams. Who should I meet?",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b6",
+   "title": "Head of Sales at Vloerwerk",
+   "company": "Vloerwerk",
+   "text": "Vloerwerk is growing in Rotterdam. I am looking for an account executive who speaks Dutch and knows the building trade. Message me.",
+   "good": false,
+   "why": "Netherlands"
+  },
+  {
+   "id": "g9",
+   "title": "Chief Revenue Officer at Mossline",
+   "company": "Mossline",
+   "text": "I have led sales teams for 15 years and have never seen a company invest in its people like Mossline does. That is also my pitch: I'm hiring Sales Development Representatives, on site in our Dallas office. Mossline makes patient messaging software for dentists.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b16",
+   "title": "Principal, Lakeside Charter School",
+   "company": "Lakeside Charter School",
+   "text": "Lakeside Charter School in Phoenix is looking for a math teacher and a school counselor for the next term. I lead the school and would love to hear from you.",
+   "good": false,
+   "why": "school"
+  },
+  {
+   "id": "g19",
+   "title": "Technical co-founder @ Nimbusgrid",
+   "company": "Nimbusgrid",
+   "text": "we are 3 people from Georgia building Nimbusgrid, coordination tools for delivery drones. want cracked engineers who like hard problems. six figure base + equity, atlanta. dm me something you built",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b3",
+   "title": "CEO at Wrenfield",
+   "company": "Wrenfield",
+   "text": "Please welcome our new hires at Wrenfield! Three engineers and a designer joined this month in Portland. What a way to end the year. The team is now complete.",
+   "good": false,
+   "why": "past hires only"
+  },
+  {
+   "id": "g6",
+   "title": "CTO at Ottermind",
+   "company": "Ottermind",
+   "text": "We have 4 open roles at Ottermind and would like to fill them soon. We make ultrasound software that helps nurses far from a hospital. Toronto or remote in Canada. The list is on our site, but write to me first if you have questions.",
+   "good": true,
+   "why": null
+  },
+  {
+   "id": "b13",
+   "title": "CEO at Fathomworks",
+   "company": "Fathomworks",
+   "text": "We will probably need to hire a few engineers at Fathomworks in 2028 if this pace holds. For now the seven of us are enough. Grateful for this small team in Boulder.",
+   "good": false,
+   "why": "no opening now"
+  }
+ ]
+}

@@ -113,6 +113,8 @@ export async function labelStatements(posts: XPost[], llm: LlmDeps, network: "x"
         posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle})`, bio: post.authorBio.slice(0, 300), text: post.text.slice(0, linkedin ? 2000 : 1200) })),
       }),
       maxTokens: 2500,
+      // On 40 test posts, reading without thinking lost no good post. The publish check is the strict one.
+      effort: "none",
       validate: (value) => {
         const items = (value as { posts?: unknown })?.posts;
         return Array.isArray(items) ? items : null;

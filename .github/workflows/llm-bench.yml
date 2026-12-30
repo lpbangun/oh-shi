@@ -35,5 +35,7 @@ jobs:
           PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          BENCH_MAX_USD: "0.13"
+          LLM_REASONING_MAX_TOKENS: "28000"
           BENCH_MODELS: ${{ inputs.models }}
         run: pnpm exec tsx scripts/radar/llm-bench.ts

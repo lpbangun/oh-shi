@@ -2,27 +2,33 @@
 
 Founders and managers sometimes write in a public post that they are hiring. Some of these jobs are on no job board. We call these posts early signals. We show them apart from the open jobs, and we never count them as open jobs. We find them through outside search services.
 
+**Which posts do we show?**
+
 ```mermaid
 flowchart TD
-  A["Public post: my company is hiring"] --> B{"Is the writer a founder or the manager of the job?"}
-  B -- "Yes" --> D{"Is there a clear job, in the writer's own words?"}
-  B -- "Recruiter" --> X["Leave it out"]
-  B -- "Colleague" --> C{"Job on no board, and asks for messages?"}
-  C -- No --> X
-  C -- Yes --> D
-  D -- No --> X
-  D -- Yes --> E["Compare with the company's job board"]
-  E --> F["Show it as: Not on the job board, Also listed, or Not checked"]
-  F --> G["After 14 days, delete the name, title and links from the signal"]
+  accTitle: Which hiring posts we show
+  accDescr: A post with a job or real openings from a founder or the manager of the job is shown for 14 days. A post from a colleague is shown only if the job is on no board and the person asks for messages. Posts from recruiters and posts with no job are not shown.
+  post["Public post: my company is hiring"] --> who{"Who wrote it?"}
+  who -->|"founder or manager of the job"| clear{"Does it name a job, or real openings?"}
+  who -->|"a colleague"| extra{"Is the job on no board, and does the person ask for messages?"}
+  who -->|"a recruiter"| out["Not shown"]
+  extra -->|"yes"| clear
+  extra -->|"no"| out
+  clear -->|"no"| out
+  clear -->|"yes"| show["Shown for 14 days, then we delete the name, title and links"]
 ```
 
-We also leave out shared posts, people with many job posts, companies outside the US and Canada, stock-listed companies, and work without fixed pay. When a post gives a link to apply, the job is already on a board and the writer does not ask for messages, we leave it out too.
+Each card says what we found on the job board: "Not on the job board", "Also listed" or "Not checked".
+
+We also leave out shared posts, people with many job posts, companies outside the US and Canada, stock-listed companies, and work without fixed pay. We also leave out a post when all four are true: it has a link to apply, the job is not missing from the job board, the writer does not ask for messages, and the post has more than 30 replies. Then an answer is not likely. At a large company, the writer must ask for messages.
+
+"Real openings" means a post such as "we have many open roles" from a founder or a manager. It counts when the job board has open jobs, or when the person asks for messages.
 
 ## What we show
 
 The person's name, title and company, the job, the date, and a link to the post. We write the facts in our own words. We do not store the words of the post.
 
-We keep a list of accounts that write about hiring for longer. That list is not public, and we use it only to find new posts.
+After the 14 days, we still keep a private list of accounts that write about hiring. We use it only to find new posts. The [privacy page](https://ohshi.work/privacy) says how long an account stays on it.
 
 ## What we do not do
 
