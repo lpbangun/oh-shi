@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, PAY_CHOICES, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
+  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
+import { PayFilter } from "./PayFilter";
 import { PostingLogo } from "./PostingLogo";
 import { PostingRows } from "./PostingsRows";
 
@@ -17,9 +18,11 @@ const FEW_FIT = 0.25;
 type Check = { misfits: ReadonlySet<string>; checked: number; busy: boolean; fewFit: boolean };
 const NO_CHECK: Check = { misfits: new Set(), checked: 0, busy: false, fewFit: false };
 const NONE = readPostingsFilters(new URLSearchParams());
+const normalizeFilters = (filters: PostingsFilters): PostingsFilters =>
+  filters.pitch && filters.status ? { ...filters, status: "" } : filters;
 
 export function PostingsExplorer({ initial, initialFilters, facets }: { initial: PostingsPage; initialFilters: PostingsFilters; facets: PostingsFacets }) {
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(() => normalizeFilters(initialFilters));
   const [rows, setRows] = useState<PostingRow[]>(initial.rows);
   const [total, setTotal] = useState(initial.total);
   const [understood, setUnderstood] = useState(initial.understood || null);
@@ -95,7 +98,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     const back = () => {
       if (window.location.pathname !== "/postings") return;
       typing.current = false;
-      setFilters(readPostingsFilters(new URLSearchParams(window.location.search)));
+      setFilters(normalizeFilters(readPostingsFilters(new URLSearchParams(window.location.search))));
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -153,8 +156,10 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     value: c.slug, label: c.name, count: c.open, icon: <PostingLogo domain={c.domain} name={c.name} />,
   })), [facets]);
   const sectors = useMemo(() => facets.sectors.map((s) => ({ value: s.sector, label: sectorLabel(s.sector), count: s.open })), [facets]);
-  const active = (["family", "location", "company", "sector", "country", "posted", "stage", "minPay", "status", "remote", "pay", "pitch"] as const).filter((name) => filters[name]).length;
-  const closed = filters.status === "closed";
+  const active = (["family", "location", "company", "sector", "country", "posted", "stage", "remote"] as const).filter((name) => filters[name]).length
+    + (filters.minPay || filters.maxPay || filters.pay ? 1 : 0)
+    + (filters.pitch || filters.status ? 1 : 0);
+  const closed = !filters.pitch && filters.status === "closed";
 
   return (
     <div className="a-card po-card">
@@ -167,26 +172,30 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       </div>
       <div id="po-filters" className={showFilters ? "po-filters is-open" : "po-filters"}>
         <div className="po-fields">
+          <select className={filters.family ? "a-input po-select is-set" : "a-input po-select"} aria-label="Role type" value={filters.family} onChange={(e) => change({ family: e.target.value })}>
+            <option value="">Any role</option>
+            {FAMILY_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
+          </select>
+          <FilterCombo label="Industry" placeholder="Any industry" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
           <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
           <FilterCombo label="Company" placeholder="Any company" value={filters.company} options={companies} onChange={(company) => change({ company })} />
-          <FilterCombo label="Company category" placeholder="Any category" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
           <select className={filters.stage ? "a-input po-select is-set" : "a-input po-select"} aria-label="Company stage" value={filters.stage} onChange={(e) => change({ stage: e.target.value })}>
             {STAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <select className={filters.minPay ? "a-input po-select is-set" : "a-input po-select"} aria-label="Pay for one year" value={filters.minPay} onChange={(e) => change({ minPay: e.target.value })}>
-            {PAY_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          <PayFilter minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay} onChange={change} />
           <select className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} aria-label="Date posted" value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
             {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <select className={filters.status ? "a-input po-select is-set" : "a-input po-select"} aria-label="Open or closed" value={filters.status} onChange={(e) => change({ status: e.target.value })}>
-            {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <select className={filters.pitch || filters.status ? "a-input po-select is-set" : "a-input po-select"} aria-label="Which jobs" value={filters.pitch ? "pitch" : filters.status}
+            onChange={(e) => {
+              const value = e.target.value;
+              change(value === "pitch" ? { pitch: true, status: "" } : { pitch: false, status: value });
+            }}>
+            <option value="">Open jobs</option>
+            <option value="pitch">Open applications</option>
+            <option value="closed">Closed jobs</option>
+            <option value="all">Open and closed</option>
           </select>
-        </div>
-        <div className="po-chips" role="group" aria-label="Role family">
-          {["", ...FAMILY_LABELS].map((f) => (
-            <button key={f || "all"} type="button" className="a-chip" aria-pressed={filters.family === f} onClick={() => change({ family: f })}>{f || "All roles"}</button>
-          ))}
         </div>
         <div className="po-controls">
           <div className="po-chips" role="group" aria-label="Country">
@@ -196,9 +205,6 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
           </div>
           <span className="po-sep" aria-hidden="true" />
           <button type="button" className="a-chip" aria-pressed={filters.remote} onClick={() => change({ remote: !filters.remote })}>Remote only</button>
-          <button type="button" className="a-chip" aria-pressed={filters.pay} onClick={() => change({ pay: !filters.pay })}>Shows pay</button>
-          <button type="button" className="a-chip" aria-pressed={filters.pitch} onClick={() => change({ pitch: !filters.pitch })}
-            title="Posts such as “General application” or “Create your own role”: no one role, you tell them what you want to do">Open to pitches</button>
         </div>
       </div>
       <div className="po-bar">

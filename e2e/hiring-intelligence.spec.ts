@@ -150,8 +150,19 @@ async function openFilters(page: Page) {
   }).toPass();
 }
 
+async function openPay(page: Page) {
+  const button = page.getByRole("button", { name: /^Pay:/ });
+  await expect(async () => {
+    if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+  const panel = page.getByRole("dialog", { name: "Pay" });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 test.describe("postings", () => {
-  test("search, family filter and the total agree with the API", async ({ page, request }) => {
+  test("search, role type filter and the total agree with the API", async ({ page, request }) => {
     await page.goto("/postings");
     await expect(page.getByRole("heading", { level: 1, name: "Open jobs" })).toBeVisible();
     const total = page.getByTestId("postings-total");
@@ -161,14 +172,15 @@ test.describe("postings", () => {
     expect(api.ok()).toBeTruthy();
 
     await openFilters(page);
-    const families = page.getByRole("group", { name: "Role family" });
-    const chip = families.getByRole("button").nth(1);
+    const role = page.getByLabel("Role type");
     await expect(async () => {
-      await chip.click();
-      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      await role.selectOption("Engineering");
+      await expect(page).toHaveURL(/family=Engineering/, { timeout: 1000 });
     }).toPass();
-    await expect(page).toHaveURL(/family=/);
-    await families.getByRole("button", { name: "All roles" }).click();
+    const family = await (await request.get("/api/v1/dashboard/postings?limit=1&role_family=Engineering")).json();
+    await expect(total).toContainText(family.page.total.toLocaleString("en-US"));
+    await role.selectOption("");
+    await expect(page).not.toHaveURL(/family=/);
 
     const search = page.getByLabel("Search postings by role, company or city");
     await search.fill("zzzz-no-such-role");
@@ -198,15 +210,23 @@ test.describe("postings", () => {
   test("the pay filter matches the API total and every row states pay", async ({ page, request }) => {
     await page.goto("/postings");
     await openFilters(page);
-    const chip = page.getByRole("button", { name: "Shows pay", exact: true });
+    const panel = await openPay(page);
+    const check = panel.getByRole("checkbox", { name: "Only jobs that state pay" });
     await expect(async () => {
-      if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
-      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      if (!(await check.isChecked())) await check.click();
+      await expect(check).toBeChecked({ timeout: 1000 });
       await expect(page).toHaveURL(/pay=1/, { timeout: 1000 });
     }).toPass();
     const body = await (await request.get("/api/v1/dashboard/postings?limit=40&pay=1")).json();
     expect(body.data.every((row: { pay: string }) => row.pay !== "")).toBe(true);
     await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("States pay");
+    await panel.getByRole("button", { name: "Any pay", exact: true }).click();
+    await expect(panel).toBeHidden();
+    await expect(page).not.toHaveURL(/pay=1/);
+    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("Any pay");
+    await openPay(page);
+    await expect(check).not.toBeChecked();
   });
 
   test("place, company, date and closed filters agree with the API, and Back undoes them", async ({ page, request }) => {
@@ -227,13 +247,13 @@ test.describe("postings", () => {
     const slug = new URL(page.url()).searchParams.get("company")!;
     await expectTotal(`company=${slug}`);
 
-    await page.getByLabel("Open or closed").selectOption("closed");
+    await page.getByLabel("Which jobs").selectOption("closed");
     await expect(page).toHaveURL(/status=closed/);
     await expectTotal(`company=${slug}&status=closed`);
     await page.goBack();
     await expect(page).not.toHaveURL(/status=closed/);
     await expectTotal(`company=${slug}`);
-    await expect(page.getByLabel("Open or closed")).toHaveValue("");
+    await expect(page.getByLabel("Which jobs")).toHaveValue("");
 
     await page.getByRole("button", { name: "Clear all" }).click();
     await expect(page).toHaveURL(/\/postings$/);
@@ -245,17 +265,109 @@ test.describe("postings", () => {
     await expectTotal("location=Toronto&posted=30");
   });
 
-  test("the stage and pay menus agree with the API", async ({ page, request }) => {
+  test("the stage and pay choices agree with the API", async ({ page, request }) => {
     await page.goto("/postings");
     await openFilters(page);
-    for (const [label, value, query] of [["Company stage", "early", "stage=early"], ["Pay for one year", "150", "stage=early&min_pay=150"]]) {
-      await expect(async () => {
-        await page.getByLabel(label).selectOption(value);
-        await expect(page).toHaveURL(new RegExp(query), { timeout: 1000 });
-      }).toPass();
-      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&${query}`)).json();
-      await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
-    }
+    await expect(async () => {
+      await page.getByLabel("Company stage").selectOption("early");
+      await expect(page).toHaveURL(/stage=early/, { timeout: 1000 });
+    }).toPass();
+    const stage = await (await request.get("/api/v1/dashboard/postings?limit=1&stage=early")).json();
+    await expect(page.getByTestId("postings-total")).toContainText(stage.page.total.toLocaleString("en-US"));
+
+    const panel = await openPay(page);
+    await panel.getByRole("button", { name: "$150K or more", exact: true }).click();
+    await expect(page).toHaveURL(/stage=early&min_pay=150/);
+    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("$150K or more");
+    const pay = await (await request.get("/api/v1/dashboard/postings?limit=1&stage=early&min_pay=150")).json();
+    await expect(page.getByTestId("postings-total")).toContainText(pay.page.total.toLocaleString("en-US"));
+  });
+
+  test("a typed pay range sets min_pay and max_pay and shows it in the field", async ({ page }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    const panel = await openPay(page);
+    await panel.getByLabel("From").fill("120");
+    await panel.getByLabel("To").fill("160");
+    await panel.getByLabel("To").press("Enter");
+    await expect(page).toHaveURL(/min_pay=120/);
+    await expect(page).toHaveURL(/max_pay=160/);
+    const pay = page.getByRole("button", { name: /^Pay:/ });
+    await expect(pay).toHaveText("$120K–$160K");
+    await expect(pay).toHaveAccessibleName("Pay: $120K–$160K");
+  });
+
+  test("a pay range typed the wrong way round is swapped, and leaving the panel applies it", async ({ page }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    const panel = await openPay(page);
+    await panel.getByLabel("From").fill("160");
+    await panel.getByLabel("To").fill("120");
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(page).toHaveURL(/min_pay=120&max_pay=160/);
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("$120K–$160K");
+  });
+
+  test("Esc closes the pay panel and returns focus to its field", async ({ page }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    const pay = page.getByRole("button", { name: /^Pay:/ });
+    const panel = await openPay(page);
+    await panel.getByLabel("From").focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(pay).toHaveAttribute("aria-expanded", "false");
+    await expect(pay).toBeFocused();
+  });
+
+  test("Back undoes a typed pay range in one step and the inputs follow", async ({ page }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    const pay = page.getByRole("button", { name: /^Pay:/ });
+    const panel = await openPay(page);
+    await panel.getByLabel("From").fill("120");
+    await panel.getByLabel("To").fill("160");
+    await panel.getByLabel("To").press("Enter");
+    await expect(page).toHaveURL(/min_pay=120&max_pay=160/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/postings$/);
+    await expect(pay).toHaveText("Any pay");
+    await expect(panel.getByLabel("From")).toHaveValue("");
+    await expect(panel.getByLabel("To")).toHaveValue("");
+  });
+
+  test("Which jobs uses kind=pitch for Open applications and old links still show it", async ({ page }) => {
+    await page.goto("/postings");
+    await openFilters(page);
+    const jobs = page.getByLabel("Which jobs");
+    await expect(async () => {
+      await jobs.selectOption("pitch");
+      await expect(page).toHaveURL(/kind=pitch/, { timeout: 1000 });
+    }).toPass();
+    await expect(jobs.locator("option:checked")).toHaveText("Open applications");
+
+    await jobs.selectOption("closed");
+    await expect(page).toHaveURL(/status=closed/);
+    await expect(page).not.toHaveURL(/kind=pitch/);
+
+    await page.goto("/postings?kind=pitch&status=closed");
+    await openFilters(page);
+    const old = page.getByLabel("Which jobs");
+    await expect(old).toHaveValue("pitch");
+    await expect(old.locator("option:checked")).toHaveText("Open applications");
+  });
+
+  test("at 375 px the open pay panel lies inside the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/postings");
+    await openFilters(page);
+    const panel = await openPay(page);
+    const box = await panel.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    await expectNoHorizontalOverflow(page);
   });
 
   test("the page says how it read the search words", async ({ page }) => {
@@ -345,11 +457,13 @@ test.describe("companies", () => {
   test("the table sorts, filters and links to the jobs of a company", async ({ page }, testInfo) => {
     await page.goto("/companies");
     await expect(page.getByRole("heading", { level: 1, name: "Companies" })).toBeVisible();
+    await expect(page.getByLabel("Industry")).toBeVisible();
     const counts = await openCounts(page);
     expect(counts.length).toBeGreaterThan(0);
     expect(counts).toEqual([...counts].sort((a, b) => b - a));
 
     if (!isMobile(testInfo.project.name)) {
+      await expect(page.getByRole("columnheader", { name: "Industry" })).toBeVisible();
       const header = page.getByRole("columnheader", { name: "Company" });
       await header.getByRole("link").click();
       await expect(page).toHaveURL(/sort=name/);
