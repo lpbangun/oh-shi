@@ -3,7 +3,7 @@
  *
  * Configuration comes only from environment variables, never from code or
  * chat: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_SMART,
- * LLM_MODEL_BACKUPS (names with commas, or "none"), LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
+ * LLM_MODEL_BACKUPS (names with commas, or "none"), LLM_HOSTS_OFF, LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
  * Defaults target DeepSeek's API (deepseek-flash), or OpenRouter's
  * deepseek/deepseek-v4.1-flash when the key is an OpenRouter key (sk-or-).
  * Any OpenAI-compatible gateway works, including OpenCode Zen and the
@@ -33,6 +33,8 @@ export type LlmConfig = {
   reasoningEffort: ReasoningEffort;
   /** Uses reasoningEffort for every task, also for one that names its own level. The bench sets it. */
   sameEffort?: boolean;
+  /** OpenRouter hosts that never get our text (LLM_HOSTS_OFF, names with commas). */
+  hostsOff?: string[];
   /** Extra max_tokens headroom for reasoning when it is on. */
   reasoningTokenBudget: number;
 };
@@ -112,6 +114,7 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
     reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
+    hostsOff: (env.LLM_HOSTS_OFF || "").split(",").map((name) => name.trim()).filter(Boolean),
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
   };
 }
@@ -228,7 +231,7 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
         model,
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
-        ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
+        ...(isOpenRouter(config) ? { provider: { sort: "price", ...(config.hostsOff?.length ? { ignore: config.hostsOff } : {}) }, usage: { include: true } } : {}),
         ...(isOpenRouter(config) && effort !== "default"
           ? { reasoning: effort === "none" ? { effort } : { effort, exclude: true } } : {}),
         temperature: 0,
