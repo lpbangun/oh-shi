@@ -193,7 +193,7 @@ export default async function HowItWorksPage() {
               </p>
               <Facts rows={[
                 ["What we show", "The person’s name, job title and company, and the roles, in our own words. We link to the post, so that you can read it and write to the person. We do not guess who a hiring manager is."],
-                ["How long", `We show a post for ${POST_DAYS} days. Then we delete the name, the title and the links.`],
+                ["How long", `We show a post for ${POST_DAYS} days. Then we delete the name, the title and the links from it. We keep a list of accounts that write about hiring for longer. That list is not public, and we use it only to find new posts.`],
                 ["What it does not prove", "A post is not a job on the company’s own board. We do not count it as an open job, and the role can be filled before you write."],
                 ["If a post is yours", <>You can <Link className="a-link hm-inline" href="/removal">ask us to remove it</Link>. You do not have to give a reason. The <Link className="a-link hm-inline" href="/privacy">privacy page</Link> says what we keep.</>],
               ]} />
