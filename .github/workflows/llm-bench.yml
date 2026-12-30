@@ -3,9 +3,6 @@ name: LLM bench
 # Compares cheap OpenRouter models on the radar's labeling tasks against hand
 # labels (evals/fixtures/llm-bench.json). Costs a few cents per run.
 on:
-  push:
-    branches: [claude/project-thread-j3t0j5]
-    paths: [scripts/decision-test/live.ts]
   workflow_dispatch:
     inputs:
       models:
@@ -41,4 +38,4 @@ jobs:
           BENCH_MAX_USD: "0.13"
           LLM_REASONING_MAX_TOKENS: "28000"
           BENCH_MODELS: ${{ inputs.models }}
-        run: pnpm exec tsx scripts/decision-test/live.ts
+        run: pnpm exec tsx scripts/radar/llm-bench.ts
