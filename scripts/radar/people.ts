@@ -245,7 +245,7 @@ async function scan() {
     onUsage: ({ task, costUsd }) => { const row = byTask[task] ||= { calls: 0, usd: 0 }; row.calls += 1; row.usd += costUsd; },
   };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
-  // A known pause, not a fault: the run stays green, and the next scan with money reads the last week again.
+  // Posts that wait for an answer after a scan that did read some: a pause with a warning. The next scan with money reads the last week again.
   const pause = async (what: string) => {
     if (!await aiMoneyUsed(llm.config!, ledger)) return false;
     console.log(`::warning title=AI money used up::The AI money that this run may use this month ($${llm.config!.monthlyBudgetUsd.toFixed(2)}) is used up. ${what}`);
@@ -258,6 +258,12 @@ async function scan() {
       const { posts, report } = await searchLinkedIn(treg, since, LINKEDIN_QUERIES);
       console.log(JSON.stringify({ linkedin: { ...report, for_the_ai: posts.filter(mayBeHiringOnLinkedIn).length } }, null, 2));
       if (!posts.length) process.exitCode = 1;
+    }
+    // A daily scan that searched nothing is red (30 Dec 2026: such a scan was green, and the site got no new post that day
+    // with no sign of it). A red run is started again by the clock, so a limit that goes up the same day still gives a scan.
+    if (!dryRun) {
+      console.error("::error title=No scan::This scan searched nothing, because the AI money of this month is used up. The site gets no new hiring posts until there is money again.");
+      process.exitCode = 1;
     }
     return;
   }
