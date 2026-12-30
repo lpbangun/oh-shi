@@ -14,21 +14,22 @@ A long-open job can have a good reason: a hard search, several openings, or a jo
 
 ## What to Look Out For
 
-This part of the home page has three numbers. Each number opens the list of its jobs.
+This part of the home page has four numbers. Each number opens the list of its jobs.
 
 | Number | What we count |
 | --- | --- |
 | Posted more than once | Same company, title, place and job board, two or more posts in 90 days, one of them open now |
+| One role in many places | Same company, job board and job title, open now, with posts in 5 or more different places. Each row is one role |
 | More than a year old | Open now, first posted more than 365 days ago |
 | Older than the date they show | Open now, with a shown date at least 30 days after the first date |
 
 ```mermaid
 flowchart LR
   accTitle: How a job gets into What to Look Out For
-  accDescr: A job counts when its board was read in the last two days, it fits one of three rules, and the board belongs to the company.
+  accDescr: A job counts when its board was read in the last two days, it fits one of four rules, and the board belongs to the company.
   A[Open jobs] --> B{Board read in the last 2 days?}
   B -- no --> X[Not counted]
-  B -- yes --> C{Fits one of the three rules?}
+  B -- yes --> C{Fits one of the four rules?}
   C -- no --> X
   C -- yes --> D{Company's own board, and no recruiter?}
   D -- no --> Y[Not shown, but in the total on How it works]
@@ -36,6 +37,8 @@ flowchart LR
 ```
 
 So the real numbers can be higher. [How it works](https://ohshi.work/how-it-works#counts) gives how many jobs we checked, found and show. A count is not a complaint: it does not tell why a company posted a job again.
+
+Take these counts with a grain of salt. Many posts for one role can mean that the company needs many people for it, that people leave the role frequently, or that the role is hard to fill. A company can also keep jobs posted to look like it grows, for example before it raises money, while its team does not grow. A count cannot tell you which one it is. Posts in many places are a weaker sign than repeats in one place, because each place can be a real opening.
 
 ## Scores
 
