@@ -11,12 +11,11 @@ const CLEAR = "M240.8 0C373.7 0 474 91.9 474 201.1V296.8C474 406 373.7 496 240.8
 
 export function Logo({ glass, className }: { glass?: boolean; className?: string }) {
   return (
-    <svg className={className} viewBox={glass ? "-12 -12 1024 1024" : "0 0 1000 1000"} aria-hidden="true">
+    <svg className={className} viewBox={glass ? "-18 -18 1036 1036" : "0 0 1000 1000"} aria-hidden="true">
       {glass ? (
         <>
           <defs>
-            <linearGradient id="logo-body" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.58" /><stop offset="0.55" stopColor="#fff" stopOpacity="0.2" /><stop offset="1" stopColor="#fff" stopOpacity="0.34" /></linearGradient>
-            <linearGradient id="logo-edge" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#fff" stopOpacity="0.72" /></linearGradient>
+            <linearGradient id="logo-body" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.6" /><stop offset="0.55" stopColor="#fff" stopOpacity="0.26" /><stop offset="1" stopColor="#fff" stopOpacity="0.42" /></linearGradient>
           </defs>
           <path className="logo-glass" fillRule="evenodd" d={CLEAR} />
         </>
