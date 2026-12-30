@@ -23,13 +23,13 @@ function Row({ href, domain, company, name, sub, children }: { href: string; dom
   );
 }
 
-/** One short date line. When the jobs came back on different days, only the last day. */
-const putBack = (row: PutBack) => row.againFrom === row.againTo
-  ? `All ${row.jobs} posted again on the same day, ${day(row.againTo)}`
-  : `Posted again, most recently on ${day(row.againTo)}`;
+const putBack = (row: PutBack) => row.days > 1
+  ? `Reposted on ${row.days} different days, most recently ${day(row.last)}`
+  : `All ${row.jobs} reposted on the same day, ${day(row.last)}`;
 function manyPosts(row: ManyPosts) {
-  if (row.from === row.to) return `${row.company}. All ${row.count} posts on ${day(row.to)}`;
-  return `${row.company}. ${row.topCount >= 3 ? `${row.topCount} of the ${row.count} posts on ${day(row.topDay)}` : `From ${day(row.from)} to ${day(row.to)}`}`;
+  if (row.days === 1) return `${row.company}. All ${row.count} posts on ${day(row.to)}`;
+  if (row.topCount >= 3) return `${row.company}. ${row.topCount} of the ${row.count} posts on ${day(row.topDay)}`;
+  return `${row.company}. On ${row.days} different days, ${day(row.from)} to ${day(row.to)}`;
 }
 
 /** Repeated posts first, then old jobs. Counts and dates only: no verdict on a job or a company. */
@@ -55,13 +55,13 @@ export async function BeforeYouApply() {
             <p className="by-key">Same company, same job title, same place. An earlier post counts even if the company took it down.</p>
             <div className="by-lists">
               {again.companies.length ? <div>
-                <h4>Companies that reposted the most jobs</h4>
+                <h4>Companies that reposted jobs</h4>
                 <ol>{again.companies.map((row) => (
                   <Row key={row.slug} href={postingsHref({ company: row.slug })} domain={row.domain} company={row.company} name={row.company} sub={putBack(row)}><b>{n(row.jobs)}</b> jobs</Row>
                 ))}</ol>
               </div> : null}
               {again.jobs.length ? <div>
-                <h4>Jobs that were posted the most times</h4>
+                <h4>Jobs that were posted three times or more</h4>
                 <ol>{again.jobs.map((row) => (
                   <Row key={`${row.slug} ${row.title} ${row.place}`} href={postingsHref({ company: row.slug, sort: "title" })} domain={row.domain} company={row.company} name={row.title} sub={manyPosts(row)}><b>{n(row.count)}</b> times</Row>
                 ))}</ol>

@@ -8,9 +8,12 @@ const AFTER = [" ", "/", "@", "."];
 const names = (column: string, domain: string) =>
   AFTER.map((mark) => `instr(' ' || lower(${column}), '${mark}' || lower(${domain})) > 0`).join(" OR ");
 
+/** A board that we did not read in the last two days can have changed, so we do not name its company. */
+export const RECENT_READ = "strftime('%Y-%m-%dT%H:%M', 'now', '-2 days')";
+
 /** SQL condition. Put it on a short list of companies only: it reads the text of their jobs. */
 export const ownBoardSql = (id: string, domain: string) => `(${domain} <> '' AND EXISTS (
-  SELECT 1 FROM jobs own WHERE own.company_id = ${id} AND own.status = 'verified_open'
+  SELECT 1 FROM jobs own WHERE own.company_id = ${id} AND own.status = 'verified_open' AND own.last_verified_at >= ${RECENT_READ}
     AND (${names("own.canonical_url", domain)} OR ${names("COALESCE(own.description, '')", domain)})))`;
 
 /** Boards that never give the web domain, but whose job texts we read and found right, with the reason and the date. */

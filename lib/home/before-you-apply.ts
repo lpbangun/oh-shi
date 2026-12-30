@@ -3,7 +3,7 @@ import { ensureDatabase } from "@/lib/data";
 import { singleRoleSql } from "@/lib/posting-kind";
 import { homeCopy } from "./home-copy";
 import { oldAsNew, type OldAsNewRow } from "./old-as-new";
-import { ownBoardSql, READ_AND_RIGHT } from "./own-board";
+import { ownBoardSql, READ_AND_RIGHT, RECENT_READ } from "./own-board";
 import { postedAgain, postGroupsSql, type PostGroup } from "./posted-again";
 
 /** Rows kept for each list. The page can show fewer. */
@@ -19,7 +19,7 @@ export const getBeforeYouApply = () => homeCopy(env.DB, "before-you-apply", asyn
     env.DB.prepare(`SELECT j.id, j.title, c.name AS company, c.slug, c.domain,
         j.published_at AS published, j.first_seen_at AS seen, j.source_updated_at AS updated
       FROM jobs j JOIN companies c ON c.id = j.company_id
-      WHERE j.status = 'verified_open' AND j.source_updated_at > COALESCE(NULLIF(j.published_at, ''), '') AND ${singleRoleSql("j")}`).all<OldAsNewRow>(),
+      WHERE j.status = 'verified_open' AND j.last_verified_at >= ${RECENT_READ} AND j.source_updated_at > COALESCE(NULLIF(j.published_at, ''), '') AND ${singleRoleSql("j")}`).all<OldAsNewRow>(),
   ]);
   const again = postedAgain(groups.results.map((group) => ({ ...group, dates: JSON.parse(group.dates) as string[] })));
   const old = oldAsNew(dated.results);

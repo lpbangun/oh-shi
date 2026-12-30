@@ -76,39 +76,47 @@ test("old jobs with a new date: automatic days are not shown, one job for each c
 
 test("a job posted more than once: closed posts count, other places, boards and copies do not", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE companies (id TEXT, slug TEXT, name TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, title TEXT, location TEXT, provider TEXT, source_id TEXT, external_id TEXT, status TEXT, published_at TEXT, first_seen_at TEXT, posting_kind TEXT)");
+  db.exec("CREATE TABLE companies (id TEXT, slug TEXT, name TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, title TEXT, location TEXT, provider TEXT, source_id TEXT, external_id TEXT, status TEXT, published_at TEXT, first_seen_at TEXT, last_verified_at TEXT, posting_kind TEXT)");
   db.exec("INSERT INTO companies VALUES ('a', 'northwind', 'Northwind', 'northwind.example'), ('b', 'contoso', 'Contoso', 'contoso.example')");
   const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
   let id = 0;
-  const add = (company: string, title: string, days: number, over: { place?: string; provider?: string; source?: string; status?: string } = {}) =>
-    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'role')").run(company, title, over.place ?? "Austin", over.provider ?? "ashby", over.source ?? "ashby:x", String(id += 1), over.status ?? "verified_open", ago(days), ago(days));
+  const add = (company: string, title: string, days: number, over: { place?: string; provider?: string; source?: string; status?: string; checked?: number } = {}) =>
+    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'role')").run(company, title, over.place ?? "Austin", over.provider ?? "ashby", over.source ?? "ashby:x", String(id += 1), over.status ?? "verified_open", ago(days), ago(days), ago(over.checked ?? 0));
   const closed = { status: "verified_closed" };
   add("a", "Seller", 12, closed); add("a", "seller ", 2); add("a", "Seller", 2); add("a", "Seller", 2, { place: "Toronto" }); add("a", "Seller", 200, closed);
   add("a", "Engineer", 10, closed); add("a", "Engineer", 1);
   add("b", "Gone", 9, closed); add("b", "Gone", 3, closed);
   add("b", "Moved", 9, { ...closed, source: "lever:x", provider: "lever" }); add("b", "Moved", 3);
   add("b", "Copy", 9, { provider: "yc" }); add("b", "Copy", 3, { provider: "yc" });
+  add("b", "Old read", 9, { source: "ashby:old", checked: 7 }); add("b", "Old read", 3, { source: "ashby:old", checked: 7 });
+  add("b", "Gone since", 9, { checked: 1 }); add("b", "Gone since", 3);
   add("b", "Twins", 5); add("b", "Twins", 5);
   const groups = db.prepare(postGroupsSql("1 = 1")).all().map((group) => ({ ...group, dates: JSON.parse(String(group.dates)) })) as unknown as PostGroup[];
   const data = postedAgain(groups);
   assert.equal(data.total, 3, "Seller in Austin, Engineer, Twins");
   assert.deepEqual(data.jobs.map((job) => [job.title, job.count, job.topCount]), [["Seller", 3, 2]]);
-  const date = (days: number) => ago(days).slice(0, 10);
-  assert.deepEqual(data.companies.map((row) => [row.slug, row.jobs, row.firstFrom, row.firstTo, row.againFrom, row.againTo]), [["northwind", 2, date(12), date(10), date(2), date(1)]]);
+  assert.deepEqual(data.companies.map((row) => [row.slug, row.jobs, row.days, row.last]), [["northwind", 2, 2, ago(1).slice(0, 10)]]);
+  const group = (slug: string, title: string, dates: string[]): PostGroup => ({ slug, title, dates, company: slug, domain: "", place: "" });
+  const order = postedAgain([
+    ...["a", "b", "c"].map((title) => group("one-day", title, ["2026-12-01", "2026-12-24"])),
+    group("many-days", "a", ["2026-12-01", "2026-12-08"]), group("many-days", "b", ["2026-12-01", "2026-12-15"]),
+  ]);
+  assert.deepEqual(order.companies.map((row) => [row.slug, row.days]), [["many-days", 2], ["one-day", 1]], "one-day cases come last");
 });
 
 test("a company is named only when its web domain is in its own job posts", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE companies (id TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, status TEXT, canonical_url TEXT, description TEXT)");
-  const add = (id: string, domain: string, url: string, text: string | null, status = "verified_open") => {
+  db.exec("CREATE TABLE companies (id TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, status TEXT, canonical_url TEXT, description TEXT, last_verified_at TEXT)");
+  const add = (id: string, domain: string, url: string, text: string | null, status = "verified_open", age = 0) => {
     db.prepare("INSERT INTO companies VALUES (?, ?)").run(id, domain);
-    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?)").run(id, status, url, text);
+    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?)").run(id, status, url, text, new Date(Date.now() - age * 86_400_000).toISOString());
   };
   add("link", "one.example", "https://www.one.example/careers/1", null);
   add("text", "two.example", "https://jobs.example/2", "Write to jobs@Two.example today.");
   add("wrong", "three.example", "https://jobs.example/three", "Another company with the name Three.");
   add("tail", "four.example", "https://jobs.example/4", "See twentyfour.example for more.");
   add("closed", "five.example", "https://five.example/5", null, "verified_closed");
+  add("stale", "seven.example", "https://seven.example/7", null, "verified_open", 5);
   add("empty", "", "https://six.example/6", "Text");
   const own = db.prepare(`SELECT c.id FROM companies c WHERE ${ownBoardSql("c.id", "c.domain")}`).all().map((item) => item.id);
   assert.deepEqual(own, ["link", "text"]);
