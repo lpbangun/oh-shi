@@ -15,11 +15,13 @@ const OPEN = [
   "Couldn't find the right opportunity?", "A Job Not Listed Here", "General Interest", "General / Opportunistic Application",
   "Join Our Talent Pool!", "Kivo Health Talent Community", "Future Opportunities at CoLab", "Open Resume Submission",
   "General Submissions, for any job not currently listed", "Open Role", "Looking for another scientific role?",
+  "Introduce Yourself", "Submitting for a General Internship Application", "Future Engineering Opportunities",
 ];
 const POOL = [
   "Software Engineer - Future Openings", "Future Opportunities: Franchise Sales", "Sales Talent Community",
   "Customs Specialist - Join Our Talent Community", "General Expression of Interest: Operations",
   "Neurologist (Evergreen)", "Have a Mechanical Engineering Background? Let's Connect", "Software Engineer- General Interest",
+  "General Consideration - Product Design",
 ];
 const ROLE = [
   "General Counsel", "Associate General Counsel, AI Products", "General Manager, Biotech", "Talent Community Manager",

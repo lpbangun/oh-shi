@@ -15,7 +15,7 @@ import type { NextRolesForecast } from "@/lib/radar/next-roles";
 import type { Job } from "@/lib/types";
 import { postingKind } from "@/lib/posting-kind";
 import "../../home/longopen.css";
-import { LongOpenLogo } from "../../home/LongOpenLogo";
+import { HeroLogo } from "../../home/HeroLogo";
 import { ageSplit, getCompanySource, providerLabel } from "@/lib/home/company-page";
 import { boardLabel } from "@/lib/home/how-it-works";
 import { shortDate } from "@/lib/home/long-open";
@@ -77,7 +77,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
         <div className="ph ph-companies">
         <Link href="/companies" className="a-link co-back">Back to all companies</Link>
         <header className="co-head" aria-labelledby="company-name">
-          <LongOpenLogo domain={company.domain} name={company.name} size={64} />
+          <HeroLogo domain={company.domain} name={company.name} size={64} />
           <div className="co-head-copy">
             <h1 className="a-h1" id="company-name">{company.name}</h1>
             <a className="co-domain a-mono" href={company.sourceUrl || `https://${company.domain}`} target="_blank" rel="noreferrer">{company.domain}</a>
