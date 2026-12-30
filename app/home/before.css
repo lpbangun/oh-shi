@@ -20,7 +20,7 @@
 .by-col > :is(.by-company, .by-role) { flex: 1; }
 .by-row { display: grid; grid-template-columns: 30px minmax(0, 1.1fr) minmax(0, 1fr) 92px; gap: 14px; align-items: center; min-height: 50px; border-top: 1px solid var(--line); }
 .by-plain { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px; }
-.by-posts .by-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 176px) 72px; }
+.by-posts .by-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 176px) 64px; }
 .by-name { min-width: 0; }
 .by-name :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .by-name b { font-weight: 500; font-size: 16.500px; line-height: 1.25; }

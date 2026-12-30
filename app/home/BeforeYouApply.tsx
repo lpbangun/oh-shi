@@ -30,7 +30,7 @@ const Part = ({ part, whole }: { part: number; whole: number }) => <><i style={{
 
 function posted({ from, to }: SameJob) {
   if (from.slice(0, 10) === to.slice(0, 10)) return `all on ${shortDate(from, false)}`;
-  return `${shortDate(from, from.slice(0, 4) !== to.slice(0, 4))} to ${shortDate(to, false)}`;
+  return `dated ${shortDate(from, from.slice(0, 4) !== to.slice(0, 4))} to ${shortDate(to, false)}`;
 }
 
 /** Old roles and repeated posts in one place. Counts and dates only: no verdict on a job or a company. */
@@ -86,7 +86,7 @@ export async function BeforeYouApply() {
                 <p className="by-key">The most posts first. It can be several openings.</p>
                 <ol>{old.same.map((row) => (
                   <Row key={`${row.slug} ${row.title} ${row.place}`} href={postingsHref({ company: row.slug, sort: "title" })} logo={{ domain: row.domain, name: row.company }} name={row.title} sub={`${row.company}, ${posted(row)}`}
-                    bar={Array.from({ length: Math.min(row.count, 12) }, (_, index) => <s key={index} />)} value={n(row.count)} of="posts" />
+                    bar={Array.from({ length: Math.min(row.count, 12) }, (_, index) => <s key={index} />)} value={n(row.count)} of="open" />
                 ))}</ol>
               </div>
             </div>
