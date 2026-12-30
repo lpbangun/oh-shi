@@ -49,8 +49,8 @@ export const ONE_CLICK: OneClick[] = [
     what: "Paste the link under “Custom apps”. Only on a computer, in the US." },
   { id: "codex", name: "Codex", action: "Open in ChatGPT desktop (Codex)", href: `codex://new?prompt=${encodeURIComponent(CODEX_REQUEST)}`,
     what: "The desktop app opens with a request in it. Send it, and Codex adds OH SHI for you." },
-  { id: "cursor", name: "Cursor", action: "Add to Cursor", href: `cursor://anysphere.cursor-deeplink/mcp/install?name=ohshi&config=${jsonBase64({ url: MCP_URL })}`,
-    what: "Cursor opens its form with everything filled in." },
+  { id: "cursor", name: "Grok Build (Cursor)", action: "Add to Grok Build (Cursor)", href: `cursor://anysphere.cursor-deeplink/mcp/install?name=ohshi&config=${jsonBase64({ url: MCP_URL })}`,
+    what: "Cursor has the name Grok Build since November 2026. It opens its form with everything filled in." },
   { id: "vscode", name: "VS Code", action: "Add to VS Code", href: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: "ohshi", type: "http", url: MCP_URL }))}`,
     what: "VS Code opens its form with everything filled in." },
 ];
@@ -60,7 +60,7 @@ export type ConnectApp = { id: string; name: string; steps?: string[]; command?:
 /**
  * Best first: the apps that most people have, then the tools for a terminal.
  * Steps for the web apps come from each company's help pages, December 2026.
- * Claude Code, Hermes and Gemini CLI were connected for real with these commands.
+ * Claude Code, Hermes, OpenCode, Pi, OpenClaw and Gemini CLI were connected for real with these commands.
  */
 export const CONNECT_APPS: ConnectApp[] = [
   { id: "claude", name: "Claude", steps: ["Open Customize, then Connectors.", "Select “Add custom connector”.", "Paste the link and select Add. If it asks about sign-in, select “No sign-in”."],
@@ -75,6 +75,9 @@ export const CONNECT_APPS: ConnectApp[] = [
   { id: "hermes", name: "Hermes", command: `hermes mcp add ohshi --url ${MCP_URL}`,
     note: "Answer n when it asks about authentication, then Y to turn on the tools. Start a new session after that." },
   { id: "codex", name: "Codex", command: `codex mcp add ohshi --url ${MCP_URL}` },
+  { id: "opencode", name: "OpenCode", command: `opencode mcp add ohshi --url ${MCP_URL}` },
+  { id: "pi", name: "Pi", command: `pi mcp add ohshi --url ${MCP_URL}` },
+  { id: "openclaw", name: "OpenClaw", command: `openclaw mcp add ohshi --url ${MCP_URL} --transport streamable-http` },
   { id: "gemini-cli", name: "Gemini CLI", command: `gemini mcp add -s user --transport http ohshi ${MCP_URL}` },
   { id: "other", name: "Other apps", steps: ["Find the place where your app adds an MCP server. It can be a settings page or a file such as mcp.json.", "Add a remote (HTTP) server with the name ohshi and the link above. It needs no key and no sign-in.", "No MCP in your app? The line above works with normal web links."] },
 ];
