@@ -1,5 +1,5 @@
 /** Reliability ledger: how often each free method actually answers. */
-export type MethodKey = "raise:sec" | "raise:news" | "raise:site" | "headcount:linkedin";
+export type MethodKey = "raise:sec" | "raise:news" | "raise:site";
 export type AttemptOutcome = "answered" | "blocked" | "error";
 export type LedgerRow = { method: string; attempts: number; answered: number; blocked: number; errors: number };
 
@@ -36,5 +36,4 @@ export const PAID_ROUTE: Record<string, string> = {
   "raise:sec": "Aviato (AVIATO_CONFIRM=on)",
   "raise:news": "Aviato (AVIATO_CONFIRM=on)",
   "raise:site": "Aviato (AVIATO_CONFIRM=on)",
-  "headcount:linkedin": "Blitz (HEADCOUNT_PROVIDER=blitz) or the paid headcount job",
 };
