@@ -1,13 +1,10 @@
 import { env, exports } from "cloudflare:workers";
 import { getChangesForCompany, getCompanyById, getCompanyBySlug, getCoverageMetrics, getJobById, getJobListingDates, getJobsForCompany } from "@/lib/data";
-import { deriveDiscoveryStatus, getLastRefreshRun, getTestCanary, listPublicBoards } from "@/lib/pipeline-status";
-import { CANARY_BOARDS } from "@/lib/refresh-alarms";
-import { CHECK_TIERS } from "@/lib/refresh-schedule";
 import { answerJobSearch } from "@/lib/agent-answer";
 import { pastH1b } from "@/lib/h1b";
 import { isPublicSource } from "@/lib/people/links";
-import { readChangeFeed } from "@/lib/change-feed";
 import { compactJob, handleMcpHttp, jobHistory, radarTools } from "@/lib/radar/mcp";
+import { changeAnswer, companyAnswer, coverageAnswer, postAnswer, raiseAnswer, trackerAnswer } from "@/lib/radar/mcp-answers";
 import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
 import { BUSY_TEXT, mayCall } from "@/lib/request-limits";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
@@ -57,7 +54,7 @@ function tools() {
         db.prepare("SELECT change_type AS type, occurred_at AS at, description AS what FROM changes WHERE entity_id=? ORDER BY occurred_at DESC LIMIT 20")
           .bind(job.id).all<{ type: string; at: string; what: string }>(),
       ]);
-      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, last_verified_at: job.lastVerifiedAt, history: jobHistory({ job, dates, events: events.results }), skills_named: job.skills, summary: job.summary };
+      return { found: true, ...compactJob(job), ...(h1b ? { company_past_h1b: h1b(domain!) } : {}), status: job.status, history: jobHistory({ job, dates, events: events.results }), skills_named: job.skills, summary: job.summary };
     },
     async getCompany(key) {
       const normalized = key.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -74,35 +71,15 @@ function tools() {
         pastH1b(db, [company.domain]),
         db.prepare("SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises WHERE company_domain=? ORDER BY announced_on DESC LIMIT 3").bind(company.domain).all<{ roundType: string; amountUsd: number | null; announcedOn: string; evidence: string }>(),
       ]);
-      return { found: true, company, ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 20), raises: raises.results.map((raise) => ({ ...raise, evidence: (JSON.parse(raise.evidence || "[]") as string[]).filter(isPublicSource) })).filter((raise) => raise.evidence.length), tracker };
+      return { found: true, company: companyAnswer(company), ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 10).map(changeAnswer), raises: raises.results.map((raise) => ({ round: raise.roundType, amount_usd: raise.amountUsd, announced_on: raise.announcedOn, sources: (JSON.parse(raise.evidence || "[]") as string[]).filter(isPublicSource) })).filter((raise) => raise.sources.length), tracker: trackerAnswer(tracker) };
     },
-    listRaises: (days, limit) => listRecentRaises(db, { days, limit, offset: 0 }),
-    listChanges: (params) => readChangeFeed(params),
+    listRaises: async (days, limit) => (await listRecentRaises(db, { days, limit, offset: 0 })).map(raiseAnswer),
     async getTrackers({ company, view, limit }) {
-      if (company) return readTracker(db, company.toLowerCase().replace(/^www\./, ""));
-      return listTrackers(db, { view, limit, offset: 0 });
+      if (company) return trackerAnswer(await readTracker(db, company.toLowerCase().replace(/^www\./, ""))) ?? { found: false, company };
+      return (await listTrackers(db, { view, limit, offset: 0 })).map(trackerAnswer);
     },
-    listXSignals: ({ company, limit }) => recentXSignals(db, { companyDomain: company, limit }),
-    getCoverage: () => getCoverageMetrics(),
-    async listBoards({ company }) {
-      const all = await listPublicBoards(db);
-      const boards = company ? all.filter((board) => board.companyId === company) : all;
-      return {
-        total: boards.length,
-        ...(company ? { discoveryStatus: deriveDiscoveryStatus(boards) } : {}),
-        boards: boards.slice(0, 200),
-      };
-    },
-    async getPipelineHealth() {
-      const now = new Date().toISOString();
-      return {
-        lastRun: await getLastRefreshRun(db),
-        canaries: CANARY_BOARDS,
-        testCanary: await getTestCanary(db, now),
-        checkTierHours: CHECK_TIERS,
-        closeAfterCleanMisses: 2,
-      };
-    },
+    listXSignals: async ({ company, limit }) => (await recentXSignals(db, { companyDomain: company, limit })).map(postAnswer),
+    getCoverage: async () => coverageAnswer(await getCoverageMetrics()),
   });
   // A stored search still answers during the daily stop, so that tool stops by itself.
   return all.map((tool) => tool.name === "search_jobs" ? tool : { ...tool, run: async (args: Record<string, unknown>) => { await stopWhenUsedUp(); return tool.run(args); } });

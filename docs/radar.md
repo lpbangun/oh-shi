@@ -140,8 +140,14 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 - `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
 - `GET /api/v1/trackers?view=expected|posting_age` and `?company=<domain>`.
 - `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
-  `search_jobs`, `get_company`, `list_raises`, `list_changes`, `get_trackers`,
-  `list_x_signals`.
+  `search_jobs`, `get_job`, `get_company`, `list_raises`, `get_trackers`,
+  `list_x_signals`, `get_coverage`. Their short answers are in
+  `lib/radar/mcp-answers.ts`. The change feed, the boards and the pipeline
+  status are in the API only: `/api/v1/changes`, `/api/v1/boards`,
+  `/api/v1/pipeline`.
+- App directories: a tool description says what the tool does and when to use
+  it, not how the model must behave. The proof files of the directories are in
+  `lib/directory-proof.ts`.
 - Internal, token-protected: `GET /api/internal/radar/context`,
   `POST /api/internal/radar/import`.
 

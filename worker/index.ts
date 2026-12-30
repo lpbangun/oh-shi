@@ -4,6 +4,7 @@ import handler from "vinext/server/app-router-entry";
 import { withEnv, WorkerEntrypoint } from "cloudflare:workers";
 import { bookRows, countRows, isUsedUp, pauseResponse, rowLimit } from "../lib/daily-stop";
 import { cleanAddress, isStoredPage, removesPerson, withStoreRules } from "../lib/edge-cache";
+import { proofResponse } from "../lib/directory-proof";
 import { oldSearchTarget } from "../lib/old-search";
 import { BUSY_TEXT, bookVisitorRows, mayVisit, withRows, withShortBody, type LimitBindings } from "../lib/request-limits";
 import { refuseMethod } from "../lib/request-methods";
@@ -109,6 +110,9 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
       },
     });
   }
+
+  const proof = proofResponse(url.pathname);
+  if (proof) return proof;
 
   if (url.pathname === "/_vinext/image") {
     const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
