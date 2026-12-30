@@ -13,8 +13,6 @@
  * - scrapecreators.x.v1-linkedin-company  $0.00188 per call (GET, exact employeeCount)
  * - aviato.companies.funding_rounds   $0.01 per success (GET, optional AVIATO_CONFIRM=on)
  * - blitzapi.companies.enrich         $0.001 per hit (POST, optional HEADCOUNT_PROVIDER=blitz)
- * - branddev.web.scrape               ~$0.0026 per page (POST, Context.dev hosted browser;
- *                                     optional RADAR_PAGE_READER=1, FinSMEs list when its feed is blocked)
  * - crawl4ai.google.serp.news         $0.00014 per call (Google News, no date range)
  * - tinyfish.web.search.news          $0.00099 per success (news search when TINYFISH_API_KEY fails)
  * - fundable.deals.search             $0.06 per row (recall audit; cap 0 until the owner approves)
@@ -48,8 +46,6 @@ export const TREG_STEPS: Readonly<Record<string, { step: string; usdPerCall: num
   "scrapecreators.x.v1-linkedin-company": { step: "linkedin-company", usdPerCall: 0.00188, monthlyCapUsd: 0.5 },
   "aviato.companies.funding_rounds": { step: "aviato", usdPerCall: 0.01, monthlyCapUsd: 1 },
   "blitzapi.companies.enrich": { step: "blitz-headcount", usdPerCall: 0.001, monthlyCapUsd: 0.25 },
-  // Context.dev page reader. Last finder step for careers pages, and the FinSMEs fallback. Bills 404 pages too.
-  "branddev.web.scrape": { step: "page-reader", usdPerCall: 0.0026, monthlyCapUsd: 0.5 },
   // Free daily allowances: no cost, no cap, always tried first.
   "treg.x.search.posts:free": { step: "x-search-free", usdPerCall: 0, monthlyCapUsd: 0 },
   "treg.linkedin.search.posts:free": { step: "linkedin-posts-free", usdPerCall: 0, monthlyCapUsd: 0 },

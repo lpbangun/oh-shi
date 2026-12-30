@@ -5,7 +5,7 @@ test.describe("how it works", () => {
   test("explains sources, rules and gaps with live numbers", async ({ page, request }) => {
     await page.goto("/how-it-works");
     await expect(page.getByRole("heading", { level: 1, name: "How OH SHI works" })).toBeVisible();
-    for (const id of ["jobs", "freshness", "open", "counts", "raises", "scores", "gaps", "check"]) {
+    for (const id of ["jobs", "freshness", "open", "counts", "signals", "raises", "scores", "next-roles", "gaps", "check"]) {
       await expect(page.locator(`section#${id} h2`)).toBeVisible();
       await expect(page.locator(`nav a[href="#${id}"]`)).toHaveCount(1);
     }

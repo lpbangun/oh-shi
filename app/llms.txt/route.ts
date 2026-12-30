@@ -1,5 +1,5 @@
 import { conditionalResponse } from "@/lib/conditional-cache";
-import { siteOrigin } from "@/lib/connect-agent";
+import { claudeConnectorLink, siteOrigin } from "@/lib/connect-agent";
 
 export async function GET(request: Request) {
   const origin = siteOrigin(request.url);
@@ -9,7 +9,8 @@ OH SHI, the Operational Headquarters for Startup Hiring Intelligence, is a publi
 
 ## Connect an agent
 MCP server (Streamable HTTP, read-only, no sign-in): ${origin}/api/mcp
-Claude: Customize > Connectors > Add custom connector, then paste that address.
+Claude: open ${claudeConnectorLink(`${origin}/api/mcp`)} and select Add.
+One-click buttons for other apps: ${origin}/connect
 ChatGPT: Plugins > plus button > Add custom MCP server (needs developer mode).
 Hermes: hermes mcp add ohshi --url ${origin}/api/mcp (answer n to the authentication question)
 Claude Code: claude mcp add --transport http ohshi ${origin}/api/mcp

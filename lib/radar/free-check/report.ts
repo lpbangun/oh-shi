@@ -15,9 +15,5 @@ export function renderFreeCheckReport(result: FreeCheckResult, config: FreeCheck
     lines.push("", "### Raise confirmation", "", "| Raise | Result | By | Receipt | Detail |", "|---|---|---|---|---|");
     for (const line of result.raiseLines) lines.push(`| ${cell(line.raise)} | ${line.status}${line.paid ? " (paid)" : ""} | ${line.by || ""} | ${line.receipt || ""} | ${cell(line.detail)} |`);
   }
-  if (result.headcountLines.length) {
-    lines.push("", "### LinkedIn headcount", "", "| Company | Result | Detail |", "|---|---|---|");
-    for (const line of result.headcountLines) lines.push(`| ${line.company} | ${line.result}${line.paid ? " (paid)" : ""} | ${cell(line.detail)} |`);
-  }
   return `${lines.join("\n")}\n`;
 }

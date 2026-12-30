@@ -1,12 +1,11 @@
 /**
  * PageDriver: how the free checks read a web page. Same interface over plain
- * HTTP, headless Chrome (Playwright) and a Camofox browser server, so the
- * checks never care which one runs. Pick with FREE_CHECK_DRIVER=fetch|playwright|camofox.
+ * HTTP and headless Chrome (Playwright), so the checks never care which one
+ * runs. Pick with FREE_CHECK_DRIVER=fetch|playwright.
  */
 import { browserEnv } from "../../browser-env.mjs";
 import { readablePage } from "../../page-text";
 import { boundedText, PublicWebSession, robotsAllows } from "../../public-web";
-import { CamofoxDriver, camofoxConfigFromEnv } from "./camofox";
 import { htmlToText } from "./text";
 
 export type PageResult = { status: number; finalUrl: string; html: string; text: string };
@@ -76,41 +75,30 @@ export class PlaywrightDriver implements PageDriver {
   async close() { await this.browser?.close(); this.browser = null; }
 }
 
-/**
- * Wraps a driver with robots.txt. Hosts in `exempt` skip it: LinkedIn's robots
- * disallows every bot, so a public-page headcount read can only run with that
- * host exempted, which is the owner's explicit choice (see docs/radar.md).
- */
+/** Wraps a driver with robots.txt. No host is exempt. */
 export class RobotsGuardedDriver implements PageDriver {
   private session: PublicWebSession;
-  constructor(private inner: PageDriver, private options: { fetcher?: typeof fetch; userAgent?: string; exempt?: RegExp } = {}) {
+  constructor(private inner: PageDriver, private options: { fetcher?: typeof fetch; userAgent?: string } = {}) {
     this.session = new PublicWebSession(options.fetcher || fetch, options.userAgent || FREE_CHECK_USER_AGENT);
   }
   get name() { return this.inner.name; }
   async get(url: string) {
     const parsed = new URL(url);
-    if (!this.options.exempt?.test(parsed.hostname)) {
-      let robots = "";
-      try { robots = await this.session.robotsFor(parsed.origin); } catch { robots = ""; }
-      if (!robotsAllows(robots, `${parsed.pathname}${parsed.search}`, this.options.userAgent || FREE_CHECK_USER_AGENT)) throw new RobotsDisallowed(url);
-    }
+    let robots = "";
+    try { robots = await this.session.robotsFor(parsed.origin); } catch { robots = ""; }
+    if (!robotsAllows(robots, `${parsed.pathname}${parsed.search}`, this.options.userAgent || FREE_CHECK_USER_AGENT)) throw new RobotsDisallowed(url);
     return this.inner.get(url);
   }
   close() { return this.inner.close?.() ?? Promise.resolve(); }
 }
 
 export type DriverEnv = Record<string, string | undefined>;
-export const LINKEDIN_HOST = /(^|\.)linkedin\.com$/i;
 
 export async function createDriver(env: DriverEnv, fetcher: typeof fetch = fetch): Promise<PageDriver> {
   const choice = (env.FREE_CHECK_DRIVER || "fetch").trim().toLowerCase();
   let inner: PageDriver;
   if (choice === "playwright") inner = new PlaywrightDriver({ channel: env.HEADLESS_CHANNEL || "chrome", executablePath: env.HEADLESS_EXECUTABLE || undefined });
-  else if (choice === "camofox") {
-    const config = camofoxConfigFromEnv(env);
-    if (!config) throw new Error("FREE_CHECK_DRIVER=camofox needs CAMOFOX_URL");
-    inner = new CamofoxDriver(config, fetcher);
-  } else if (choice === "fetch") inner = new FetchDriver(fetcher);
-  else throw new Error(`Unknown FREE_CHECK_DRIVER "${choice}" (fetch|playwright|camofox)`);
-  return new RobotsGuardedDriver(inner, { fetcher, exempt: LINKEDIN_HOST });
+  else if (choice === "fetch") inner = new FetchDriver(fetcher);
+  else throw new Error(`Unknown FREE_CHECK_DRIVER "${choice}" (fetch|playwright)`);
+  return new RobotsGuardedDriver(inner, { fetcher });
 }

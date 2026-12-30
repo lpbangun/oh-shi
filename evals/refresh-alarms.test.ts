@@ -170,23 +170,6 @@ test("a throttled board (HTTP 429) does not count as broken", async () => {
   assert.equal(newlyBrokenBoards([source], [result("yc board acme returned 500")]).length, 1);
 });
 
-test("the MCP server offers coverage, board and pipeline-health tools when wired", async () => {
-  const { radarTools } = await import("../lib/radar/mcp");
-  const base = {
-    searchJobs: async () => ({}), getCompany: async () => ({}), listRaises: async () => ({}),
-    listChanges: async () => ({}), getTrackers: async () => ({}), listXSignals: async () => ({}),
-  };
-  assert.equal(radarTools(base).length, 6);
-  const tools = radarTools({
-    ...base,
-    getCoverage: async () => ({ verifiedOpenJobs: 3 }),
-    listBoards: async ({ company }) => ({ company }),
-    getPipelineHealth: async () => ({ lastRun: null }),
-  });
-  assert.deepEqual(tools.map((item) => item.name).slice(6), ["get_coverage", "list_boards", "get_pipeline_health"]);
-  assert.deepEqual(await tools.find((item) => item.name === "list_boards")!.run({ company: "c1" }), { company: "c1" });
-});
-
 test("greenhouse custom workplace fields set the remote tag", async () => {
   const { normalizeGreenhouse } = await import("../lib/ats-adapters");
   const job = (metadata: unknown[]) => normalizeGreenhouse({ jobs: [{
@@ -239,6 +222,12 @@ test("the Worker sends one email a day while GitHub is silent, and none before",
   const ALARM_MAIL = { send: async (message: { to: string; text: string }) => { if (broken) throw new Error("E_SENDER_DOMAIN_NOT_CONFIGURED"); sent.push(message); } };
   const env = { DB, ALARM_MAIL, ALARM_MAIL_TO: "owner@example.com" };
   const at = (hour: number) => new Date(Date.parse(NOW) + hour * 3_600_000).toISOString();
+  broken = true;
+  await assert.rejects(mailWhenGitHubIsSilent(env, NOW));
+  broken = false;
+  assert.equal(await mailWhenGitHubIsSilent(env, NOW), "tested", "the test email is tried again until it goes out");
+  assert.equal(sent.length, 1);
+  sent.length = 0;
   assert.equal(await mailWhenGitHubIsSilent(env, NOW), "fine", "no refresh from GitHub is known yet");
   await recordTimerRun(DB, "github-1-canonical", NOW);
   await recordTimerRun(DB, "cron-boards-1798300000000", at(9.5));

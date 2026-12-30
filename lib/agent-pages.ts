@@ -1,4 +1,5 @@
 import type { answerJobSearch } from "./agent-answer";
+import { claudeConnectorLink } from "./connect-agent";
 import { PLACES } from "./places";
 
 /**
@@ -75,11 +76,16 @@ Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (th
 ## With MCP
 If the person's app can add an MCP server or connector, this one has the same search and more tools (company history, recent raises). It is read-only and needs no sign-in:
 ${origin}/api/mcp
+In Claude, the person can open this link and select Add: ${claudeConnectorLink(`${origin}/api/mcp`)}
+Other apps: ${origin}/connect
 It is optional. The links above work without it.
 
 Full reference: ${origin}/llms.txt
 `;
 }
+
+/** An employer writes these texts. A line break in one of them could look like our own next line. */
+const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
 const PLACE_LINKS = ["Remote", ...PLACES.map(({ label }) => label)];
 const stated = (value: string | number | null | undefined) => (value === null || value === undefined || /^(?:not stated|not checked yet|see posting)$/i.test(String(value)) ? null : String(value));
@@ -98,9 +104,9 @@ export function findPage(origin: string, params: URLSearchParams, answer: Answer
       stated(job.visa_sponsorship) && `visa sponsorship: ${job.visa_sponsorship}`, stated(job.citizenship_rule) && `citizenship: ${job.citizenship_rule}`,
       params.get("hide_no_sponsorship") === "true" && job.company_past_h1b && `past H-1B visas of the company: ${job.company_past_h1b}`,
     ].filter(Boolean).join("; ");
-    return `${offset + index + 1}. ${job.title} at ${job.company || "a company with no name"}
-   Place: ${job.location}${job.arrangement && !job.location.toLowerCase().includes(job.arrangement.toLowerCase()) ? ` (${job.arrangement})` : ""}
-   Facts: ${facts}${job.summary ? `\n   Summary: ${job.summary}` : ""}${job.why_not_a_full_match ? `\n   Not a full match: ${job.why_not_a_full_match}` : ""}${job.matched_by === "meaning" ? "\n   The title does not hold the words of the search. Check that it fits." : ""}
+    return `${offset + index + 1}. ${oneLine(job.title)} at ${oneLine(job.company || "a company with no name")}
+   Place: ${oneLine(job.location)}${job.arrangement && !job.location.toLowerCase().includes(job.arrangement.toLowerCase()) ? ` (${job.arrangement})` : ""}
+   Facts: ${oneLine(facts)}${job.summary ? `\n   Summary: ${oneLine(job.summary)}` : ""}${job.why_not_a_full_match ? `\n   Not a full match: ${job.why_not_a_full_match}` : ""}${job.matched_by === "meaning" ? "\n   The title does not hold the words of the search. Check that it fits." : ""}
    Apply on the employer's page: ${job.url}
    More facts here: ${origin}/job/${encodeURIComponent(job.id)}`;
   });
@@ -112,7 +118,7 @@ export function findPage(origin: string, params: URLSearchParams, answer: Answer
     params.get("hide_no_sponsorship") !== "true" ? `- For a person who needs a visa sponsor (drops jobs that refuse it, adds the H-1B history of each company): ${change({ hide_no_sponsorship: "true" })}` : null,
     `- Other kinds of work: ${origin}/skill.md`,
   ].filter(Boolean);
-  return `# OH SHI: ${params.get("q") || "open startup jobs"}
+  return `# OH SHI: ${oneLine(params.get("q") || "open startup jobs")}
 
 ${[
     answer.no_match || `${answer.total.toLocaleString("en-US")} open ${answer.total === 1 ? "job fits" : "jobs fit"}${answer.period ? `, ${answer.period}` : ""}. Best match first.`,

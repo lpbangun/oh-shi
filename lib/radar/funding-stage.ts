@@ -187,7 +187,7 @@ export function parseSearchResults(payload: unknown, now: Date): StageEvidence[]
 }
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
-const PRESS = /(?:^|\.)(?:techcrunch|businesswire|prnewswire|globenewswire|finsmes|betakit|alleywatch|geekwire|siliconangle|venturebeat|axios|bloomberg|reuters|forbes|fortune|cnbc|wsj|nytimes|theinformation|fiercehealthcare|fiercebiotech|mobihealthnews|spacenews|vcnewsdaily|vcaonline|crunchbase|law|bizjournals|yahoo|pulse2|citybiz|thesaasnews|hitconsultant|electrek|aviationweek|coindesk|sec)\.(?:com|net|gov|org)$/;
+const PRESS = /(?:^|\.)(?:techcrunch|businesswire|prnewswire|globenewswire|finsmes|betakit|alleywatch|geekwire|siliconangle|venturebeat|axios|bloomberg|reuters|forbes|fortune|cnbc|wsj|nytimes|theinformation|fiercehealthcare|fiercebiotech|mobihealthnews|spacenews|vcnewsdaily|vcaonline|crunchbase|law|bizjournals|yahoo|pulse2|citybiz|thesaasnews|hitconsultant|electrek|aviationweek|coindesk)\.com$|(?:^|\.)sec\.gov$/;
 
 /** The company's own site or a news outlet; other pages (startup databases, posts) need a second source. */
 export function trustedSource(url: string, company: Pick<StageCompany, "domain">) {

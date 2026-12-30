@@ -136,7 +136,11 @@ export async function answerRemoval(db: D1Database, id: string, answer: "done" |
   const row = await db.prepare("SELECT handle, status FROM removal_requests WHERE id = ? AND status IN ('open','hidden')").bind(id).first<{ handle: string | null; status: Status }>();
   if (!row) return false;
   if (row.handle && answer === "done") await deletePerson(db, row.handle, now.toISOString());
-  if (row.handle && answer === "refused" && row.status === "hidden") await unpausePerson(db, row.handle);
+  if (row.handle && answer === "refused" && row.status === "hidden") {
+    // Another request for the same person still counts.
+    const other = await db.prepare("SELECT 1 AS yes FROM removal_requests WHERE handle = ? AND status = 'hidden' AND id <> ? LIMIT 1").bind(row.handle, id).first();
+    if (!other) await unpausePerson(db, row.handle);
+  }
   const forget = row.handle && answer === "done" ? ", handle = NULL, link = '', note = ''" : "";
   await db.prepare(`UPDATE removal_requests SET status = ?, closed_at = ?${forget} WHERE id = ?`).bind(answer, now.toISOString(), id).run();
   return true;

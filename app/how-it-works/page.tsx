@@ -6,6 +6,7 @@ import { providerLabel } from "@/lib/home/company-page";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS, getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
 import { getMethodsData, getNextRoleScore, getRaiseMethodsData } from "@/lib/home/methods";
 import { MASS_DELETION_GUARD } from "@/lib/ingestion-core";
+import { POST_DAYS } from "@/lib/people/store";
 import { MIN_CASES_TO_CHANGE } from "@/lib/radar/next-roles";
 import { CHANGE_HOT_WINDOW_DAYS, CHECK_TIERS, NEW_BOARD_HOT_WINDOW_DAYS, RAISE_HOT_WINDOW_DAYS } from "@/lib/refresh-schedule";
 import "./methods.css";
@@ -39,8 +40,10 @@ const SECTIONS = [
   ["freshness", "How often we check"],
   ["open", "When a job is open or closed"],
   ["counts", "How we count"],
+  ["signals", "Where early signals come from"],
   ["raises", "Where raises come from"],
   ["scores", "Scores and estimates"],
+  ["next-roles", "Most probable next types of role"],
   ["gaps", "What is missing"],
   ["check", "Check our work"],
 ] as const;
@@ -137,8 +140,8 @@ export default async function HowItWorksPage() {
               <p>
                 We find companies in funding news, in Wikidata, and in open lists of public job boards. We then look for
                 each company&apos;s job board. Some company names came from an unofficial copy of Y Combinator&apos;s
-                company directory in the past. We no longer read it. Social posts and job listings on other sites can give us a
-                hint that a company is hiring, but we never count a hint as an open job.
+                company directory in the past. We no longer read it. Social posts and job listings on other sites, which we get through
+                outside data services, can give us a hint that a company is hiring. We never count a hint as an open job.
               </p>
             </Section>
 
@@ -173,7 +176,8 @@ export default async function HowItWorksPage() {
                 ["One job", "One posting on a company’s board. If a company posts the same job for three cities as three postings, we count three."],
                 ["Location", "We keep jobs in the United States or Canada, and remote jobs that do not name another country."],
                 ["Listing age", <>Days since the publish date on the board. If the board gives no date, we use the day we first saw the job{data ? ` (${nf.format(data.noPublishDate)} open jobs)` : ""}. If a company deletes a job and posts it again, the age can start again from zero.</>],
-                ["Long-open jobs", <>Jobs listed for more than 90 days{longOpen?.total ? `: now ${pct(longOpen.over90, longOpen.total)} of the ${nf.format(longOpen.total)} jobs with a date we can use` : ""}. We leave out dates in the future or more than {Math.floor(MAX_AGE_DAYS / 365)} years old, and boards with {BOARD_MIN_ROLES} or more jobs where at least {BOARD_SAME_DATE_SHARE * 100}% share one date.</>],
+                ["Newer dates", "Some jobs show a newer date while they stay open. When we have an earlier date for the same job, the job page shows both. Hiring software can change a date by itself, so a newer date does not show what the company wanted."],
+                ["Long-open jobs", <>Jobs listed for more than 90 days{longOpen?.total ? `: now ${pct(longOpen.over90, longOpen.total)} of the ${nf.format(longOpen.total)} jobs with a date we can use` : ""}. We leave out dates in the future or more than {Math.floor(MAX_AGE_DAYS / 365)} years old, and boards with {BOARD_MIN_ROLES} or more jobs where at least {BOARD_SAME_DATE_SHARE * 100}% share one date. A long-open job is not proof of a problem: the company may always hire for the role, have several openings, or find it hard to fill. Ask if the role is still open before you spend time on it.</>],
                 ["Job type", <>We sort jobs into Engineering, GTM (sales and marketing), Product, Operations, Data and research, and People operations, using words in the title and department. {data ? `${pct(data.otherFamily, data.openRoles)} do not fit and go to Other.` : "The rest go to Other."}</>],
                 ["Company category", "We use the industry that a source gives, and clear words in the company’s name and description. For the other companies, an AI model picks a category from their job postings. It can be wrong. When the postings do not say what the company makes, the category stays “Not classified”."],
                 ["Search in your own words", "The search first uses fixed rules. When you type three words or more on the Open jobs page, an AI model also compares the jobs it found with your words, and hides the ones that do not fit. It can hide a job that does fit, so you can always show them again. For this check, we send your search words and the public job facts to an outside AI service, and nothing else about you. When the check is not available, you see the full list."],
@@ -181,10 +185,25 @@ export default async function HowItWorksPage() {
               ]} />
             </Section>
 
+            <Section id="signals" title="Where early signals come from">
+              <p>
+                An early signal is a public social post in which a person writes that their own company is hiring. We find
+                these posts through outside search services. An AI model reads each post and its author&apos;s public
+                profile text, to see if the post is about a job at the author&apos;s own company. It can be wrong.
+              </p>
+              <Facts rows={[
+                ["What we show", "The person’s name, job title and company, and the roles, in our own words. We link to the post, so that you can read it and write to the person. We do not guess who a hiring manager is."],
+                ["How long", `We show a post for ${POST_DAYS} days. Then we delete the name, the title and the links from it. We keep a list of accounts that write about hiring for longer. That list is not public, and we use it only to find new posts.`],
+                ["What it does not prove", "A post is not a job on the company’s own board. We do not count it as an open job, and the role can be filled before you write."],
+                ["If a post is yours", <>You can <Link className="a-link hm-inline" href="/removal">ask us to remove it</Link>. You do not have to give a reason. The <Link className="a-link hm-inline" href="/privacy">privacy page</Link> says what we keep.</>],
+              ]} />
+            </Section>
+
             <Section id="raises" title="Where raises come from">
               <p>
-                We read two kinds of public source: funding news, and Form D filings, which are notices that US
-                companies send to the SEC when they sell shares privately. Each raise links to its source.
+                Almost all raises come from two kinds of public source: funding news, and Form D filings, which are notices
+                that US companies send to the SEC when they sell shares privately. A few come from public social posts or
+                funding lists. We list a raise only when we can link to a public source that is not a person&apos;s post.
               </p>
               {raises?.last90 ? (
                 <Facts rows={[
@@ -207,7 +226,7 @@ export default async function HowItWorksPage() {
               <Facts rows={[
                 ["Hiring signal, 0 to 100", "Shows how active a company’s hiring looks. It adds the number of open jobs (up to 30), jobs opened minus jobs closed in 90 days (30), funding stage and date (25), and how recently we read the board (15). It is not your chance of getting a job."],
                 ["Evidence confidence, 0 to 100", "Shows how good our data is for that company. It adds how recent the checks are (40), whether we read the company’s own board (30), how complete the record is (20), and whether a second source agrees (10)."],
-                ["Posting health, 0 to 100", "Higher means more signs that postings are old. It adds jobs open more than 90 days (35) and 60 days (10), jobs closed and posted again (20), many openings while the team is not growing (25), and no new jobs for a long time (10). We need at least 3 open jobs. We often have no team-size data, and then that part counts as zero. A high number does not prove that a job is fake."],
+                ["Posting health, 0 to 100", "Higher means more signs that postings are old. It adds jobs open more than 90 days (35) and 60 days (10), jobs closed and posted again (20), many openings while the team is not growing (25), and no new jobs for a long time (10). We need at least 3 open jobs. Team size comes from outside data services. It can be late or wrong. We often have none, and then that part counts as zero. A high number does not prove that a job is fake, or that the company did something wrong."],
                 ["Expected hiring dates", "For companies that raised money but have no jobs yet, we estimate when jobs can appear. With few past examples, the estimate uses our own starting assumptions. The company page shows what each estimate is based on."],
               ]} />
             </Section>

@@ -9,10 +9,6 @@
  * Optional: DEEP_LIMIT (150), DEEP_CONCURRENCY (4), DEEP_DEADLINE_MIN (50),
  *   DEEP_DRY_RUN=1, and the registry flags (SOURCE_ADAPTERS, SOURCE_ADAPTERS_OFF,
  *   SOURCE_PAID, SOURCE_BUDGET_USD, HEADLESS_CHANNEL / HEADLESS_EXECUTABLE).
- * Paid page reader (last step): SOURCE_PAID=1 and SOURCE_PAGE_READER=1, TREG_TOKEN,
- *   PAID_MONTHLY_CAP_USD / TREG_MONTHLY_CAP_USD / PAID_STEPS_OFF. Calls go through
- *   tregCall: the "page-reader" step in TREG_STEPS caps it at $0.50 a month, and
- *   each cent goes to the radar spend ledger.
  *
  * Order: free finders for every company, then a slow retry of the ones that
  * hit a 429, then the paid finders only for companies still not placed.

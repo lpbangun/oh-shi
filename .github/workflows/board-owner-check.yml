@@ -1,0 +1,41 @@
+name: Board owner check
+
+# Read-only: finds job boards on the live site that belong to another company with
+# the same name. It writes nothing to the site. Run it by hand, or change its files.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - lib/board-identity.ts
+      - scripts/sources/check-board-owners.ts
+      - .github/workflows/board-owner-check.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-owner-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsx scripts/sources/check-board-owners.ts board-owners.csv
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: board-owners
+          path: board-owners.csv
