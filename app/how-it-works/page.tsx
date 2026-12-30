@@ -213,7 +213,7 @@ export default async function HowItWorksPage() {
                 { title: "We check the writer", text: "We look for founders and the manager of the job. We leave out recruiters and shared posts." },
                 { title: "We check the job board", text: "Is the job listed there? If we cannot read the board, we say “Not checked”." },
                 { title: "Early signal", text: "The facts and a link to the post. It is a hint, not a verified job." },
-                { title: `After ${POST_DAYS} days`, text: "We delete the name, the title and the links." },
+                { title: `After ${POST_DAYS} days`, text: "We delete the name, the title and the links from the signal." },
               ]} />
               <Facts rows={[
                 ["What we show", "The person’s name, job title and company, and the roles, in our own words. We link to the post, so that you can read it and write to the person. We do not guess who a hiring manager is."],
