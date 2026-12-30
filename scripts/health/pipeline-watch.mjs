@@ -32,7 +32,8 @@ export const WATCHED_WORKFLOWS = [
   // radar.yml runs news search every 3 h, so only the runs of one job count.
   { file: "radar.yml", name: "X posts", maxHours: 30, skipWeekdays: [6, 0], title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
-  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1] },
+  // The clock starts a red scan again, three times in all. After the third the scan of that day is lost, so the alarm does not wait for the 30 h.
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1], failsInRow: 3 },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
   { file: "repost-check.yml", name: "Repost check (weekly)", maxHours: 8 * 24 },
   { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
@@ -185,6 +186,13 @@ async function lastTimer() {
 export async function lastRealSuccess(file, runs, isEmpty = (name, run) => didNothing(name, run, github)) {
   for (const run of runs) if (run.conclusion === "success" && !(await isEmpty(file, run))) return run;
   return undefined;
+}
+
+/** A job whose newest runs all failed, as many as the clock tries (failsInRow): its work of that day is lost. Runs are newest first. */
+export function failedInRowProblems(workflow, done) {
+  const count = workflow.failsInRow;
+  if (!count || done.length < count || !done.slice(0, count).every((run) => run.conclusion === "failure")) return [];
+  return [`${workflow.name}: the last ${count} runs failed, so the clock does not start it again today. Read the error line of the newest run.`];
 }
 
 /** Raises are announced on most working days. Holidays, slow seasons and weekends do not count, so silence over them is no alarm. */
@@ -369,7 +377,12 @@ async function main() {
     try { success = await lastRealSuccess(workflow.file, done); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
     const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekdays);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
-    if (gap > workflow.maxHours) {
+    // A late start by GitHub that skipped its work, or a run that the queue cancelled, is no try.
+    const tries = [];
+    if (workflow.failsInRow) for (const run of done.slice(0, 10)) if (run.conclusion !== "cancelled" && !(await didNothing(workflow.file, run, github).catch(() => false))) tries.push(run);
+    const failed = failedInRowProblems(workflow, tries);
+    problems.push(...failed);
+    if (!failed.length && gap > workflow.maxHours) {
       problems.push(success
         ? `${workflow.name}: no successful run for more than ${workflow.maxHours} h.`
         : `${workflow.name}: on main for more than ${workflow.maxHours} h and never succeeded (${runs.length} runs; 0 means GitHub never started its schedule).`);

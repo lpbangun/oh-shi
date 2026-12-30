@@ -111,7 +111,7 @@ The cron text is in the workflow twice when one workflow runs several jobs: unde
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |
-| `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again and the alarm shows it | runs only with `PEOPLE_SCAN=on` |
+| `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again; after 3 failed runs in a row the alarm fires at once | runs only with `PEOPLE_SCAN=on` |
 | `site-shots.yml` | Pictures of company websites | none |
 | `sources.yml` | Weekly test of the board finders | none |
 | `repost-check.yml` | Weekly check of jobs posted again | none |
