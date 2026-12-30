@@ -17,7 +17,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { ownJob } from "../own-job.mjs";
 import { fetchCanonicalBoard } from "../../lib/ats-adapters";
 import { ashbyOrganization, greenhouseBoardName } from "../../lib/ats-slug-probe";
-import { wikidataCompanyFacts, boardIndexEvidence, classifyBoard, isListedName, listedNameSet, roleMix, sizeLimitsFromEnv, type BoardClass, type RoleMix } from "../../lib/board-index";
+import { boardCompanyName, wikidataCompanyFacts, boardIndexEvidence, classifyBoard, isListedName, listedNameSet, roleMix, sizeLimitsFromEnv, type BoardClass, type RoleMix } from "../../lib/board-index";
 const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
@@ -26,6 +26,7 @@ import { productProof, type ProductProof } from "../../lib/own-product";
 import { textProof, type TextProof } from "../../lib/startup-proof";
 import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
 import type { AtsProvider } from "../../lib/source-registry";
+import { decentWithProof } from "../../lib/decent-company";
 import { DECENT_USD_PER_DAY, openDecentJudge } from "./decent-judge";
 
 const USER_AGENT = "OH-SHI-discovery/1.0 (https://ohshi.work/how-it-works)";
@@ -123,6 +124,12 @@ if (args.includes("--skip-tracked")) {
     skipped.add(`${item.provider}:${item.boardId}`.toLowerCase());
     tracked.add(`${item.provider}:${item.boardId}`.toLowerCase());
   }
+}
+// Companies that Logani or a person refused after a look at the picks.
+for (const line of (await readFile("data/board-index/not-wanted.txt", "utf8")).split("\n")) if (line && !line.startsWith("#")) {
+  const key = line.split(",")[0].toLowerCase();
+  skipped.add(key);
+  tracked.add(key);
 }
 const freshKeys = keys.filter((key) => !skipped.has(key.toLowerCase()));
 if (skipped.size) console.log(`Skipped ${keys.length - freshKeys.length} boards imported or tracked before; ${freshKeys.length} left.`);
@@ -294,6 +301,7 @@ for (const board of boards) {
       product = productProof(name, eligible);
     }
   } catch { /* board did not answer: counted as no jobs */ }
+  name = boardCompanyName(name);
   const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames, domain) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text, product }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles, text, product });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs} known=${isKnownStartup(domain) ? 1 : 0} text=${text.startup.toFixed(1)}/${text.agency.toFixed(1)} tech=${roles.tech.toFixed(1)} product=${product.product.toFixed(1)}/${product.growing.toFixed(1)}`);
@@ -330,8 +338,9 @@ if (useDecent) {
     for (const item of candidates) {
       if (passed >= wanted) break;
       const before = item.class;
-      const { answer, by, answers, pitch } = await judge.judge(item.name, item.domain as string, boardTexts.get(item.board) || []);
+      const { answer: judged, by, answers, pitch } = await judge.judge(item.name, item.domain as string, boardTexts.get(item.board) || []);
       read += 1;
+      const answer = decentWithProof(judged, answers, before === "startup");
       if (by === "limit") unchecked.add(item.board);
       item.class = answer === "yes" ? "startup" : answer === "no" ? "not_decent" : "needs_evidence";
       if (answer === "yes") passed += 1;

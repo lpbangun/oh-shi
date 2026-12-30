@@ -158,6 +158,12 @@ export function plainCompanyName(name: string) {
   return out;
 }
 
+/** The company in a board title: "Kaseya Careers" -> "Kaseya", "LILT (Production)" -> "LILT". */
+export function boardCompanyName(title: string) {
+  const name = title.replace(/\s+/g, " ").replace(/\s*\((?:production|prod|external|careers|us|usa)\)\s*$/i, "").replace(/\s+(?:careers|jobs)\s*$/i, "").trim();
+  return name || title.trim();
+}
+
 /** Words that a stock-listed name often adds to the name that people use ("Hims & Hers Health, Inc."). */
 const LISTED_NAME_EXTRA = /\s(?:holdings?|group|health|technologies|technology|international|global|platforms|us|usa)$/;
 
