@@ -18,7 +18,7 @@ export default function PrivacyPage() {
       <LegalSection id="visitors" title="When you visit">
         <ul>
           <li>Cloudflare runs our website. It receives your IP address and the usual technical details of each request.</li>
-          <li>We read the words that you search for, to find jobs. When you search with three words or more, we can send those words and the public job facts to an AI model through OpenRouter. We send nothing else about you.</li>
+          <li>We read the words that you search for, to find jobs. An AI model at Cloudflare, our host, can also compare the meaning of your words with the jobs. When you search with three words or more, we can send those words and the public job facts to an AI model through OpenRouter. We send nothing else about you.</li>
           <li>When your AI app uses our connector, we get what the app sends: the search words, and filters such as a place, a pay level, years of experience, companies to leave out or &ldquo;needs a visa sponsor&rdquo;. Cloudflare also receives the IP address and the usual technical details of the app&apos;s request. We do not ask for your name, your resume or your chat. Please do not send them.</li>
           <li>To answer faster, Cloudflare keeps a copy of our pages and search answers for a short time, most of the time about 20 minutes and at most about 80 minutes. The address of a search answer holds the words and the filters of the search. The copy does not hold your IP address.</li>
           <li>To stop robots, we and Cloudflare count requests for each IP address. Cloudflare counts for one minute, and we count in memory for at most a day. We do not save the address.</li>
