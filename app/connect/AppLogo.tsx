@@ -10,3 +10,8 @@ export function AppLogo({ id, size = 20 }: { id: string; size?: number }) {
   // eslint-disable-next-line @next/next/no-img-element
   return hasLogo(id) ? <img src={`/app-logos/${logoOf(id)}.svg`} width={size} height={size} alt="" /> : null;
 }
+
+/** The one-colour version of the logo, in the colour of the text around it (files in public/app-logos/mono). */
+export function AppMark({ id, size = 24 }: { id: string; size?: number }) {
+  return <span aria-hidden="true" style={{ display: "block", width: size, height: size, background: "currentColor", mask: `url(/app-logos/mono/${id}.svg) center / contain no-repeat` }} />;
+}

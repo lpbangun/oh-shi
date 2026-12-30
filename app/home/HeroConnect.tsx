@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AGENT_INSTRUCTION, CONNECT_APPS, ONE_CLICK } from "@/lib/connect-agent";
-import { AppLogo, hasLogo } from "../connect/AppLogo";
+import { AppLogo, AppMark, hasLogo } from "../connect/AppLogo";
 import { CopyButton } from "../connect/CopyButton";
 import "./hero-connect.css";
 
@@ -31,7 +31,7 @@ export function HeroConnect() {
       </div>
       <ul className="hc-more" aria-label="Other apps">
         {MORE.map((app) => {
-          const face = hasLogo(app.id) ? <AppLogo id={app.id} size={22} /> : app.name;
+          const face = hasLogo(app.id) ? <AppMark id={app.id} /> : app.name;
           return (
             <li key={app.id} data-name={app.name}>
               {app.href ? <a href={app.href} aria-label={`Add to ${app.name}`} onClick={() => setStep({ id: app.id, copied: false })}>{face}</a>
