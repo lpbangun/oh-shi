@@ -38,6 +38,8 @@ flowchart LR
 
 So the real numbers can be higher. [How it works](https://ohshi.work/how-it-works#counts) gives how many jobs we checked, found and show. A count is not a complaint: it does not tell why a company posted a job again.
 
+Take these counts with a grain of salt. Many posts for one role can mean that the company needs many people for it, that people leave the role frequently, or that the role is hard to fill. A company can also keep jobs posted to look like it grows, for example before it raises money, while its team does not grow. A count cannot tell you which one it is. Posts in many places are a weaker sign than repeats in one place, because each place can be a real opening.
+
 ## Scores
 
 Each score is a sum of parts, from 0 to 100. A score is our calculation, not a fact from the company.
