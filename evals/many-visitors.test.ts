@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { removesPerson, withStoreRules } from "../lib/edge-cache";
+import { cleanAddress, removesPerson, withStoreRules } from "../lib/edge-cache";
 import { handleMcpHttp, type McpTool } from "../lib/radar/mcp";
 import { bookRows, countRows, forgetRows, isUsedUp, pauseResponse, rowLimit, ROWS_A_DAY } from "../lib/daily-stop";
-import { BUSY_TEXT, isCounted, mayPass, visitorKey } from "../lib/request-limits";
+import { BUSY_TEXT, bookVisitorRows, isCounted, isSearch, mayCall, mayVisit, withRows, withShortBody } from "../lib/request-limits";
+import { visitorKey, visitorLimit } from "../lib/visitor-limit";
+import { JobSearchError, parseJobSearch } from "../lib/job-search";
 import { realDatabase, watchDatabase } from "../lib/watched-db";
 
 const STORE = "Cloudflare-CDN-Cache-Control";
@@ -20,9 +22,11 @@ test("public pages are stored; answers that must be new or private are not", () 
   assert.match(rules("/home-lists/jobs", cached("public, max-age=300")).headers.get(STORE)!, /^max-age=300,/);
   assert.match(rules("/logo/ramp.com", cached("public, max-age=2592000")).headers.get(STORE)!, /^max-age=2592000, stale-while-revalidate=3600,/);
   // The refresh job reads coverage directly after it writes, and fails when it sees old figures.
-  for (const path of ["/api/v1/coverage", "/api/v1/pipeline/selftest", "/find?q=a&exclude_companies=acme"]) {
+  for (const path of ["/api/v1/coverage", "/api/v1/pipeline", "/find?q=a&exclude_companies=acme"]) {
     assert.equal(rules(path, cached("public, max-age=180, s-maxage=600")).headers.get(STORE), "no-store", path);
   }
+  // vinext gives no header with a page that reads nothing.
+  assert.match(rules("/connect").headers.get(STORE)!, /^max-age=600,/);
   // Without a header, Cloudflare stores an answer for 2 hours.
   assert.equal(rules("/api/new").headers.get("Cache-Control"), "no-store");
   assert.equal(rules("/api/internal/people", cached("public, s-maxage=600")).headers.get("Cache-Control"), "no-store");
@@ -36,6 +40,8 @@ test("a page with a missing part is not stored, and the last good copy can be sh
   assert.equal(page.headers.get("Cache-Control"), "no-store");
   assert.equal(page.headers.get(STORE), null);
   assert.equal(rules("/raises.rsc", cached("no-store"), true).status, 200);
+  const busy = rules("/find?q=a", { status: 500 }, true);
+  assert.deepEqual([busy.status, busy.headers.get("Retry-After")], [503, "10"], "a busy database is not a broken page");
 });
 
 test("the watched database works as the real one and reports failures", async (t) => {
@@ -60,16 +66,81 @@ test("the watched database works as the real one and reports failures", async (t
 
 test("limits count an address, let the Worker's own calls pass, and fail open", async () => {
   const seen: string[] = [];
-  const limiter = (success: boolean) => ({ limit: async ({ key }: { key: string }) => { seen.push(key); return { success }; } });
-  assert.equal(await mayPass({ VISITOR_LIMIT: limiter(false) }, "VISITOR_LIMIT", null), true);
-  assert.equal(await mayPass({ VISITOR_LIMIT: limiter(false) }, "VISITOR_LIMIT", "1.2.3.4"), false);
-  assert.equal(await mayPass({ AGENT_LIMIT: limiter(true), ALL_LIMIT: limiter(false) }, "AGENT_LIMIT", "1.2.3.4"), false);
-  assert.equal(await mayPass({ VISITOR_LIMIT: { limit: async () => { throw new Error("down"); } } }, "VISITOR_LIMIT", "1.2.3.4"), true);
-  assert.deepEqual(seen, ["1.2.3.4", "1.2.3.4", "all"]);
+  const limiter = (name: string, success = true) => ({ limit: async ({ key }: { key: string }) => { seen.push(`${name} ${key}`); return { success }; } });
+  const all = { VISITOR_LIMIT: limiter("visitor"), SEARCH_LIMIT: limiter("search"), ALL_LIMIT: limiter("all"), AGENT_LIMIT: limiter("agent"), BURST_LIMIT: limiter("burst") };
+  const at = (path: string) => new URL(path, "https://site.example");
+  assert.equal(await mayVisit({ VISITOR_LIMIT: limiter("visitor", false) }, at("/"), null), true);
+  assert.equal(await mayVisit({ VISITOR_LIMIT: { limit: async () => { throw new Error("down"); } } }, at("/"), "1.2.3.4"), true);
+  assert.equal(await mayVisit(all, at("/api/removal"), "1.2.3.4"), true);
+  assert.deepEqual(seen, []);
+  assert.equal(await mayVisit({ ...all, SEARCH_LIMIT: limiter("search", false) }, at("/company/ramp-com"), "1.2.3.4"), true);
+  assert.deepEqual(seen.splice(0), ["visitor 1.2.3.4"], "a page of one company is no search");
+  assert.equal(await mayVisit(all, at("/postings?q=nurse"), "1.2.3.4"), true);
+  assert.deepEqual(seen.splice(0), ["visitor 1.2.3.4", "burst 1.2.3.4", "search 1.2.3.4", "all all"]);
+  for (const name of ["VISITOR_LIMIT", "SEARCH_LIMIT", "ALL_LIMIT"]) {
+    assert.equal(await mayVisit({ ...all, [name]: limiter(name, false) }, at("/api/v1/jobs?q=a"), "1.2.3.4"), false, name);
+  }
+  seen.length = 0;
+  assert.equal(await mayVisit({ ...all, LOGO_LIMIT: limiter("logo", false) }, at("/logo/ramp.com"), "1.2.3.4"), false);
+  assert.equal(await mayVisit(all, at("/api/mcp"), "1.2.3.4"), true);
+  assert.deepEqual(seen.splice(0), ["logo 1.2.3.4", "visitor mcp 1.2.3.4"]);
+  assert.equal(await mayCall(all, "1.2.3.4"), true);
+  assert.deepEqual(seen, ["burst mcp 1.2.3.4", "agent 1.2.3.4", "all all"]);
+  assert.equal(await mayCall({ AGENT_LIMIT: limiter("agent"), ALL_LIMIT: limiter("all", false) }, "1.2.3.4"), false);
   assert.equal(visitorKey("2001:0db8:0:1:aaaa::1"), visitorKey("2001:db8::1:bbbb:0:0:2"));
   assert.notEqual(visitorKey("2001:db8::1"), visitorKey("2001:db9::1"));
+  const once = visitorLimit(1);
+  assert.deepEqual([once("2001:db8::1"), once("2001:db8::2"), once("2001:db9::1")], [true, false, true]);
   assert.ok(isCounted("/postings") && isCounted("/api/v1/jobs"));
   assert.ok(!isCounted("/api/internal/refresh") && !isCounted("/logo/ramp.com") && !isCounted("/api/mcp"));
+  assert.ok(isSearch(at("/exports/jobs.jsonl")) && isSearch(at("/api/v1/raises")) && !isSearch(at("/")) && !isSearch(at("/postings.rsc")));
+});
+
+test("one address has a share of the day, not all of it", async () => {
+  const search = new URL("https://site.example/find?q=a");
+  const answer = (made = Date.now()) => { const headers = new Headers(); withRows(headers, 15_000_000, made); return headers; };
+  const headers = answer();
+  bookVisitorRows(headers, "9.9.9.9");
+  assert.equal([...headers].length, 0, "nobody outside sees the count");
+  bookVisitorRows(answer(Date.now() - 60_000), "9.9.9.9");
+  bookVisitorRows(answer(), "9.9.9.9");
+  assert.equal(await mayVisit({}, search, "9.9.9.9"), true, "a stored answer reads nothing");
+  bookVisitorRows(answer(), "9.9.9.9");
+  assert.equal(await mayVisit({}, search, "9.9.9.9"), false);
+  assert.equal(await mayVisit({}, search, "9.9.9.8"), true, "another visitor");
+  assert.equal(await mayVisit({}, new URL("https://site.example/"), "9.9.9.9"), true, "the main pages stay open");
+});
+
+test("a long text is refused before it is read to the end, and a short one arrives unchanged", async () => {
+  const send = (body: BodyInit, headers = {}) => new Request("https://site.example/api/mcp", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  assert.equal(await (await withShortBody(send("a=b&c=é", { "x-a": "1" })))!.text(), "a=b&c=é");
+  assert.equal(await withShortBody(send("x", { "content-length": "9000000" })), null);
+  let read = 0;
+  const endless = new ReadableStream({ pull(controller) { read += 1; controller.enqueue(new Uint8Array(50_000)); } });
+  assert.equal(await withShortBody(send(endless)), null);
+  assert.ok(read < 10, `${read} parts read`);
+  const page = new Request("https://site.example/");
+  assert.equal(await withShortBody(page), page);
+});
+
+test("a refused question is stored for a short time, and deep pages are refused before the search", () => {
+  assert.equal(rules("/api/v1/jobs?limit=zz", { status: 400 }).headers.get(STORE), "max-age=300");
+  assert.equal(rules("/api/v1/jobs?limit=zz&exclude_companies=a", { status: 400 }).headers.get(STORE), null);
+  assert.equal(rules("/api/v1/jobs?limit=zz", { status: 400 }, true).headers.get(STORE), null);
+  const ask = (query: string) => () => parseJobSearch(new URLSearchParams(query), { allowOffset: true, allowPage: true });
+  for (const query of ["cursor=v2.jobs.999999", "offset=999999", "page=99999", `q=${"a".repeat(501)}`]) assert.throws(ask(query), JobSearchError, query.slice(0, 30));
+  assert.equal(ask("cursor=v2.jobs.20000")().offset, 20_000);
+});
+
+test("words that change nothing leave the address before the store sees it", () => {
+  const clean = (path: string) => cleanAddress(new URL(path, "https://site.example")).href.slice("https://site.example".length);
+  for (const [path, wanted] of [
+    ["/exports/jobs.jsonl?x=1", "/exports/jobs.jsonl"], ["/?x=1", "/"], ["/?q=nurse", "/?q=nurse"], ["/company/a?x=1&y=2", "/company/a"], ["/api/v1/pipeline/selftest?x=1", "/api/v1/pipeline/selftest"],
+    ["/job/1.rsc?_rsc=ab&x=1", "/job/1.rsc?_rsc=ab"], ["/postings?q=a+b&utm_source=news&ref=x", "/postings?q=a+b"], ["/postings?q=a%20b", "/postings?q=a%20b"],
+    ["/postings?_rsc=ab&x=1&q=a", "/postings?q=a"], ["/postings.rsc?q=a&x=1&_rsc=ab", "/postings.rsc?q=a&_rsc=ab"], ["/raises?x=1&days=90", "/raises?days=90"],
+    ["/api/v1/companies?x=1", "/api/v1/companies"], ["/sitemap.xml?x=1", "/sitemap.xml"], ["/exports/daily-changes.json?x=1", "/exports/daily-changes.json"],
+    ["/site-shots/a?small=1", "/site-shots/a?small=1"], ["/api/v1/jobs?limit=1&x=1", "/api/v1/jobs?limit=1&x=1"], ["/removal?result=hidden", "/removal?result=hidden"],
+  ]) assert.equal(clean(path), wanted, path);
 });
 
 test("each MCP call in a batch counts, and a busy database gives a plain message", async () => {

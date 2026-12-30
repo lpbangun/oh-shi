@@ -105,7 +105,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
   const days = DAY_OPTIONS.includes(requestedDays) ? requestedDays : 30;
   const stage: RaiseStage = params.stage === "early" || params.stage === "late" ? params.stage : "all";
   const q = (params.q || "").trim().slice(0, 80);
-  const offset = Math.max(0, Math.floor(Number(params.offset)) || 0);
+  const offset = Math.min(100_000, Math.max(0, Math.floor(Number(params.offset)) || 0));
 
   const withJobs = params.jobs === "1";
   const state = { days, stage, q, offset, withJobs };
