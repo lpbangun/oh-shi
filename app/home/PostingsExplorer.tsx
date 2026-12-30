@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, MIN_PAY_OPTIONS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
+  COUNTRY_OPTIONS, FAMILY_LABELS, PAY_CHOICES, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, STATUS_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
 import { PostingLogo } from "./PostingLogo";
@@ -174,7 +174,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
             {STAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <select className={filters.minPay ? "a-input po-select is-set" : "a-input po-select"} aria-label="Pay for one year" value={filters.minPay} onChange={(e) => change({ minPay: e.target.value })}>
-            {MIN_PAY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {PAY_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <select className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} aria-label="Date posted" value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
             {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

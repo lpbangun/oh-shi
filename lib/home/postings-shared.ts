@@ -88,11 +88,11 @@ export const isPostingsSort = (value: string): value is PostingsSort =>
 export const sectorLabel = (sector: string) => (sector === "Other" ? "Not classified" : sector);
 
 export const STAGE_OPTIONS = [
-  ["", "Any stage"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
+  ["", "Any stage"], ["Bootstrapped", "Bootstrapped"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
   ["Series B", "Series B"], ["Series C", "Series C"], ["Series D", "Series D"],
 ] as const;
-/** Yearly pay in thousands: the top of the stated range must reach it. */
-export const MIN_PAY_OPTIONS = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"], ["250", "$250K or more"]] as const;
+/** Quick choices for the lowest yearly pay, in thousands. */
+export const PAY_CHOICES = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"]] as const;
 
 export type PostingsQuery = {
   q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
@@ -106,6 +106,8 @@ export type PostingsQuery = {
   stage?: string;
   /** Lowest yearly pay in thousands, as text. */
   minPay?: string;
+  /** Highest yearly pay in thousands, as text. */
+  maxPay?: string;
   status?: string;
   /** Open applications and role pools ("Create your own role"), which the normal list leaves out. */
   pitch?: boolean;
@@ -134,6 +136,9 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
   const sector = get("sector").toLowerCase();
   const sort = get("sort");
   const status = get("status").replace("verified_", "");
+  const thousands = (name: string) => (/^[1-9]\d{1,2}$/.test(get(name)) ? get(name) : "");
+  let minPay = thousands("min_pay"), maxPay = thousands("max_pay");
+  if (minPay && maxPay && Number(minPay) > Number(maxPay)) [minPay, maxPay] = [maxPay, minPay];
   return {
     q: get("q").slice(0, 500),
     family: FAMILY_LABELS.find((label) => label.toLowerCase() === family) || "",
@@ -143,7 +148,8 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
     country: option(COUNTRY_OPTIONS, get("country")),
     posted: option(POSTED_OPTIONS, get("posted")) || (get("new") === "1" ? "1" : ""),
     stage: STAGE_OPTIONS.find(([id]) => id.toLowerCase() === get("stage").toLowerCase())?.[0] || "",
-    minPay: /^[1-9]\d{1,2}$/.test(get("min_pay")) ? get("min_pay") : "",
+    minPay,
+    maxPay,
     status: option(STATUS_OPTIONS, status),
     remote: get("remote") === "1",
     pay: get("pay") === "1",
@@ -161,6 +167,7 @@ export function postingsHref(filters: Partial<PostingsFilters>) {
     if (value) p.set(name, value);
   }
   if (filters.minPay) p.set("min_pay", filters.minPay);
+  if (filters.maxPay) p.set("max_pay", filters.maxPay);
   if (filters.remote) p.set("remote", "1");
   if (filters.pay) p.set("pay", "1");
   if (filters.pitch) p.set("kind", "pitch");
@@ -175,6 +182,7 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.family) p.set("role_family", query.family);
   if (query.country) p.set("country", query.country);
   if (query.minPay) p.set("min_pay", query.minPay);
+  if (query.maxPay) p.set("max_pay", query.maxPay);
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
   if (query.pitch) p.set("kind", "pitch");

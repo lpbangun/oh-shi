@@ -67,6 +67,7 @@ export type NaturalLanguageJobFilters = {
   stage: string | null;
   /** Lowest yearly pay, in thousands. */
   min_pay: number | null;
+  max_pay?: number | null;
   max_years: number | null;
   /** The person starts their career: leave out senior titles. */
   entry_level: boolean;
