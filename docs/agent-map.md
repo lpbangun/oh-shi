@@ -43,6 +43,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
+| Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
 | Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. used by `board-import.yml` (`scripts/sources/decent-judge.ts`), for companies without a known raise; refused by hand: `data/board-index/not-wanted.txt`; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |

@@ -194,6 +194,10 @@ test("confirmation fields are stored, survive a later merge, and appear in listR
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "confirm" } });
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
+  ]);
   await persistRaises(db, [raise({ confirmedBy: "aviato", confirmedAt: "2026-12-10", confirmStatus: "confirmed" })], "2026-12-10T00:00:00Z");
   // A later Form D filing for the same round must not erase the confirmation or overwrite the confirmed amount.
   await persistRaises(db, [raise({ sourceKind: "form_d", amountUsd: 25_000_000, announcedOn: "2026-12-08" })], "2026-12-11T00:00:00Z");

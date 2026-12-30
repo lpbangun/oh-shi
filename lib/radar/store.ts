@@ -9,6 +9,9 @@ import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS, readStatements 
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
 import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
+import { likelyRoles } from "../likely-roles";
+import { QUIET_RAISE } from "../quiet-raise";
+import { WRONG_GUESS } from "../raise-jobs";
 import { addChecks } from "./raise-checks";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
@@ -117,21 +120,28 @@ export async function persistRaises(db: D1Database, incoming: RaiseRecord[], now
   return { stored: merged.length, mergedWithExisting: unique.length };
 }
 
-export async function listRecentRaises(db: D1Database, options: { days: number; limit: number; offset: number; now?: Date }) {
+export async function listRecentRaises(db: D1Database, options: { days: number; limit: number; offset: number; now?: Date; quiet?: boolean }) {
   await ensureRadarSchema(db);
-  const since = new Date((options.now || new Date()).getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
-  const rows = await db.prepare(`SELECT * FROM raises WHERE announced_on >= ?
-    AND (country IS NULL OR country IN ('US','CA'))
-    ORDER BY announced_on DESC, company_name, id LIMIT ? OFFSET ?`)
-    .bind(since, options.limit, options.offset).all<RaiseRow>();
-  return addChecks(db, rows.results.map((row) => ({ ...rowToRaise(row), evidence: rowToRaise(row).evidence.filter(isPublicSource) })).filter((raise) => raise.evidence.length).map((raise) => {
+  const now = options.now || new Date();
+  const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db.prepare(`SELECT r.*, ${QUIET_RAISE} AS quiet, ${WRONG_GUESS} AS wrong_guess,
+      (SELECT roles_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS roles_json
+    FROM raises r WHERE r.announced_on >= ?
+    AND (r.country IS NULL OR r.country IN ('US','CA')) ${options.quiet ? `AND ${QUIET_RAISE}` : ""}
+    ORDER BY r.announced_on DESC, r.company_name, r.id LIMIT ? OFFSET ?`)
+    .bind(since, options.limit, options.offset).all<RaiseRow & { quiet: number; wrong_guess: number; roles_json: string | null }>();
+  return addChecks(db, rows.results.map((row) => ({ ...rowToRaise(row), row, evidence: rowToRaise(row).evidence.filter(isPublicSource) })).filter((raise) => raise.evidence.length).map((raise) => {
+    // Only the tested forecast of the company itself; the general lists stay on the page.
+    const likely = likelyRoles(readNextRoles(raise.row.roles_json), raise, now);
     return {
       id: raise.id, company_name: raise.companyName, company_domain: raise.companyDomain,
-      round_type: raise.roundType, round_inferred: raise.roundInferred, amount_usd: raise.amountUsd,
+      round_type: raise.row.wrong_guess ? "unknown" : raise.roundType, round_inferred: raise.roundInferred && !raise.row.wrong_guess, amount_usd: raise.amountUsd,
       announced_on: raise.announcedOn, source_kind: raise.sourceKind, evidence: raise.evidence,
       investors: raise.investors, industry: raise.industry, region: raise.region,
       country: raise.country, confidence: raise.confidence,
       confirmed_by: raise.confirmedBy ?? null, confirmed_at: raise.confirmedAt ?? null, confirm_status: raise.confirmStatus ?? null,
+      quiet: Boolean(raise.row.quiet),
+      likely_next_roles: likely?.kind === "forecast" ? likely.roles.map((item) => ({ role: item.role, percent: item.percent, listed_now: item.listedNow })) : null,
     };
   }));
 }

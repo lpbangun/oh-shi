@@ -12,6 +12,13 @@ export type OpenJobs = { count: number; newest: Array<{ id: string; title: strin
 export const HAS_JOBS = `EXISTS (SELECT 1 FROM companies c CROSS JOIN jobs j ON j.company_id = c.id
     WHERE c.domain = r.company_domain AND +j.status = 'verified_open' AND ${singleRoleSql("j")})`;
 
+/**
+ * A filing has an amount but no round name, so we guess the round. When we know the stage of the company,
+ * the guess is not shown: a small extra raise of a Series D company is not a "Series A".
+ */
+export const WRONG_GUESS = `(r.round_inferred = 1 AND EXISTS (SELECT 1 FROM companies g WHERE g.domain = r.company_domain
+    AND (g.stage LIKE 'Series %' OR g.stage IN ('Pre-seed', 'Seed', 'Growth'))))`;
+
 export async function addOpenJobs<T extends { companyDomain: string | null }>(db: D1Database, raises: T[]): Promise<Array<T & { jobs: OpenJobs }>> {
   const none = raises.map((raise) => ({ ...raise, jobs: { count: 0, newest: [] } }));
   const domains = [...new Set(raises.map((raise) => raise.companyDomain).filter((domain): domain is string => Boolean(domain)))];
