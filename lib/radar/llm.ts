@@ -31,6 +31,8 @@ export type LlmConfig = {
   userAgent: string;
   /** OpenRouter reasoning effort; "none" sends no reasoning field. */
   reasoningEffort: ReasoningEffort;
+  /** Uses reasoningEffort for every task, also for one that names its own level. The bench sets it. */
+  sameEffort?: boolean;
   /** Extra max_tokens headroom for reasoning when it is on. */
   reasoningTokenBudget: number;
 };
@@ -82,7 +84,7 @@ export async function aiMoneyUsed(config: Pick<LlmConfig, "monthlyBudgetUsd">, l
 }
 
 /** Approved by the owner. DeepSeek V4.1 Flash is the most expensive model that we may use. */
-const OPENROUTER_BACKUPS = "deepseek/deepseek-v4.1-flash-1214,deepseek/deepseek-v4.1-flash-1017";
+const OPENROUTER_BACKUPS = "meta/muse-ember-1.1,deepseek/deepseek-v4.1-flash-1017";
 /** Added to a model's name in the ledger: calls with no usable answer. They have a row of their own, and the alarm reads it. */
 export const FAILED_MARK = " (failed)";
 
@@ -94,7 +96,7 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
   const openRouterKey = apiKey.startsWith("sk-or-");
   const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
   // deepseek-flash on DeepSeek's own API is served by V4.1-Flash-1017.
-  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : "deepseek-flash";
+  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1214" : "deepseek-flash";
   const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "default"));
   return {
     baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
@@ -155,6 +157,8 @@ export type JsonTask<T> = {
   system: string;
   user: string;
   maxTokens?: number;
+  /** The thinking level that tests showed is enough for this task, when it is not the level of the run. */
+  effort?: ReasoningEffort;
   validate: (value: unknown) => T | null;
 };
 
@@ -206,7 +210,10 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
   }
   const fetcher = deps.fetcher || fetch;
   // Many models think by default, so only "none" goes without headroom.
-  const reasoning = config.reasoningEffort !== "none";
+  // Muse Ember refuses a call with no reasoning, so it gets the lowest level that we tested.
+  const wanted = (!config.sameEffort && job.effort) || config.reasoningEffort;
+  const effort = wanted === "none" && model.startsWith("meta/") ? "low" : wanted;
+  const reasoning = effort !== "none";
   let response: Response;
   try {
     response = await fetcher(`${config.baseUrl}/chat/completions`, {
@@ -222,8 +229,8 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
         ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
-        ...(isOpenRouter(config) && config.reasoningEffort !== "default"
-          ? { reasoning: config.reasoningEffort === "none" ? { effort: "none" } : { effort: config.reasoningEffort, exclude: true } } : {}),
+        ...(isOpenRouter(config) && effort !== "default"
+          ? { reasoning: effort === "none" ? { effort } : { effort, exclude: true } } : {}),
         temperature: 0,
         // Reasoning tokens share max_tokens with the answer, so leave room.
         max_tokens: (job.maxTokens || 800) + (reasoning ? config.reasoningTokenBudget : 0),

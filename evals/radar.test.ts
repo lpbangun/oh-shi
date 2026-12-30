@@ -133,7 +133,7 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
   assert.deepEqual(parseJsonReply("```json\n{\"a\":1}\n```"), { a: 1 });
   const openRouter = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!;
   assert.equal(openRouter.baseUrl, "https://openrouter.ai/api/v1");
-  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash-1017");
+  assert.equal(openRouter.models.fast, "deepseek/deepseek-v4.1-flash-1214");
   assert.equal(openRouter.reasoningEffort, "max");
   let routed: Record<string, unknown> = {};
   let seen = 0;
@@ -152,6 +152,17 @@ test("LLM layer falls back without a key, over budget, and on garbage", async ()
   assert.equal(reasoningTokens, 880);
   const flat = llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test", LLM_REASONING_EFFORT: "none" })!;
   assert.equal(flat.reasoningEffort, "none");
+  const asked: Array<{ model: string; reasoning: unknown }> = [];
+  const refuse = (async (_url: string | URL | Request, init?: RequestInit) => {
+    asked.push(JSON.parse(String(init?.body)));
+    return new Response("busy", { status: 503 });
+  }) as typeof fetch;
+  await completeJson({ ...job, effort: "none" }, { config: openRouter, cache: memoryLlmCache(), ledger: memorySpendLedger(), fetcher: refuse });
+  assert.deepEqual(asked.map((item) => [item.model, item.reasoning]), [
+    ["deepseek/deepseek-v4.1-flash-1214", { effort: "none" }],
+    ["meta/muse-ember-1.1", { effort: "low", exclude: true }],
+    ["deepseek/deepseek-v4.1-flash-1017", { effort: "none" }],
+  ], "the task sets the level, the next maker is asked first, and Muse Ember always thinks");
   assert.equal(isDeepSeekPeak(new Date("2026-12-10T07:00:00Z")), true);
   assert.equal(isDeepSeekPeak(new Date("2026-12-12T07:00:00Z")), false, "weekend is off-peak");
 });

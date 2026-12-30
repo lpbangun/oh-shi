@@ -110,6 +110,7 @@ export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDe
       headline: item.title, summary: item.description.slice(0, 400),
     }),
     maxTokens: 120,
+    effort: "low",
     validate: (value) => {
       const item = value as Record<string, unknown>;
       if (typeof item?.is_startup_round !== "boolean") return null;

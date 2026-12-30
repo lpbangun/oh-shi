@@ -3,10 +3,6 @@ name: LLM bench
 # Compares cheap OpenRouter models on the radar's labeling tasks against hand
 # labels (evals/fixtures/llm-bench.json). Costs a few cents per run.
 on:
-  # Temporary, for the one approved test run. Removed before the pull request.
-  push:
-    branches: [claude/project-thread-j3t0j5]
-    paths: [.github/workflows/llm-bench.yml]
   workflow_dispatch:
     inputs:
       models:
