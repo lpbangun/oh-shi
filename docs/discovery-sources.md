@@ -22,8 +22,7 @@ OH SHI does not log in to LinkedIn, X or any other network. Posts, job cards and
 team sizes from them come through outside data services, some free and some paid.
 These services are independent of the networks, and we do not claim that the
 networks license this data to them or to us. Each service has its own terms. We
-publish facts in our own words, not the posts or the full job text. The direct
-team-size check in radar.md is a separate step and is off by default. See [radar.md](radar.md) for the pipeline.
+publish facts in our own words, not the posts or the full job text. See [radar.md](radar.md) for the pipeline.
 
 ## Ranking method
 

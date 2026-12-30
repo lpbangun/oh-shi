@@ -44,10 +44,6 @@ export const CANARIES: Record<string, CompanyIdentity[]> = {
   render: [
     company("Ramp", "ramp.com"),
   ],
-  // Found only by the page reader in the 2026-12-22 test (careers page links its Ashby board).
-  "page-reader": [
-    company("Ember", "embercopilot.ai"),
-  ],
 };
 
 /**
