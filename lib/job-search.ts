@@ -107,6 +107,8 @@ export class JobSearchError extends Error {
 /** A long sentence has about 200 characters. */
 export const MAX_TEXT = 500;
 const MAX_COMPANY_NAME = 100;
+/** Deeper pages are not real use, and each one costs a new search. */
+const MAX_OFFSET = 100_000;
 
 function one(params: URLSearchParams, name: string) {
   const values = params.getAll(name);
@@ -189,7 +191,7 @@ export function parseJobSearch(
     throw new JobSearchError(`sort must be one of: ${JOB_SORTS.join(", ")}.`);
   }
   const limit = boundedInteger(params, "limit", options.defaultLimit || 50, 1, 100);
-  const page = options.allowPage ? boundedInteger(params, "page", 1, 1, 100_000) : 1;
+  const page = options.allowPage ? boundedInteger(params, "page", 1, 1, Math.floor(MAX_OFFSET / limit)) : 1;
   const cursor = one(params, "cursor");
   if (cursor && (params.has("offset") || params.has("page"))) {
     throw new JobSearchError("Use cursor, offset, or page; do not combine pagination modes.");
@@ -199,11 +201,11 @@ export function parseJobSearch(
     const match = /^v2\.jobs\.(\d+)$/.exec(cursor);
     if (!match) throw new JobSearchError("Invalid cursor for jobs.");
     cursorOffset = Number(match[1]);
-    if (!Number.isSafeInteger(cursorOffset) || cursorOffset < 0) {
+    if (!Number.isSafeInteger(cursorOffset) || cursorOffset > MAX_OFFSET) {
       throw new JobSearchError("Invalid cursor for jobs.");
     }
   }
-  const explicitOffset = options.allowOffset ? boundedInteger(params, "offset", 0, 0, 10_000_000) : 0;
+  const explicitOffset = options.allowOffset ? boundedInteger(params, "offset", 0, 0, MAX_OFFSET) : 0;
   const since = (name: string) => {
     const value = one(params, name);
     if (value === null) return null;

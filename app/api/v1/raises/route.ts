@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const days = Math.min(365, Math.max(1, Number(url.searchParams.get("days")) || 30));
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 50));
-  const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+  const offset = Math.min(100_000, Math.max(0, Number(url.searchParams.get("offset")) || 0));
   const raises = await listRecentRaises(env.DB, { days, limit, offset });
   const payload = apiEnvelope({
     classification: "funding_signal",
