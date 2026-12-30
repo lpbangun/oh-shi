@@ -75,3 +75,21 @@ ashby:cardless,cardless.com
 ashby:kale,getkale.com
 ashby:neonblue,neonblue.ai
 lever:insiderone,insiderone.com
+# Well-known private startups with investors that waited for their turn (30 Dec 2026). The stock-market check still applies.
+ashby:Perplexity,perplexity.ai
+greenhouse:tailscale,tailscale.com
+greenhouse:gleanwork,glean.com
+ashby:cohere,cohere.com
+ashby:notion,notion.com
+greenhouse:figureai,figure.ai
+greenhouse:vercel,vercel.com
+ashby:temporal,temporal.io
+ashby:1password,1password.com
+ashby:physicalintelligence,physicalintelligence.company
+ashby:gamma,gamma.app
+ashby:writer,writer.com
+ashby:pika,pika.art
+ashby:pinecone,pinecone.io
+greenhouse:cockroachlabs,cockroachlabs.com
+ashby:plaid,plaid.com
+ashby:Crusoe,crusoe.ai
