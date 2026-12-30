@@ -7,8 +7,10 @@ import { postingsHref } from "@/lib/home/postings-shared";
 import { placeCountry } from "@/lib/places";
 import { Choice, Onward, Pages } from "./Filters";
 import { HeroLogo } from "./HeroLogo";
+import { ago, nearDay } from "@/lib/home/when";
 import { useFit } from "./useFit";
 import { useFullList } from "./useFullList";
+import { useNow } from "./useNow";
 
 const PLACES = [["", "Any place"], ["us", "United States"], ["ca", "Canada"], ["remote", "Remote"]] as const;
 const PAYS = [["", "Any pay"], ["1", "Pay is stated"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"], ["250", "$250K or more"]] as const;
@@ -25,6 +27,8 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
   const [keep, setKeep] = useState(false);
   const [wanted, setPage] = useState(0);
   const top = useRef<HTMLUListElement>(null);
+  const now = useNow(first.served);
+  const word = (day: JobRole["day"]) => nearDay(day.key, now) || day.word;
   const PAGE = useFit(top, 74, 8);
   const { list, failed, load } = useFullList<JobCompany>("jobs", top);
   const companies = list ?? [];
@@ -56,7 +60,7 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
   return (
     <>
       <div className="ff" role="group" aria-label="Filter the new jobs">
-        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Last 7 days"], ...first.days]} />
+        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Last 7 days"], ...first.days.map(({ day: one, roles }) => [one.key, `${word(one)}, ${one.number} ${one.month} (${roles})`] as const)]} />
         <Choice label="Place" value={place} onChange={(value) => { load(); setPlace(value); setCity(""); setPage(0); }} options={PLACES} />
         {cities.length ? <Choice label="City" value={city} onChange={pick(setCity)} options={[["", place === "ca" ? "All of Canada" : "All cities"], ...cities.map(([name, roles]) => [name, `${name} (${roles})`] as const)]} /> : null}
         <Choice label="Kind of work" value={family} onChange={pick(setFamily)} options={[["", "All work"], ...first.families.map((name) => [name, name] as const)]} />
@@ -68,7 +72,7 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
       <ul className="nj-list" ref={top} aria-busy={active && !list && !failed ? true : undefined}>
         {shown.map(({ company: row, role, more }, index) => (
           <Fragment key={row.slug}>
-            {role.day.key !== shown[index - 1]?.role.day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month}<i>, </i><br />{role.day.word}</span></li> : null}
+            {role.day.key !== shown[index - 1]?.role.day.key ? <li className="nj-day"><b>{role.day.number}</b><span>{role.day.month}<i>, </i><br />{word(role.day)}</span></li> : null}
             <li className="nj-card">
               <HeroLogo domain={row.domain} name={row.company} size={44} />
               <div className="nj-main">
@@ -77,7 +81,7 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
               </div>
               <p className="nj-sub"><span>{city && role.cities.includes(city) ? city : role.place}</span><span>{role.pay || "Pay not stated"}</span></p>
               <div className="nj-side">
-                <time dateTime={role.iso}>{role.when}</time>
+                <time dateTime={role.iso}>{ago(role.iso, now)}</time>
                 {more ? <Link href={`/company/${row.slug}`} aria-label={`${more} more new ${more === 1 ? "role" : "roles"} at ${row.company}`}>{more} more</Link> : null}
               </div>
             </li>

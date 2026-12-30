@@ -1,8 +1,9 @@
 import Link from "@/app/components/SiteLink";
 import { env } from "cloudflare:workers";
-import { dayMonth, formatEt, etDayWord, getOverviewStats, type OverviewStats } from "@/lib/home/overview-stats";
+import { dayMonth, formatEt, getOverviewStats, type OverviewStats } from "@/lib/home/overview-stats";
 import { getRaisesBand } from "@/lib/home/raises-band";
 import { formatAmount } from "@/lib/raises-view";
+import { DayWord } from "./DayWord";
 import { HeroLogo } from "./HeroLogo";
 import { OverviewWeekly } from "./OverviewWeekly";
 import { RollingStats } from "./RollingStats";
@@ -19,7 +20,7 @@ export async function MosaicSection() {
   const checked = formatEt(s.checkedAt);
   const fresh = band?.fresh;
   const stats = [
-    { key: "now", tab: "Open now", panel: <><h2>Open roles right now</h2><p className="mo-big">{n(s.open)}</p><div className="ro-side"><p>We read {n(s.sources)} company job boards{checked ? `, last ${etDayWord(s.checkedAt)} at ${checked} ET` : ""}. Each role comes from the company itself.</p><Link href="/postings">Browse all roles</Link></div></> },
+    { key: "now", tab: "Open now", panel: <><h2>Open roles right now</h2><p className="mo-big">{n(s.open)}</p><div className="ro-side"><p>We read {n(s.sources)} company job boards{checked && s.checkedAt ? <>, last <DayWord at={s.checkedAt} served={new Date().getTime()} on /> at {checked} ET</> : null}. Each role comes from the company itself.</p><Link href="/postings">Browse all roles</Link></div></> },
     { key: "family", tab: "Kind of work", panel: <><h2>Open roles by kind of work</h2><FamilyBars s={s} max={8} /></> },
     { key: "age", tab: "Over 90 days", panel: <><h2>Listed more than 90 days ago</h2><p className="mo-big">{s.over90Pct}%</p><div className="ro-side"><p>{AGE_NOTE}</p><AgeSplit s={s} /></div></> },
   ];

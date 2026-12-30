@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { COLLECT, firstFonts } from "../build/font-preloads";
 import { allJobs, FIRST_JOBS, firstJobs } from "../lib/home/home-lists";
+import { ago, dayWord, nearDay } from "../lib/home/when";
 import type { NewPostingGroup } from "../lib/home/new-postings-pick";
 
 const NOW = Date.parse("2026-12-28T15:00:00Z");
@@ -13,7 +14,7 @@ const week: NewPostingGroup[] = Array.from({ length: 40 }, (_, index) => ({
 }));
 
 test("the page carries the first rows only, and they are the same as the first rows of the full list", () => {
-  const first = firstJobs(week, NOW), full = allJobs(week, NOW);
+  const first = firstJobs(week, NOW), full = allJobs(week);
   assert.equal(first.rows.length, FIRST_JOBS);
   assert.equal(first.total, 40);
   assert.equal(full.length, 40);
@@ -26,10 +27,16 @@ test("the page carries the first rows only, and they are the same as the first r
 
 test("the day menu counts every role of the full list, newest day first", () => {
   const { days } = firstJobs(week, NOW), counts = new Map<string, number>();
-  for (const one of allJobs(week, NOW).flatMap((row) => row.roles)) counts.set(one.day.key, (counts.get(one.day.key) || 0) + 1);
-  assert.deepEqual(new Map(days.map(([key, text]) => [key, Number(/\((\d+)\)$/.exec(text)![1])])), counts);
-  assert.match(days[0][1], /^Today, 28 December /);
-  assert.match(days[1][1], /^Yesterday, 27 December /);
+  for (const one of allJobs(week).flatMap((row) => row.roles)) counts.set(one.day.key, (counts.get(one.day.key) || 0) + 1);
+  assert.deepEqual(new Map(days.map(({ day, roles }) => [day.key, roles])), counts);
+  assert.deepEqual(days[0].day, { key: "28/12/2026", number: "28", month: "December", word: "Monday" });
+});
+
+test("the words for a time follow the clock that reads them, so a stored page stays right", () => {
+  const posted = "2026-12-28T15:00:00Z", later = NOW + 70 * 60_000, midnight = Date.parse("2026-12-29T05:01:00Z");
+  assert.deepEqual([ago(posted, NOW), ago(posted, later), ago(posted, NOW + 49 * 3_600_000)], ["just now", "1 h ago", "2 d ago"]);
+  assert.deepEqual([nearDay("28/12/2026", NOW), nearDay("28/12/2026", midnight), nearDay("26/12/2026", NOW)], ["Today", "Yesterday", ""]);
+  assert.deepEqual([dayWord(posted, NOW), dayWord(posted, midnight), dayWord("2026-12-12T17:00:00Z", NOW), dayWord("yesterday", NOW)], ["today", "yesterday", "12 Dec", "yesterday"]);
 });
 
 test("only the Latin letters of the two main fonts load first", async () => {
