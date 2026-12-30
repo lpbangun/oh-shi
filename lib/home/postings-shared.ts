@@ -64,15 +64,6 @@ export function formatListed(iso: string) {
   return `${get("day")} ${get("month")}`;
 }
 
-export function formatCheckedEt(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.valueOf())) return "";
-  const date = formatListed(iso);
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(d);
-  return `${date}, ${time} ET`;
-}
-
 /** Window boundary rounded down to the hour so responses stay cacheable. */
 export function windowStartIso(days: number, now = new Date()) {
   const hour = 3_600_000;

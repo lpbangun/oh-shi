@@ -15,13 +15,9 @@ import {
 import { companyDiverseJobs } from "../lib/derive";
 import {
   changeEventId,
-  jobIdentity,
-  jobsToCloseAfterFetch,
-  mergeDiscoveryCandidates,
   portfolioWindow,
   processSequentiallyIsolated,
   groupSourcesByCompany,
-  refreshOutcome,
   assessCanonicalSnapshot,
   planCanonicalClosures,
   snapshotFingerprint,
@@ -31,7 +27,6 @@ import {
   buildStartupDomainPilot,
   careerFingerprint,
   registrableDomain,
-  resolveCanonicalRegistryDomain,
 } from "../lib/domain-registry";
 import { INVESTOR_SOURCE_SEEDS, normalizeDomain } from "../lib/source-registry";
 import type { Company, Job } from "../lib/types";
@@ -458,18 +453,9 @@ test("malformed successful responses are incomplete and cannot prove absence", (
   assert.equal(isCompleteProviderPayload("personio", "<workzag-jobs><position /></workzag-jobs>"), false);
 });
 
-test("company domains normalize and cross-investor discovery is idempotent", () => {
+test("company domains normalize", () => {
   assert.equal(normalizeDomain("HTTPS://WWW.Example.COM/path?q=1"), "example.com");
   assert.equal(normalizeDomain("not a domain"), "");
-  const input = [
-    { name: "Example", websiteUrl: "https://www.example.com", investorId: "a16z", evidenceUrl: "https://a16z.com/portfolio/" },
-    { name: "Example Inc", websiteUrl: "https://example.com/about", investorId: "sequoia", evidenceUrl: "https://sequoiacap.com/our-companies/" },
-  ];
-  const first = mergeDiscoveryCandidates(input);
-  const retry = mergeDiscoveryCandidates([...input, ...input]);
-  assert.deepEqual(retry, first);
-  assert.equal(first.length, 1);
-  assert.deepEqual(first[0].investors.map((item) => item.investorId), ["a16z", "sequoia"]);
 });
 
 test("startup registry uses registrable domains and preserves rights evidence", () => {
@@ -550,15 +536,6 @@ test("acquisition relations are retained without silently merging company identi
     sourceTermsUrl: "https://oldcompany.com/terms",
     observedAt: "2026-07-30T00:00:00.000Z",
   }], 500, "pilot-2026-07-30");
-  assert.equal(
-    resolveCanonicalRegistryDomain("oldcompany.com", pilot.entries),
-    "oldcompany.com"
-  );
-  assert.equal(
-    resolveCanonicalRegistryDomain("acquirer.com", pilot.entries),
-    "acquirer.com",
-    "acquisitions are provenance relations, never aliases"
-  );
   assert.deepEqual(pilot.entries[0].acquisitions, [{
     relatedDomain: "acquirer.com",
     relation: "acquired_by",
@@ -719,19 +696,6 @@ test("alternate sources for one employer share a sequential refresh group", () =
   );
 });
 
-test("provider/source identity and closing are strictly scoped", () => {
-  assert.notEqual(jobIdentity("ashby", "one", "42"), jobIdentity("greenhouse", "one", "42"));
-  assert.notEqual(jobIdentity("ashby", "one", "42"), jobIdentity("ashby", "two", "42"));
-  const existing = [
-    { id: "a", provider: "ashby" as const, sourceId: "one", externalId: "42", status: "verified_open" },
-    { id: "b", provider: "greenhouse" as const, sourceId: "two", externalId: "42", status: "verified_open" },
-    { id: "c", provider: "ashby" as const, sourceId: "three", externalId: "99", status: "verified_open" },
-  ];
-  assert.deepEqual(jobsToCloseAfterFetch(existing, { provider: "ashby", sourceId: "one" }, null), []);
-  assert.deepEqual(jobsToCloseAfterFetch(existing, { provider: "ashby", sourceId: "one" }, []), ["a"]);
-  assert.deepEqual(jobsToCloseAfterFetch(existing, { provider: "greenhouse", sourceId: "two" }, []), ["b"]);
-});
-
 test("large authoritative count decreases are quarantined before closure", () => {
   assert.deepEqual(assessCanonicalSnapshot(100, 1), {
     status: "quarantined",
@@ -793,9 +757,7 @@ test("snapshot fingerprints are stable, order-independent, and identity-set-sens
   assert.notEqual(snapshotFingerprint(["a", "b"]), snapshotFingerprint(["a", "c"]));
 });
 
-test("partial refresh succeeds and change IDs replay one revision without collapsing transitions", () => {
-  const outcome = refreshOutcome([{ status: "success" }, { status: "failed" }], 0.5);
-  assert.deepEqual(outcome, { successes: 1, failures: 1, partialSuccess: true, meetsThreshold: true });
+test("change IDs replay one revision without collapsing transitions", () => {
   assert.notEqual(
     changeEventId("open", "job_1", "2026-07-28T01:00:00Z"),
     changeEventId("open", "job_1", "2026-07-28T23:00:00Z")

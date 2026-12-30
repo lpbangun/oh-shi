@@ -13,7 +13,7 @@
  *   round are replaced by Aviato's and the change is flagged in the run report.
  * - not_found: no round in the window. The raise stays.
  */
-import { roundTypeFromText, type ConfirmStatus, type RaiseRecord, type RoundType } from "./raises";
+import { amountClose, roundTypeFromText, type ConfirmStatus, type RaiseRecord, type RoundType } from "./raises";
 import { tregCall, TregBudgetExceeded, type TregDeps } from "./treg";
 
 export const AVIATO_ENDPOINT = "aviato.companies.funding_rounds";
@@ -49,7 +49,6 @@ export function parseFundingRounds(payload: unknown): AviatoRound[] {
 }
 
 const gapDays = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY;
-const amountClose = (a: number | null, b: number | null) => Boolean(a && b && Math.abs(a - b) / Math.max(a, b) <= 0.25);
 
 export type Confirmation = { status: ConfirmStatus; matched: AviatoRound | null; corrections: string[]; patch: Partial<RaiseRecord> };
 

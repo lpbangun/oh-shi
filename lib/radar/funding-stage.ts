@@ -7,6 +7,7 @@
  * A Form D filing gives an amount and a date but never a stage: the round we
  * estimate from its amount is often wrong for later-stage companies.
  */
+import { formatAmount } from "../money";
 import { isPublicSource } from "../people/links";
 import { completeJson, type LlmDeps } from "./llm";
 import { amountUsdFromText, normalizeCompanyName, roundTypeFromText, type RaiseRecord } from "./raises";
@@ -85,7 +86,7 @@ export function textStatesAmount(text: string, amountUsd: number) {
 }
 
 export function moneyLabel(amountUsd: number) {
-  return amountUsd >= 1e9 ? `$${+(amountUsd / 1e9).toFixed(2)}B` : amountUsd >= 1e6 ? `$${+(amountUsd / 1e6).toFixed(1)}M` : `$${Math.round(amountUsd / 1e3)}K`;
+  return formatAmount(amountUsd);
 }
 
 /** Raises we already hold for this company. A name-only match is evidence to read, not a fact. */

@@ -75,6 +75,9 @@ export function roundFromAmount(amountUsd: number | null): RoundType {
   return "series_d_plus";
 }
 
+/** Two amounts agree when both are known and within 25% of the larger. */
+export const amountClose = (a: number | null | undefined, b: number | null | undefined) => Boolean(a && b && Math.abs(a - b) / Math.max(a, b) <= 0.25);
+
 export function normalizeCompanyName(name: string) {
   return name
     .toLowerCase()

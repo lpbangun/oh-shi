@@ -4,6 +4,7 @@
  * not exist yet in older databases.
  */
 import { ensureDatabase } from "./data";
+import { formatAmount as formatDollarAmount } from "./money";
 import { isPublicSource } from "./people/links";
 import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
@@ -166,17 +167,5 @@ export const sourceLabel = (value: string) => SOURCE_LABELS[value] || value.repl
 
 export function formatAmount(amountUsd: number | null) {
   if (!amountUsd) return "Undisclosed";
-  // The limits are where rounding reaches the next unit: $999,999 is "$1M", not "$1000K".
-  return amountUsd >= 999.95e6 ? `$${+(amountUsd / 1e9).toFixed(2)}B`
-    : amountUsd >= 999.5e3 ? `$${+(amountUsd / 1e6).toFixed(1)}M`
-    : `$${Math.round(amountUsd / 1e3)}K`;
-}
-
-export function hiringStatusText(status: HiringStatus) {
-  switch (status.kind) {
-    case "hiring": return status.openRoles ? `Hiring now, ${status.openRoles} open role${status.openRoles === 1 ? "" : "s"}` : "Hiring now";
-    case "expected": return `Likely posts between ${status.start} and ${status.end}`;
-    case "quiet": return "Quiet";
-    default: return "No job board found yet";
-  }
+  return formatDollarAmount(amountUsd);
 }

@@ -1,8 +1,9 @@
 name: Decent company test
 
 # Tests lib/decent-company.ts on companies with known answers. It writes nothing to the
-# site. A pull request runs the free rules only. The paid part (max $0.03) runs by hand,
+# site. A pull request runs the free rules only. The paid part (max $0.02) runs by hand,
 # or once when the label "paid-test" is put on the pull request.
+# The label "paid-list" shows the first 50 new companies that the check lets in (max $0.04).
 on:
   workflow_dispatch:
   pull_request:
@@ -10,6 +11,7 @@ on:
     paths:
       - lib/decent-company.ts
       - scripts/sources/decent-test.ts
+      - data/board-index/decent-test.csv
       - .github/workflows/decent-company-test.yml
 
 permissions:
@@ -22,7 +24,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -36,6 +38,22 @@ jobs:
       - name: Free rules
         if: github.event_name == 'pull_request' && github.event.action != 'labeled'
         run: pnpm exec tsx scripts/sources/decent-test.ts
+      - name: The first 50 new companies that the check lets in (dry run)
+        if: github.event.action == 'labeled' && github.event.label.name == 'paid-list'
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          LLM_RESERVE_USD_PER_DAY: "0.15"
+        run: |
+          mkdir -p out
+          git fetch --depth 1 origin board-list-data && git archive FETCH_HEAD | tar -x -C out
+          pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --random --limit 450 \
+            --skip out/checked-boards.txt --skip-tracked --decent --decent-list 50 --dry-run
       - name: Free rules and the decision model
         if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'paid-test')
         run: pnpm exec tsx scripts/sources/decent-test.ts --paid

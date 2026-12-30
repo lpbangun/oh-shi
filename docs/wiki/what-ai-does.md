@@ -38,6 +38,7 @@ flowchart LR
 | Is the job of the post already on the job board? | Early signals | `people_role_match` |
 | Do these job listings belong to this company, or to another one with the same name? | Hints about jobs, not open jobs | `linkedin_employer` |
 | Which field is this company in? | Company category | `scripts/radar/company-fields.ts` |
+| Is this new company decent: its own product, real customers and real jobs? | Which new companies enter the list | `scripts/sources/decent-judge.ts` |
 | Does this job fit the words that you typed? | Search | `lib/search-check.ts` |
 | Which jobs are close in meaning to your words? | Search | `lib/meaning-search.ts` |
 
