@@ -5,10 +5,11 @@ import {
   paceCanonicalProviderRequest,
 } from "./ats-adapters";
 import type { AtsProvider } from "./source-registry";
+import { boardOwner } from "./board-identity";
 import { extraCareersUrl, isExtraAtsProvider } from "./ats-extra";
 import { boundedPage, boundedText, discardResponseBody, PublicWebSession } from "./public-web";
 
-export const ATS_SLUG_PROBE_VERSION = "1.3";
+export const ATS_SLUG_PROBE_VERSION = "1.4";
 
 const PROBE_USER_AGENT = "OH-SHI/1.0 ats-slug-probe (https://ohshi.work/about)";
 
@@ -73,6 +74,15 @@ export function slugCandidates(domain: string, extraSlugs: string[] = []) {
     if (normalized.includes("-")) slugs.add(normalized.replaceAll("-", ""));
   }
   return [...slugs];
+}
+
+/**
+ * Two companies rarely share a long name or own the same .com. Of 1,360 boards read
+ * on 30 Dec 2026, almost all wrong ones had a short word and another web ending.
+ */
+export function distinctiveSlug(slug: string, domain: string) {
+  const flat = slug.replace(/[^a-z0-9]+/g, "");
+  return flat.length >= 9 || domain.toLowerCase().replace(/^www\.|-/g, "") === `${flat}.com`;
 }
 
 /**
@@ -288,7 +298,18 @@ export async function probeAtsBySlug(
           if (!payload || !isCompleteProviderPayload(provider, payload)) continue;
           const careersUrl = careersUrlFor(provider, slug, boardId);
           let jobs = 0;
-          try { jobs = normalizeProvider(provider, payload, boardId).length; } catch { jobs = 0; }
+          let texts: string[] = [];
+          try {
+            const roles = normalizeProvider(provider, payload, boardId);
+            jobs = roles.length;
+            texts = roles.map((role) => role.description);
+          } catch { jobs = 0; }
+          // The postings name another company's site, or no site at all under a short
+          // common name: "distro" on Lever is not distro.app, "surge" on Breezy not surge.app.
+          const foreign = () => {
+            const { verdict } = boardOwner({ domain, jobTexts: texts });
+            return verdict === "other" || verdict === "similar" || (verdict === "unknown" && !distinctiveSlug(slug, domain));
+          };
           const add = (confirmedBy: SlugProbeResult["confirmedBy"], strength: number) =>
             matches.push({ provider, boardId, careersUrl, confirmedBy, strength, jobs });
           if (provider === "greenhouse") {
@@ -297,6 +318,7 @@ export async function probeAtsBySlug(
             // name against it proves nothing: "Supreme Fencing" -> slug
             // "supreme" -> a board named "Supreme". Require the full name.
             if (alias ? !boardNameIsCompany(boardName, companyName) : !boardNameMatches(boardName, companyName, slug)) continue;
+            if (!payloadMentionsDomain(payload, domain) && foreign()) continue;
             add(payloadMentionsDomain(payload, domain) ? "postings_domain" : "board_name",
               payloadMentionsDomain(payload, domain) ? 3 : 2);
             continue;
@@ -314,8 +336,10 @@ export async function probeAtsBySlug(
               add("board_website", 3);
               continue;
             }
+            // The employer typed another website: this board is not ours.
+            if (organization?.website && boardOwner({ domain, website: organization.website, jobTexts: [] }).verdict === "other") continue;
           }
-          if (slug.replaceAll("-", "") === domainLabel) add("board_url", 1);
+          if (slug.replaceAll("-", "") === domainLabel && !foreign()) add("board_url", 1);
         } catch (error) {
           // A robots refusal on one ATS host says nothing about the employer's
           // own site. Skip that provider instead of failing the whole candidate,

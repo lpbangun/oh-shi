@@ -33,13 +33,25 @@ async function landsOn(domain: string) {
   } catch { return ""; }
 }
 
-type Row = { verdict: string; name: string; domain: string; board: string; jobs: number; boardName: string; boardSite: string; ownSite: string; titles: string };
+const words = (html: string) => html.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+/** What the company says it does, on its own home page: a person compares it with the jobs. */
+async function pitch(domain: string) {
+  try {
+    const response = await fetch(`https://${domain}/`, { headers, redirect: "follow", signal: AbortSignal.timeout(12_000) });
+    const html = (await response.text()).slice(0, 300_000);
+    const title = html.match(/<title[^>]*>([^<]*)/i)?.[1] || "";
+    const about = html.match(/<meta[^>]+(?:name|property)=["'](?:og:)?description["'][^>]*content=(["'])([\s\S]*?)\1/i)?.[2] || "";
+    return words(`${title} | ${about}`).slice(0, 220);
+  } catch { return ""; }
+}
+
+type Row = { verdict: string; name: string; domain: string; board: string; jobs: number; boardName: string; boardSite: string; ownSite: string; titles: string; sitePitch: string; boardPitch: string };
 const rows: Row[] = [];
 async function check(board: Board) {
   const company = companies.get(board.companyId)!;
   const provider = board.provider as AtsProvider;
   const key = `${board.provider}:${board.boardId}`;
-  const row: Row = { verdict: "", name: company.name, domain: company.domain, board: key, jobs: 0, boardName: "", boardSite: "", ownSite: "", titles: "" };
+  const row: Row = { verdict: "", name: company.name, domain: company.domain, board: key, jobs: 0, boardName: "", boardSite: "", ownSite: "", titles: "", sitePitch: "", boardPitch: "" };
   try {
     const { jobs } = await fetchCanonicalBoard(provider, board.boardId, fetch, 30_000);
     row.jobs = jobs.length;
@@ -59,6 +71,11 @@ async function check(board: Board) {
         row.ownSite = (probe?.candidates || []).map((item) => `${item.provider}:${item.boardId}`).join(" ");
         if (row.ownSite.toLowerCase().split(" ").includes(key.toLowerCase())) row.verdict = "own";
       }
+      if (row.verdict !== "own") {
+        row.sitePitch = await pitch(company.domain);
+        const text = words(jobs[0]?.description || "");
+        row.boardPitch = text.slice(Math.max(0, text.search(/\bAbout\b/i))).slice(0, 220);
+      }
     }
   } catch (error) {
     row.verdict = "not_read";
@@ -76,7 +93,7 @@ await Promise.all([...new Set(boards.map((board) => board.provider))].map(async 
 const order = ["other", "similar", "unknown", "not_read", "own"];
 rows.sort((left, right) => order.indexOf(left.verdict) - order.indexOf(right.verdict) || right.jobs - left.jobs);
 const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
-const columns: Array<keyof Row> = ["verdict", "jobs", "name", "domain", "board", "boardName", "boardSite", "ownSite", "titles"];
+const columns: Array<keyof Row> = ["verdict", "jobs", "name", "domain", "board", "boardName", "boardSite", "ownSite", "titles", "sitePitch", "boardPitch"];
 const lines = rows.filter((row) => row.verdict !== "own").map((row) => columns.map((column) => cell(row[column])).join(","));
 await writeFile(process.argv[2] || "board-owners.csv", `${columns.join(",")}\n${lines.join("\n")}\n`);
 console.log(`Boards ${rows.length}: ${order.map((verdict) => `${verdict} ${rows.filter((row) => row.verdict === verdict).length}`).join(", ")}.`);
