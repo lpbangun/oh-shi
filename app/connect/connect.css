@@ -8,6 +8,12 @@
 .cn-text { margin-top: 20px; padding: 22px 24px; background: var(--bg2); border-radius: 14px; display: grid; gap: 10px; }
 .cn-text p { margin: 0; max-width: 82ch; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
 
+.cn-one { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 28px; }
+.cn-go { height: 44px; padding: 0 18px; font-size: 15px; width: 100%; justify-content: center; white-space: nowrap; }
+.cn-go.a-btn-ghost:hover { border-color: var(--ink); }
+.cn-one .cn-note { margin: 10px 0 0; font-size: 14px; color: var(--ink2); }
+.cn-second { margin-top: 20px; }
+
 .cn-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 60px; margin-top: 56px; }
 .cn-main .cn-note { margin: 16px 0 0; line-height: 1.5; }
 .cn-lead { margin: 12px 0 0; max-width: 62ch; font-size: 16px; line-height: 1.55; }
@@ -21,11 +27,12 @@
 .cn-ask { list-style: none; margin: 16px 0 0; padding: 0; }
 .cn-ask li { padding: 13px 0; border-top: 1px solid var(--line); font-size: 15.5px; line-height: 1.45; }
 .cn-ask li:last-child { border-bottom: 1px solid var(--line); }
-.cn-page button:focus-visible, .cn-panel:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.cn-page button:focus-visible, .cn-go:focus-visible, .cn-panel:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .cn-panel:focus-visible { border-radius: 6px; }
 
-@media (max-width: 960px) { .cn-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; } }
+@media (max-width: 960px) { .cn-one { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cn-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; } }
 @media (max-width: 760px) {
+  .cn-one { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .cn-head { padding: 40px 0 24px; }
   .cn-main { padding: 18px; }
   .cn-main-head { flex-direction: column; align-items: stretch; }

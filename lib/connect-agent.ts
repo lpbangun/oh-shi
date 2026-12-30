@@ -18,6 +18,40 @@ export const AGENT_INSTRUCTION = `Read ${SITE_URL}/skill.md and find me startup 
 /** For the person, next to the instruction. */
 export const PRIVACY_NOTE = "Your resume stays with your own agent. OH SHI gets only the search, such as “sales jobs in New York”.";
 
+const NAME = "OH SHI";
+const jsonBase64 = (value: unknown) => encodeURIComponent(btoa(JSON.stringify(value)));
+
+/** Opens Claude's own "Add custom connector" form, filled in. https://claude.com/docs/connectors/building/directory-vs-custom */
+export function claudeConnectorLink(mcpUrl = MCP_URL) {
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(NAME)}&connectorUrl=${encodeURIComponent(mcpUrl)}`;
+}
+
+const CODEX_REQUEST = `Add the MCP server ohshi to Codex with this command: codex mcp add ohshi --url ${MCP_URL}
+Then tell me to restart, and to ask you for startup jobs that fit me.`;
+
+export type OneClick = { id: string; name: string; action: string; href: string; what: string; copyFirst?: string };
+
+/**
+ * One click for each app, as far as the app allows it (checked 30 December 2026).
+ * Claude, Cursor and VS Code open a filled-in form. ChatGPT opens such a form only
+ * for servers in its own directory, and Gemini for none. A new form or link of an
+ * app goes here; the steps by hand are in CONNECT_APPS.
+ */
+export const ONE_CLICK: OneClick[] = [
+  { id: "claude", name: "Claude", action: "Add to Claude", href: claudeConnectorLink(),
+    what: "Claude opens its form with everything filled in. Select Add." },
+  { id: "chatgpt", name: "ChatGPT", action: "Ask in ChatGPT", href: `https://chatgpt.com/?hints=search&q=${encodeURIComponent(AGENT_INSTRUCTION)}`,
+    what: "A chat opens with the request in it. There is nothing to install." },
+  { id: "gemini", name: "Gemini", action: "Copy link, open Gemini", href: "https://gemini.google.com/apps", copyFirst: MCP_URL,
+    what: "Paste the link under “Custom apps”. Only on a computer, in the US." },
+  { id: "codex", name: "Codex", action: "Open in Codex", href: `codex://new?prompt=${encodeURIComponent(CODEX_REQUEST)}`,
+    what: "The desktop app opens with the request in it. Send it, and Codex adds OH SHI." },
+  { id: "cursor", name: "Cursor", action: "Add to Cursor", href: `cursor://anysphere.cursor-deeplink/mcp/install?name=ohshi&config=${jsonBase64({ url: MCP_URL })}`,
+    what: "Cursor opens its form with everything filled in." },
+  { id: "vscode", name: "VS Code", action: "Add to VS Code", href: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: "ohshi", type: "http", url: MCP_URL }))}`,
+    what: "VS Code opens its form with everything filled in." },
+];
+
 export type ConnectApp = { id: string; name: string; steps?: string[]; command?: string; note?: string };
 
 /**

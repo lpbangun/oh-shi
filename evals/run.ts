@@ -93,3 +93,5 @@ import "./search-check.test";
 import "./company-fields.test";
 import "./removals.test";
 import "./board-identity.test";
+import "./one-click.test";
+import "./directory-listing.test";

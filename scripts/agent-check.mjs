@@ -29,13 +29,13 @@ async function rest(path) {
 const checks = [
   ["Which tools are there?", async () => {
     const names = (await mcp("tools/list", {})).tools.map((item) => item.name);
-    const need = ["search_jobs", "get_company", "list_raises", "get_coverage", "list_boards", "get_pipeline_health"];
+    const need = ["search_jobs", "get_company", "list_raises", "get_job", "get_trackers", "list_x_signals", "get_coverage"];
     const missing = need.filter((name) => !names.includes(name));
     return [missing.length === 0, missing.length ? `missing ${missing.join(", ")}` : `${names.length} tools`];
   }],
   ["How many verified open jobs are there?", async () => {
     const [viaMcp, viaRest] = await Promise.all([tool("get_coverage"), rest("/api/v1/coverage")]);
-    const a = viaMcp.verifiedOpenJobs, b = viaRest.verifiedOpenJobs;
+    const a = viaMcp.open_jobs, b = viaRest.verifiedOpenJobs;
     return [Number.isFinite(a) && Math.abs(a - b) <= 5, `mcp ${a}, rest ${b}`];
   }],
   ["Find remote engineering jobs.", async () => {
@@ -54,7 +54,7 @@ const checks = [
     return [jobs.length > 0 && good.length === jobs.length && bytes < 10_000, `${good.length}/${jobs.length} word matches have the title, ${bytes} bytes`];
   }],
   ["Is the data fresh right now?", async () => {
-    const health = await tool("get_pipeline_health");
+    const health = await rest("/api/v1/pipeline");
     const finished = Date.parse(health.lastRun?.finishedAt || "");
     const ageHours = (Date.now() - finished) / 3_600_000;
     return [Number.isFinite(ageHours) && ageHours <= 6, `last run ${health.lastRun?.status} ${ageHours.toFixed(1)}h ago`];
