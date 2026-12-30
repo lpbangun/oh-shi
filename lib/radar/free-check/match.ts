@@ -4,7 +4,8 @@
  * "Moss" the fleet company), so a name has to appear as a whole phrase and a
  * short or common name needs a second signal.
  */
-import { amountUsdFromText, roundTypeFromText, type RoundType } from "../raises";
+import { amountClose, amountUsdFromText, roundTypeFromText, type RoundType } from "../raises";
+export { amountClose };
 
 const LEGAL = new Set(["inc", "incorporated", "llc", "corp", "corporation", "co", "ltd", "limited", "plc", "pbc", "lp", "llp"]);
 
@@ -43,8 +44,6 @@ export function isShortOrCommonName(companyName: string) {
   const words = nameWords(companyName);
   return words.length === 1 && (words[0].length <= 5 || COMMON.has(words[0]));
 }
-
-export const amountClose = (a: number | null | undefined, b: number | null | undefined) => Boolean(a && b && Math.abs(a - b) / Math.max(a, b) <= 0.25);
 
 export type FundingMention = { round: RoundType; amountUsd: number | null };
 
