@@ -1,12 +1,13 @@
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { ensureRadarSchema } from "@/lib/radar/store";
+import { isPublicSource } from "@/lib/people/links";
 import { roundLabel } from "@/lib/raises-view";
 import { lastGood } from "./last-good";
 import { amountFromLabel, countJobs, NEW_DAYS, type CompanyRow } from "./companies-table";
 
 type StoredCompany = { id: string; slug: string; name: string; domain: string; sector: string; stage: string; label: string; date: string | null };
-type StoredRaise = { domain: string; roundType: string; inferred: number; amountUsd: number | null; announcedOn: string };
+type StoredRaise = { domain: string; roundType: string; inferred: number; amountUsd: number | null; announcedOn: string; postLinks: string | null };
 
 async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
   await ensureDatabase();
@@ -17,7 +18,7 @@ async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
     env.DB.prepare(`SELECT company_id AS companyId, substr(NULLIF(published_at, ''), 1, 10) AS day, COUNT(*) AS n
       FROM jobs WHERE status='verified_open' AND COALESCE(posting_kind, 'role')='role' GROUP BY company_id, day`).all<{ companyId: string; day: string | null; n: number }>(),
     env.DB.prepare(`SELECT company_domain AS domain, round_type AS roundType, round_inferred AS inferred, amount_usd AS amountUsd,
-      announced_on AS announcedOn FROM raises WHERE company_domain IS NOT NULL ORDER BY announced_on ASC`).all<StoredRaise>(),
+      announced_on AS announcedOn, CASE WHEN source_kind='x' THEN evidence_json END AS postLinks FROM raises WHERE company_domain IS NOT NULL ORDER BY announced_on ASC`).all<StoredRaise>(),
   ]);
   const days = new Map<string, Array<{ day: string | null; n: number }>>();
   for (const { companyId, day, n } of jobs.results) {
@@ -25,8 +26,8 @@ async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
     if (list) list.push({ day, n: Number(n) });
     else days.set(companyId, [{ day, n: Number(n) }]);
   }
-  // Oldest first, so the newest raise of each company stays in the map.
-  const latest = new Map(raises.results.map((raise) => [raise.domain, raise]));
+  // Oldest first, so the newest raise of each company stays in the map. A raise that only a post states does not count.
+  const latest = new Map(raises.results.filter(({ postLinks }) => postLinks === null || (JSON.parse(postLinks) as string[]).some(isPublicSource)).map((raise) => [raise.domain, raise]));
   const since = new Date(now.valueOf() - NEW_DAYS * 86_400_000).toISOString().slice(0, 10);
   return companies.results.map((company) => {
     const found = latest.get(company.domain);

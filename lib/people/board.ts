@@ -92,7 +92,9 @@ export async function findCompanyDomain(statement: HiringStatement, evidence: Ev
       const named = scoreHomepage({ status: response.status, contentType: response.headers.get("content-type"), html, companyName: statement.companyName }).accepted;
       const linked = handles.some((handle) => handlesOnPage(html).has(handle));
       const site = registrableDomain(response.url || `https://${domain}/`) || domain;
-      if (given.includes(domain) ? named || linked : named && linked) return site;
+      // Anyone can put a link in a profile. When we follow a company with this name on another site, the link alone is no proof.
+      const otherSite = ours.length > 0 && !ours.includes(site);
+      if (given.includes(domain) && !otherSite ? named || linked : named && linked) return site;
       if (named && unproven.length < 4 && !unproven.some((item) => item.domain === site)) unproven.push({ domain: site, about: homepageProfile(html) });
     } catch { /* next candidate */ }
     return null;
