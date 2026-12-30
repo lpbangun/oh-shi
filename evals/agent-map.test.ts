@@ -11,12 +11,23 @@ const files = (pattern: string) => globSync(pattern).map(posix).sort();
 const roots = ["app", "lib", "scripts", "evals", "e2e", "docs", "db", "drizzle", "worker", "build", "data"];
 
 test("the agent guides name only files that exist", () => {
-  for (const guide of ["AGENTS.md", "docs/agent-map.md", "docs/architecture.md"]) {
+  for (const guide of ["AGENTS.md", "docs/agent-map.md", "docs/architecture.md", ...files("docs/wiki/*.md")]) {
     const named = [...read(guide).matchAll(/`([^`\s]+)`/g)].map((match) => match[1])
       .filter((name) => roots.includes(name.split("/")[0]) && name.includes("/") && !/[*<]/.test(name));
-    assert.ok(named.length > 0, `${guide} names no files`);
+    if (!guide.startsWith("docs/wiki/")) assert.ok(named.length > 0, `${guide} names no files`);
     for (const name of named) assert.ok(existsSync(name), `${guide} names ${name}, which does not exist`);
   }
+});
+
+test("the wiki links to files that exist and names the MCP tools that exist", () => {
+  for (const page of files("docs/wiki/*.md")) {
+    for (const [, link] of read(page).matchAll(/\]\(([^)#]+)[^)]*\)/g)) {
+      if (!/^https?:/.test(link)) assert.ok(existsSync(path.join(path.dirname(page), link)), `${page} links to ${link}, which does not exist`);
+    }
+  }
+  const real = [...read("lib/radar/mcp.ts").matchAll(/^\s+name: "([a-z_]+)",$/gm)].map((match) => match[1]);
+  const named = [...read("docs/wiki/use-the-data.md").matchAll(/^\| `([a-z_]+)` \|/gm)].map((match) => match[1]);
+  assert.deepEqual(named.sort(), real.sort());
 });
 
 test("each scheduled workflow is in the agent map, and the map has no others", () => {

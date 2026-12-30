@@ -1,0 +1,47 @@
+# Numbers and scores
+
+## How we count
+
+| Word | Meaning |
+| --- | --- |
+| One job | One posting on a board. The same job in three cities as three postings counts as three |
+| Listing age | Days since the publish date on the board. Without a date, days since we first saw the job |
+| Long-open job | Listed for more than 90 days |
+| Stated pay | Pay that the posting states. We never estimate pay |
+| On-site (inferred) | The posting names a place and says nothing about remote work. This is our guess |
+
+A long-open job can have a good reason: a hard search, several openings, or a job that a company always hires for. The age is a fact. The reason is not known to us.
+
+## Scores
+
+Each score is a sum of parts, from 0 to 100. A score is our calculation, not a fact from the company.
+
+| Hiring signal: how active the hiring looks | Most points |
+| --- | --- |
+| Number of open jobs | 30 |
+| Jobs opened minus jobs closed, 90 days | 30 |
+| Funding stage and date | 25 |
+| How recently we read the board | 15 |
+
+| Evidence confidence: how good our data is | Most points |
+| --- | --- |
+| Recent checks | 40 |
+| We read the company's own board | 30 |
+| Complete company record | 20 |
+| A second source agrees | 10 |
+
+| Posting health: higher means older postings | Most points |
+| --- | --- |
+| Share of jobs open more than 90 days | 35 |
+| Many openings while the team does not grow | 25 |
+| Jobs closed and posted again | 20 |
+| Share of jobs open more than 60 days | 10 |
+| No new job for a long time | 10 |
+
+Posting health needs at least 3 open jobs. Team size comes from outside data services. It can be late or wrong, and we often have none; then that part counts as zero. A high number does not prove that a job is fake, or that the company did something wrong.
+
+Code: `lib/hiring-score.ts`, `lib/radar/trackers.ts`
+
+## Forecasts
+
+For companies with an Ashby board, we estimate which types of job come in the next 30 days. We save each forecast before we know the result, and we score it later. In our test of December 2026, one of our 3 types was correct in 79% of 415 cases. The 3 most common types were correct in 76%. So the gain is small. The [How it works page](https://ohshi.work/how-it-works#next-roles) shows the live score.

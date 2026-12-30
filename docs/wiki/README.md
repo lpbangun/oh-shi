@@ -1,0 +1,38 @@
+# OH SHI wiki
+
+How OH SHI works, in short pages. You can check each rule: the page names the file that does it.
+
+| Page | What it answers |
+| --- | --- |
+| [Jobs](jobs.md) | Where do jobs come from, and when does a job open or close? |
+| [Early signals: people who say they are hiring](hiring-posts.md) | Which public posts do we show, and what do we delete? |
+| [Raises](raises.md) | How do we find funding rounds, and which facts are estimates? |
+| [Numbers and scores](numbers.md) | How do we count, and what is in each score? |
+| [Use the data](use-the-data.md) | How do I connect an AI agent, call the API or download the files? |
+| [Check our work](check-our-work.md) | How can I prove that a job, a date or a rule is right? |
+
+```mermaid
+flowchart LR
+  B["Company job boards"] --> R["Read and compare"]
+  F["Funding news and SEC filings"] --> C["Match to a company"]
+  P["Public hiring posts"] --> K["Check the writer and the board"]
+  R --> D[("One database")]
+  C --> D
+  K --> D
+  D --> S["Website"]
+  D --> A["API and files"]
+  D --> M["AI agents"]
+```
+
+## Four rules
+
+1. **Only the employer's own page proves that a job is open.** News, posts and lists are hints.
+2. **One bad read never closes a job.**
+3. **What we do not know stays empty.** The site then says "not stated" or "not checked".
+4. **An estimate is called an estimate.**
+
+## What OH SHI is not
+
+It is not the full startup market. It does not apply for you, and it does not know if a company interviews now.
+
+For the code, read the [architecture](../architecture.md) and the [map for coding agents](../agent-map.md).
