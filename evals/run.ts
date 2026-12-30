@@ -95,3 +95,4 @@ import "./removals.test";
 import "./board-identity.test";
 import "./one-click.test";
 import "./directory-listing.test";
+import "./decent-company.test";

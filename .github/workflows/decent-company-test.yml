@@ -1,0 +1,48 @@
+name: Decent company test
+
+# Tests lib/decent-company.ts on companies with known answers. It writes nothing to the
+# site. A pull request runs the free rules only. The paid part (max $0.03) runs by hand,
+# or once when the label "paid-test" is put on the pull request.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - lib/decent-company.ts
+      - scripts/sources/decent-test.ts
+      - .github/workflows/decent-company-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decent-company-test
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Free rules
+        if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+        run: pnpm exec tsx scripts/sources/decent-test.ts
+      - name: Free rules and the decision model
+        if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'paid-test')
+        run: pnpm exec tsx scripts/sources/decent-test.ts --paid
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}

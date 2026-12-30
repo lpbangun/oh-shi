@@ -821,7 +821,7 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
   );
   assert.deepEqual(
     await database.prepare(`SELECT posting_kind AS kind, posting_kind_version AS version FROM jobs WHERE external_id='role-1'`).first(),
-    { kind: "role", version: 1 }
+    { kind: "role", version: 2 }
   );
 
   const secondarySource: CanonicalCompanySource = {

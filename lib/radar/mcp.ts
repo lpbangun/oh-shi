@@ -118,7 +118,7 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
         hide_us_persons_only: str("true = drop jobs for US citizens or US persons only; keeps 'not stated'"),
         max_years: { type: "integer", minimum: 0, maximum: 50, description: "Drop jobs that ask for more years of experience than this; keeps 'not stated'" },
         exclude_companies: str("Companies to leave out: names or domains, separated by commas, at most 200. Used for this request only, not stored"),
-        posting_kind: str("role (one real opening) | open_application ('General application', 'Create your own role': the person pitches what they want to do) | role_pool (standing pool for one role or team) | pitch (both of the last two). Default: all kinds"),
+        posting_kind: str("role (one real opening) | open_application ('General application', 'Create your own role': the person pitches what they want to do) | role_pool (standing pool for one role or team) | pitch (both of the last two) | on_call (freelance, 1099, per diem, PRN) | any. Default: role, unless q asks for one of the others"),
         sort: str("newest_match (default: best match first, then newest) | signal (one job per company first) | posted (newest posting first) | listed | comp_high"),
         limit: int("Candidates to check, default 30", 100),
         offset: { type: "integer", minimum: 0, description: "next_offset from the previous answer, for more results" },

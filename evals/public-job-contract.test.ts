@@ -140,7 +140,7 @@ test("country filter accepts us, ca and not_stated, and a query that names the c
   assert.equal(query.country, "ca");
   const plan = buildJobSearchSql(query, "jobs.id", ["Toronto"]);
   assert.match(plan.countSql, /jobs\.location IN \(SELECT value FROM json_each\(\?\)\)/);
-  assert.deepEqual(plan.bindings, ["verified_open", '["Toronto"]']);
+  assert.deepEqual(plan.bindings, ["verified_open", '["Toronto"]', "role"]);
   const natural = parseJobSearch(new URLSearchParams("q=engineer in Canada"));
   assert.equal(natural.country, "ca");
   assert.equal(natural.location, null);

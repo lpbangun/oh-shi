@@ -68,7 +68,7 @@ test("job search accepts structured employment type and natural-language q", () 
 
   const sql = buildJobSearchSql(structured, "jobs.id");
   assert.match(sql.dataSql, /employment_type/);
-  assert.deepEqual(sql.bindings, ["verified_open", "Full time"]);
+  assert.deepEqual(sql.bindings, ["verified_open", "Full time", "role"]);
 });
 
 test("job search applies inferred status without overriding explicit status controls", () => {

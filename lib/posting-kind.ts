@@ -7,17 +7,19 @@
  *   a role for you?", "Join our Talent Community").
  * - "role_pool": a standing pool for one named role or team ("Software
  *   Engineer - Future Openings", "Sales Talent Community").
+ * - "on_call": freelance, 1099, per diem and PRN work, named in the title.
+ *   It is real work, but not a job at the company.
  *
- * Neither of the last two is one opening, so they stay out of every count
+ * None of the last three is one job, so they stay out of every count
  * that treats a posting as one role: long-open, longest open, reposts, new
  * jobs, open roles by type, forecasts and ghost-job facts.
  * A normal job whose title only contains a word such as "General" ("General
  * Counsel", "Talent Community Manager") stays a "role".
  */
-export type PostingKind = "role" | "open_application" | "role_pool";
+export type PostingKind = "role" | "open_application" | "role_pool" | "on_call";
 
 /** Raise when the rules change, so stored rows are classified again. */
-export const POSTING_KIND_VERSION = 1;
+export const POSTING_KIND_VERSION = 2;
 
 const INVITE = new RegExp([
   String.raw`\bgeneral\s+(?:job\s+)?(?:applications?|applicants?|app|submissions?|interest(?:\s+application)?|expression\s+of\s+interest)\b`,
@@ -40,6 +42,9 @@ const INVITE = new RegExp([
   String.raw`\bany\s+(?:role|position)\s+not\s+(?:currently\s+)?listed\b`,
 ].join("|"), "i");
 
+/** "Per Diem is hiring a developer" is a company with that name, not on-call work. */
+const ON_CALL = /\bfreelanc(?:e|er|ers|ing)\b(?!\s+(?:platform|marketplace|operations|network|community|manager|partnerships?))|\b1099\b(?!\s+(?:tax|filing|reporting|compliance|product))|\bper[- ]diem\b(?!\s+(?:is|has|was)\b)|\bPRN\b|\bcommission[- ]only\b/i;
+
 /** A word that names a job or a team: what makes an invitation a pool for one role. */
 const ROLE_WORD = /\b(?:\w+(?:ist|ian)s?|engineers?|developers?|designers?|scientists?|researchers?|analysts?|managers?|specialists?|associates?|representatives?|coordinators?|counsel|recruiters?|accountants?|nurses?|physicians?|technicians?|operators?|consultants?|sales|marketing|operations|engineering|design|product|finance|legal|support|success|data|security|clinical|retirement|franchise|insurance|partner|intern(?:ship)?s?)\b/i;
 
@@ -48,7 +53,7 @@ const FILLER = /\b(?:join|our|us|the|a|an|at|for|to|you|your|we|here|apply|direc
 
 export function postingKind(title: string | null | undefined): PostingKind {
   const text = String(title || "").slice(0, 500).replace(/\s+/g, " ").trim();
-  if (!text || !INVITE.test(text)) return "role";
+  if (!text || !INVITE.test(text)) return ON_CALL.test(text) ? "on_call" : "role";
   const rest = text.replace(new RegExp(INVITE.source, "gi"), " ").replace(FILLER, " ");
   return ROLE_WORD.test(rest) ? "role_pool" : "open_application";
 }

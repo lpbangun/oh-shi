@@ -43,7 +43,7 @@ async function openDatabase(t: { after(fn: () => unknown): void }) {
   }
   await db.batch([
     db.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
-    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, description TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT)"),
+    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, description TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT, posting_kind TEXT AS ('role'))"),
     db.prepare("CREATE TABLE changes (entity_id TEXT, change_type TEXT, occurred_at TEXT)"),
     db.prepare("INSERT INTO companies VALUES ('c', 'Acme', 'acme', 'Other', 'Not published', 'Not published', 50)"),
     ...([["carbon-ny", "Analyst", "We cut carbon emissions.", "New York"], ["carbon-sf", "Designer", "We cut carbon emissions.", "San Francisco"],

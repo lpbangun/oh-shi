@@ -70,7 +70,7 @@ test("filters keep 'not stated' jobs, and the backfill writes each row once", as
   await db.batch([
     db.prepare("CREATE TABLE companies (id TEXT, name TEXT, hiring_score INT)"),
     db.prepare("INSERT INTO companies VALUES ('Acme','Acme',1),('Orbit','Orbit',1)"),
-    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, first_seen_at TEXT, published_at TEXT, description TEXT, visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL, requirements_version INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, posting_kind TEXT AS ('role'), status TEXT, first_seen_at TEXT, published_at TEXT, description TEXT, visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL, requirements_version INTEGER NOT NULL DEFAULT 0)"),
     ...rows.map(([id, company, posted, text]) => db.prepare("INSERT INTO jobs (id, company_id, title, status, first_seen_at, published_at, description) VALUES (?, ?, 'T', 'verified_open', '2026-12-22', ?, ?)").bind(id, company, posted, text)),
   ]);
   const find = async (query: Record<string, string>, excluded: string[] = []) => {
