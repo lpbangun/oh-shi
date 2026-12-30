@@ -66,10 +66,9 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST || 'deepseek/deepseek-v4.1-flash-1214' }}
-          LLM_MODEL_FALLBACK: deepseek/deepseek-v4.1-flash-1017
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
-          # Keeps money for the daily X and LinkedIn post scans (about $0.07 a day).
-          LLM_RESERVE_USD_PER_DAY: "0.07"
+          # Keeps money for the daily X and LinkedIn post scans ($0.15 a day; AI has $8 a month).
+          LLM_RESERVE_USD_PER_DAY: "0.15"
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
           # Max reasoning over 20 search results ran out of tokens at the default 12,000.
           LLM_REASONING_MAX_TOKENS: "28000"

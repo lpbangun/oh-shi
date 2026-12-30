@@ -18,8 +18,10 @@ test("a scheduled job that never ran turns red after its limit", async () => {
   assert.equal(lateHours("2026-12-25T12:30:00Z", "2026-12-24T00:31:09Z", now), 0.5);
   assert.equal(lateHours(undefined, undefined, now), Infinity);
   // A job that rests on Sunday (UTC): Saturday 04:00 to Monday 04:00 is 24 hours, not 48.
-  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-28T04:00:00Z"), 0), 24);
-  assert.equal(lateHours("2026-12-25T04:00:00Z", undefined, Date.parse("2026-12-27T12:00:00Z"), 0), 44, "a missed Friday scan stays red on Sunday");
+  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-28T04:00:00Z"), [0]), 24);
+  assert.equal(lateHours("2026-12-25T04:00:00Z", undefined, Date.parse("2026-12-27T12:00:00Z"), [0]), 44, "a missed Friday scan stays red on Sunday");
+  // The post scan rests on Sunday and Monday (UTC).
+  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-29T04:00:00Z"), [0, 1]), 24);
 });
 
 test("the deploy job runs each new SQL file once: schema first, then data fixes", async () => {
@@ -58,11 +60,11 @@ test("radar jobs are watched one by one, not by any radar run", async () => {
 
 test("the alarm names a reached money limit, with text that stays the same from run to run", async () => {
   const { moneyProblems } = await import("../scripts/health/pipeline-watch.mjs");
-  assert.deepEqual(moneyProblems({ llm: 2.9, treg: 1.2 }, {}), []);
-  assert.match(moneyProblems({ llm: 3.01, treg: 1.2 }, {})[0], /\$3 for AI.*LinkedIn post scans/);
+  assert.deepEqual(moneyProblems({ llm: 7.9, treg: 1.2 }, {}), []);
+  assert.match(moneyProblems({ llm: 8.01, treg: 1.2 }, {})[0], /\$8 for AI.*LinkedIn post scans/);
   assert.match(moneyProblems({ llm: 1, treg: 2 }, {})[0], /\$2 for paid data/);
-  assert.match(moneyProblems({ llm: 3.1, treg: 2 }, {})[0], /\$5 for all/);
-  assert.deepEqual(moneyProblems({ llm: 3.01, treg: 0 }, {}), moneyProblems({ llm: 3.2, treg: 0 }, {}));
+  assert.match(moneyProblems({ llm: 8.1, treg: 2 }, {})[0], /\$10 for all/);
+  assert.deepEqual(moneyProblems({ llm: 8.01, treg: 0 }, {}), moneyProblems({ llm: 8.2, treg: 0 }, {}));
 });
 
 test("a money limit is a known pause in the last 4 days of a month, and an alarm before that", async () => {
@@ -83,9 +85,9 @@ test("the AI money of a job is used up at its own limit or at the limit for all 
 test("other AI jobs leave money for the post scans, for each day left in the month", async () => {
   const { llmConfigFromEnv } = await import("../lib/radar/llm");
   const budget = (reserve: string, day: string) => llmConfigFromEnv({ LLM_API_KEY: "k", LLM_RESERVE_USD_PER_DAY: reserve }, new Date(`${day}T12:00:00Z`))!.monthlyBudgetUsd;
-  assert.equal(budget("", "2027-01-01"), 3, "the scans keep the full limit");
-  assert.ok(Math.abs(budget("0.07", "2027-01-01") - 0.83) < 1e-9);
-  assert.ok(Math.abs(budget("0.07", "2027-01-31") - 2.93) < 1e-9);
+  assert.equal(budget("", "2027-01-01"), 8, "the scans keep the full limit");
+  assert.ok(Math.abs(budget("0.15", "2027-01-01") - 3.35) < 1e-9);
+  assert.ok(Math.abs(budget("0.15", "2027-01-31") - 7.85) < 1e-9);
 });
 
 test("a live check that fails once is tried again; a fault that stays still fails", async () => {
@@ -170,4 +172,33 @@ test("the alarm sees a dead provider, an old board, a full site and a stopped ti
   assert.match(roomProblems(24_990, 25_000)[0], /25000 open jobs/);
   assert.deepEqual(timerProblems({ boards: "2026-12-28T11:50:00Z", discovery: "2026-12-28T11:45:00Z" }, now), []);
   assert.equal(timerProblems({ boards: null, discovery: "2026-12-28T09:45:00Z" }, now).length, 2);
+});
+
+const DAY_ROWS = (at: string) => [
+  { kind: "llm", provider: "maker/fast", at, usd: 0.02, units: 40 }, { kind: "llm", provider: "maker/fast (failed)", at, usd: 0, units: 30 },
+  { kind: "llm", provider: "maker/backup", at, usd: 0.05, units: 30 }, { kind: "llm", provider: "maker/backup (failed)", at, usd: 0, units: 2 },
+];
+
+test("the alarm names an AI model that fails, although its backup does the work", async () => {
+  const { modelProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const now = Date.parse("2027-01-12T12:00:00Z");
+  const problems = modelProblems(DAY_ROWS("2027-01-12T01:00:00Z"), now);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /maker\/fast gives errors/);
+  assert.deepEqual(modelProblems(DAY_ROWS("2027-01-10T01:00:00Z"), now), [], "only the last day counts");
+  assert.deepEqual(modelProblems(undefined, now), [], "a Worker from before this change sends no rows");
+});
+
+test("the weekly check says when the money will not last", async () => {
+  const { isDue, moneyForecast, weeklyReport } = await import("../scripts/health/weekly-check.mjs");
+  const now = Date.parse("2027-01-11T00:00:00Z"), limits = { all: 10, llm: 8, treg: 2 };
+  const spend = { totals: { llm: 3, treg: 0 }, recent: [{ kind: "llm", provider: "maker/fast", at: "2027-01-08T00:00:00Z", usd: 1.4, units: 10 }] };
+  assert.ok(Math.abs(moneyForecast(spend, now).month.llm - 7.2) < 1e-9, "$3 and 21 days of $0.20");
+  const signals = { all: 20, week: 9, people: 750 };
+  assert.match(weeklyReport({ spend, signals }, limits, now), /The AI models work/);
+  const dear = weeklyReport({ spend: { ...spend, totals: { llm: 4, treg: 0 } }, signals }, limits, now);
+  assert.match(dear, /AI will cost about \$8\.20 this month/);
+  assert.equal(isDue(Date.parse("2027-01-11T13:00:00Z"), undefined, []), true, "Monday");
+  assert.equal(isDue(Date.parse("2027-01-11T18:40:00Z"), { created_at: "2027-01-04T13:00:00Z" }, [{}]), false, "one report a week");
+  assert.equal(isDue(Date.parse("2027-01-12T13:00:00Z"), undefined, []), false);
 });

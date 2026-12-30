@@ -15,6 +15,12 @@ const FOR_THE_STORE = "Cloudflare-CDN-Cache-Control";
 
 /** Used as it is for 10 minutes. For 5 more, the old copy is sent while a new one is made. */
 const PAGE = "max-age=600, stale-while-revalidate=300, stale-if-error=3600";
+/**
+ * The main pages send the old copy for 1 hour more, so a visitor does not wait for the slow queries.
+ * A removal empties the store at once (removesPerson). /privacy names these times: change them together.
+ */
+const MAIN_PAGE = "max-age=600, stale-while-revalidate=3600, stale-if-error=3600";
+const MAIN_PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|privacy|terms)?(?:\.rsc)?$/;
 const PAGES = /^\/(?:postings|companies|raises|connect|how-it-works|about|privacy|terms|company\/[^/]+|job\/[^/]+)?(?:\.rsc)?$/;
 
 /**
@@ -85,7 +91,7 @@ export function withStoreRules(method: string, { pathname: path, searchParams }:
     headers.set(FOR_THE_STORE, "no-store");
   } else if (isStoredPage(method, path) && status === 200) {
     headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-    headers.set(FOR_THE_STORE, PAGE);
+    headers.set(FOR_THE_STORE, MAIN_PAGES.test(path) ? MAIN_PAGE : PAGE);
     // Page data has its own address (.rsc), so no header changes what an address gives.
     headers.set("Vary", "Accept-Encoding");
   } else if (seconds && status === 200) {

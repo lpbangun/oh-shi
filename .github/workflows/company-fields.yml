@@ -55,6 +55,6 @@ jobs:
           PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
           PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
-          # Keeps money for the daily X and LinkedIn post scans (about $0.07 a day).
-          LLM_RESERVE_USD_PER_DAY: "0.07"
+          # Keeps money for the daily X and LinkedIn post scans ($0.15 a day; AI has $8 a month).
+          LLM_RESERVE_USD_PER_DAY: "0.15"
         run: pnpm exec tsx scripts/radar/company-fields.ts ${{ inputs.dry_run && '--dry-run' || '' }}

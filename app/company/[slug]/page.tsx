@@ -41,7 +41,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const outlook = await getCompanyOutlook(env.DB, company.domain).catch((): CompanyOutlook | null => null);
   // "General application" and talent pools are not one opening: they get their own section.
   const kindOf = (job: (typeof jobs)[number]) => job.postingKind ?? postingKind(job.title);
-  const pitches = jobs.filter((job) => job.status === "verified_open" && kindOf(job) !== "role");
+  const pitches = jobs.filter((job) => job.status === "verified_open" && !["role", "on_call"].includes(kindOf(job)));
+  const onCall = jobs.filter((job) => job.status === "verified_open" && kindOf(job) === "on_call");
   const roleJobs = jobs.filter((job) => kindOf(job) === "role");
   const receipts = companyScoreReceipts(
     company,
@@ -133,6 +134,13 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
                 These posts are not counted as open roles, and their age is not counted as a long-open role.
               </p>
               <div className="co-list">{pitches.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
+            </>
+          ) : null}
+          {onCall.length ? (
+            <>
+              <h3 className="co-closed-h a-mono a-muted">Freelance and on-call work ({onCall.length})</h3>
+              <p className="a-small">These posts are not counted as open roles.</p>
+              <div className="co-list">{onCall.map((job) => <CompanyJobRow key={job.id} job={job} />)}</div>
             </>
           ) : null}
           {closedJobs.length ? (

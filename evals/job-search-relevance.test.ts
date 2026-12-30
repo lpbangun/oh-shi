@@ -29,7 +29,7 @@ test("job search ranks real titles first, inside D1's limits", async (t) => {
   const db = await miniflare.getD1Database("DB");
   await db.batch([
     db.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
-    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT)"),
+    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT, posting_kind TEXT AS ('role'))"),
     ...[...new Set(JOBS.map((job) => job[1]))].map((name) =>
       db.prepare("INSERT INTO companies VALUES (?, ?, ?, 'Other', 'Not published', ?, 50)").bind(name, name, name.toLowerCase(), name === "Harvey" ? "Series D" : "Not published")),
     ...JOBS.map(([title, company, family, location, published], index) =>

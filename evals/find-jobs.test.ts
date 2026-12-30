@@ -128,7 +128,7 @@ async function site(t: { after(fn: () => unknown): void }, model: MeaningModel |
     database.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT, latest_funding_date TEXT)"),
     database.prepare("INSERT INTO companies VALUES ('acme','Acme','acme','Other','','Series A',50,date('now','-20 day')), ('beta','Beta','beta','Other','','Not published',50,NULL)"),
     database.prepare(`CREATE TABLE jobs (id TEXT, title TEXT, company_id TEXT, location TEXT, remote_status TEXT, compensation TEXT, published_at TEXT,
-      min_years INT, role_family TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT)`),
+      min_years INT, role_family TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, posting_kind TEXT AS ('role'))`),
     ...ROWS.map(([id, title, company, location, remote, pay, days, years]) => database.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,'Full-time','verified_open',?)")
       .bind(id, title, company, location, remote, pay, daysAgo(days), years, /sales|account|gtm/i.test(title) ? "GTM" : "Other", daysAgo(1))),
     ...ROWS.map(([id]) => database.prepare("INSERT INTO job_vectors VALUES (?, '1', ?)").bind(id, packed.topics[0])),

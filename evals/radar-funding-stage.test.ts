@@ -127,7 +127,7 @@ test("funding stage: a refused claim gets one more reading with the objection", 
   ];
   const sent: string[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => { sent.push(String(init.body)); return Response.json({ choices: [{ message: { content: JSON.stringify(replies[sent.length - 1]) } }] }); }) as unknown as typeof fetch;
-  const config = { baseUrl: "https://llm.test", apiKey: "k", models: { fast: "m", smart: "m" }, monthlyBudgetUsd: 3, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none" as const, reasoningTokenBudget: 0 };
+  const config = { baseUrl: "https://llm.test", apiKey: "k", models: { fast: "m", smart: "m" }, backups: [], monthlyBudgetUsd: 3, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none" as const, reasoningTokenBudget: 0 };
   const outcome = await readStage(company, evidence, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(), fetcher }, now);
   assert.equal(outcome.record?.stage, "Series B");
   assert.equal(sent.length, 4);

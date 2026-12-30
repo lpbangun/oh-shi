@@ -30,9 +30,9 @@ export const WATCHED_WORKFLOWS = [
   { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
   { file: "board-import.yml", name: "Board import", maxHours: 30 },
   // radar.yml runs news search every 3 h, so only the runs of one job count.
-  { file: "radar.yml", name: "X posts", maxHours: 30, skipWeekday: 6, title: /^Radar (x|0 13 \* \* \*)$/ },
+  { file: "radar.yml", name: "X posts", maxHours: 30, skipWeekdays: [6, 0], title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
-  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekday: 0 },
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1] },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
   { file: "repost-check.yml", name: "Repost check (weekly)", maxHours: 8 * 24 },
   { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
@@ -187,7 +187,7 @@ export async function lastRealSuccess(file, runs, isEmpty = (name, run) => didNo
   return undefined;
 }
 
-/** Raises are announced on most working days. Holidays, slow seasons and Saturdays do not count, so silence over them is no alarm. */
+/** Raises are announced on most working days. Holidays, slow seasons and weekends do not count, so silence over them is no alarm. */
 const RAISE_QUIET_DAYS = 4;
 export function raiseProblems(newestAnnouncedOn, nowMs = now) {
   const newest = Date.parse(`${newestAnnouncedOn}T23:59:59Z`);
@@ -203,19 +203,44 @@ async function newestRaise() {
 
 const limitFrom = (value, fallback) => (value?.trim() && Number.isFinite(Number(value)) ? Number(value) : fallback);
 
+/** The same defaults as lib/radar/spend.ts, llm.ts and treg.ts. @param {Record<string, string | undefined>} env */
+export const moneyLimits = (env) => ({ all: limitFrom(env.PAID_MONTHLY_CAP_USD, 10), llm: limitFrom(env.LLM_MONTHLY_BUDGET_USD, 8), treg: limitFrom(env.TREG_MONTHLY_CAP_USD, 2) });
+
 /**
  * Money limits that are reached. The text has no amounts that change from run to
  * run, or each run would add a comment to the alarm issue.
  */
 /** @param {{llm: number, treg: number}} totals @param {Record<string, string | undefined>} env */
 export function moneyProblems(totals, env = process.env) {
-  const limits = { all: limitFrom(env.PAID_MONTHLY_CAP_USD, 5), llm: limitFrom(env.LLM_MONTHLY_BUDGET_USD, 3), treg: limitFrom(env.TREG_MONTHLY_CAP_USD, 2) };
+  const limits = moneyLimits(env);
   const until = "until the 1st of next month (UTC)";
   if (totals.llm + totals.treg >= limits.all) return [`Money limit reached: the $${limits.all} for all data and AI this month is used. The AI jobs, the X and LinkedIn post scans included, stop ${until}.`];
   const problems = [];
   if (totals.llm >= limits.llm) problems.push(`Money limit reached: the $${limits.llm} for AI this month is used. The X and LinkedIn post scans, the check of new raises and the funding stage job stop ${until}.`);
   if (totals.treg >= limits.treg) problems.push(`Money limit reached: the $${limits.treg} for paid data (Treg) this month is used. The LinkedIn dates job and the paid X search stop ${until}. Free searches go on.`);
   return problems;
+}
+
+const FAILED_MARK = " (failed)"; // the same as in lib/radar/llm.ts
+const FEWEST_FAILURES = 5;
+/**
+ * AI models that gave no usable answer to half of their calls or more in one day.
+ * The backup model does the work then, so without this line nobody sees it.
+ */
+/** @param {Array<{provider: string, at: string, units: number}>} recent */
+export function modelProblems(recent = [], nowMs = now) {
+  const calls = new Map();
+  for (const row of recent) {
+    if (nowMs - Date.parse(row.at) > 26 * 3_600_000) continue;
+    const failed = row.provider.endsWith(FAILED_MARK);
+    const name = failed ? row.provider.slice(0, -FAILED_MARK.length) : row.provider;
+    const model = calls.get(name) || { all: 0, failed: 0 };
+    model[failed ? "failed" : "all"] += row.units;
+    calls.set(name, model);
+  }
+  // An answer that we cannot use is billed too, so it can stand in both rows. An error stands only in "failed".
+  return [...calls].filter(([, { all, failed }]) => failed >= FEWEST_FAILURES && failed >= Math.max(all, failed) / 2).map(([name]) => name).sort()
+    .map((name) => `The AI model ${name} gives errors or unusable answers. The backup model gets its work. Look at the last run of the job that uses it.`);
 }
 
 const PAUSE_DAYS = 4;
@@ -225,12 +250,23 @@ export function isKnownPause(nowMs = now) {
   return (Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1) - nowMs) / 86_400_000 <= PAUSE_DAYS;
 }
 
-async function monthTotals() {
+async function monthSpend() {
   const response = await fetch(`${base}/api/internal/radar/context?part=spend`, {
     headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()).totals;
+  return response.json();
+}
+
+/** Counts only: names stay out of a public report. */
+async function signalCounts() {
+  const response = await fetch(`${base}/api/internal/people`, {
+    headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { statements, pool } = await response.json();
+  const since = new Date(now - 7 * 86_400_000).toISOString();
+  return { all: statements.length, week: statements.filter((item) => item.postedAt >= since).length, people: pool.length };
 }
 
 /** Only the number: this log and the alarm issue are public, and a request names a person. The text has no number, so the alarm does not repeat. */
@@ -267,16 +303,17 @@ async function onMainSince(file) {
 
 // Hours since the last success; with no success, hours since the workflow
 // reached main. A scheduled job that never ran (GitHub skipped its slot)
-// must show red too, not only one that failed. The hours of a UTC weekday on
+// must show red too, not only one that failed. The hours of the UTC weekdays on
 // which the job rests do not count.
-export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekday = -1) {
+/** @param {string | undefined} lastSuccessAt @param {string | undefined} onMainAt @param {number} [now] @param {number[]} [skipWeekdays] */
+export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekdays = []) {
   const since = lastSuccessAt || onMainAt;
   const time = since ? Date.parse(since) : NaN;
   if (!Number.isFinite(time)) return Infinity;
   let counted = 0;
   for (let from = time; from < now;) {
     const to = Math.min((Math.floor(from / 86_400_000) + 1) * 86_400_000, now);
-    if (new Date(from).getUTCDay() !== skipWeekday) counted += to - from;
+    if (!skipWeekdays.includes(new Date(from).getUTCDay())) counted += to - from;
     from = to;
   }
   return counted / 3_600_000;
@@ -285,6 +322,7 @@ export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekday
 async function main() {
   const lines = ["## Pipeline watch", ""];
   const problems = [];
+  let spend;
   const coverageResponse = await fetch(`${base}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!coverageResponse.ok) problems.push(`Coverage API HTTP ${coverageResponse.status}.`);
   else {
@@ -311,7 +349,9 @@ async function main() {
       if (last) problems.push(...timerProblems(last));
     } catch (error) { problems.push(`The time of the Worker's timer can't be read (${error.message}).`); }
     try {
-      const totals = await monthTotals();
+      spend = await monthSpend();
+      const { totals, recent } = spend;
+      problems.push(...modelProblems(recent));
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
       const reached = moneyProblems(totals);
       if (isKnownPause()) lines.push(...reached.flatMap((line) => [`Known pause: ${line}`, ""]));
@@ -327,7 +367,7 @@ async function main() {
     const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
     let success;
     try { success = await lastRealSuccess(workflow.file, done); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
-    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekday);
+    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekdays);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
     if (gap > workflow.maxHours) {
       problems.push(success
@@ -339,10 +379,20 @@ async function main() {
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  const testRun = process.env.WATCH_REPORT_ONLY === "1";
+  if (spend) {
+    try {
+      const { sendWeekly, weeklyReport } = await import("./weekly-check.mjs");
+      const weekly = weeklyReport({ spend, signals: await signalCounts() }, moneyLimits(process.env), now);
+      if (testRun) console.log(weekly);
+      else await sendWeekly(github, weekly, repo.split("/")[0], now);
+    } catch (error) { console.error(`Weekly check failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
+  }
   // On a pull request this is a test of the script: report, do not fail, no alarm.
-  if (process.env.WATCH_REPORT_ONLY === "1") return;
+  if (testRun) return;
   try { await syncIssue(problems, text); } catch (error) { console.error(`Alarm issue failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
   if (problems.length) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+// No top-level await: weekly-check.mjs imports this file, and would wait for it forever.
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((error) => { console.error(error); process.exit(1); });

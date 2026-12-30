@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 import { groupByCompany, pickWindow, type NewPostingRow } from "../lib/home/new-postings-pick";
-import { byCompany, pickStatements } from "../lib/home/people-hiring-pick";
+import { byCompany, MAX_PEOPLE, pickStatements } from "../lib/home/people-hiring-pick";
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage, findCompanySite, wrongCompany } from "../lib/people/board";
-import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
+import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, followQueries, hasNextPage, linkedInSearchError, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
 import { isSlowDay, quietDays } from "../lib/people/season";
 import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
@@ -31,7 +31,7 @@ const post = (over: Partial<XPost> = {}): XPost => ({
 });
 /** An LLM that gives the same JSON to every call; null = every call fails. */
 const llm = (reply: unknown): LlmDeps => ({
-  config: { baseUrl: "https://llm.example", apiKey: "k", models: { fast: "m", smart: "m" }, monthlyBudgetUsd: 1, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none", reasoningTokenBudget: 0 },
+  config: { baseUrl: "https://llm.example", apiKey: "k", models: { fast: "m", smart: "m" }, backups: [], monthlyBudgetUsd: 1, priceInPerM: 0, priceOutPerM: 0, userAgent: "t", reasoningEffort: "none", reasoningTokenBudget: 0 },
   cache: memoryLlmCache(), ledger: memorySpendLedger(),
   fetcher: (async () => reply === null ? new Response("{}", { status: 400 }) : Response.json({ choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: "stop" }], usage: {} })) as typeof fetch,
 });
@@ -52,18 +52,18 @@ test("free rules keep hiring posts and drop replies and small talk", () => {
   assert.ok(!mayBeHiring(post({ isReply: true })));
 });
 
-test("labels drop companies, other countries and unsure answers", async () => {
+test("the first reader drops only what it is sure about", async () => {
   const row = (id: string, over = {}) => ({ id, hiring: true, is_person: true, company: "Northwind", title: "CEO", roles: ["Head of Design"], contact: "dm", country: "US", confidence: 90, ...over });
-  const ids = ["1", "2", "3", "4", "5", "6"];
+  const ids = ["1", "2", "3", "4", "5", "6", "7"];
   const { labels, failed } = await labelStatements(ids.map((id) => post({ id })), llm({ posts: [
-    row("1"), row("2", { is_person: false }), row("3", { country: "GB" }), row("4", { confidence: 40 }), row("5", { company: null }), row("6", { hiring: false }), row("99"),
+    row("1"), row("2", { is_person: false }), row("3", { country: "GB" }), row("4", { confidence: 40 }), row("5", { company: null }), row("6", { hiring: false }), row("7", { hiring: false, confidence: 50 }), row("99"),
   ] }));
-  assert.deepEqual([...labels.keys()], ["1"]);
+  assert.deepEqual([...labels.keys()], ["1", "4", "7"], "a doubtful post goes to the strict check");
   assert.deepEqual(failed, []);
   assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
 });
 
-test("posts that got no answer are asked once more, in smaller groups", async () => {
+test("posts that got no answer are asked again, in smaller groups", async () => {
   const sizes: number[] = [];
   const deps = llm(null);
   deps.fetcher = (async (_url: string, init: RequestInit) => {
@@ -73,19 +73,19 @@ test("posts that got no answer are asked once more, in smaller groups", async ()
     return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: asked.map(({ id }) => ({ id, hiring: true, company: "Northwind", roles: [], confidence: 90 })) }) }, finish_reason: "stop" }], usage: {} });
   }) as typeof fetch;
   const { labels, failed } = await labelStatements(Array.from({ length: 12 }, (_, index) => post({ id: String(index) })), deps);
-  assert.deepEqual(sizes, [12, 5, 5, 2]);
+  assert.deepEqual(sizes, [10, 2, 4, 4, 2]);
   assert.equal(labels.size, 12);
   assert.deepEqual(failed, []);
 });
 
-test("holidays, slow seasons and Saturdays do not count as silence, other days do", () => {
+test("holidays, slow seasons and weekends do not count as silence, other days do", () => {
   const at = (day: string) => new Date(`${day}T12:00:00Z`);
   const slow = ["2026-12-20", "2026-12-31", "2027-01-03", "2026-11-25", "2026-11-29", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11", "2027-11-25"];
   for (const day of slow) assert.ok(isSlowDay(at(day)), day);
   for (const day of ["2026-12-18", "2027-01-04", "2026-11-24", "2026-11-30", "2027-05-24", "2027-07-15"]) assert.ok(!isSlowDay(at(day)), day);
   assert.equal(quietDays(at("2026-12-21"), at("2027-01-02")), 0);
   assert.equal(quietDays(at("2026-12-21"), at("2027-01-08")), 4.5);
-  assert.equal(quietDays(at("2027-07-16"), at("2027-07-19")), 2, "a weekend counts as one day");
+  assert.equal(quietDays(at("2027-07-16"), at("2027-07-19")), 1, "a weekend does not count");
 });
 
 test("the check before publishing needs a named company, a yes on each point and a true quote", async () => {
@@ -120,12 +120,16 @@ test("only a contact that can help is kept, and each other post has a reason", (
   assert.equal(why(), null, "a listed role is no reason to leave a founder out");
   assert.equal(why({}, { poster: "manager" }), null);
   assert.equal(why(unposted, { poster: "recruiter" }), "recruiter");
-  assert.equal(why({ roles: [] }), "no clear role");
+  assert.equal(why({ roles: [], contact: null }), "no clear role");
+  assert.equal(why({ roles: [] }), null, "\"we have many openings, write to me\" from a founder helps");
+  assert.equal(why({ roles: [], contact: null, boardRoleCount: 12 }), null, "the board shows that the openings are real");
+  assert.equal(why({ ...unposted, roles: [] }, { poster: "other" }), "no clear role");
   assert.equal(why({}, { ownWords: false }), "no own words");
   assert.equal(why({}, { poster: "manager" }, { postsThisWeek: 4 }), "many job posts");
   assert.equal(why({}, { poster: "other" }), "poster does not run the team");
   assert.equal(why(unposted, { poster: "other" }), null, "a colleague can refer to a role that has no posting");
-  assert.equal(why({ contact: "form" }), "asks for no contact");
+  assert.equal(why({ contact: "form" }), null, "the founder is the right person, asked for or not");
+  assert.equal(why({ contact: "form", replies: 80 }), "asks for no contact, many replies");
   assert.equal(why({ ...unposted, contact: "form" }), null);
   assert.equal(why({ contact: null }, {}, { onlyWayIsPerson: true }), null);
   assert.equal(why({ contact: null, boardRoleCount: 80 }, {}, { onlyWayIsPerson: true }), "large company, asks for no contact");
@@ -268,7 +272,7 @@ test("a LinkedIn post opens in LinkedIn's own frame", () => {
   assert.equal(linkedInEmbed("https://x.com/ann/status/1"), null);
 });
 
-test("one row per person and company: unposted, then a named role, then the newest", () => {
+test("one row per person and company, a named role before a general post, and the newest post first", () => {
   const rows = [
     statement({ id: "10001", roles: [], postedAt: "2026-12-21T00:00:00.000Z" }),
     statement({ id: "10002", postedAt: "2026-12-17T00:00:00.000Z" }),
@@ -276,10 +280,10 @@ test("one row per person and company: unposted, then a named role, then the newe
     statement({ id: "10004", personHandle: "cy", roles: [] }), statement({ id: "10005", personHandle: "di", roles: [] }),
   ];
   const picked = pickStatements(rows).map((row) => row.id);
-  assert.equal(picked[0], "10003");
+  assert.equal(picked.at(-1), "10003", "the oldest post is last, also when its role is on no board");
   assert.ok(picked.includes("10002") && !picked.includes("10001"));
   assert.equal(picked.length, 3, "at most two people per company");
-  assert.deepEqual(byCompany(pickStatements(rows)).map((group) => group.length), [1, 2], "people from one company share an item");
+  assert.deepEqual(byCompany(pickStatements(rows)).map((group) => group.length), [2, 1], "people from one company share an item");
 });
 
 test("new jobs: one group per company, offices merged, and the shortest window with enough companies", () => {
@@ -381,10 +385,10 @@ test("agents get the posts of the site, and raises without a person", async () =
     assert.doesNotMatch(JSON.stringify(await recentXSignals(db, { limit: 10, now })), /gus/i);
     await pausePerson(db, "bo");
     assert.deepEqual(await names(), ["raise"]);
-    // The site shows 30 people at most. A post after them is not on the site, so agents do not get it either.
-    await persistStatements(db, [statement({ id: "10012", personHandle: "di", companyName: "Tailspin", companyDomain: "tailspin.com", roles: [], unpostedRoles: [], contact: null, boardStatus: "unknown" })]);
+    // The site shows MAX_PEOPLE people at most, the newest first. A post after them is not on the site, so agents do not get it either.
+    await persistStatements(db, [statement({ id: "10012", personHandle: "di", companyName: "Tailspin", companyDomain: "tailspin.com", roles: [], unpostedRoles: [], contact: null, boardStatus: "unknown", postedAt: "2026-12-16T00:00:00.000Z" })]);
     assert.deepEqual(await names("tailspin.com"), ["di"]);
-    await persistStatements(db, Array.from({ length: 30 }, (_, index) => statement({ id: `2${index + 1000}`, personHandle: `p${index}`, companyName: `Company ${index}`, companyDomain: `c${index}.com` })));
+    await persistStatements(db, Array.from({ length: MAX_PEOPLE }, (_, index) => statement({ id: `2${index + 1000}`, personHandle: `p${index}`, companyName: `Company ${index}`, companyDomain: `c${index}.com` })));
     assert.deepEqual(await names("tailspin.com"), []);
   } finally { await mf.dispose(); }
 });
@@ -438,7 +442,6 @@ test("LinkedIn posts: full text, profile handle and links; no company pages or g
   assert.equal(parseLinkedInSearch(linkedInPayload({ authorUrl: "https://www.linkedin.com/company/northwind" })).length, 0);
   assert.equal(parseLinkedInSearch(linkedInPayload({ url: "https://www.linkedin.com/feed/update/urn:li:groupPost:8178837-7539330013909716992" })).length, 0);
   assert.equal(parseLinkedInSearch(null).length, 0);
-  assert.ok(LINKEDIN_QUERIES.length <= 50 && new Set(LINKEDIN_QUERIES).size === LINKEDIN_QUERIES.length);
 });
 
 test("LinkedIn free rules drop recruiters, job seekers and other countries", () => {
@@ -506,4 +509,48 @@ test("the free X search runs when no money is left, and its off switch stops it"
   await assert.rejects(run({}, "treg.x.search.posts"), /routed_treg_endpoints_are_not_allowed/);
   await assert.rejects(run({ PAID_STEPS_OFF: "x-search-free" }, "treg.x.search.posts:free"), /paid_step_off:x-search-free/);
   assert.equal(calls, 1);
+});
+
+const nativePage = (dates: string[], totalPages = 3) => ({ pagination: { totalPages }, elements: dates.map((date, index) => ({
+  linkedinUrl: `https://www.linkedin.com/posts/ann-lee_activity-754121146071525785${index}-x?utm=1`, content: "I'm hiring an engineer", postedAt: { date },
+  author: { type: "profile", name: "Ann Lee", info: "CEO at Northwind", linkedinUrl: "https://www.linkedin.com/in/ann-lee?miniProfileUrn=x" } })) });
+
+test("LinkedIn search: the provider's own answer, its hidden errors, and pages back to the last scan", () => {
+  const page = nativePage(["2026-12-29T20:00:00Z", "2026-12-29T10:00:00Z"]);
+  const [found] = parseLinkedInSearch(page);
+  assert.deepEqual([found.authorHandle, found.authorName, found.authorBio, found.postedAt], ["in/ann-lee", "Ann Lee", "CEO at Northwind", "2026-12-29T20:00:00.000Z"]);
+  assert.equal(linkedInSearchError(page), null);
+  assert.equal(linkedInSearchError({ status: 400, error: "too many items", elements: null }), "too many items");
+  assert.equal(hasNextPage(page, 1, "2026-12-29T00:00:00Z"), true);
+  assert.equal(hasNextPage(page, 1, "2026-12-29T12:00:00Z"), false, "the rest was read by the last scan");
+  assert.equal(hasNextPage(page, 3, "2026-12-29T00:00:00Z"), false);
+});
+
+test("LinkedIn searches stay inside the provider's rules and the free calls of a day", () => {
+  assert.equal(new Set(LINKEDIN_QUERIES.map((query) => JSON.stringify(query))).size, LINKEDIN_QUERIES.length);
+  for (const { search } of LINKEDIN_QUERIES) assert.ok((search.match(/\b(?:OR|AND|NOT)\b/g) || []).length <= 5, search);
+  assert.ok(LINKEDIN_QUERIES.reduce((sum, query) => sum + query.pages, 0) <= 40);
+  const handles = Array.from({ length: 95 }, (_, index) => `in/person-${index}`), pages = Array.from({ length: 300 }, (_, index) => `https://www.linkedin.com/company/firm-${index}/about`);
+  const days = [0, 1, 2].map((day) => followQueries([...handles, "x_person"], pages, day));
+  for (const day of days) {
+    assert.equal(day.length, 16);
+    assert.ok(day.every((query) => (query.profile || query.authorsCompany)!.split(",").length <= 10), "the provider takes 10 at most");
+  }
+  const read = (key: "profile" | "authorsCompany") => new Set(days.flat().flatMap((query) => query[key]?.split(",") || []));
+  assert.deepEqual([read("profile").size, read("authorsCompany").size], [95, 300], "each person and company gets a turn");
+  assert.deepEqual(followQueries(["x_person"], [], 5), []);
+});
+
+test("LinkedIn posts by recruiters are dropped before the AI", () => {
+  const keeps = (info: string) => mayBeHiringOnLinkedIn(parseLinkedInSearch(linkedInPayload({ content: "I'm hiring two engineers", info }))[0]);
+  for (const info of ["Senior Technical Recruiter @ Northwind", "Talent Acquisition at Northwind", "Talent Partner"]) assert.ok(!keeps(info), info);
+  for (const info of ["Co-founder @ Northwind", "VP Engineering, Northwind", "CEO, Northwind: talent intelligence"]) assert.ok(keeps(info), info);
+});
+
+test("a free call to a provider's own endpoint keeps its GET", async () => {
+  let asked: [string, string | undefined, unknown] | null = null;
+  const fetcher = (async (url: string, init: RequestInit) => { asked = [String(url), init.method, init.body]; return new Response("{}", { headers: { "x-treg-cost-micro": "0" } }); }) as unknown as typeof fetch;
+  await tregCall(LINKEDIN_SEARCH, { method: "GET", query: { search: "hiring", page: "2" } }, { config: tregConfigFromEnv({ TREG_TOKEN: "test" })!, ledger: memorySpendLedger({}, 0), fetcher });
+  assert.match(asked![0], /search=hiring&page=2/);
+  assert.deepEqual(asked!.slice(1), ["GET", undefined]);
 });

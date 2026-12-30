@@ -20,7 +20,8 @@ export const JOB_SORTS = [
 ] as const;
 
 export const VISA_FILTERS = ["offered", "limited", "not_offered", "not_stated"] as const;
-export const POSTING_KIND_FILTERS = ["role", "open_application", "role_pool", "pitch"] as const;
+export const POSTING_KIND_FILTERS = ["role", "open_application", "role_pool", "pitch", "on_call", "any"] as const;
+const ASKS_OTHER_KIND = /\b(?:freelanc\w*|1099|per[- ]diem|prn|on[- ]call|commission|talent (?:pool|community|network)|(?:general|open) application|future (?:openings?|opportunit\w+))\b/i;
 export type PostingKindFilter = (typeof POSTING_KIND_FILTERS)[number];
 export type VisaFilter = (typeof VISA_FILTERS)[number];
 const MAX_EXCLUDED_COMPANIES = 200;
@@ -305,7 +306,8 @@ export function parseJobSearch(
     familyFromWords: !params.has("role_family") && Boolean(natural?.filters.role_family),
     guessedLocation: !locationAsked && Boolean(naturalLocation) && Boolean(natural?.guessedLocation),
     excludeCompanies,
-    postingKind: (postingKindRaw as PostingKindFilter | null) || null,
+    // Only real jobs, unless the question itself asks for the rest. History and closed jobs keep every kind.
+    postingKind: (postingKindRaw as PostingKindFilter | null) || (status === "verified_open" && !ASKS_OTHER_KIND.test(params.getAll("q").join(" ")) ? "role" : "any"),
     rankText: natural?.rankText || null,
     interpretation: natural?.interpretation || null,
     warnings: [
@@ -351,6 +353,9 @@ export const JOBS_SEARCH_INDEX = `CREATE INDEX IF NOT EXISTS jobs_search_v2_idx 
 /** The same columns, found by the id of the job: for a search that has a list of ids already. */
 export const JOBS_BY_ID_INDEX_NAME = "jobs_by_id_idx";
 export const JOBS_BY_ID_INDEX = JOBS_SEARCH_INDEX.replace("jobs_search_v2_idx ON jobs(status, published_at, id,", "jobs_by_id_idx ON jobs(id, status, published_at,");
+
+/** A job of more than a year ago stays in the list, but after the others. No date is not proof of age. */
+const YEAR_OLD_LAST = "COALESCE(jobs.published_at < date('now', '-1 year'), 0)";
 
 const ORDER_BY: Record<JobSort, string> = {
   signal: `ROW_NUMBER() OVER (
@@ -572,7 +577,7 @@ export function buildJobSearchSql(
   }
   if (input.postingKind === "pitch") {
     where.push("jobs.posting_kind IN ('open_application', 'role_pool')");
-  } else if (input.postingKind) {
+  } else if (input.postingKind && input.postingKind !== "any") {
     where.push("jobs.posting_kind = ?");
     bindings.push(input.postingKind);
   }
@@ -598,7 +603,7 @@ export function buildJobSearchSql(
     countSql: `SELECT COUNT(*) AS total${from}${predicate}`,
     /** The ids alone, in no order. It always has a WHERE, so a caller can add to it. */
     idsSql: `SELECT jobs.id${from}${predicate}`,
-    dataSql: `SELECT ${columns}${from}${predicate} ORDER BY ${rank ? `${rank}, ` : ""}${ORDER_BY[input.sort]} LIMIT ? OFFSET ?`,
+    dataSql: `SELECT ${columns}${from}${predicate} ORDER BY ${input.sort === "signal" || rank ? `${YEAR_OLD_LAST}, ` : ""}${rank ? `${rank}, ` : ""}${ORDER_BY[input.sort]} LIMIT ? OFFSET ?`,
     bindings,
   };
 }
