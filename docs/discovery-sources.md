@@ -1,26 +1,29 @@
 # Discovery source policy
 
-Last reviewed: 2026-12-10.
+Last reviewed: 2026-12-30.
 
 Investor and accelerator pages are discovery evidence only. OH SHI publishes a
 job as **Verified** only after a successful, complete fetch from the employer's
 Ashby, Greenhouse, Lever, supported Workable, Recruitee, Personio, or
 SmartRecruiters source, or an actionable first-party structured career page.
 
-Since December 2026 the radar also collects signals from licensed data
-providers, each with its own label. None of them can verify an opening:
+Since December 2026 the radar also collects signals through outside data
+services, each with its own label. None of them can verify an opening:
 
 | Label | Source | Can verify a job? |
 | --- | --- | --- |
 | Verified | Employer's own ATS or structured careers page | Yes |
-| via LinkedIn | LinkedIn job cards bought through Treg (crawl4ai) | No, matched to a verified job when one appears |
-| Signal | X posts bought through Treg (getxapi), classified as hiring or raise | No, a job link in the post is followed and only promoted if it resolves to the employer's board |
+| via LinkedIn | LinkedIn job cards from an outside data service (through Treg) | No, matched to a verified job when one appears |
+| Signal | X posts from an outside search service (through Treg), classified as hiring or raise | No, a job link in the post is followed and only promoted if it resolves to the employer's board |
 | Expected | Estimated hiring window after a raise | No, it is a forecast with its basis shown |
 
 Raises come from SEC Form D filings (public record), news RSS feeds and X.
-OH SHI does not log in to LinkedIn, X or any other network, and does not run
-its own scrapers against them; those reads go through paid providers that carry
-the access relationship. See [radar.md](radar.md) for the pipeline.
+OH SHI does not log in to LinkedIn, X or any other network. Posts, job cards and
+team sizes from them come through outside data services, some free and some paid.
+These services are independent of the networks, and we do not claim that the
+networks license this data to them or to us. Each service has its own terms. We
+publish facts in our own words, not the posts or the full job text. The direct
+team-size check in radar.md is a separate step and is off by default. See [radar.md](radar.md) for the pipeline.
 
 ## Ranking method
 

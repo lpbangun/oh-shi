@@ -33,7 +33,6 @@ export type RaiseMethodsData = {
   last90: number;
   news90: number;
   filings90: number;
-  posts90: number;
   confirmed90: number;
   estimatedRound90: number;
   unknownCountry90: number;
@@ -108,7 +107,6 @@ async function loadRaises(): Promise<RaiseMethodsData> {
       SUM(CASE WHEN r.announced_on >= ? THEN 1 ELSE 0 END) AS last30,
       SUM(CASE WHEN r.source_kind = 'news' THEN 1 ELSE 0 END) AS news90,
       SUM(CASE WHEN r.source_kind = 'form_d' THEN 1 ELSE 0 END) AS filings90,
-      SUM(CASE WHEN r.source_kind = 'x' THEN 1 ELSE 0 END) AS posts90,
       SUM(CASE WHEN r.confirm_status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed90,
       SUM(CASE WHEN r.round_inferred = 1 THEN 1 ELSE 0 END) AS estimatedRound90,
       SUM(CASE WHEN r.country IS NULL THEN 1 ELSE 0 END) AS unknownCountry90,
@@ -118,7 +116,7 @@ async function loadRaises(): Promise<RaiseMethodsData> {
     FROM raises r WHERE r.announced_on >= ? AND (r.country IS NULL OR r.country IN ('US','CA'))`)
     .bind(since(30), since(90)).first<Counts<RaiseMethodsData>>();
   return {
-    last30: n(row?.last30), last90: n(row?.last90), news90: n(row?.news90), filings90: n(row?.filings90), posts90: n(row?.posts90),
+    last30: n(row?.last30), last90: n(row?.last90), news90: n(row?.news90), filings90: n(row?.filings90),
     confirmed90: n(row?.confirmed90), estimatedRound90: n(row?.estimatedRound90),
     unknownCountry90: n(row?.unknownCountry90), withJobs90: n(row?.withJobs90),
   };
