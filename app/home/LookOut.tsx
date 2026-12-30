@@ -1,0 +1,32 @@
+import Link from "@/app/components/SiteLink";
+import { getLookOut } from "@/lib/home/look-out";
+import { LISTS, WINDOW_DAYS, type ListName } from "@/lib/home/look-out-lists";
+import { LookOutBlocks } from "./LookOutBlocks";
+import "./lookout.css";
+
+const SAYS: Record<ListName, string> = {
+  again: `open jobs were posted more than once in ${WINDOW_DAYS} days`,
+  year: "open jobs were first posted more than a year ago",
+  older: "open jobs are older than the date they show",
+};
+const time = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+
+/** Repeated posts and old jobs. Counts and dates only: no verdict on a job or a company, and no reason. */
+export async function LookOut() {
+  const data = await getLookOut().catch((error) => { console.error("look out failed", error); return null; });
+  const blocks = data ? LISTS.map((name) => ({ name, says: SAYS[name], count: data.lists[name].length, examples: data.examples[name] })).filter((block) => block.examples.length) : [];
+  // The footer links here, also when there is nothing to show.
+  if (!data || !blocks.length) return <div id="old-jobs" />;
+  return (
+    <section className="lo" id="old-jobs" data-screen="What to Look Out For" aria-labelledby="lo-title">
+      <header className="sec-head sec-before"><div className="a-wrap">
+        <h2 className="a-h2" id="lo-title">What to Look Out For</h2>
+        <div className="lo-text">
+          <p>Some companies post the same job again and again, or leave it up for years. There can be a good reason: several openings, a job that is hard to fill, or software that posts it again. But many open jobs do not always mean fast hiring.</p>
+          <p className="lo-when">Counted only on job boards that we could check. Updated {time(data.at)} ET. <Link href="/how-it-works#counts">How we count</Link></p>
+        </div>
+      </div></header>
+      <LookOutBlocks blocks={blocks} today={data.today} />
+    </section>
+  );
+}

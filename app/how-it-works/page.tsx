@@ -3,6 +3,7 @@ import Link from "@/app/components/SiteLink";
 import type { ReactNode } from "react";
 import { GONE_ACCEPT_AFTER_MS, HOLD_ACCEPT_AFTER_MS, HOLD_MIN_READS, MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
 import { providerLabel } from "@/lib/home/company-page";
+import { getLookOut } from "@/lib/home/look-out";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS, getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
 import { getMethodsData, getNextRoleScore, getRaiseMethodsData } from "@/lib/home/methods";
 import { MASS_DELETION_GUARD } from "@/lib/ingestion-core";
@@ -83,11 +84,12 @@ function liveScoreText(row: Awaited<ReturnType<typeof getNextRoleScore>>) {
 }
 
 export default async function HowItWorksPage() {
-  const [data, raises, longOpen, liveScore] = await Promise.all([
+  const [data, raises, longOpen, liveScore, lookOut] = await Promise.all([
     getMethodsData().catch(() => null),
     getRaiseMethodsData().catch(() => null),
     getLongOpenData().catch(() => null),
     getNextRoleScore().catch(() => null),
+    getLookOut().catch(() => null),
   ]);
   const missHours = MISS_CONFIRM_GAP_MS / HOUR;
   const pageMissHours = STRUCTURED_MISS_CONFIRM_GAP_MS / HOUR;
@@ -193,7 +195,9 @@ export default async function HowItWorksPage() {
                 ["One job", "One posting on a company’s board. If a company posts the same job for three cities as three postings, we count three."],
                 ["Location", "We keep jobs in the United States or Canada, and remote jobs that do not name another country."],
                 ["Listing age", <>Days since the publish date on the board. If the board gives no date, we use the day we first saw the job{data ? ` (${nf.format(data.noPublishDate)} open jobs)` : ""}. If a company deletes a job and posts it again, the age can start again from zero.</>],
-                ["Newer dates", "Some jobs show a newer date while they stay open. When we have an earlier date for the same job, the job page shows both. Hiring software can change a date by itself, so a newer date does not show what the company wanted."],
+                ["Newer dates", "Some jobs show a newer date while they stay open. When we have an earlier date for the same job, the job page shows both. Hiring software can change a date by itself, so a newer date does not show what the company wanted. “What to Look Out For” on the home page counts a job as older than the date it shows when the difference is 30 days or more. We leave out days when a company changed 5 or more old jobs, because that is often a change in its software."],
+                ["Jobs posted more than once", "The same company, job title, place and job board, with two or more posts in the last 90 days, and at least one open now. Each post has its own number and date on the company’s job board. Posts that the company took down count too. The company can need several people, or its hiring software can post a job again, so this is a count and not a complaint."],
+                ["Companies we name", <>&ldquo;What to Look Out For&rdquo; lists every job behind its three numbers. It names a company only when its own web address is in its job posts, or when we read the posts and found that the board is its own. This helps us to avoid a board that belongs to another company. We leave out recruiters, talent pools, jobs with a date more than {Math.floor(MAX_AGE_DAYS / 365)} years old, boards where most jobs share one date, and boards that we did not read in the last two days. {lookOut ? `In the last count we checked ${nf.format(lookOut.checked)} open jobs with a usable date. We found ${nf.format(lookOut.found.again)} jobs that were posted more than once and show ${nf.format(lookOut.lists.again.length)}. We found ${nf.format(lookOut.found.year)} jobs from more than a year ago and show ${nf.format(lookOut.lists.year.length)}. We found ${nf.format(lookOut.found.older)} jobs that are older than their date and show ${nf.format(lookOut.lists.older.length)}. We do not show the others, because we could not prove that the board belongs to the company, or because the company posts jobs for others. ` : ""}If we have it wrong, <Link href="/removal">tell us</Link>: we take the company out first, and then we check.</>],
                 ["Long-open jobs", <>Jobs listed for more than 90 days{longOpen?.total ? `: now ${pct(longOpen.over90, longOpen.total)} of the ${nf.format(longOpen.total)} jobs with a date we can use` : ""}. We leave out dates in the future or more than {Math.floor(MAX_AGE_DAYS / 365)} years old, and boards with {BOARD_MIN_ROLES} or more jobs where at least {BOARD_SAME_DATE_SHARE * 100}% share one date. A long-open job is not proof of a problem: the company may always hire for the role, have several openings, or find it hard to fill. Ask if the role is still open before you spend time on it.</>],
                 ["Job type", <>We sort jobs into Engineering, GTM (sales and marketing), Product, Operations, Data and research, and People operations, using words in the title and department. {data ? `${pct(data.otherFamily, data.openRoles)} do not fit and go to Other.` : "The rest go to Other."}</>],
                 ["Company category", "We use the industry that a source gives, and clear words in the company’s name and description. For the other companies, an AI model picks a category from their job postings. It can be wrong. When the postings do not say what the company makes, the category stays “Not classified”."],

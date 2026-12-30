@@ -52,7 +52,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <Link href="/postings">Postings</Link>
                 <Link href="/companies">Companies</Link>
                 <Link href="/raises">Raises</Link>
-                <Link href="/#old-jobs">Long-open roles</Link>
+                <Link href="/#old-jobs">What to Look Out For</Link>
                 <Link href="/connect">Connect your agent</Link>
                 <Link href="/api/v1/intelligence">API</Link>
                 <Link href="/llms.txt">llms.txt</Link>

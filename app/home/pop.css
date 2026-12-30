@@ -87,12 +87,11 @@
 @media (prefers-reduced-motion: reduce) { .hero-drift { overflow-x: auto; } }
 @media (prefers-reduced-motion: reduce) { .hero-track { animation: none !important; } }
 
-/* Each section after the figures starts with a block of its own colour: jobs, companies, long-open. */
+/* Each section after the figures starts with a block of its own colour: jobs, companies, before you apply. */
 [data-look="pop"] .sec-head { padding-top: 0; color: #fff; }
 [data-look="pop"] .sec-head > div { padding-top: 60px; padding-bottom: 40px !important; }
 [data-look="pop"] .sec-jobs { background: var(--pop-blue); }
 [data-look="pop"] .sec-companies { background: var(--pop-red); color: #141313; }
-[data-look="pop"] .sec-long { background: var(--pop-black); }
 [data-look="pop"] .sec-head + .a-wrap { padding-top: 28px; padding-bottom: 110px; }
 @media (max-width: 720px) { [data-look="pop"] .sec-head + .a-wrap { padding-bottom: 64px; } }
 [data-look="pop"] :is(.nj-list, .cl-list) { border-top: 0; }
