@@ -3,7 +3,7 @@
 @media (min-width: 901px) { [data-look="pop"] .sec-before > div { grid-template-columns: auto minmax(0, 62ch); justify-content: space-between; } }
 .lo-text p { max-width: none; }
 .sec-head .lo-when { margin-top: 6px; font-size: 14.500px; }
-.lo-when a { margin-left: 12px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+.lo-when a { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 .lo-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); min-height: 560px; }
 .lo-block { display: flex; flex-direction: column; gap: clamp(12px, 2svh, 24px); min-width: 0; padding: clamp(18px, 3.6svh, 40px) clamp(22px, 2.6vw, 48px) clamp(16px, 3svh, 32px); color: #141313; }
 .lo-again { background: #141313; color: #fff; }
@@ -47,6 +47,7 @@
 .lo-list .sg-remove a + a { margin-left: 16px; }
 @media (min-width: 721px) { .lo-list li { grid-template-columns: 34px minmax(0, 1fr) 250px; } }
 @media (max-height: 760px) and (min-width: 901px) { .lo-all span { margin-top: 8px; font-size: 18px; } .lo-all u { margin-top: 4px; } .lo-share i { aspect-ratio: 1.5; } .lo-days { height: 100px; } .lo-block { padding-bottom: 8px; } }
+@media (max-height: 760px) and (min-width: 901px) and (max-width: 1100px) { .lo-text p { font-size: 15px; line-height: 1.4; } .sec-head .lo-when { font-size: 14px; } }
 @media (max-width: 720px) {
   .lo-when a { margin-left: 0; display: block; width: max-content; margin-top: 4px; }
   .lo-blocks { min-height: 0; }

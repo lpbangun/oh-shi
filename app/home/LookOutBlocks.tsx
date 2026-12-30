@@ -80,11 +80,13 @@ export function LookOutBlocks({ blocks, today }: { blocks: Block[]; today: strin
     <>
       <div className="lo-blocks" ref={box}>
         {blocks.map((block, index) => {
-          const item = block.examples[at[index]];
+          const item = block.examples[at[index]], list = lists[block.name];
+          // The list can be newer than the page. The block then takes its number.
+          const count = Array.isArray(list) ? list.length : block.count;
           return (
             <div key={block.name} className={`lo-block lo-${block.name}`}>
               <button type="button" className="lo-all" onClick={() => show(block)} aria-haspopup="dialog">
-                <b>{n(block.count)}</b><span>{block.says}</span><u>See all {n(block.count)}</u>
+                <b>{n(count)}</b><span>{block.says}</span><u>See all {n(count)}</u>
               </button>
               <div className="lo-pic" key={block.name === "again" ? "days" : item.id} aria-hidden="true"><Picture name={block.name} item={item} today={today} /></div>
               <div className="lo-item">

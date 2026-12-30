@@ -25,7 +25,7 @@ export type ListName = (typeof LISTS)[number];
 export type LookOutRow = { id: string; company: string; domain: string; title: string; place: string; note: string };
 /** `days`: the posts of one job, by day. `part` of `whole`: open jobs of one company. */
 export type Example = LookOutRow & { days?: Array<[day: string, posts: number]>; part?: number; whole?: number; shown?: string; first?: string };
-export type LookOut = { /** The newest read of a job board. */ at: string; today: string; lists: Record<ListName, LookOutRow[]>; examples: Record<ListName, Example[]> };
+export type LookOut = { /** The newest read of a job board. */ at: string; today: string; /** Open jobs on the boards that we could read and use. */ checked: number; /** Jobs that fit each rule, also at companies that we do not name. */ found: Record<ListName, number>; lists: Record<ListName, LookOutRow[]>; examples: Record<ListName, Example[]> };
 
 type Named = { slug: string; company: string; domain: string; title: string; place: string };
 /** `posts`: [day, 1 when the post is open, job id]. */
@@ -51,6 +51,7 @@ const LIVE = `live AS (
     AND date(j.published_at) BETWEEN date('now', '-${MAX_AGE_DAYS} days') AND date('now'))`;
 const NAMED = "c.slug, c.name AS company, c.domain";
 
+export const CHECKED_SQL = `WITH ${BOARDS}, ${LIVE} SELECT COUNT(*) AS checked FROM live`;
 export const READ_SQL = "SELECT MAX(last_verified_at) AS at, date('now') AS today FROM jobs WHERE status = 'verified_open'";
 /** The board is part of the key: a company that moves to other hiring software gives every job a new id once. One open post that is not in the last read takes the whole job out. */
 export const AGAIN_SQL = `WITH ${BOARDS}
@@ -90,23 +91,26 @@ const newest = (key: (row: Example) => string) => (a: Example, b: Example) => ke
 const plain = ({ id, company, domain, title, place, note }: Example): LookOutRow => ({ id, company, domain, title, place, note });
 
 /** `named`: the slugs of the companies that we may name. A job of another company is not listed and not counted. */
-export function lookOut(input: { at: string; today: string; again: AgainRow[]; year: YearRow[]; older: OlderRow[]; named: Set<string> }): LookOut {
+export function lookOut(input: { at: string; today: string; checked: number; again: AgainRow[]; year: YearRow[]; older: OlderRow[]; named: Set<string> }): LookOut {
   // The title is read again here: a stored kind can come from older rules.
-  const counts = (row: Named) => input.named.has(row.slug) && isSingleRole(row.title);
+  const single = <T extends Named>(rows: T[]) => rows.filter((row) => isSingleRole(row.title));
+  const fit = { again: single(input.again), year: single(input.year), older: single(input.older) };
+  const counts = (row: Named) => input.named.has(row.slug);
   const last = (row: Example) => row.days?.at(-1)?.[0] ?? "";
-  const again = input.again.filter(counts).map((row): Example => {
+  const again = fit.again.filter(counts).map((row): Example => {
     const posts = [...row.posts].sort((a, b) => a[0].localeCompare(b[0]));
     const days = [...Map.groupBy(posts, (post) => post[0])].map(([day, list]): [string, number] => [day, list.length]);
     return { ...base(row, posts.findLast((post) => post[1])?.[2] ?? posts[0][2], againNote(days, posts.length)), days };
   }).sort(newest(last));
   const parts = new Map<string, number>();
-  for (const row of input.year) parts.set(row.slug, (parts.get(row.slug) || 0) + 1);
-  const year = input.year.filter(counts)
+  for (const row of fit.year) parts.set(row.slug, (parts.get(row.slug) || 0) + 1);
+  const year = fit.year.filter(counts)
     .map((row): Example => ({ ...base(row, row.id, `First posted ${dayText(row.first, true)}`), first: row.first, part: parts.get(row.slug), whole: row.open })).sort(newest((row) => row.first!));
-  const older = input.older.filter(counts)
+  const older = fit.older.filter(counts)
     .map((row): Example => ({ ...base(row, row.id, `Shows ${dayText(row.shown, true)}, first posted ${dayText(row.first, true)}`), first: row.first, shown: row.shown })).sort(newest((row) => row.shown!));
   return {
-    at: input.at, today: input.today,
+    at: input.at, today: input.today, checked: input.checked,
+    found: { again: fit.again.length, year: fit.year.length, older: fit.older.length },
     lists: { again: again.map(plain), year: year.map(plain), older: older.map(plain) },
     // One old job says little about a company, so a company needs three for a picture of its share.
     examples: { again: onePerCompany(again), year: onePerCompany(year.filter((row) => row.part! >= 3)), older: onePerCompany(older) },

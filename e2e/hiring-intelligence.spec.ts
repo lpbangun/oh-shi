@@ -69,16 +69,19 @@ test.describe("design A home", () => {
     test.skip((await section.locator("h2").count()) === 0, "No old jobs in this dataset");
     await page.locator("footer").getByRole("link", { name: "What to Look Out For" }).click();
     await expect(section.getByRole("heading", { name: "What to Look Out For" })).toBeInViewport();
-    const all = section.getByRole("button", { name: /See all/ }).first();
-    const count = Number((await all.locator("b").innerText()).replace(/\D/g, ""));
     const dialog = page.getByRole("dialog");
-    await expect(async () => {
-      await all.click({ timeout: 1000 });
-      await expect(dialog).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await expect(dialog.getByRole("listitem")).toHaveCount(count);
-    await dialog.getByRole("button", { name: "Close" }).click();
-    await expect(dialog).toBeHidden();
+    for (const all of await section.getByRole("button", { name: /See all/ }).all()) {
+      await expect(async () => {
+        await all.click({ timeout: 1000 });
+        await expect(dialog).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await expect(dialog.getByRole("listitem").first()).toBeAttached();
+      const count = Number((await all.locator("b").innerText()).replace(/\D/g, ""));
+      await expect(dialog.getByRole("listitem")).toHaveCount(count);
+      await expect(dialog.getByRole("heading")).toContainText(count.toLocaleString("en-US"));
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toBeHidden();
+    }
   });
 
   test("the headline number is the total of the postings page", async ({ page, request }) => {

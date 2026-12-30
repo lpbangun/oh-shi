@@ -12,6 +12,29 @@
 
 A long-open job can have a good reason: a hard search, several openings, or a job that a company always hires for. The age is a fact. The reason is not known to us.
 
+## What to Look Out For
+
+This part of the home page has three numbers. Each number opens the list of its jobs.
+
+| Number | What we count |
+| --- | --- |
+| Posted more than once | Same company, title, place and job board, two or more posts in 90 days, one of them open now |
+| More than a year old | Open now, first posted more than 365 days ago |
+| Older than the date they show | Open now, with a shown date at least 30 days after the first date |
+
+```mermaid
+flowchart LR
+  A[Open jobs] --> B{Board read in the last 2 days?}
+  B -- no --> X[Not counted]
+  B -- yes --> C{Fits one of the three rules?}
+  C -- no --> X
+  C -- yes --> D{Company's own board, and no recruiter?}
+  D -- no --> Y[Not shown, but in the total on How it works]
+  D -- yes --> E[In the number and in the list]
+```
+
+So the real numbers can be higher. [How it works](https://ohshi.work/how-it-works#counts) gives how many jobs we checked, found and show. A count is not a complaint: it does not tell why a company posted a job again.
+
 ## Scores
 
 Each score is a sum of parts, from 0 to 100. A score is our calculation, not a fact from the company.

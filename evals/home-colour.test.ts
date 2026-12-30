@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { AGAIN_SQL, lookOut, OLDER_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "../lib/home/look-out-lists";
+import { AGAIN_SQL, CHECKED_SQL, lookOut, OLDER_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "../lib/home/look-out-lists";
 import { ownBoardSql } from "../lib/home/own-board";
 import { boardTag, contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
 import { yearlyTop } from "../lib/pay-range";
@@ -85,7 +85,7 @@ test("What to Look Out For: which jobs count, their notes, and the number is the
   for (let i = 0; i < 12; i += 1) add("b", `Same date ${i}`, 700, { board: "bulk" });
 
   const again = db.prepare(AGAIN_SQL).all().map((row) => ({ ...row, posts: JSON.parse(String(row.posts)) })) as unknown as AgainRow[];
-  const input = { at: "", today: "", again, year: db.prepare(YEAR_SQL).all() as unknown as YearRow[], older: db.prepare(OLDER_SQL).all() as unknown as OlderRow[] };
+  const input = { at: "", today: "", checked: Number(db.prepare(CHECKED_SQL).get()!.checked), again, year: db.prepare(YEAR_SQL).all() as unknown as YearRow[], older: db.prepare(OLDER_SQL).all() as unknown as OlderRow[] };
   const data = lookOut({ ...input, named: new Set(["northwind", "contoso"]) });
   assert.deepEqual(data.lists.again.map((row) => row.title), ["Engineer", "seller", "Twins"], "newest post first");
   assert.match(data.lists.again[0].note, /^2 posts, \d+ \w+ and \d+ \w+$/);
@@ -95,7 +95,9 @@ test("What to Look Out For: which jobs count, their notes, and the number is the
   assert.deepEqual(data.lists.year.map((row) => row.title), ["Two years", "Two years", "Three years"]);
   assert.deepEqual(data.examples.year.map((row) => [row.part, row.whole]), [[3, 7]]);
   assert.deepEqual(data.lists.older.map((row) => row.title), ["Three years"], "days with many changes are automatic");
+  assert.equal(data.checked, 16, "every open job that we could check");
   const fewer = lookOut({ ...input, named: new Set(["contoso"]) });
+  assert.deepEqual(fewer.found, { again: 3, year: 3, older: 1 }, "the methods page tells how many jobs fit the rules");
   assert.deepEqual([fewer.lists.again.length, fewer.lists.year.length, fewer.examples.older.length], [1, 0, 0], "a company that we may not name is not counted");
 });
 

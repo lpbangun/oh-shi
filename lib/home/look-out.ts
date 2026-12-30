@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { ownTextSaysAgency, textProof } from "@/lib/startup-proof";
 import { homeCopy } from "./home-copy";
-import { AGAIN_SQL, lookOut, OLDER_SQL, READ_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "./look-out-lists";
+import { AGAIN_SQL, CHECKED_SQL, lookOut, OLDER_SQL, READ_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "./look-out-lists";
 import { ownBoardSql, READ_AND_RIGHT, TAKEN_OUT } from "./own-board";
 
 /** Boards are read all day. One new copy an hour keeps the lists fresh and the database quiet. */
@@ -22,7 +22,7 @@ const GROUP = 60;
 
 export const getLookOut = () => homeCopy(env.DB, "look-out", async () => {
   await ensureDatabase();
-  const [read, again, year, older] = await env.DB.batch([READ_SQL, AGAIN_SQL, YEAR_SQL, OLDER_SQL].map((sql) => env.DB.prepare(sql)));
+  const [read, all, again, year, older] = await env.DB.batch([READ_SQL, CHECKED_SQL, AGAIN_SQL, YEAR_SQL, OLDER_SQL].map((sql) => env.DB.prepare(sql)));
   const { at, today } = read.results[0] as { at: string | null; today: string };
   if (!at) return null;
   const rows = {
@@ -32,5 +32,5 @@ export const getLookOut = () => homeCopy(env.DB, "look-out", async () => {
   const slugs = [...new Set([...rows.again, ...rows.year, ...rows.older].map((row) => row.slug))];
   const named = new Set<string>();
   for (let from = 0; from < slugs.length; from += GROUP) for (const slug of await mayName(slugs.slice(from, from + GROUP))) named.add(slug);
-  return lookOut({ at, today, ...rows, named });
+  return lookOut({ at, today, checked: Number((all.results[0] as { checked: number }).checked), ...rows, named });
 }, FRESH_MS);
