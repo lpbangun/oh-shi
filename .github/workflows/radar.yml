@@ -22,7 +22,7 @@ on:
     - cron: "50 */6 * * 0,6"  # news search, weekends
     - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
     - cron: "45 13 5 * *"    # headcount snapshots; on the 5th, so the daily free check goes first
-    - cron: "30 14 * * *"    # free raise confirmation + public LinkedIn headcount (no paid calls unless switches are on)
+    - cron: "30 14 * * *"    # free raise confirmation (no paid calls unless switches are on)
   workflow_dispatch:
     inputs:
       job:
@@ -105,9 +105,6 @@ jobs:
           AVIATO_CONFIRM: ${{ vars.AVIATO_CONFIRM }}
           AVIATO_MAX_PER_RUN: ${{ vars.AVIATO_MAX_PER_RUN }}
           HEADCOUNT_PROVIDER: ${{ vars.HEADCOUNT_PROVIDER }}
-          # FinSMEs blocks datacenter IPs: read its home page with the paid page
-          # reader only when RADAR_PAGE_READER is "1" (page-reader step cap, shared with job sources).
-          RADAR_PAGE_READER: ${{ vars.RADAR_PAGE_READER }}
           RADAR_NEWS_FEEDS: ${{ vars.RADAR_NEWS_FEEDS }}
           RADAR_NEWS_MAX_LLM: ${{ vars.RADAR_NEWS_MAX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -123,15 +120,11 @@ jobs:
           LLM_REASONING_MAX_TOKENS: "28000"
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
           SEC_UA_SOURCE: ${{ vars.SEC_USER_AGENT != '' && 'var' || (secrets.SEC_USER_AGENT != '' && 'secret' || 'none') }}
-          # Free checks: playwright uses the runner's Chrome. Paid fallback only follows AVIATO_CONFIRM / HEADCOUNT_PROVIDER above.
+          # Free checks: playwright uses the runner's Chrome. Paid fallback only follows AVIATO_CONFIRM above.
           FREE_CHECK_DRIVER: ${{ vars.FREE_CHECK_DRIVER || 'playwright' }}
           HEADLESS_CHANNEL: chrome
-          CAMOFOX_URL: ${{ vars.CAMOFOX_URL }}
-          CAMOFOX_API_KEY: ${{ secrets.CAMOFOX_API_KEY }}
           FREE_CHECK_MAX_RAISES: ${{ vars.FREE_CHECK_MAX_RAISES }}
-          FREE_CHECK_MAX_HEADCOUNT: ${{ vars.FREE_CHECK_MAX_HEADCOUNT }}
           FREE_MIN_RELIABILITY: ${{ vars.FREE_MIN_RELIABILITY }}
-          FREE_CHECK_LINKEDIN: ${{ vars.FREE_CHECK_LINKEDIN }}
           LINKEDIN_FALLBACK: ${{ vars.LINKEDIN_FALLBACK }}
           LINKEDIN_DATES: ${{ vars.LINKEDIN_DATES }}
           LINKEDIN_DATES_PER_RUN: ${{ vars.LINKEDIN_DATES_PER_RUN }}

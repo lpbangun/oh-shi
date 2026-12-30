@@ -339,7 +339,8 @@ async function scan() {
       posts_by_day: byDay(result.posts), hiring_by_day: byDay(labelled),
       left_out: reasons, not_listed: valid.filter((item) => item.boardStatus === "unposted").length, also_listed: valid.filter((item) => item.boardStatus === "posted").length, not_checked: valid.filter((item) => item.boardStatus === "unknown").length,
     };
-    const noAnswer = (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length);
+    // Posts with no answer wait: the next scan reads them again. With many of them the run is red, so the clock starts it again the same day.
+    const noAnswer = retry.size > Math.max(10, maybe.length / 5) || (maybe.length && failed.length === maybe.length) || (labelled.length && unchecked.length === labelled.length);
     const paused = retry.size > 0 && await pause(`${retry.size} posts of ${network} wait for an answer.`);
     if (!result.posts.length || (noAnswer && !paused)) process.exitCode = 1;
     const newest = [...stored, ...valid].filter((item) => item.personHandle.startsWith("in/") === (network === "linkedin")).map((item) => item.postedAt).sort().pop();

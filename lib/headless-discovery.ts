@@ -5,6 +5,7 @@ import {
 } from "./ats-adapters";
 import { activateDiscoveredCandidate, boardOwnedByOtherCompany, type Candidate } from "./discovery";
 import { discoveryPermissionSql } from "./discovery-policy";
+import { registrableDomain } from "./domain-registry";
 import { ensureDatabase } from "./data";
 import { HEADLESS_SCHEMA_STATEMENTS } from "./headless-schema-sql";
 import { realDatabase } from "./watched-db";
@@ -135,8 +136,10 @@ export async function applyHeadlessResult(
       .bind(candidate.id).run();
     return "ambiguous";
   }
+  // A careers page without job software counts only on the company's own site.
+  const ownPage = input.structuredUrl && registrableDomain(input.structuredUrl) === registrableDomain(candidate.websiteUrl);
   const found = detections[0] ||
-    (input.structuredUrl ? { provider: "structured" as const, boardId: input.structuredUrl, careersUrl: input.structuredUrl } : null);
+    (input.structuredUrl && ownPage ? { provider: "structured" as const, boardId: input.structuredUrl, careersUrl: input.structuredUrl } : null);
   if (!found) {
     await record(db, input.domain, now, "no_board_found", detail);
     return "no_board_found";

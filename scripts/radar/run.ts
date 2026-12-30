@@ -23,8 +23,8 @@
  *      SEC_USER_AGENT (form-d; SEC asks for a contact in the User-Agent)
  *      TINYFISH_API_KEY (news-search, backfill; optional, free tier 30/min)
  *      RADAR_CACHE_DIR (LLM cache file, persisted by actions/cache)
- *      free-check: FREE_CHECK_DRIVER=fetch|playwright|camofox, FREE_CHECK_MAX_RAISES (60), FREE_CHECK_MAX_HEADCOUNT (40),
- *        FREE_MIN_RELIABILITY (0.5), CAMOFOX_URL, CAMOFOX_API_KEY. Paid fallback only when AVIATO_CONFIRM=on / HEADCOUNT_PROVIDER=blitz.
+ *      free-check: FREE_CHECK_DRIVER=fetch|playwright, FREE_CHECK_MAX_RAISES (60),
+ *        FREE_MIN_RELIABILITY (0.5), paid fallback only when AVIATO_CONFIRM=on.
  */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -44,10 +44,10 @@ import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "..
 import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import type { LinkedInRepostRow } from "../../lib/radar/reposts";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
-import { dedupeItems, finsmesItemsFromMarkdown, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
+import { dedupeItems, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
 import { aviatoConfigFromEnv, confirmRaises } from "../../lib/radar/aviato";
 import { createDriver } from "../../lib/radar/free-check/driver";
-import { freeCheckConfigFromEnv, runFreeCheck, type CheckCompany, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
+import { freeCheckConfigFromEnv, runFreeCheck, type PaidRoutes, type StoredRaise } from "../../lib/radar/free-check/run";
 import { renderFreeCheckReport } from "../../lib/radar/free-check/report";
 import type { LedgerRow } from "../../lib/radar/free-check/ledger";
 import { ownJob } from "../own-job.mjs";
@@ -561,29 +561,6 @@ async function runFundableAudit() {
   return { window: `${start}..${end}`, total_matching: total, checked: result.n, caught: result.caught.length, recall: result.recall, interval: result.interval, missed: result.missed.map((deal) => deal.name || deal.description.slice(0, 90)) };
 }
 
-/**
- * Paid fallback for the FinSMEs list (blocked from datacenter IPs): one
- * Context.dev page read through Treg, only with RADAR_PAGE_READER=1. tregCall
- * applies the caps: the page-reader step in TREG_STEPS ($0.50 a month, shared
- * with the job-board finder), the Treg cap and PAID_MONTHLY_CAP_USD.
- */
-async function finsmesByPageReader(feedName: string): Promise<RssItem[]> {
-  if (feedName !== "FinSMEs" || env.RADAR_PAGE_READER !== "1" || !tregFactory || dryRun) return [];
-  const deps = tregFactory();
-  try {
-    const { data, costUsd } = await tregCall<{ markdown?: { data?: string } | string }>("branddev.web.scrape", {
-      method: "POST", body: { url: "https://www.finsmes.com/", formats: { markdown: true } },
-    }, deps);
-    const markdown = typeof data.markdown === "string" ? data.markdown : data.markdown?.data || "";
-    const items = finsmesItemsFromMarkdown(markdown);
-    console.log(`page reader: FinSMEs home page, ${items.length} items, $${costUsd.toFixed(4)}`);
-    return items;
-  } catch (error) {
-    console.warn(`page reader: FinSMEs failed: ${(error as Error).message}`);
-    return [];
-  }
-}
-
 const feedHit = (item: RssItem): NewsHit => ({ title: item.title, url: item.link, snippet: item.description, date: item.pubDate || null, publisher: "" });
 
 async function runNews(companies: Company[], llm: LlmDeps) {
@@ -610,9 +587,7 @@ async function runNews(companies: Company[], llm: LlmDeps) {
     try { items = rssItems(await getText(feed.url)); } catch (error) {
       feedReport.error = (error as Error).message.slice(0, 200);
       console.warn(`feed failed ${feed.name}: ${feedReport.error}`);
-      items = await finsmesByPageReader(feed.name);
-      if (!items.length) continue;
-      feedReport.error = `${feedReport.error} (read by paid page reader: ${items.length} items)`;
+      continue;
     }
     feedReport.seen = items.length;
     feedItems.push(...items);
@@ -777,13 +752,15 @@ async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
   }
   const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
   const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
+  // A raise that did not pass the checks is not stored as a post about a raise either.
+  const shown = new Set(placed.filter(({ raise }) => raises.includes(raise)).map(({ row }) => row));
   const answered = calls > 0 && failures < 5 && !labels.llmFallbackBatches && !placed.some(({ raise }) => unjudged.has(raise));
   state.xJudgedOn = answered ? dayBack(0) : since;
   if (!dryRun) await saveState(STATE, state);
   return {
     llm_fallback_batches: labels.llmFallbackBatches,
     calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
-    stored_posts: await write("x_posts", signals), stored_raises: await write("raises", raises),
+    stored_posts: await write("x_posts", signals.filter((row) => row.label.kind !== "raise" || shown.has(row))), stored_raises: await write("raises", raises),
   };
 }
 
@@ -912,15 +889,15 @@ async function runTrackers(companies: Company[]) {
 }
 
 /**
- * Free raise confirmation + public LinkedIn headcount (lib/radar/free-check).
+ * Free raise confirmation (lib/radar/free-check).
  * Paid Aviato / Blitz run per item only when AVIATO_CONFIRM=on / HEADCOUNT_PROVIDER=blitz.
  */
-async function runFreeCheckJob(companies: Company[]) {
+async function runFreeCheckJob() {
   const config = freeCheckConfigFromEnv(env);
   const driver = await createDriver(env);
   const secUserAgent = env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "") || null;
   const aviato = aviatoConfigFromEnv(env);
-  const paid: PaidRoutes = { raise: null, headcount: null };
+  const paid: PaidRoutes = { raise: null };
   if (aviato.enabled && tregFactory) {
     paid.raise = async (raise) => {
       const record: RaiseRecord = { id: raise.id, companyName: raise.companyName, companyDomain: raise.companyDomain, roundType: raise.roundType, roundInferred: raise.roundInferred, amountUsd: raise.amountUsd, announcedOn: raise.announcedOn, sourceKind: raise.sourceKind as RaiseRecord["sourceKind"], sourceUrl: raise.sourceUrl, evidenceUrl: raise.sourceUrl, investors: [], industry: null, region: raise.region, country: null, confidence: 50 };
@@ -933,39 +910,27 @@ async function runFreeCheckJob(companies: Company[]) {
       return { status, note: report.corrected[0] || `Aviato ${status}` };
     };
   }
-  if (headcountProviderFromEnv(env) === "blitz" && tregFactory) {
-    const deps = tregFactory();
-    paid.headcount = async (company) => {
-      const { data } = await tregCall("blitzapi.companies.enrich", { method: "POST", body: { company_linkedin_url: company.linkedinUrl! } }, deps);
-      const observation = parseBlitzCompany(data, company.linkedinUrl!);
-      return observation ? { employeeCount: observation.employeeCount } : null;
-    };
-  }
   let history: LedgerRow[] = [];
   if (!probe) {
     try { history = (await api<{ rows: LedgerRow[] }>("/api/internal/radar/context?part=free-check")).rows; } catch (error) { console.warn(`free-check history unavailable: ${(error as Error).message.slice(0, 120)}`); }
   }
   const storedRaises = (await context<StoredRaise & Record<string, unknown>>("raises")) as StoredRaise[];
-  const month = now.toISOString().slice(0, 7);
-  const snapped = new Set((await context<{ companyDomain: string; observedOn: string }>("headcount")).filter((row) => row.observedOn.startsWith(month)).map((row) => row.companyDomain));
-  const checkCompanies: CheckCompany[] = companies.map((company) => ({ name: company.name, domain: company.domain, linkedinUrl: company.linkedinUrl, openJobCount: company.openJobCount }));
   let result;
   try {
-    result = await runFreeCheck({ raises: storedRaises, companies: checkCompanies, headcountSnappedThisMonth: snapped, history, now, config },
+    result = await runFreeCheck({ raises: storedRaises, history, now, config },
       { fetcher: fetch, driver, secUserAgent, sleep: async (ms) => { await sleep(ms); }, paid });
   } finally {
     await driver.close?.();
   }
   const written = {
     confirmations: await write("confirmations", result.confirmations),
-    headcount: await write("headcount", result.headcount),
     ledger: await write("free_check_ledger", result.ledger),
   };
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, renderFreeCheckReport(result, config, driver.name, runKey));
   for (const row of result.reliability.filter((item) => item.recommendPaid)) {
     console.log(`::warning title=Free check::${row.method} answered ${Math.round((row.rate || 0) * 100)}% of ${row.attempts} attempts (below ${Math.round(config.minReliability * 100)}%): paid fallback recommended. Not enabled automatically.`);
   }
-  return { driver: driver.name, counts: result.counts, reliability: result.reliability, paid_enabled: { raise: Boolean(paid.raise), headcount: Boolean(paid.headcount) }, stored: written };
+  return { driver: driver.name, counts: result.counts, reliability: result.reliability, paid_enabled: { raise: Boolean(paid.raise) }, stored: written };
 }
 
 type DomainlessRaise = {
@@ -1162,7 +1127,7 @@ async function main() {
   if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
-  if (job === "free-check") await run("free-check", () => runFreeCheckJob(companies));
+  if (job === "free-check") await run("free-check", () => runFreeCheckJob());
   if (job === "trackers" || job === "all-free") await run("trackers", () => runTrackers(companies));
   await cache.save();
   const spend = summarizeSpend(ledger.entries);

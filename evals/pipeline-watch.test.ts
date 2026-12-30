@@ -190,13 +190,15 @@ test("the alarm names an AI model that fails, although its backup does the work"
 });
 
 test("the weekly check says when the money will not last", async () => {
-  const { moneyForecast, weeklyReport } = await import("../scripts/health/weekly-check.mjs");
+  const { isDue, moneyForecast, weeklyReport } = await import("../scripts/health/weekly-check.mjs");
   const now = Date.parse("2027-01-11T00:00:00Z"), limits = { all: 10, llm: 8, treg: 2 };
   const spend = { totals: { llm: 3, treg: 0 }, recent: [{ kind: "llm", provider: "maker/fast", at: "2027-01-08T00:00:00Z", usd: 1.4, units: 10 }] };
   assert.ok(Math.abs(moneyForecast(spend, now).month.llm - 7.2) < 1e-9, "$3 and 21 days of $0.20");
-  const jobs = [{ name: "Raise lookup", good: 7, failed: 0 }], signals = { all: 20, week: 9, people: 750 };
-  assert.match(weeklyReport({ spend, jobs, signals }, limits, now), /All parts work/);
-  const dear = weeklyReport({ spend: { ...spend, totals: { llm: 4, treg: 0 } }, jobs: [{ ...jobs[0], good: 0 }], signals }, limits, now);
+  const signals = { all: 20, week: 9, people: 750 };
+  assert.match(weeklyReport({ spend, signals }, limits, now), /The AI models work/);
+  const dear = weeklyReport({ spend: { ...spend, totals: { llm: 4, treg: 0 } }, signals }, limits, now);
   assert.match(dear, /AI will cost about \$8\.20 this month/);
-  assert.match(dear, /Raise lookup: no good run/);
+  assert.equal(isDue(Date.parse("2027-01-11T13:00:00Z"), undefined, []), true, "Monday");
+  assert.equal(isDue(Date.parse("2027-01-11T18:40:00Z"), { created_at: "2027-01-04T13:00:00Z" }, [{}]), false, "one report a week");
+  assert.equal(isDue(Date.parse("2027-01-12T13:00:00Z"), undefined, []), false);
 });

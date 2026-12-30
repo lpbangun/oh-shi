@@ -140,13 +140,13 @@ export type CompanyOutlook = {
 export async function getCompanyOutlook(db: D1Database, domain: string): Promise<CompanyOutlook> {
   await ensureDatabase();
   await ensureRadarSchema(db);
-  const raiseRow = await db.prepare(`${SQL_BASE} WHERE r.company_domain = ? ORDER BY r.announced_on DESC LIMIT 1`)
-    .bind(domain).first<Row>();
-  const raise = raiseRow ? toView(raiseRow) : null;
+  const raises = await db.prepare(`${SQL_BASE} WHERE r.company_domain = ? ORDER BY r.announced_on DESC LIMIT 5`)
+    .bind(domain).all<Row>();
+  const raise = raises.results.map(toView).find((item) => item.receiptUrl) || null;
   const tracker = await db.prepare("SELECT computed_at, expected_json, roles_json, ghost_json FROM tracker_snapshots WHERE company_domain = ?")
     .bind(domain).first<{ computed_at: string; expected_json: string; roles_json: string; ghost_json: string }>();
   return {
-    raise: raise?.receiptUrl ? raise : null,
+    raise,
     expected: parseJson<CompanyOutlook["expected"]>(tracker?.expected_json, null),
     nextRoles: readNextRoles(tracker?.roles_json),
     posting: parseJson<CompanyOutlook["posting"]>(tracker?.ghost_json, null),

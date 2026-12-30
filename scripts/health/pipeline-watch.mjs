@@ -34,7 +34,6 @@ export const WATCHED_WORKFLOWS = [
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1] },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
-  { file: "weekly-check.yml", name: "Weekly check", maxHours: 8 * 24 },
   { file: "repost-check.yml", name: "Repost check (weekly)", maxHours: 8 * 24 },
   { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
 ];
@@ -57,6 +56,9 @@ export function issueAction(problems, openIssue, lastProblems) {
   return key === lastProblems ? "none" : "comment";
 }
 
+/** An issue or a comment that one of our own jobs wrote. */
+export const isOurs = (item) => item.user?.login === "github-actions[bot]" && item.user.type === "Bot";
+
 const PROBLEMS_MARK = /<!-- problems\n([\s\S]*?)\n-->/;
 
 async function github(path, init = {}) {
@@ -71,11 +73,11 @@ async function github(path, init = {}) {
 // The alarm: a GitHub issue assigned to the owner sends an email and a phone
 // notice at no cost (red for 15 h unseen, 25-26 Dec 2026).
 async function syncIssue(problems, text) {
-  const open = (await github(`/issues?state=open&per_page=100`)).find((issue) => issue.title === ISSUE_TITLE && !issue.pull_request);
+  const open = (await github(`/issues?state=open&per_page=100`)).find((issue) => isOurs(issue) && issue.title === ISSUE_TITLE && !issue.pull_request);
   let last = open ? open.body?.match(PROBLEMS_MARK)?.[1] ?? "" : "";
   if (open && open.comments) {
     const comments = await github(`/issues/${open.number}/comments?per_page=100`);
-    const marked = comments.map((comment) => comment.body?.match(PROBLEMS_MARK)?.[1]).filter((value) => value !== undefined);
+    const marked = comments.filter(isOurs).map((comment) => comment.body?.match(PROBLEMS_MARK)?.[1]).filter((value) => value !== undefined);
     if (marked.length) last = marked[marked.length - 1];
   }
   const action = issueAction(problems, open, last);
@@ -256,6 +258,17 @@ async function monthSpend() {
   return response.json();
 }
 
+/** Counts only: names stay out of a public report. */
+async function signalCounts() {
+  const response = await fetch(`${base}/api/internal/people`, {
+    headers: { Authorization: `Bearer ${process.env.OH_SHI_INGEST_TOKEN}` }, signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { statements, pool } = await response.json();
+  const since = new Date(now - 7 * 86_400_000).toISOString();
+  return { all: statements.length, week: statements.filter((item) => item.postedAt >= since).length, people: pool.length };
+}
+
 /** Only the number: this log and the alarm issue are public, and a request names a person. The text has no number, so the alarm does not repeat. */
 async function removalProblems() {
   const response = await fetch(`${base}/api/internal/removals?view=count`, {
@@ -309,6 +322,7 @@ export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekday
 async function main() {
   const lines = ["## Pipeline watch", ""];
   const problems = [];
+  let spend;
   const coverageResponse = await fetch(`${base}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
   if (!coverageResponse.ok) problems.push(`Coverage API HTTP ${coverageResponse.status}.`);
   else {
@@ -335,7 +349,8 @@ async function main() {
       if (last) problems.push(...timerProblems(last));
     } catch (error) { problems.push(`The time of the Worker's timer can't be read (${error.message}).`); }
     try {
-      const { totals, recent } = await monthSpend();
+      spend = await monthSpend();
+      const { totals, recent } = spend;
       problems.push(...modelProblems(recent));
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
       const reached = moneyProblems(totals);
@@ -364,10 +379,20 @@ async function main() {
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  const testRun = process.env.WATCH_REPORT_ONLY === "1";
+  if (spend) {
+    try {
+      const { sendWeekly, weeklyReport } = await import("./weekly-check.mjs");
+      const weekly = weeklyReport({ spend, signals: await signalCounts() }, moneyLimits(process.env), now);
+      if (testRun) console.log(weekly);
+      else await sendWeekly(github, weekly, repo.split("/")[0], now);
+    } catch (error) { console.error(`Weekly check failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
+  }
   // On a pull request this is a test of the script: report, do not fail, no alarm.
-  if (process.env.WATCH_REPORT_ONLY === "1") return;
+  if (testRun) return;
   try { await syncIssue(problems, text); } catch (error) { console.error(`Alarm issue failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
   if (problems.length) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+// No top-level await: weekly-check.mjs imports this file, and would wait for it forever.
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((error) => { console.error(error); process.exit(1); });

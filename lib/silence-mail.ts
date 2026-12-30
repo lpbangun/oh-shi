@@ -12,6 +12,7 @@ export const ALARM_MAIL_FROM = "alarm@alerts.ohshi.work";
 export const GITHUB_SILENT_HOURS = 9;
 export const MAIL_AGAIN_HOURS = 24;
 const SENT_KEY = "mail:github-silent";
+const TESTED_KEY = "mail:first-test";
 
 export type MailBinding = { send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown> };
 type Settings = { DB: D1Database; ALARM_MAIL?: MailBinding; ALARM_MAIL_TO?: string };
@@ -21,6 +22,17 @@ const hoursSince = (iso: string, now: string) => (Date.parse(now) - Date.parse(i
 /** Called by the Worker's timer. Returns what it did, for the log and the tests. */
 export async function mailWhenGitHubIsSilent(env: Settings, now: string) {
   if (!env.ALARM_MAIL || !env.ALARM_MAIL_TO) return "off";
+  // One email after the set-up proves the way to the inbox before it is needed.
+  if (!await readMeta(env.DB, TESTED_KEY)) {
+    await env.ALARM_MAIL.send({
+      from: ALARM_MAIL_FROM,
+      to: env.ALARM_MAIL_TO,
+      subject: "OH SHI: the alarm email works",
+      text: `This is the one test email after the set-up. You get the next email only when GitHub has started no job refresh for ${GITHUB_SILENT_HOURS} hours.`,
+    });
+    await writeMeta(env.DB, TESTED_KEY, now);
+    return "tested";
+  }
   const last = await readTimer(env.DB, "github");
   if (!last || hoursSince(last, now) <= GITHUB_SILENT_HOURS) return "fine";
   const sent = await readMeta(env.DB, SENT_KEY);

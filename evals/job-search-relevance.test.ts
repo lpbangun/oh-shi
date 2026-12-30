@@ -109,7 +109,7 @@ test("MCP answers stay small and tools are marked read-only", async () => {
   assert.equal(job.stage, null);
   assert.ok(JSON.stringify(job).length < 500);
   const tools = radarTools({ getJob: async () => ({}) } as unknown as McpHandlers);
-  const listed = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tools) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } };
+  const listed = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tools) as { result: { tools: Array<{ name: string; title: string; annotations: { readOnlyHint: boolean } }> } };
   assert.ok(listed.result.tools.some((tool) => tool.name === "get_job"));
-  assert.ok(listed.result.tools.every((tool) => tool.annotations.readOnlyHint));
+  assert.ok(listed.result.tools.every((tool) => tool.annotations.readOnlyHint && tool.title && tool.title !== tool.name));
 });

@@ -52,13 +52,13 @@ test("free rules keep hiring posts and drop replies and small talk", () => {
   assert.ok(!mayBeHiring(post({ isReply: true })));
 });
 
-test("labels drop companies, other countries and unsure answers", async () => {
+test("the first reader drops only what it is sure about", async () => {
   const row = (id: string, over = {}) => ({ id, hiring: true, is_person: true, company: "Northwind", title: "CEO", roles: ["Head of Design"], contact: "dm", country: "US", confidence: 90, ...over });
-  const ids = ["1", "2", "3", "4", "5", "6"];
+  const ids = ["1", "2", "3", "4", "5", "6", "7"];
   const { labels, failed } = await labelStatements(ids.map((id) => post({ id })), llm({ posts: [
-    row("1"), row("2", { is_person: false }), row("3", { country: "GB" }), row("4", { confidence: 40 }), row("5", { company: null }), row("6", { hiring: false }), row("99"),
+    row("1"), row("2", { is_person: false }), row("3", { country: "GB" }), row("4", { confidence: 40 }), row("5", { company: null }), row("6", { hiring: false }), row("7", { hiring: false, confidence: 50 }), row("99"),
   ] }));
-  assert.deepEqual([...labels.keys()], ["1"]);
+  assert.deepEqual([...labels.keys()], ["1", "4", "7"], "a doubtful post goes to the strict check");
   assert.deepEqual(failed, []);
   assert.deepEqual((await labelStatements([post()], llm(null))).failed, ["1"], "a failed call is reported, so the post is read again tomorrow");
 });

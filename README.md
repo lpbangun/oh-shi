@@ -39,8 +39,10 @@ The project follows a few strict rules:
   `verified_closed` states.
 - Directory, investor, and news pages can suggest candidates, but cannot prove
   an opening.
-- Robots rules, authentication, anti-bot controls, terms, and rate limits are
-  product constraints.
+- For employer job boards and company websites, we follow robots rules and rate
+  limits, and we do not log in.
+- Posts and listings from social networks come through outside data services with
+  their own terms. They are hints, not proof of an opening.
 
 See [Discovery source policy](docs/discovery-sources.md) for the complete source
 and rights model.

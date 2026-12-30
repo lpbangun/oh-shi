@@ -145,8 +145,8 @@ test("words that change nothing leave the address before the store sees it", () 
 
 test("each MCP call in a batch counts, and a busy database gives a plain message", async () => {
   const tools: McpTool[] = [
-    { name: "ok", description: "", inputSchema: {}, run: async () => 1 },
-    { name: "busy", description: "", inputSchema: {}, run: async () => { throw new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."); } },
+    { name: "ok", title: "Tool", description: "", inputSchema: {}, run: async () => 1 },
+    { name: "busy", title: "Tool", description: "", inputSchema: {}, run: async () => { throw new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."); } },
   ];
   const call = (name: string, id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
   const send = async (body: unknown, left: number) => (await handleMcpHttp(

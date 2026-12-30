@@ -409,7 +409,8 @@ export async function discoverFundingUpdates(
     try {
       const sourceHtml = await fetchPage(session, source.url);
       documentsChecked += 1;
-      const links = fundingLinksFromHtml(sourceHtml, source.url);
+      // The story counts as the publisher's word only on the publisher's own site.
+      const links = fundingLinksFromHtml(sourceHtml, source.url).filter((link) => registrableDomain(link.url) === registrableDomain(source.url));
       const boundCompany = source.companyId ? companyById.get(source.companyId) : null;
       const sourceCandidates: FundingDiscovery[] = [];
 

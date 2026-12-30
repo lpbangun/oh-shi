@@ -31,7 +31,6 @@ export const DAILY_JOBS = [
   { file: "radar.yml", slot: "13:00", skipWeekdays: [6, 0], inputs: { job: "x" }, title: /^Radar (x|0 13 \* \* \*)$/ },
   { file: "radar.yml", slot: "13:30", weekday: 1, inputs: { job: "linkedin" }, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar (free-check|30 14 \* \* \*)$/ },
-  { file: "weekly-check.yml", slot: "14:00", weekday: 1, inputs: {} },
   { file: "repost-check.yml", slot: "14:15", weekday: 1, inputs: {} },
   { file: "funding-stage.yml", slot: "14:40", inputs: { mode: "write" } },
   // 00:10 UTC on Sunday and Monday is Saturday and Sunday evening in the US.
