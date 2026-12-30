@@ -24,6 +24,8 @@ This part of the home page has three numbers. Each number opens the list of its 
 
 ```mermaid
 flowchart LR
+  accTitle: How a job gets into What to Look Out For
+  accDescr: A job counts when its board was read in the last two days, it fits one of three rules, and the board belongs to the company.
   A[Open jobs] --> B{Board read in the last 2 days?}
   B -- no --> X[Not counted]
   B -- yes --> C{Fits one of the three rules?}
