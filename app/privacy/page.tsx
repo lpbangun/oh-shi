@@ -13,7 +13,7 @@ export const metadata = pageMeta({
 /** Each sentence here describes what the code does. Change the page in the same change as the code. */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" changed="28 December 2026"
+    <LegalPage title="Privacy" changed="30 December 2026"
       lede="You can use OH SHI without an account. We set no cookies and use no advertising or analytics trackers. We do show some public facts about people who write that they are hiring, and they can have them removed.">
       <LegalSection id="visitors" title="When you visit">
         <ul>
@@ -55,8 +55,9 @@ export default function PrivacyPage() {
           from your account name, so that our search does not add you again.
         </p>
         <p>
-          You can also write to <ContactLink />, for example to ask what we know about you. Dynadot runs our mailbox and
-          stores the emails, and a person reads them. If you do not see our answer, look in your spam folder.
+          You can also write to <ContactLink />, for example to ask what we know about you. Our mail
+          services, Dynadot and Google (Gmail), store the emails, and a person reads them. When you ask us to delete your
+          emails, we delete them in both places. If you do not see our answer, look in your spam folder.
         </p>
         <p>We delete the text of other requests from the form {KEEP_ANSWERED_DAYS} days after we answer them.</p>
       </LegalSection>
