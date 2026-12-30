@@ -10,6 +10,7 @@ on:
     paths:
       - lib/decent-company.ts
       - scripts/sources/decent-test.ts
+      - data/board-index/decent-test.csv
       - .github/workflows/decent-company-test.yml
 
 permissions:
