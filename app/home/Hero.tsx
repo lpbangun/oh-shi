@@ -3,10 +3,9 @@ import { env } from "cloudflare:workers";
 import { getOverviewStats, formatEt, GROUP_ORDER, type HeroTile, type OverviewStats } from "@/lib/home/overview-stats";
 import { getShots } from "@/lib/home/load-shots";
 import { shotUrl } from "@/lib/home/site-shots";
-import { AGENT_INSTRUCTION, ONE_CLICK } from "@/lib/connect-agent";
-import { CopyButton } from "../connect/CopyButton";
 import { DayWord } from "./DayWord";
 import { DotField } from "./DotField";
+import { HeroConnect } from "./HeroConnect";
 import { HeroLogo } from "./HeroLogo";
 import { HeroSearch } from "./HeroSearch";
 import { SitePicture } from "./SitePicture";
@@ -35,9 +34,6 @@ function Tile({ tile, copy }: { tile: ShownTile; copy?: boolean }) {
     </Link>
   );
 }
-
-/** The two apps that most people have, and that need no other step than one click. The rest is on /connect. */
-const HERO_APPS = ONE_CLICK.filter((app) => app.id === "claude" || app.id === "chatgpt");
 
 /** Two columns that move very slowly, the left one up and the right one down. The second copy closes the loop. */
 function Drift({ tiles }: { tiles: ShownTile[] }) {
@@ -101,7 +97,7 @@ export async function HeroSection() {
         <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} startups.</> : "Search open roles at startups."}</h1>
         <p className="hero-sub">
           Every role is read from its company&rsquo;s careers page.
-          {checked ? <> Checked at <span className="a-mono hero-sub-mono">{checked} ET</span>.</> : null}
+          {checked ? <> <span className="hero-sub-when">Checked at <span className="a-mono hero-sub-mono">{checked} ET</span>.</span></> : null}
         </p>
         <SearchBox s={s} />
         <div className="hero-agent">
@@ -109,12 +105,7 @@ export async function HeroSection() {
             <h2 className="hero-agent-title">Let your AI agent find your jobs</h2>
             <Link href="/connect">More apps</Link>
           </div>
-          <p className="hero-agent-how">Connect in one click, or copy the line into another agent.</p>
-          <div className="hero-agent-line">
-            <p id="hero-instruction">{AGENT_INSTRUCTION}</p>
-            {HERO_APPS.map((app) => <a key={app.id} className="a-btn hero-agent-app" href={app.href} target="_blank" rel="noopener" title={app.what}>{app.action}</a>)}
-            <CopyButton text={AGENT_INSTRUCTION} label="Copy the line" done="Copied. Now paste it" targetId="hero-instruction" />
-          </div>
+          <HeroConnect />
         </div>
       </div>
       {shown.length ? <Drift tiles={shown} /> : null}

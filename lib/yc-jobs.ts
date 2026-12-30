@@ -13,6 +13,7 @@
  * jobs array for this company. Anything else is incomplete so a parse miss can
  * never close previously observed jobs.
  */
+import { iso } from "./ats-values";
 
 export const YC_ADAPTER_VERSION = "1.0";
 export const YC_ORIGIN = "https://www.ycombinator.com";
@@ -56,11 +57,6 @@ const text = (value: unknown) =>
     : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 const plain = (value: unknown) => text(value)
   .replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
-const iso = (value: unknown) => {
-  if (typeof value !== "string" && typeof value !== "number") return null;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : null;
-};
 
 export function isValidYcSlug(value: string) {
   return /^[a-z0-9][a-z0-9._-]{0,119}$/i.test(value);

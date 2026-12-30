@@ -78,6 +78,8 @@ import "./board-index.test";
 import "./shared-careers-url.test";
 import "./board-list.test";
 import "./morning-jobs.test";
+import "./headless-discovery.test";
+import "./overview-stats.test";
 import "./raise-lookup.test";
 import "./raise-checks.test";
 import "./raises-view.test";

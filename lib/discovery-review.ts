@@ -15,6 +15,7 @@ import {
 } from "./discovery";
 import { discoveryQueueOrderSql } from "./discovery-policy";
 import { snapshotFingerprint } from "./ingestion-core";
+import { batchInChunks } from "./d1-batch";
 
 const ACTIVE_REVIEW_STATUSES = [
   "queued", "processing", "ready", "needs_review", "failed", "approved",
@@ -79,12 +80,6 @@ const candidateColumns = `review.batch_id as batchId,
 
 const validBatchId = (value: string) =>
   /^[a-z0-9][a-z0-9._:-]{7,159}$/i.test(value);
-
-async function batchInChunks(statements: D1PreparedStatement[], size = 50) {
-  for (let index = 0; index < statements.length; index += size) {
-    await env.DB.batch(statements.slice(index, index + size));
-  }
-}
 
 function reviewJobs(jobs: NormalizedJob[]) {
   return jobs.map((job) => ({
@@ -202,7 +197,7 @@ export async function createDiscoveryReviewBatch(options: {
     candidates.results.length ? "queued" : "completed",
     now
   ).run();
-  await batchInChunks(candidates.results.map((candidate) =>
+  await batchInChunks(env.DB, candidates.results.map((candidate) =>
     env.DB.prepare(`INSERT INTO discovery_candidate_reviews (
       batch_id, candidate_id, status, company_name, normalized_domain,
       website_url, job_count, jobs_json

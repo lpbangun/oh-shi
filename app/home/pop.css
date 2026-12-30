@@ -21,13 +21,9 @@
 .hero-pop .a-chip:hover { border-color: #fff; }
 .hero-pop .a-chip .a-mono, .hero-pop .hero-agent-head a { color: #cfccc5; }
 .hero-pop .hero-agent { padding: 16px 20px 18px; border-radius: 8px; background: #272524; }
+.hero-sub-when { display: inline-block; }
 .hero-pop .hero-agent-head { padding: 0; }
 .hero-pop .hero-agent-title { font-size: 19px; letter-spacing: -.01em; }
-.hero-pop .hero-agent-how { margin: 2px 0 0; color: #cfccc5; font-size: 15px; line-height: 1.4; }
-.hero-pop .hero-agent-line { flex-wrap: wrap; gap: 14px 10px; margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.hero-pop .hero-agent-line p { flex: 0 0 100%; padding-left: 12px; border-left: 2px solid #6f7dff; font-size: 15px; }
-.hero-pop .hero-agent-line .a-btn { background: #fff; color: #141313; }
-.hero-pop .hero-agent-line .a-btn-ghost { border: 1.5px solid #8b867f; background: transparent; color: #fff; }
 .hero-pop .hero-agent-head { flex-wrap: nowrap; }
 .hero-pop .hero-agent-head a { flex: none; font-size: 15px; }
 .hero-pop a:focus-visible, .hero-pop button:focus-visible, .hero-pop input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
@@ -74,8 +70,6 @@
   .hero-pop .hero-chips { gap: 6px; margin-top: 14px; }
   .hero-pop .hero-drift { position: relative; inset: auto; display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
   .hero-pop .hero-agent { order: 3; margin: 24px 18px 34px; padding: 16px 16px 18px; }
-  .hero-pop .hero-agent-line p { padding-left: 10px; font-size: 14px; }
-  .hero-pop .hero-agent-line .a-btn { padding: 0 14px; }
   .hero-col { padding: 20px 0; background: var(--pop-blue); mask-image: none; }
   .hero-col:last-child { background: var(--pop-side); }
   .hero-col .hero-track { display: flex; width: max-content; margin: 0; animation-name: drift-row; }

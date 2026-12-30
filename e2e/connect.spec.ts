@@ -50,10 +50,10 @@ test("the home page has a short instruction to copy", async ({ page, context, re
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(async () => {
-    await page.getByRole("main").getByRole("button", { name: /^(Copy the line|Copied\. Now paste it)$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^(Copy the line|Copied)$/ }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AGENT_INSTRUCTION);
   }).toPass();
-  await expect(page.getByRole("button", { name: "Copied. Now paste it" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
   // The line sends the agent to skill.md. An agent that opens only links it has seen must reach jobs from there.
   const skill = await request.get("/skill.md");
   expect(skill.headers()["content-type"]).toContain("text/plain");
@@ -66,6 +66,13 @@ test("the home page has a short instruction to copy", async ({ page, context, re
   expect((await request.get("/find?wrong=1")).status()).toBe(400);
   await expect(page.getByRole("main").getByRole("link", { name: "Add to Claude" })).toHaveAttribute("href", /^https:\/\/claude\.ai\/customize\/connectors\?.*connectorUrl=https%3A%2F%2Fohshi\.work%2Fapi%2Fmcp$/);
   await expect(page.getByRole("main").getByRole("link", { name: "Ask in ChatGPT" })).toHaveAttribute("href", /^https:\/\/chatgpt\.com\/\?/);
+  // A logo copies the command of its app and says so. Gemini has no filled-in form, so its button copies the link first.
+  await page.getByRole("button", { name: "Copy the command for Pi" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied for Pi" })).toContainText("pi mcp add ohshi --url https://ohshi.work/api/mcp");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("pi mcp add ohshi --url https://ohshi.work/api/mcp");
+  await page.getByRole("button", { name: "Add to Gemini" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Link copied" }).getByRole("link", { name: "Open Gemini" })).toHaveAttribute("href", "https://gemini.google.com/apps");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://ohshi.work/api/mcp");
   await page.getByRole("main").getByRole("link", { name: "More apps" }).click();
   await expect(page).toHaveURL(/\/connect$/);
 });
