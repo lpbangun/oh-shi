@@ -45,7 +45,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
-| Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. Not used by an import yet; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |
+| Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. used by `board-import.yml` (`scripts/sources/decent-judge.ts`), for companies without a known raise; refused by hand: `data/board-index/not-wanted.txt`; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |
 | Privacy, terms, removal | `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/removal/page.tsx`. Each sentence on `/privacy` describes the code: change both together. Requests: `lib/people/removals.ts`, `app/api/removal/route.ts`; the daily delete of old personal data: `lib/people/tidy.ts` |
 | Pictures of company websites | `lib/home/site-shots.ts`. A site that shows people goes in `SHOWS_PEOPLE` |
 | Text and drawings on `/how-it-works` | `app/how-it-works/page.tsx`, `app/how-it-works/Diagrams.tsx`, `lib/home/methods.ts`. Change them when you change a counting rule |
