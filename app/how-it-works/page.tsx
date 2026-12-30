@@ -238,7 +238,7 @@ export default async function HowItWorksPage() {
               ]} />
               {raises?.last90 ? (
                 <Facts rows={[
-                  ["Last 90 days", `${nf.format(raises.last90)} raises: ${nf.format(raises.news90)} from news, ${nf.format(raises.filings90)} from filings and ${nf.format(raises.posts90)} from posts. ${nf.format(raises.last30)} are from the last 30 days.`],
+                  ["Last 90 days", `${nf.format(raises.last90)} raises: ${nf.format(raises.news90)} from news and ${nf.format(raises.filings90)} from filings. ${nf.format(raises.last30)} are from the last 30 days.`],
                   ["Second source", `${nf.format(raises.confirmed90)} are confirmed by a second source. The others have one source so far.`],
                   ["Estimated round", `A filing gives an amount but not a round name. For ${nf.format(raises.estimatedRound90)} raises we estimate the round from the amount, so “Seed” or “Series A” can be wrong.`],
                   ["Country not stated", `${nf.format(raises.unknownCountry90)} raises have no country in the source. Some of these companies can be outside the US and Canada.`],
