@@ -3,7 +3,7 @@
  *
  * Configuration comes only from environment variables, never from code or
  * chat: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_SMART,
- * LLM_MODEL_BACKUPS (names with commas, or "none"), LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
+ * LLM_MODEL_BACKUPS (names with commas, or "none"), LLM_HOSTS_OFF, LLM_MONTHLY_BUDGET_USD, LLM_PRICE_IN_PER_M, LLM_PRICE_OUT_PER_M.
  * Defaults target DeepSeek's API (deepseek-flash), or OpenRouter's
  * deepseek/deepseek-v4.1-flash when the key is an OpenRouter key (sk-or-).
  * Any OpenAI-compatible gateway works, including OpenCode Zen and the
@@ -31,6 +31,10 @@ export type LlmConfig = {
   userAgent: string;
   /** OpenRouter reasoning effort; "none" sends no reasoning field. */
   reasoningEffort: ReasoningEffort;
+  /** Uses reasoningEffort for every task, also for one that names its own level. The bench sets it. */
+  sameEffort?: boolean;
+  /** OpenRouter hosts that never get our text (LLM_HOSTS_OFF, names with commas). */
+  hostsOff?: string[];
   /** Extra max_tokens headroom for reasoning when it is on. */
   reasoningTokenBudget: number;
 };
@@ -82,7 +86,9 @@ export async function aiMoneyUsed(config: Pick<LlmConfig, "monthlyBudgetUsd">, l
 }
 
 /** Approved by the owner. DeepSeek V4.1 Flash is the most expensive model that we may use. */
-const OPENROUTER_BACKUPS = "deepseek/deepseek-v4.1-flash-1214,deepseek/deepseek-v4.1-flash-1017";
+const OPENROUTER_BACKUPS = "tencent/hy4.1-flash,deepseek/deepseek-v4.1-flash-1017";
+/** About three times cheaper, but the other hosts cost less than $0.50 a month more (measured 2026-12-30). "none" lets every host in. */
+const OPENROUTER_HOSTS_OFF = "baidu";
 /** Added to a model's name in the ledger: calls with no usable answer. They have a row of their own, and the alarm reads it. */
 export const FAILED_MARK = " (failed)";
 
@@ -94,7 +100,7 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
   const openRouterKey = apiKey.startsWith("sk-or-");
   const defaultBase = openRouterKey ? "https://openrouter.ai/api/v1" : "https://api.deepseek.com";
   // deepseek-flash on DeepSeek's own API is served by V4.1-Flash-1017.
-  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1017" : "deepseek-flash";
+  const defaultModel = openRouterKey ? "deepseek/deepseek-v4.1-flash-1214" : "deepseek-flash";
   const effort = (env.LLM_REASONING_EFFORT?.trim().toLowerCase() || (openRouterKey ? "max" : "default"));
   return {
     baseUrl: (env.LLM_BASE_URL?.trim() || defaultBase).replace(/\/+$/, ""),
@@ -110,6 +116,7 @@ export function llmConfigFromEnv(env: Env, now = new Date()): LlmConfig | null {
     priceOutPerM: positive(env.LLM_PRICE_OUT_PER_M, 1.2),
     userAgent: env.LLM_USER_AGENT?.trim() || "ohshi-radar/1.0",
     reasoningEffort: REASONING_EFFORTS.has(effort) ? effort as ReasoningEffort : "default",
+    hostsOff: (env.LLM_HOSTS_OFF?.trim() || (openRouterKey ? OPENROUTER_HOSTS_OFF : "none")).split(",").map((name) => name.trim()).filter((name) => name && name !== "none"),
     reasoningTokenBudget: positive(env.LLM_REASONING_MAX_TOKENS, 12_000),
   };
 }
@@ -155,6 +162,8 @@ export type JsonTask<T> = {
   system: string;
   user: string;
   maxTokens?: number;
+  /** The thinking level that tests showed is enough for this task, when it is not the level of the run. */
+  effort?: ReasoningEffort;
   validate: (value: unknown) => T | null;
 };
 
@@ -206,7 +215,10 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
   }
   const fetcher = deps.fetcher || fetch;
   // Many models think by default, so only "none" goes without headroom.
-  const reasoning = config.reasoningEffort !== "none";
+  // Hy4.1 Flash is as good as DeepSeek without thinking. With it, 16 of 37 checks got no answer (2026-12-30).
+  const wanted = (!config.sameEffort && job.effort) || config.reasoningEffort;
+  const effort = !config.sameEffort && model.startsWith("tencent/") ? "none" : wanted;
+  const reasoning = effort !== "none";
   let response: Response;
   try {
     response = await fetcher(`${config.baseUrl}/chat/completions`, {
@@ -221,9 +233,9 @@ async function askModel<T>(job: JsonTask<T>, deps: LlmDeps, config: LlmConfig, m
         model,
         // OpenRouter: route to the cheapest provider serving this model, and
         // keep the reasoning trace out of the reply (it is still billed).
-        ...(isOpenRouter(config) ? { provider: { sort: "price" }, usage: { include: true } } : {}),
-        ...(isOpenRouter(config) && config.reasoningEffort !== "default"
-          ? { reasoning: config.reasoningEffort === "none" ? { effort: "none" } : { effort: config.reasoningEffort, exclude: true } } : {}),
+        ...(isOpenRouter(config) ? { provider: { sort: "price", ...(config.hostsOff?.length ? { ignore: config.hostsOff } : {}) }, usage: { include: true } } : {}),
+        ...(isOpenRouter(config) && effort !== "default"
+          ? { reasoning: effort === "none" ? { effort } : { effort, exclude: true } } : {}),
         temperature: 0,
         // Reasoning tokens share max_tokens with the answer, so leave room.
         max_tokens: (job.maxTokens || 800) + (reasoning ? config.reasoningTokenBudget : 0),

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans, Schibsted_Grotesk } from "next/font/google";
+import { Logo } from "@/app/components/Logo";
 import Link from "@/app/components/SiteLink";
 import { Suspense } from "react";
 import { GitHubLink } from "@/app/components/GitHubLink";
@@ -28,8 +29,8 @@ export function generateMetadata(): Metadata {
     }),
     alternates: undefined, // Each page names its own address.
     icons: {
-      icon: [{ url: "/favicon.png", type: "image/png", sizes: "512x512" }],
-      shortcut: "/favicon.png",
+      icon: [{ url: "/favicon.ico", sizes: "16x16 32x32 48x48" }, { url: "/favicon.png", type: "image/png", sizes: "512x512" }],
+      shortcut: "/favicon.ico",
       apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
     },
   };
@@ -46,7 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <footer className="a-footer">
           <div className="a-wrap">
             <div>
-              <span className="a-wordmark">OH SHI</span>
+              <Link href="/" className="a-foot-logo" aria-label="OH SHI home"><Logo /></Link>
               <nav aria-label="Footer">
                 <Link href="/postings">Postings</Link>
                 <Link href="/companies">Companies</Link>

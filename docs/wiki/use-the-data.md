@@ -4,7 +4,7 @@ Everything here is free to read and needs no account.
 
 ## With an AI agent
 
-The address of our MCP server is:
+To let your AI assistant search our jobs, add this address to it. The technical name is an MCP server.
 
 ```text
 https://ohshi.work/api/mcp

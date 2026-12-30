@@ -71,7 +71,7 @@
 [data-look] .a-footer { margin-top: 110px; padding: 56px 0 44px; background: var(--ink); color: #fff; }
 [data-look="pop"] .a-footer { margin-top: 0; }
 [data-look] .a-footer .a-wrap > div:first-child { padding-top: 0; border: 0; align-items: flex-start; }
-[data-look] .a-footer .a-wordmark { font-size: clamp(44px, 7vw, 104px); line-height: .85; letter-spacing: -0.06em; }
+.a-foot-logo svg { display: block; width: clamp(112px, 13vw, 190px); height: auto; }
 [data-look] .a-footer nav { max-width: 560px; color: #fff; font-size: 16px; }
 [data-look] .a-footer :is(.a-note, .a-legal) { color: #b9b8b2; }
 [data-look] .a-footer .a-note { margin-top: 48px; }

@@ -235,6 +235,7 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
       posts: batch.map((post) => ({ id: post.id, author: `${post.authorName} (@${post.authorHandle}) ${post.authorBio}`.slice(0, 200), text: post.text.slice(0, 600) })),
     }),
     maxTokens: 1200,
+    effort: "low",
     validate: validateClasses(new Set(batch.map((post) => post.id))),
   }, deps);
   for (let index = 0; index < ambiguous.length; index += X_CLASSIFY_BATCH) {
