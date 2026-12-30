@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { AGAIN_SQL, CHECKED_SQL, lookOut, OLDER_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "../lib/home/look-out-lists";
+import { AGAIN_SQL, CHECKED_SQL, lookOut, OLDER_SQL, PLACES_SQL, YEAR_SQL, type AgainRow, type OlderRow, type PlacesRow, type YearRow } from "../lib/home/look-out-lists";
 import { ownBoardSql } from "../lib/home/own-board";
 import { boardTag, contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
 import { yearlyTop } from "../lib/pay-range";
@@ -85,7 +85,8 @@ test("What to Look Out For: which jobs count, their notes, and the number is the
   for (let i = 0; i < 12; i += 1) add("b", `Same date ${i}`, 700, { board: "bulk" });
 
   const again = db.prepare(AGAIN_SQL).all().map((row) => ({ ...row, posts: JSON.parse(String(row.posts)) })) as unknown as AgainRow[];
-  const input = { at: "", today: "", checked: Number(db.prepare(CHECKED_SQL).get()!.checked), again, year: db.prepare(YEAR_SQL).all() as unknown as YearRow[], older: db.prepare(OLDER_SQL).all() as unknown as OlderRow[] };
+  const places = db.prepare(PLACES_SQL).all().map((row) => ({ ...row, posts: JSON.parse(String(row.posts)) })) as unknown as PlacesRow[];
+  const input = { at: "", today: "", checked: Number(db.prepare(CHECKED_SQL).get()!.checked), again, places, year: db.prepare(YEAR_SQL).all() as unknown as YearRow[], older: db.prepare(OLDER_SQL).all() as unknown as OlderRow[] };
   const data = lookOut({ ...input, named: new Set(["northwind", "contoso"]) });
   assert.deepEqual(data.lists.again.map((row) => row.title), ["Engineer", "seller", "Twins"], "newest post first");
   assert.match(data.lists.again[0].note, /^2 posts, \d+ \w+ and \d+ \w+$/);
@@ -97,8 +98,35 @@ test("What to Look Out For: which jobs count, their notes, and the number is the
   assert.deepEqual(data.lists.older.map((row) => row.title), ["Three years"], "days with many changes are automatic");
   assert.equal(data.checked, 16, "every open job that we could check");
   const fewer = lookOut({ ...input, named: new Set(["contoso"]) });
-  assert.deepEqual(fewer.found, { again: 3, year: 3, older: 1 }, "the methods page tells how many jobs fit the rules");
+  assert.deepEqual(fewer.found, { again: 3, places: 0, year: 3, older: 1 }, "the methods page tells how many jobs fit the rules");
   assert.deepEqual([fewer.lists.again.length, fewer.lists.year.length, fewer.examples.older.length], [1, 0, 0], "a company that we may not name is not counted");
+});
+
+
+test("What to Look Out For: one role in many places is counted once, with its places", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (id TEXT, slug TEXT, name TEXT, domain TEXT); CREATE TABLE jobs (id INTEGER PRIMARY KEY, company_id TEXT, external_id TEXT, title TEXT, location TEXT, provider TEXT, source_id TEXT, status TEXT, published_at TEXT, source_updated_at TEXT, last_verified_at TEXT, posting_kind TEXT)");
+  db.exec("INSERT INTO companies VALUES ('a', 'northwind', 'Northwind', 'northwind.example'), ('b', 'contoso', 'Contoso', 'contoso.example'), ('c', 'fabrikam', 'Fabrikam', 'fabrikam.example')");
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  let id = 0;
+  const add = (company: string, title: string, days: number, place: string) => db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id += 1, company, `x${id}`, title, place, "ashby", company, "verified_open", ago(days), ago(days), ago(0), "role");
+  ["A", "B", "C", "D", "E"].forEach((place, index) => add("a", "Field Engineer", 10 - index, place));
+  ["F", "G", "H", "I", "J"].forEach((place, index) => add("b", "Data Analyst", 5 - index, place));
+  ["K", "L", "M", "N", "O"].forEach((place, index) => add("c", "Support Lead", 15 - index, place));
+  ["A", "A", "A", "B", "C", "D"].forEach((place, index) => add("a", "Sales Lead", 20 - index, place));
+
+  const places = db.prepare(PLACES_SQL).all().map((row) => ({ ...row, posts: JSON.parse(String(row.posts)) })) as unknown as PlacesRow[];
+  assert.deepEqual(places.map((row) => String(row.title)).sort(), ["Data Analyst", "Field Engineer", "Support Lead"], "6 posts in 4 places is not a role in many places");
+  const data = lookOut({ at: "", today: "", checked: 0, again: [], places, year: [], older: [], named: new Set(["northwind", "contoso"]) });
+  assert.equal(data.found.places, 3, "a company that we may not name is still counted in found");
+  assert.deepEqual(data.lists.places.map((row) => row.title), ["Data Analyst", "Field Engineer"], "newest first, and only companies we may name");
+  const field = data.lists.places.find((row) => row.title === "Field Engineer")!;
+  assert.equal(field.note, "5 posts in 5 places");
+  assert.equal(field.place, "A; B and 3 more");
+  assert.equal(field.id, 5);
+  assert.ok(!data.lists.places.some((row) => row.company === "Fabrikam"), "the unnamed company is not listed");
+  assert.equal(data.lists.places.length, 2, "the block shows the number of rows in lists.places");
 });
 
 test("a company is named only when its web domain is in its own job posts", () => {
