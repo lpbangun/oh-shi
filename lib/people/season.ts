@@ -36,8 +36,7 @@ export function isSlowDay(at: Date) {
 }
 
 /**
- * Days from `from` to `to`, without slow days and Saturdays (a weekend counts
- * as one day). So a network that is quiet over the holidays is not called
+ * Days from `from` to `to`, without slow days and weekends. So a network that is quiet over the holidays is not called
  * broken, and one that stays quiet after them is.
  */
 export function quietDays(from: Date, to: Date) {
@@ -45,7 +44,7 @@ export function quietDays(from: Date, to: Date) {
   for (let at = from.getTime(); at < to.getTime();) {
     const next = Math.min((Math.floor(at / DAY) + 1) * DAY, to.getTime());
     const day = new Date(at);
-    if (day.getUTCDay() !== 6 && !isSlowDay(day)) quiet += next - at;
+    if (day.getUTCDay() !== 6 && day.getUTCDay() !== 0 && !isSlowDay(day)) quiet += next - at;
     at = next;
   }
   return quiet / DAY;

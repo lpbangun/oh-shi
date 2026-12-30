@@ -27,7 +27,7 @@ async function main() {
   const base = (env.OH_SHI_BASE_URL || "").replace(/\/+$/, "");
   const sentences = JSON.parse(await readFile("evals/fixtures/search-model-sentences.json", "utf8")) as Array<[string, string]>;
   const ledger = await openRunLedger({ runKey: `search-model-test:${env.GITHUB_RUN_ID || Date.now()}`, env, saveEvery: 10 });
-  const llmCap = Number(env.LLM_MONTHLY_BUDGET_USD || 3);
+  const llmCap = Number(env.LLM_MONTHLY_BUDGET_USD || 8);
   let spent = 0;
   try {
     for (const [index, [id, sentence]] of sentences.entries()) {

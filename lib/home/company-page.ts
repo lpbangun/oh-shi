@@ -5,6 +5,7 @@ import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS } from "@/lib/home
 const PROVIDER_LABELS: Record<string, string> = {
   ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workable: "Workable",
   recruitee: "Recruitee", personio: "Personio", smartrecruiters: "SmartRecruiters",
+  rippling: "Rippling", breezy: "Breezy", gem: "Gem", bamboohr: "BambooHR",
   yc: "YC", structured: "its own careers page",
 };
 export const providerLabel = (provider: string) => PROVIDER_LABELS[provider] || provider;

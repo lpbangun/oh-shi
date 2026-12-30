@@ -29,7 +29,7 @@ test("job search ranks real titles first, inside D1's limits", async (t) => {
   const db = await miniflare.getD1Database("DB");
   await db.batch([
     db.prepare("CREATE TABLE companies (id TEXT, name TEXT, slug TEXT, sector TEXT, industry TEXT, stage TEXT, hiring_score INT)"),
-    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT)"),
+    db.prepare("CREATE TABLE jobs (id TEXT, company_id TEXT, title TEXT, role_family TEXT, location TEXT, employment_type TEXT, status TEXT, first_seen_at TEXT, published_at TEXT, posting_kind TEXT AS ('role'))"),
     ...[...new Set(JOBS.map((job) => job[1]))].map((name) =>
       db.prepare("INSERT INTO companies VALUES (?, ?, ?, 'Other', 'Not published', ?, 50)").bind(name, name, name.toLowerCase(), name === "Harvey" ? "Series D" : "Not published")),
     ...JOBS.map(([title, company, family, location, published], index) =>
@@ -109,7 +109,7 @@ test("MCP answers stay small and tools are marked read-only", async () => {
   assert.equal(job.stage, null);
   assert.ok(JSON.stringify(job).length < 500);
   const tools = radarTools({ getJob: async () => ({}) } as unknown as McpHandlers);
-  const listed = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tools) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } };
+  const listed = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tools) as { result: { tools: Array<{ name: string; title: string; annotations: { readOnlyHint: boolean } }> } };
   assert.ok(listed.result.tools.some((tool) => tool.name === "get_job"));
-  assert.ok(listed.result.tools.every((tool) => tool.annotations.readOnlyHint));
+  assert.ok(listed.result.tools.every((tool) => tool.annotations.readOnlyHint && tool.title && tool.title !== tool.name));
 });

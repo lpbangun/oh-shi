@@ -121,7 +121,7 @@ test("X search parsing, rules pass and batched LLM classification", async () => 
 
 test("LLM layer falls back without a key, over budget, and on garbage", async () => {
   const job = { task: "t", system: "s", user: "u", validate: (value: unknown) => (value as { ok?: boolean })?.ok ? value : null };
-  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "" })!.monthlyBudgetUsd, 3, "empty GitHub variable means unset");
+  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "" })!.monthlyBudgetUsd, 8, "empty GitHub variable means unset");
   const noKey = await completeJson(job, { config: null, cache: memoryLlmCache(), ledger: memorySpendLedger() });
   assert.equal(noKey.reason, "no_key");
   const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MONTHLY_BUDGET_USD: "1" });
@@ -213,8 +213,8 @@ test("Paid calls stop at the shared cap, at the step cap and at an off switch", 
   const never = (async () => { throw new Error("must not be called"); }) as typeof fetch;
   const refused = (endpoint: string, config: Record<string, string>, ledger: ReturnType<typeof memorySpendLedger>, reason: RegExp) =>
     assert.rejects(tregCall(endpoint, { method: "GET" }, { config: tregConfigFromEnv({ ...env, ...config })!, ledger, fetcher: never }), reason);
-  assert.equal(totalCapFromEnv({}), 5);
-  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "" }), 5, "empty GitHub variable means unset");
+  assert.equal(totalCapFromEnv({}), 10);
+  assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "" }), 10, "empty GitHub variable means unset");
   assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "0" }), 0);
   assert.ok(tregConfigFromEnv(env)!.monthlyCapUsd + llmConfigFromEnv({ LLM_API_KEY: "k" })!.monthlyBudgetUsd <= totalCapFromEnv({}), "the default AI and Treg limits fit inside the shared cap");
   assert.equal(totalCapFromEnv({ PAID_MONTHLY_CAP_USD: "$10" }), 0, "an unreadable cap stops paid calls");
@@ -331,6 +331,7 @@ test("radar migration matches the bootstrap schema and the D1 store round-trips"
   await recordSpend(db, "run-1", [{ kind: "treg", provider: "getxapi.x.search.posts", usd: 0.0033, units: 10 }], new Date("2026-12-10T00:00:00Z"));
   const spend = await monthSpend(db, new Date("2026-12-10T00:00:00Z"));
   assert.equal(spend.totals.treg, 0.0033, "replaying a run does not double count");
+  assert.deepEqual([spend.recent.length, spend.recent[0].usd, spend.recent[0].at], [1, 0.0033, "2026-12-10T00:00:00.000Z"]);
 });
 
 test("news headlines: funds and descriptors are dropped, LLM verdict wins when present", async () => {
@@ -519,4 +520,22 @@ test("roundup recall: extract deals, count what we caught, return US/Canada miss
 test("LinkedIn company profile gives HQ country", () => {
   const observation = parseScrapeCreatorsCompany({ success: true, name: "Shopify", url: "u", employeeCount: 29550, website: "https://www.shopify.com", location: { city: "Ottawa", state: "ON", country: "CA" } });
   assert.equal(observation!.country, "CA");
+});
+
+test("a backup model answers when the first one fails, and the failure is in the ledger", async () => {
+  const job = { task: "t", system: "s", user: "u", validate: (value: unknown) => (value as { ok?: boolean })?.ok ? value : null };
+  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MODEL_FAST: "maker/a", LLM_MODEL_BACKUPS: "maker/a, other/b" })!;
+  const run = async (answers: Record<string, Response>) => {
+    const asked: string[] = [], ledger = memorySpendLedger();
+    const result = await completeJson(job, { config, cache: memoryLlmCache(), ledger, fetcher: (async (_url: unknown, init: RequestInit) => {
+      const { model } = JSON.parse(String(init.body)); asked.push(model); return answers[model];
+    }) as unknown as typeof fetch });
+    return { asked, value: result.value, reason: result.reason, failed: ledger.entries.filter((entry) => entry.provider.endsWith("(failed)")).map((entry) => entry.provider) };
+  };
+  const good = () => Response.json({ choices: [{ message: { content: '{"ok":true}' } }] });
+  assert.deepEqual(await run({ "maker/a": good() }), { asked: ["maker/a"], value: { ok: true }, reason: undefined, failed: [] });
+  assert.deepEqual(await run({ "maker/a": new Response("down", { status: 503 }), "other/b": good() }), { asked: ["maker/a", "other/b"], value: { ok: true }, reason: undefined, failed: ["maker/a (failed)"] });
+  assert.deepEqual((await run({ "maker/a": new Response("no credit", { status: 402 }) })).asked, ["maker/a"], "an empty account stops every model");
+  assert.deepEqual(llmConfigFromEnv({ LLM_API_KEY: "k" })!.backups, []);
+  assert.equal(llmConfigFromEnv({ LLM_API_KEY: "sk-or-v1-test" })!.backups.length, 2);
 });

@@ -7,22 +7,69 @@
  */
 import { countOf, type XPost } from "../radar/x-signals";
 
-export const LINKEDIN_SEARCH = "treg.linkedin.search.posts:free";
+export const LINKEDIN_SEARCH = "harvestapi.linkedin.post.search:free";
 
-/** Short, common phrases: a sentence-like query returns few posts. The first 18 found 58 real posts in one week (23 Dec 2026). */
-export const LINKEDIN_QUERIES = [
-  "raised Series A we're hiring", "hiring founding engineer our startup", "I'm hiring San Francisco startup", "hiring sales development representative",
-  "I'm hiring Toronto", "we're hiring founding team San Francisco", "come work with me hiring", "I'm hiring NYC startup", "I'm hiring customer success startup",
-  "hiring founding GTM", "I'm hiring a founding account executive", "hiring recruiter for our team startup first recruiter", "I'm the founder and we're hiring our first",
-  "hiring first marketing hire", "hiring GTM engineer our team startup", "hiring operations generalist startup", "I'm hiring my team startup", "hiring Toronto startup founder join our team",
-  "raised seed we're hiring", "I'm hiring product designer startup", "I'm hiring product manager startup", "I'm hiring Vancouver startup", "I'm hiring Austin startup", "I'm hiring Boston startup",
-  // Roles that are often not on a job board yet: the writer asks people to come to them.
-  "I'm hiring DM me founder", "hiring not posted yet DM me", "haven't posted this role yet", "before we post the job description hiring", "know anyone hiring our first engineer",
-  "looking for a founding engineer DM me", "who should I talk to hiring first", "hiring chief of staff founder DM", "I'm looking for my first hire", "our first sales hire DM me",
-  "looking for a founding designer", "hiring founding product designer", "first operations hire startup", "looking for a head of growth startup", "hiring head of marketing our startup DM me",
-  "building the founding team join us", "hiring forward deployed engineer our team", "hiring founding AI engineer", "hiring machine learning engineer our startup DM", "hiring backend engineer our startup DM me",
-  "I'm hiring Seattle startup", "I'm hiring Los Angeles startup", "I'm hiring Chicago startup", "I'm hiring Montreal startup", "I'm hiring remote startup founder",
+export type LinkedInQuery = {
+  /** LinkedIn looks for each word or "phrase". It refuses more than five OR, AND and NOT words. */
+  search: string;
+  /** LinkedIn's own industry codes for the author's company. */
+  authorsIndustryId?: string;
+  /** Words in the author's headline or job title. */
+  authorKeywords?: string;
+  /** Profile or company page links with commas, 10 at most. */
+  profile?: string;
+  authorsCompany?: string;
+  /** The most pages of 50 posts to read. */
+  pages: number;
+};
+const SOFTWARE = "4";
+/** Internet, biotech, security, aviation, defence, chips, medical devices. */
+const OTHER_TECH = "6,12,118,52,1,7,17";
+
+/**
+ * People write "I'm hiring", not "I'm hiring startup founder". So the words are short, and the author's industry
+ * takes the place of words such as "startup". On 29 December 2026, 13 such searches found about 30 good posts of
+ * that day, and only 8 of them held all the words of any of the 49 longer searches that ran before.
+ */
+export const LINKEDIN_QUERIES: LinkedInQuery[] = [
+  { search: '"I\'m hiring"', authorsIndustryId: SOFTWARE, pages: 4 },
+  { search: '"I\'m hiring"', authorsIndustryId: `${OTHER_TECH},43`, pages: 3 },
+  { search: '"we\'re hiring"', authorsIndustryId: SOFTWARE, pages: 5 },
+  { search: '"we\'re hiring"', authorsIndustryId: OTHER_TECH, pages: 3 },
+  { search: '"join my team" OR "on my team" hiring', authorsIndustryId: SOFTWARE, pages: 1 },
+  { search: 'hiring "open roles"', authorsIndustryId: SOFTWARE, pages: 2 },
+  { search: "hiring", authorKeywords: '"co-founder" OR cofounder OR CEO', authorsIndustryId: SOFTWARE, pages: 2 },
+  { search: '"we\'re hiring"', authorKeywords: "founder OR CEO OR CTO", pages: 2 },
+  // Small companies often have no industry on LinkedIn, so these ask for words that only startups use.
+  { search: 'hiring "founding engineer"', pages: 2 },
+  { search: "hiring founding", authorKeywords: "founder", pages: 1 },
+  { search: "hiring YC", pages: 1 },
+  { search: "hiring raised seed OR \"Series A\"", pages: 1 },
+  { search: '"we\'re hiring" startup "San Francisco"', pages: 1 },
+  { search: '"we\'re hiring" startup "New York" OR NYC', pages: 1 },
+  { search: "hiring startup Toronto OR Vancouver OR Montreal", pages: 1 },
 ];
+
+const PER_SEARCH = 10;
+/** Searches a day for people and for companies that we follow. With more than fits, each day reads the next part. */
+const PEOPLE_SEARCHES = 6, COMPANY_SEARCHES = 10;
+
+function partOfDay(links: string[], searches: number, day: number) {
+  const groups: string[] = [];
+  for (let index = 0; index < links.length; index += PER_SEARCH) groups.push(links.slice(index, index + PER_SEARCH).join(","));
+  if (groups.length <= searches) return groups;
+  return Array.from({ length: searches }, (_, index) => groups[(day * searches + index) % groups.length]);
+}
+
+/** New posts of people whose earlier post passed every check, and hiring posts by staff of companies on our list. */
+export function followQueries(handles: string[], companyPages: string[], day: number): LinkedInQuery[] {
+  const people = [...new Set(handles.filter((handle) => handle.startsWith("in/")))].sort().map((handle) => `https://www.linkedin.com/${handle}`);
+  const companies = [...new Set(companyPages.map((page) => page.match(/linkedin\.com\/company\/([\w%-]+)/i)?.[1]?.toLowerCase()).filter(Boolean))].sort().map((name) => `https://www.linkedin.com/company/${name}`);
+  return [
+    ...partOfDay(people, PEOPLE_SEARCHES, day).map((profile) => ({ search: "hiring OR join OR role", profile, pages: 1 })),
+    ...partOfDay(companies, COMPANY_SEARCHES, day).map((authorsCompany) => ({ search: '"I\'m hiring" OR "we\'re hiring" OR "my team" OR "hiring for"', authorsCompany, pages: 1 })),
+  ];
+}
 
 export type LinkedInPost = XPost & {
   /** LinkedIn's own job card on the post: "Job by <company>". */
@@ -41,6 +88,8 @@ type RawElement = {
   header?: { text?: string | null } | null;
   engagement?: { comments?: number } | null;
 };
+/** What the search gives itself: "elements", and "error" with no elements when it failed. */
+type NativeSearch = { elements?: RawElement[] | null; error?: string | null; pagination?: { totalPages?: number } | null };
 type RoutedPost = { url?: string; text?: string; author_name?: string; author_url?: string; posted_at?: string };
 
 const cleanUrl = (value: string) => value.split(/[?#]/)[0].replace(/\/$/, "");
@@ -51,10 +100,12 @@ export const profileHandle = (url: string) => url.match(/linkedin\.com\/(in\/[\w
 const BARE_LINK = /\bhttps?:\/\/[^\s)"'<>]+|\b(?:[a-z0-9-]+\.)+(?:com|ai|io|co|dev|app|tech|so|xyz|work|careers|health|bio)\b(?:\/[^\s)"'<>]*)?/gi;
 
 export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
-  const root = payload as { output?: { posts?: RoutedPost[] }; raw?: { elements?: RawElement[] } } | null;
-  const raw = new Map((root?.raw?.elements || []).map((item) => [cleanUrl(item.linkedinUrl || ""), item]));
+  const root = payload as { output?: { posts?: RoutedPost[] }; raw?: { elements?: RawElement[] } } & NativeSearch | null;
+  const elements = root?.elements || root?.raw?.elements || [];
+  const raw = new Map(elements.map((item) => [cleanUrl(item.linkedinUrl || ""), item]));
+  const routed = root?.output?.posts || elements.map((item): RoutedPost => ({ url: item.linkedinUrl }));
   const posts: LinkedInPost[] = [];
-  for (const item of root?.output?.posts || []) {
+  for (const item of routed) {
     const url = cleanUrl(item.url || "");
     const more = raw.get(url);
     const id = postId(url);
@@ -78,18 +129,33 @@ export function parseLinkedInSearch(payload: unknown): LinkedInPost[] {
   return posts;
 }
 
+/** LinkedIn answers "200" to a search that failed. Then this gives the reason, and the search is made once more. */
+export function linkedInSearchError(payload: unknown) {
+  const root = payload as NativeSearch | null;
+  return Array.isArray(root?.elements) ? null : root?.error || "no list of posts";
+}
+
+/** True when the next page can hold posts that are newer than the last scan. The newest posts come first. */
+export function hasNextPage(payload: unknown, page: number, since: string) {
+  const root = payload as NativeSearch | null;
+  const dates = (root?.elements || []).map((item) => item.postedAt?.date || "").filter(Boolean).sort();
+  return page < (root?.pagination?.totalPages || 1) && dates.length > 0 && dates[0] > since;
+}
+
 const HIRING = /\bhiring\b|\blooking (?:for|to (?:hire|add))\b|\bjoin (?:us|me|our|my)\b|\bcome (?:work|build)\b|\bopen roles?\b|\b(?:growing|expanding) (?:our|my|the) .{0,40}team\b/i;
 /** The author works for other companies: recruiters, agencies, lists of jobs. */
 const FOR_OTHERS = /partnering with (?:an?|the|one|some|several|our|top|leading|fast|early)\b|\b(?:my|our|a) client\b|client hiring|\brecruit(?:ment|ing) (?:agency|firm|partner|consultant|specialist)|recruitment consultant|staffing|head ?hunt|executive search|talent (?:partner to|agent)|companies (?:are )?hiring|(?:startups|companies) (?:that )?(?:just )?raised|\b(?:roles|jobs) i'm (?:working|recruiting)|on behalf of/i;
+/** Recruiting is the author's job. Such a post never goes on the site (`whyLeftOut`), so the AI does not read it. */
+const RECRUITS = /\brecruiter\b|\brecruitment\b|talent (?:acquisition|sourc|partner|specialist|scout)|\bsourcer\b|sourcing specialist|\bhead of talent\b|career coach|resume (?:writer|coach)/i;
 const SEEKS_WORK = /open to work|#opentowork|my next (?:role|opportunity|chapter)|(?:i'm|i am) (?:actively )?looking for (?:a |my )?(?:new |next |full.time )?(?:role|job|opportunit|work)/i;
 /** Places in other countries. A post that also names a US or Canada place stays for the LLM. */
-const ELSEWHERE = /\bIndia\b|Bengaluru|Bangalore|Mumbai|Delhi|Gurgaon|Gurugram|Noida|\bPune\b|Hyderabad|Chennai|\bLPA\b|Lagos|Nigeria|Pakistan|Lahore|Karachi|Dubai|\bUAE\b|Philippines|Berlin|Munich|Kenya|Singapore|Sydney|Melbourne|Sweden|Stockholm|Malaysia|Bangladesh|Dhaka|Lisbon|Barcelona/i;
+const ELSEWHERE = /\bIndia\b|Bengaluru|Bangalore|Mumbai|Delhi|Gurgaon|Gurugram|Noida|\bPune\b|Hyderabad|Chennai|\bLPA\b|Lagos|Nigeria|Pakistan|Lahore|Karachi|Dubai|\bUAE\b|Philippines|Manila|Egypt|Cairo|Giza|Riyadh|Saudi|Amman|Rawalpindi|Islamabad|Gujranwala|Ahmedabad|Indore|Rajkot|Kolkata|Ghana|Nairobi|Berlin|Munich|Kenya|Singapore|Sydney|Melbourne|Sweden|Stockholm|Malaysia|Bangladesh|Dhaka|Lisbon|Barcelona/i;
 export const US_CANADA = /\bUSA?\b|\bU\.S\.|United States|San Francisco|\bSF\b|Bay Area|New York|\bNYC?\b|Boston|Austin|Chicago|Seattle|Los Angeles|\bLA\b|Denver|Atlanta|Miami|Texas|\bTX\b|California|\bCA\b|Canada|Toronto|Vancouver|Montr[eé]al|Ontario/;
 
 /** Free first pass. It must keep real posts; the LLM removes the rest. */
 export function mayBeHiringOnLinkedIn(post: XPost) {
   const all = `${post.text} ${post.authorBio}`.replace(/’/g, "'");
-  if (!HIRING.test(post.text.replace(/’/g, "'")) || FOR_OTHERS.test(all) || SEEKS_WORK.test(all)) return false;
+  if (!HIRING.test(post.text.replace(/’/g, "'")) || FOR_OTHERS.test(all) || RECRUITS.test(post.authorBio) || SEEKS_WORK.test(all)) return false;
   return !ELSEWHERE.test(all) || US_CANADA.test(all);
 }
 

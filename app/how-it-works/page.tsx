@@ -1,7 +1,7 @@
 import { pageMeta } from "@/lib/page-meta";
 import Link from "@/app/components/SiteLink";
 import type { ReactNode } from "react";
-import { MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
+import { GONE_ACCEPT_AFTER_MS, HOLD_ACCEPT_AFTER_MS, HOLD_MIN_READS, MISS_CONFIRM_GAP_MS, STRUCTURED_MISS_CONFIRM_GAP_MS } from "@/lib/canonical-refresh-store";
 import { providerLabel } from "@/lib/home/company-page";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS, getLongOpenData, pct, shortDate } from "@/lib/home/long-open";
 import { getMethodsData, getNextRoleScore, getRaiseMethodsData } from "@/lib/home/methods";
@@ -9,6 +9,9 @@ import { MASS_DELETION_GUARD } from "@/lib/ingestion-core";
 import { POST_DAYS } from "@/lib/people/store";
 import { MIN_CASES_TO_CHANGE } from "@/lib/radar/next-roles";
 import { CHANGE_HOT_WINDOW_DAYS, CHECK_TIERS, NEW_BOARD_HOT_WINDOW_DAYS, RAISE_HOT_WINDOW_DAYS } from "@/lib/refresh-schedule";
+import { GitHubLink } from "@/app/components/GitHubLink";
+import { REPO_URL, SHOW_GITHUB_LOGO, WIKI_URL } from "@/lib/open-source";
+import { CheckRhythm, CloseRule, Path, ScoreParts } from "./Diagrams";
 import "./methods.css";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +25,7 @@ export const metadata = pageMeta({
 const nf = new Intl.NumberFormat("en-US");
 const HOUR = 3_600_000;
 const sourceName = (provider: string) =>
-  provider === "yc" ? "Y Combinator jobs pages" : provider === "structured" ? "Company websites" : providerLabel(provider);
+  provider === "structured" ? "Company websites" : providerLabel(provider);
 
 /**
  * Hand-checked sample. Update all fields together when a new check is done;
@@ -36,6 +39,7 @@ const SAMPLE_CHECK = {
 } as const;
 
 const SECTIONS = [
+  ["path", "The path of a job"],
   ["jobs", "Where jobs come from"],
   ["freshness", "How often we check"],
   ["open", "When a job is open or closed"],
@@ -117,6 +121,16 @@ export default async function HowItWorksPage() {
           </nav>
 
           <div className="hm-content">
+            <Section id="path" title="The path of a job">
+              <Path label="The path of a job, from the employer to you" steps={[
+                { title: "A company posts a job", text: "On its own job board or careers page.", count: data ? `${nf.format(data.boards)} boards that we follow` : undefined },
+                { title: "We read the board", text: `Every ${CHECK_TIERS.hot} hours to every ${CHECK_TIERS.dormant / 24} days.`, count: data ? `${nf.format(data.boardsRead24h)} read in the last 24 hours` : undefined },
+                { title: "We compare", text: "A new job opens. A job that is gone two times in a row closes." },
+                { title: "We add facts", text: "Pay, place and type of work, when the posting states them." },
+                { title: "You see it", text: "The same data on the site, in the files and for AI agents. You apply on the company’s page.", count: data ? `${nf.format(data.openRoles)} open jobs` : undefined },
+              ]} />
+            </Section>
+
             <Section id="jobs" title="Where jobs come from">
               <p>
                 Most startups publish jobs through hiring software such as Ashby, Greenhouse or Lever. We read that
@@ -147,11 +161,12 @@ export default async function HowItWorksPage() {
 
             <Section id="freshness" title="How often we check">
               <p>Each board has its own schedule. Active companies get more checks. Times vary by up to 15%.</p>
+              <CheckRhythm />
               <Facts rows={[
                 [`About every ${CHECK_TIERS.hot} hours`, `The company raised money in the last ${RAISE_HOT_WINDOW_DAYS} days, its board changed in the last ${CHANGE_HOT_WINDOW_DAYS} days, or we found the board in the last ${NEW_BOARD_HOT_WINDOW_DAYS} days`],
                 [`About every ${CHECK_TIERS.normal} hours`, "The board changed in the last 30 days"],
                 [`About every ${CHECK_TIERS.quiet} hours`, "The board has been quiet for more than 30 days"],
-                ["About once a week", "The board has not changed for 90 days, or it has been empty for 30 days"],
+                [`About every ${CHECK_TIERS.dormant / 24} days`, "The board has not changed for 90 days, or it has been empty for 30 days"],
               ]} />
               <p>
                 If a check fails, we keep the last good result and try again later.
@@ -161,10 +176,12 @@ export default async function HowItWorksPage() {
             </Section>
 
             <Section id="open" title="When a job is open or closed">
+              <CloseRule gapHours={missHours} />
               <Facts rows={[
                 ["Open", "The job was on the company’s board the last time we read it successfully."],
                 ["Closed", `The job was missing from two successful checks in a row, at least ${missHours} hours apart. For careers pages on a company’s own website, the gap is ${pageMissHours} hours. One bad read never closes a job.`],
-                ["Held for review", `If a board with ${MASS_DELETION_GUARD.minimumExistingOpen} or more jobs loses more than half of them at once, we review it before we close anything. Until then, those jobs stay listed as open.`],
+                ["Many jobs gone at once", `If a board with ${MASS_DELETION_GUARD.minimumExistingOpen} or more jobs loses more than half of them at once, and at least ${MASS_DELETION_GUARD.minimumMissing}, we wait. We close those jobs only after ${HOLD_MIN_READS} or more checks over ${HOLD_ACCEPT_AFTER_MS / HOUR / 24} days all miss them. Until then, they stay listed as open.`],
+                ["The board is gone", `If the job board says that it no longer exists, we wait ${GONE_ACCEPT_AFTER_MS / HOUR / 24} days before we close its jobs.`],
               ]} />
               <p>
                 Open means the posting is still up. It does not prove that the company is interviewing now.
@@ -193,6 +210,13 @@ export default async function HowItWorksPage() {
                 these posts through outside search services. An AI model reads each post and its author&apos;s public
                 profile text, to see if the post is about a job at the author&apos;s own company. It can be wrong.
               </p>
+              <Path label="The path of an early signal" steps={[
+                { title: "A public post", text: "A person writes that their own company is hiring." },
+                { title: "We check the writer", text: "We look for founders and the manager of the job. We leave out recruiters and shared posts." },
+                { title: "We check the job board", text: "Is the job listed there? If we cannot read the board, we say “Not checked”." },
+                { title: "Early signal", text: "The facts and a link to the post. It is a hint, not a verified job." },
+                { title: `After ${POST_DAYS} days`, text: "We delete the name, the title and the links from the signal." },
+              ]} />
               <Facts rows={[
                 ["What we show", "The person’s name, job title and company, and the roles, in our own words. We link to the post, so that you can read it and write to the person. We do not guess who a hiring manager is."],
                 ["How long", `We show a post for ${POST_DAYS} days. Then we delete the name, the title and the links from it. We keep a list of accounts that write about hiring for longer. That list is not public, and we use it only to find new posts.`],
@@ -207,6 +231,13 @@ export default async function HowItWorksPage() {
                 that US companies send to the SEC when they sell shares privately. A few come from public social posts or
                 funding lists. We list a raise only when we can link to a public source that is not a person&apos;s post.
               </p>
+              <Path label="The path of a raise" steps={[
+                { title: "A public source", text: "Funding news, or a filing at the SEC." },
+                { title: "We read the facts", text: "Company, amount, date and round." },
+                { title: "A second check", text: "We remove items that do not look like a startup raise." },
+                { title: "We look for the company", text: "Its website, and then its job board." },
+                { title: "You see it", text: "The raise with its source, and the open jobs when we found the board.", count: raises?.last90 ? `${nf.format(raises.last90)} raises in the last 90 days` : undefined },
+              ]} />
               {raises?.last90 ? (
                 <Facts rows={[
                   ["Last 90 days", `${nf.format(raises.last90)} raises: ${nf.format(raises.news90)} from news and ${nf.format(raises.filings90)} from filings. ${nf.format(raises.last30)} are from the last 30 days.`],
@@ -224,7 +255,10 @@ export default async function HowItWorksPage() {
             </Section>
 
             <Section id="scores" title="Scores and estimates">
-              <p>These are our own calculations. They are not facts from the company.</p>
+              <p>These are our own calculations. They are not facts from the company. Each score is a sum of parts, and the number is the most that a part can add.</p>
+              <ScoreParts name="Hiring signal" parts={[["Open jobs", 30], ["Opened minus closed in 90 days", 30], ["Funding stage and date", 25], ["Fresh check", 15]]} />
+              <ScoreParts name="Evidence confidence" parts={[["Recent checks", 40], ["Company’s own board", 30], ["Complete record", 20], ["Second source", 10]]} />
+              <ScoreParts name="Posting health (higher = older postings)" parts={[["Open more than 90 days", 35], ["Many openings, team not growing", 25], ["Closed and posted again", 20], ["Open more than 60 days", 10], ["No new jobs", 10]]} />
               <Facts rows={[
                 ["Hiring signal, 0 to 100", "Shows how active a company’s hiring looks. It adds the number of open jobs (up to 30), jobs opened minus jobs closed in 90 days (30), funding stage and date (25), and how recently we read the board (15). It is not your chance of getting a job."],
                 ["Evidence confidence, 0 to 100", "Shows how good our data is for that company. It adds how recent the checks are (40), whether we read the company’s own board (30), how complete the record is (20), and whether a second source agrees (10)."],
@@ -278,11 +312,12 @@ export default async function HowItWorksPage() {
                 <li><Link href="/exports/jobs.jsonl">All jobs as a file</Link></li>
                 <li><Link href="/api/v1/raises">Raises with their sources</Link></li>
                 <li><Link href="/llms.txt">Guide for developers and AI agents</Link></li>
-                <li><a href="https://github.com/lpbangun/oh-shi" target="_blank" rel="noreferrer">Source code on GitHub</a></li>
+                <li><a href={WIKI_URL} target="_blank" rel="noreferrer">The wiki: each rule, and the file that does it</a></li>
+                <li>{SHOW_GITHUB_LOGO ? <GitHubLink /> : <a href={REPO_URL} target="_blank" rel="noreferrer">Source code on GitHub</a>}</li>
               </ul>
               <p>
                 Did you find a wrong job, date or raise?{" "}
-                <a className="a-link hm-inline" href="https://github.com/lpbangun/oh-shi/issues/new" target="_blank" rel="noreferrer">Report it on GitHub</a>{" "}
+                <a className="a-link hm-inline" href={`${REPO_URL}/issues/new`} target="_blank" rel="noreferrer">Report it on GitHub</a>{" "}
                 and include the link to the posting.
               </p>
             </Section>

@@ -25,6 +25,10 @@ test("public pages are stored; answers that must be new or private are not", () 
   for (const path of ["/api/v1/coverage", "/api/v1/pipeline", "/find?q=a&exclude_companies=acme"]) {
     assert.equal(rules(path, cached("public, max-age=180, s-maxage=600")).headers.get(STORE), "no-store", path);
   }
+  // Old copies of the main pages are sent for 1 hour more, not those of one job or company. /privacy says at most 80 minutes.
+  for (const [path, more] of [["/", 3600], ["/.rsc", 3600], ["/postings?q=nurse", 3600], ["/raises", 3600], ["/job/job_1", 300], ["/company/ramp-com", 300]] as const) {
+    assert.match(rules(path, cached("no-store")).headers.get(STORE)!, new RegExp(`stale-while-revalidate=${more},`), path);
+  }
   // vinext gives no header with a page that reads nothing.
   assert.match(rules("/connect").headers.get(STORE)!, /^max-age=600,/);
   // Without a header, Cloudflare stores an answer for 2 hours.
@@ -145,8 +149,8 @@ test("words that change nothing leave the address before the store sees it", () 
 
 test("each MCP call in a batch counts, and a busy database gives a plain message", async () => {
   const tools: McpTool[] = [
-    { name: "ok", description: "", inputSchema: {}, run: async () => 1 },
-    { name: "busy", description: "", inputSchema: {}, run: async () => { throw new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."); } },
+    { name: "ok", title: "Tool", description: "", inputSchema: {}, run: async () => 1 },
+    { name: "busy", title: "Tool", description: "", inputSchema: {}, run: async () => { throw new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."); } },
   ];
   const call = (name: string, id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
   const send = async (body: unknown, left: number) => (await handleMcpHttp(

@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ lis
   const { list } = await params;
   if (list !== "jobs" && list !== "companies") return Response.json({ error: "No such list." }, { status: 404 });
   try {
-    const rows = list === "jobs" ? allJobs((await getNewPostings(env.DB)).week, Date.now()) : await getCompanyList(env.DB);
+    const rows = list === "jobs" ? allJobs((await getNewPostings(env.DB)).week) : await getCompanyList(env.DB);
     return Response.json(rows, { headers: { "Cache-Control": "public, max-age=300" } });
   } catch (error) {
     console.error(`home list ${list} failed`, error);

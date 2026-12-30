@@ -47,12 +47,12 @@ Use this order for every data or AI need. Do not skip a step.
 - Tell the owner the provider, the price per call, the number of calls and the total. Wait for a "yes" in the project thread.
 - Test on a small sample first. Set a cost limit on each call (`maxCost`, or the provider's own cap).
 - A "yes" for one test is not a "yes" for daily or monthly use. Ask again for that.
-- Use only the AI models that the owner approved.
+- Use only the AI models that the owner approved. DeepSeek V4.1 Flash is the most expensive one. Each AI step has backup models (`LLM_MODEL_BACKUPS`).
 - If a cap stops a check, the answer is "unknown", never "no".
 
 ### Paid calls in the code
 
-- **One shared limit.** `PAID_MONTHLY_CAP_USD` covers all paid data and AI calls together (default $5 a month; hosting is not in it, and AI has $3 and Treg $2 of it). `0` stops all paid calls. Do not raise it without the owner.
+- **One shared limit.** `PAID_MONTHLY_CAP_USD` covers all paid data and AI calls together (default $10 a month; hosting is not in it, and AI has $8 and Treg $2 of it; other AI jobs leave $0.15 a day for the post scans). `0` stops all paid calls. Do not raise it without the owner.
 - **Each step has its own limit and off switch.** Treg endpoints are listed in `TREG_STEPS` (`lib/radar/treg.ts`) with a price, a monthly cap and a step name. `PAID_STEPS_OFF=x-search,llm` stops steps by name. The search check on the website is the step `search-check` ($0.50 a month, $0.05 a day); the Worker gets a changed variable with the next deploy, not at once. An endpoint that is not in the list is refused.
 - **Each cent goes in the ledger.** Call Treg through `tregCall` and AI models through `completeJson`, with the ledger from `openRunLedger` (`scripts/radar/ledger.ts`). A decision model (yes/no or one of a list, no text) goes through `decide` in `lib/decision-model.ts`, and the caller books the cost. Do not call a paid API with a plain `fetch`.
 - Paid calls that you make by hand through a connector are not in the ledger. Write their total cost in the project thread.

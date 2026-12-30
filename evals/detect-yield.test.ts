@@ -269,7 +269,7 @@ const FROZEN_MISS_COHORT: readonly CohortMember[] = [
     websiteUrl: "https://openroles.example/",
     homepage: '<a href="/open-roles">See roles</a>',
     extraPages: {
-      "/open-roles": '<a href="https://jobs.ashbyhq.com/openroles/job-1">Apply</a>',
+      "https://openroles.example/open-roles": '<a href="https://jobs.ashbyhq.com/openroles/job-1">Apply</a>',
     },
     expectedProvider: "ashby",
     expectedBoardId: "openroles",
@@ -283,7 +283,7 @@ const FROZEN_MISS_COHORT: readonly CohortMember[] = [
     websiteUrl: "https://joinpath.example/",
     homepage: '<a href="/join">Join</a>',
     extraPages: {
-      "/join": '<a href="https://jobs.lever.co/joinpath/role">Role</a>',
+      "https://joinpath.example/join": '<a href="https://jobs.lever.co/joinpath/role">Role</a>',
     },
     expectedProvider: "lever",
     expectedBoardId: "joinpath",

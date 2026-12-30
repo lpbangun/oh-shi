@@ -589,7 +589,7 @@ export type Job = {
   /** Tools and skills that the posting names (lib/job-facts.ts). */
   skills?: string[];
   /** lib/posting-kind.ts: one real role, an open application, or a pool for one role. */
-  postingKind?: "role" | "open_application" | "role_pool";
+  postingKind?: "role" | "open_application" | "role_pool" | "on_call";
   company?: Company;
 };
 

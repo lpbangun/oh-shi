@@ -78,17 +78,6 @@ export function formatEt(value: string | null) {
   if (Number.isNaN(d.valueOf())) return null;
   return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(d);
 }
-/** "today" / "yesterday" / "12 Dec" relative to ET, for the freshness answer. */
-export function etDayWord(value: string | null, now = new Date()) {
-  if (!value) return "";
-  const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
-  const d = new Date(value);
-  if (Number.isNaN(d.valueOf())) return "";
-  if (fmt(d) === fmt(now)) return "today";
-  if (fmt(d) === fmt(addDays(now, -1))) return "yesterday";
-  return `on ${dayMonth(value)}`;
-}
-
 export const getOverviewStats = cache((db: D1Database) => homeCopy(db, "overview", () => readOverviewStats(db)));
 
 async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
@@ -197,7 +186,7 @@ async function readOverviewStats(db: D1Database): Promise<OverviewStats> {
   for (const r of [...roleRows.results].sort((a, b) => shot(b.domain) - shot(a.domain))) {
     if (seen.has(r.name)) continue;
     seen.add(r.name);
-    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, id: r.id, title: r.title, location: r.location, date: etDayWord(r.posted, now).replace(/^on /, "") });
+    roleTiles.push({ kind: "role", company: r.name, domain: r.domain, slug: r.slug, id: r.id, title: r.title, location: r.location, date: r.posted });
   }
   for (let i = 0; i < 24; i++) {
     const a = i % 2 === 0 ? raiseTiles : roleTiles;

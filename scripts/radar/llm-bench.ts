@@ -65,7 +65,7 @@ async function main() {
   for (const candidate of candidates) {
     const found = models.filter((model) => candidate.pattern.test(model.id)).sort((a, b) => a.id.length - b.id.length)[0];
     if (!found) { rows.push(`${candidate.label}: not on OpenRouter (${candidate.pattern})`); continue; }
-    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, reasoningEffort: candidate.effort, monthlyBudgetUsd: Math.min(base.monthlyBudgetUsd, spentBefore + MAX_RUN_USD) };
+    const config: LlmConfig = { ...base, models: { fast: found.id, smart: found.id }, backups: [], reasoningEffort: candidate.effort, monthlyBudgetUsd: Math.min(base.monthlyBudgetUsd, spentBefore + MAX_RUN_USD) };
     const usage = { calls: 0, usd: 0, reasoning: 0, completion: 0, errors: [] as string[], x: 0, news: 0 };
     let phase: "x" | "news" = "x";
     const deps: LlmDeps = {

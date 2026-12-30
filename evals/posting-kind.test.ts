@@ -26,12 +26,19 @@ const ROLE = [
   "HR Generalist", "Research Engineer (General)", "Claims Handler - General", "Former & Future Founders",
   "Future AI Founder", "Senior ML & CV Engineer, Object Detection", "Open Roles Coordinator", "Neurology Physician, General Outpatient",
   "Software Engineer - Pipelines", "Founding Engineer - AI infra & Data Pipeline",
+  "Account Executive, Gig Economy", "Per Diem is expanding and looking for a Next.js experience developer", "Freelancer Marketplace Lead",
+];
+
+const ON_CALL = [
+  "Freelance Video Producer", "Physician (Per Diem, 1099), Blueberry Pediatrics", "Pharmacist (PRN)", "SDR, 1099 Contract Role",
+  "Per Diem Veterinarian - Boston", "Occupational Therapist - Hybrid - Contract/1099", "Senior Paid Media Strategist (Freelance)",
 ];
 
 test("open applications, role pools and real roles are told apart by title", () => {
   for (const title of OPEN) assert.equal(postingKind(title), "open_application", title);
   for (const title of POOL) assert.equal(postingKind(title), "role_pool", title);
   for (const title of ROLE) assert.equal(postingKind(title), "role", title);
+  for (const title of ON_CALL) assert.equal(postingKind(title), "on_call", title);
   assert.equal(postingKind(""), "role");
 });
 
@@ -53,7 +60,10 @@ test("posting_kind filter: the postings list asks for real roles, 'pitch' for th
   assert.match(plan("role").countSql, /jobs\.posting_kind = \?/);
   assert.deepEqual(plan("role").bindings.slice(-1), ["role"]);
   assert.match(plan("pitch").countSql, /jobs\.posting_kind IN \('open_application', 'role_pool'\)/);
-  assert.doesNotMatch(buildJobSearchSql(parseJobSearch(new URLSearchParams()), "jobs.id").countSql, /posting_kind/);
+  // With nothing asked, the list holds real jobs only. A question for the rest, or posting_kind=any, still finds them.
+  assert.deepEqual(buildJobSearchSql(parseJobSearch(new URLSearchParams()), "jobs.id").bindings, ["verified_open", "role"]);
+  assert.doesNotMatch(plan("any").countSql, /posting_kind/);
+  assert.doesNotMatch(buildJobSearchSql(parseJobSearch(new URLSearchParams({ q: "freelance designer" })), "jobs.id").countSql, /posting_kind/);
   assert.throws(() => parseJobSearch(new URLSearchParams({ posting_kind: "ghost" })), /posting_kind must be one of/);
 });
 
