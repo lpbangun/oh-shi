@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { CAMOFOX_ENDPOINTS, CamofoxDriver, camofoxConfigFromEnv } from "../lib/radar/free-check/camofox";
 import { FetchDriver, RobotsDisallowed, RobotsGuardedDriver, createDriver, type PageDriver, type PageResult } from "../lib/radar/free-check/driver";
 import { Ledger, assessReliability } from "../lib/radar/free-check/ledger";
-import { readLinkedInCompany } from "../lib/radar/free-check/linkedin-public";
 import { compareMention, isShortOrCommonName, sameCompanyName, textNamesCompany } from "../lib/radar/free-check/match";
 import { checkNews, checkSec, checkSite, googleNewsHits, judgeNews, secSearchUrl, type SourceDeps } from "../lib/radar/free-check/raise-sources";
 import { renderFreeCheckReport } from "../lib/radar/free-check/report";
-import { eligibleRaises, freeCheckConfigFromEnv, headcountTargets, runFreeCheck, shouldFallbackToPaid, type CheckCompany, type StoredRaise } from "../lib/radar/free-check/run";
+import { eligibleRaises, freeCheckConfigFromEnv, runFreeCheck, shouldFallbackToPaid, type StoredRaise } from "../lib/radar/free-check/run";
 import { FREE_CHECK_SCHEMA_STATEMENTS } from "../lib/radar/free-check/schema-sql";
 import { freeCheckHistory, persistConfirmations, persistFreeCheckLedger, persistHeadcount, persistRaises } from "../lib/radar/store";
 import { IMPORT_KINDS } from "../lib/radar/import";
@@ -38,14 +36,6 @@ const NEWS_OTHER = rss(
 const PRESS_PAGE = `<html><head><title>Newsroom | Northwind Robotics</title></head><body><h1>News</h1>
   <p>Northwind Robotics announces $18M Series A funding round to scale warehouse automation. Read more.</p>
   <p>We opened a new office in Reno.</p></body></html>`;
-const linkedinPage = (title: string, body: string, head = "") => `<html><head><title>${title}</title>${head}</head><body>${body}</body></html>`;
-const LI_EXACT = linkedinPage("Northwind Robotics | LinkedIn", `<h1>Northwind Robotics</h1><p>Robotics &middot; 51-200 employees</p><a>View all 1,234 employees</a><p>Company size 51-200 employees</p>`);
-const LI_RANGE = linkedinPage("Northwind Robotics | LinkedIn", `<h1>Northwind Robotics</h1><dt>Company size</dt><dd>51-200 employees</dd>`);
-const LI_JSONLD = linkedinPage("Northwind Robotics | LinkedIn", `<h1>Northwind Robotics</h1>`, `<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Northwind Robotics","numberOfEmployees":{"@type":"QuantitativeValue","value":412}}</script>`);
-const LI_AUTHWALL = linkedinPage("Sign Up | LinkedIn", `<p>Join LinkedIn to see who you already know at Northwind Robotics</p>`);
-const LI_OTHER_CO = linkedinPage("Northwind Traders | LinkedIn", `<a>View all 90,000 employees</a>`);
-const page = (html: string, over: Partial<PageResult> = {}): PageResult => ({ status: 200, finalUrl: "https://www.linkedin.com/company/northwind", html, text: html.replace(/<[^>]+>/g, " ").replace(/&middot;/g, ".").replace(/\s+/g, " "), ...over });
-
 type Route = { match: RegExp; status?: number; body: string; type?: string };
 function mockFetch(routes: Route[], log: Array<{ url: string; init?: RequestInit }> = []): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -181,85 +171,26 @@ test("Site: a press page that mentions the round and amount confirms; no mention
   assert.equal((await checkSite(raise({ companyDomain: null }), deps())).outcome, "error");
 });
 
-// ------------------------------------------------------------------ LinkedIn
-test("LinkedIn public page: exact counts, JSON-LD, ranges, authwalls, wrong company", () => {
-  const company = { name: "Northwind Robotics", domain: "northwind.example" };
-  const exact = readLinkedInCompany(page(LI_EXACT), company);
-  assert.deepEqual(exact.kind === "exact" && exact.count, 1234, "View all N employees wins over the 51-200 bucket");
-  const ld = readLinkedInCompany(page(LI_JSONLD), company);
-  assert.equal(ld.kind === "exact" && ld.count, 412);
-  const range = readLinkedInCompany(page(LI_RANGE), company);
-  assert.equal(range.kind, "range");
-  assert.equal(range.kind === "range" && range.low, 51);
-  assert.equal(range.kind === "range" && range.high, 200);
-  const open = readLinkedInCompany(page(linkedinPage("Northwind Robotics | LinkedIn", "<p>Company size 10,001+ employees</p>")), company);
-  assert.equal(open.kind === "range" && open.low, 10001);
-  assert.equal(open.kind === "range" && open.high, null);
-  assert.equal(readLinkedInCompany(page(LI_AUTHWALL), company).kind, "blocked");
-  assert.equal(readLinkedInCompany(page(LI_EXACT, { finalUrl: "https://www.linkedin.com/authwall?trk=x" }), company).kind, "blocked");
-  assert.equal(readLinkedInCompany(page(LI_EXACT, { status: 999 }), company).kind, "blocked");
-  assert.equal(readLinkedInCompany(page(linkedinPage("Security Verification | LinkedIn", "<p>Let's do a quick security check</p>")), company).kind, "blocked");
-  assert.equal(readLinkedInCompany(page(LI_OTHER_CO, { finalUrl: "https://www.linkedin.com/company/northwind-traders" }), company).kind, "mismatch");
-  assert.equal(readLinkedInCompany(page(linkedinPage("Northwind Robotics | LinkedIn", "<h1>Northwind Robotics</h1>")), company).kind, "none");
-});
-
 // ------------------------------------------------------------------- drivers
-test("fetch driver sends a polite UA and robots.txt can stop a fetch, except exempt hosts", async () => {
+test("fetch driver sends a polite UA and robots.txt can stop a fetch, on every host", async () => {
   const log: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher = mockFetch([
-    { match: /robots\.txt/, body: "User-agent: *\nDisallow: /private\n" },
+    { match: /northwind\.example\/robots\.txt/, body: "User-agent: *\nDisallow: /private\n" },
     { match: /northwind\.example/, body: "<title>Hi</title><p>Hello <b>world</b></p><script>x()</script>" },
     { match: /linkedin\.com\/robots\.txt/, body: "User-agent: *\nDisallow: /\n" },
-    { match: /linkedin\.com\/company/, body: LI_EXACT },
+    { match: /linkedin\.com\/company/, body: "<title>Northwind</title>" },
   ], log);
-  const driver = new RobotsGuardedDriver(new FetchDriver(fetcher), { fetcher, exempt: /(^|\.)linkedin\.com$/i });
+  const driver = new RobotsGuardedDriver(new FetchDriver(fetcher), { fetcher });
   const result = await driver.get("https://northwind.example/");
   assert.equal(result.status, 200);
   assert.equal(result.text, "Hi Hello world");
   assert.match((log.find((item) => /northwind\.example\/$/.test(item.url))?.init?.headers as Record<string, string>)["User-Agent"], /OH-SHI/);
   await assert.rejects(() => driver.get("https://northwind.example/private/x"), RobotsDisallowed);
-  assert.equal((await driver.get("https://www.linkedin.com/company/northwind")).status, 200);
-  assert.ok(!log.some((item) => /linkedin\.com\/robots\.txt/.test(item.url)), "LinkedIn robots.txt is not consulted (documented owner choice)");
-  await assert.rejects(() => createDriver({ FREE_CHECK_DRIVER: "camofox" }), /CAMOFOX_URL/);
+  await assert.rejects(() => driver.get("https://www.linkedin.com/company/northwind"), RobotsDisallowed);
+  const chosen = await createDriver({}, fetcher);
+  await assert.rejects(() => chosen.get("https://www.linkedin.com/company/northwind"), RobotsDisallowed);
   await assert.rejects(() => createDriver({ FREE_CHECK_DRIVER: "carrier-pigeon" }), /Unknown FREE_CHECK_DRIVER/);
   assert.equal((await createDriver({}, fetcher)).name, "fetch");
-});
-
-test("camofox client request shapes", async () => {
-  const log: Array<{ url: string; init?: RequestInit }> = [];
-  const fetcher = mockFetch([
-    { match: /\/tabs\/tab-9\/snapshot$/, body: JSON.stringify({ snapshot: "heading Northwind Robotics\nlink View all 1,234 employees", url: "https://www.linkedin.com/company/northwind" }), type: "application/json" },
-    { match: /\/tabs\/tab-9\/navigate$/, body: "{}", type: "application/json" },
-    { match: /\/tabs\/tab-9$/, body: "{}", type: "application/json" },
-    { match: /\/tabs$/, body: JSON.stringify({ tabId: "tab-9" }), type: "application/json" },
-  ], log);
-  assert.equal(camofoxConfigFromEnv({}), null);
-  assert.equal(camofoxConfigFromEnv({ CAMOFOX_URL: "localhost:9377" }), null);
-  const config = camofoxConfigFromEnv({ CAMOFOX_URL: "http://127.0.0.1:9377/", CAMOFOX_API_KEY: "k3y" })!;
-  assert.equal(config.baseUrl, "http://127.0.0.1:9377");
-  const driver = new CamofoxDriver(config, fetcher);
-  const first = await driver.get("https://www.linkedin.com/company/northwind");
-  assert.equal(first.status, 200);
-  assert.match(first.text, /View all 1,234 employees/);
-  await driver.get("https://northwind.example/");
-  await driver.close();
-  const [create, snap1, nav, snap2, del] = log;
-  assert.equal(create.url, "http://127.0.0.1:9377/tabs");
-  assert.equal(create.init?.method, "POST");
-  assert.deepEqual(JSON.parse(String(create.init?.body)), { userId: "oh-shi-free-check", sessionKey: "free-check", url: "https://www.linkedin.com/company/northwind" });
-  assert.equal((create.init?.headers as Record<string, string>).Authorization, "Bearer k3y");
-  assert.equal(snap1.url, `http://127.0.0.1:9377${CAMOFOX_ENDPOINTS.snapshot("tab-9")}`);
-  assert.equal(snap1.init?.method, "GET");
-  assert.equal(nav.url, "http://127.0.0.1:9377/tabs/tab-9/navigate");
-  assert.deepEqual(JSON.parse(String(nav.init?.body)), { userId: "oh-shi-free-check", url: "https://northwind.example/" });
-  assert.equal(snap2.url, "http://127.0.0.1:9377/tabs/tab-9/snapshot");
-  assert.equal(del.init?.method, "DELETE");
-  assert.equal(del.url, "http://127.0.0.1:9377/tabs/tab-9");
-  const failing = new CamofoxDriver(config, mockFetch([{ match: /tabs/, status: 500, body: "boom" }]));
-  await assert.rejects(() => failing.get("https://x.example/"), /HTTP 500/);
-  // The snapshot can also be plain text.
-  const plain = new CamofoxDriver(config, mockFetch([{ match: /snapshot/, body: "plain snapshot text" }, { match: /\/tabs$/, body: JSON.stringify({ id: 4 }), type: "application/json" }]));
-  assert.equal((await plain.get("https://x.example/")).text, "plain snapshot text");
 });
 
 // ------------------------------------------------------------ policy + ledger
@@ -276,13 +207,13 @@ test("paid fallback runs only per item, only when available, only when the free 
 
 test("reliability: below the threshold recommends the paid route, but only with enough attempts", () => {
   const ledger = new Ledger();
-  for (let index = 0; index < 12; index += 1) ledger.record("headcount:linkedin", index < 3 ? "answered" : index < 9 ? "blocked" : "error");
+  for (let index = 0; index < 12; index += 1) ledger.record("raise:site", index < 3 ? "answered" : index < 9 ? "blocked" : "error");
   for (let index = 0; index < 12; index += 1) ledger.record("raise:news", "answered");
   ledger.record("raise:sec", "blocked");
   const rows = assessReliability([{ method: "raise:news", attempts: 8, answered: 8, blocked: 0, errors: 0 }], ledger.list(), 0.5, 10);
   const by = Object.fromEntries(rows.map((row) => [row.method, row]));
-  assert.equal(by["headcount:linkedin"].recommendPaid, true);
-  assert.equal(by["headcount:linkedin"].rate, 0.25);
+  assert.equal(by["raise:site"].recommendPaid, true);
+  assert.equal(by["raise:site"].rate, 0.25);
   assert.equal(by["raise:news"].attempts, 20);
   assert.equal(by["raise:news"].recommendPaid, false);
   assert.equal(by["raise:sec"].recommendPaid, false, "one attempt is not evidence");
@@ -293,93 +224,58 @@ test("config defaults and eligibility", () => {
   assert.equal(config.maxRaises, 60);
   assert.equal(config.minReliability, 0.5);
   assert.equal(config.windowDays, 45);
-  assert.equal(freeCheckConfigFromEnv({ FREE_CHECK_MAX_RAISES: "5", FREE_MIN_RELIABILITY: "0.8", FREE_CHECK_LINKEDIN: "off" }).maxRaises, 5);
-  assert.equal(freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "off" }).linkedinEnabled, false);
-  assert.equal(freeCheckConfigFromEnv({}).linkedinEnabled, false);
+  assert.equal(freeCheckConfigFromEnv({ FREE_CHECK_MAX_RAISES: "5", FREE_MIN_RELIABILITY: "0.8" }).maxRaises, 5);
   const list = [raise({ id: "a" }), raise({ id: "b", confirmStatus: "confirmed" }), raise({ id: "c", announcedOn: "2026-09-01" }), raise({ id: "d", country: "other" }), raise({ id: "e", announcedOn: "2026-12-11" })];
   assert.deepEqual(eligibleRaises(list, now, config).map((item) => item.id), ["e", "a"]);
   assert.equal(eligibleRaises(list, now, { ...config, maxRaises: 1 }).length, 1);
-  const companies: CheckCompany[] = [
-    { name: "A", domain: "a.example", linkedinUrl: "https://www.linkedin.com/company/a", openJobCount: 5 },
-    { name: "B", domain: "b.example", linkedinUrl: "https://www.linkedin.com/company/b", openJobCount: 9 },
-    { name: "C", domain: "c.example", linkedinUrl: null, openJobCount: 9 },
-    { name: "D", domain: "d.example", linkedinUrl: "https://www.linkedin.com/company/d", openJobCount: 0 },
-    { name: "E", domain: "e.example", linkedinUrl: "https://www.linkedin.com/company/e", openJobCount: 3 },
-  ];
-  const targets = headcountTargets(companies, new Set(["e.example"]), now, { ...config, maxHeadcount: 5 });
-  assert.deepEqual(targets.map((item) => item.domain).sort(), ["a.example", "b.example"]);
 });
 
 // ------------------------------------------------------------- end to end run
 test("run: confirms free, falls back per item when the switch is on, never when off", async () => {
-  const config = { ...freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "on" }), linkedinDelayMs: 0 };
+  const config = freeCheckConfigFromEnv({});
   const fetcher = mockFetch([
     { match: /efts\.sec\.gov.*Northwind/, body: efts([{ name: "Northwind Robotics, Inc.", filed: "2026-12-02" }]), type: "application/json" },
     { match: /efts\.sec\.gov/, body: efts([]), type: "application/json" },
     { match: /news\.google\.com/, body: rss(), type: "application/rss+xml" },
   ]);
-  const driver = staticDriver({
-    "https://www.linkedin.com/company/northwind": page(LI_EXACT),
-    "https://www.linkedin.com/company/blocked": page(LI_AUTHWALL),
-    "https://www.linkedin.com/company/ranged": page(LI_RANGE.replace("Northwind Robotics", "Ranged Co")),
-  });
+  const driver = staticDriver({});
   const raises = [
     raise({ id: "ok" }),
     raise({ id: "old", companyName: "Obscure Labs", companyDomain: "obscure.example", announcedOn: "2026-11-20", amountUsd: 3_000_000, roundType: "seed" }),
     raise({ id: "young", companyName: "Fresh Inc", companyDomain: "fresh.example", announcedOn: "2026-12-11", amountUsd: 3_000_000, roundType: "seed" }),
   ];
-  const companies: CheckCompany[] = [
-    { name: "Northwind Robotics", domain: "northwind.example", linkedinUrl: "https://www.linkedin.com/company/northwind", openJobCount: 9 },
-    { name: "Blocked Co", domain: "blocked.example", linkedinUrl: "https://www.linkedin.com/company/blocked", openJobCount: 5 },
-    { name: "Ranged Co", domain: "ranged.example", linkedinUrl: "https://www.linkedin.com/company/ranged", openJobCount: 4 },
-  ];
-  const input = { raises, companies, headcountSnappedThisMonth: new Set<string>(), history: [], now, config };
+  const input = { raises, history: [], now, config };
 
   const paidCalls: string[] = [];
-  const off = await runFreeCheck(input, { fetcher, driver, secUserAgent: "ua x@y.z", sleep: noSleep, paid: { raise: null, headcount: null } });
+  const off = await runFreeCheck(input, { fetcher, driver, secUserAgent: "ua x@y.z", sleep: noSleep, paid: { raise: null } });
   assert.deepEqual(off.confirmations.map((item) => [item.id, item.confirmStatus, item.confirmedBy]).sort(), [["ok", "confirmed", "free:sec"], ["old", "not_found", "free:none"]]);
   assert.equal(off.counts.retry_later, 1, "a two-day-old raise with nothing found is retried, not marked not_found");
-  assert.deepEqual(off.headcount.map((item) => [item.companyDomain, item.employeeCount, item.source]), [["northwind.example", 1234, "free:linkedin-public"]]);
-  assert.ok(!off.headcount.some((item) => item.companyDomain === "ranged.example"), "a range is never stored as a count");
-  assert.equal(off.headcountLines.find((line) => line.company === "ranged.example")?.result, "range");
-  assert.equal(off.headcountLines.find((line) => line.company === "blocked.example")?.result, "blocked");
   assert.equal(paidCalls.length, 0);
-  const rows = Object.fromEntries(off.ledger.map((row) => [row.method, row]));
-  assert.equal(rows["headcount:linkedin"].attempts, 3);
-  assert.equal(rows["headcount:linkedin"].blocked, 1);
-  assert.equal(rows["headcount:linkedin"].answered, 2);
-
   const on = await runFreeCheck(input, {
     fetcher, driver, secUserAgent: "ua x@y.z", sleep: noSleep,
     paid: {
       raise: async (item) => { paidCalls.push(`raise:${item.id}`); return { status: "confirmed", note: "Aviato confirmed" }; },
-      headcount: async (company) => { paidCalls.push(`headcount:${company.domain}`); return { employeeCount: 77 }; },
     },
   });
-  assert.deepEqual(paidCalls.sort(), ["headcount:blocked.example", "headcount:ranged.example", "raise:old"], "only the items the free route could not answer");
+  assert.deepEqual(paidCalls.sort(), ["raise:old"], "only the items the free route could not answer");
   assert.equal(on.confirmations.find((item) => item.id === "old")?.confirmedBy, "aviato");
   assert.equal(on.confirmations.find((item) => item.id === "ok")?.confirmedBy, "free:sec", "free answers never reach the paid route");
-  assert.equal(on.headcount.find((item) => item.companyDomain === "blocked.example")?.source, "linkedin");
   const report = renderFreeCheckReport(on, config, "static", "radar:free-check:t");
   assert.match(report, /Free check \(static driver\)/);
-  assert.match(report, /headcount:linkedin/);
+  assert.match(report, /raise:sec/);
   assert.match(report, /https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1999888/);
 });
 
 test("run: when every method is blocked, nothing is stored and the paid route is recommended", async () => {
-  const config = { ...freeCheckConfigFromEnv({ FREE_CHECK_LINKEDIN: "on" }), linkedinDelayMs: 0, minAttempts: 3 };
+  const config = { ...freeCheckConfigFromEnv({}), minAttempts: 3 };
   const fetcher = mockFetch([{ match: /./, status: 429, body: "slow down" }]);
   const driver = staticDriver({});
-  const companies: CheckCompany[] = ["a", "b", "c"].map((name) => ({ name, domain: `${name}.example`, linkedinUrl: `https://www.linkedin.com/company/${name}`, openJobCount: 2 }));
-  const blockedDriver: PageDriver = { name: "blocked", get: async () => page(LI_AUTHWALL) };
-  const result = await runFreeCheck({ raises: [raise({ id: "x" }), raise({ id: "y", companyName: "Other Co" }), raise({ id: "z", companyName: "Third Co" })], companies, headcountSnappedThisMonth: new Set(), history: [], now, config },
-    { fetcher, driver, linkedinDriver: blockedDriver, secUserAgent: "ua x@y.z", sleep: noSleep, paid: { raise: null, headcount: null } });
+  const result = await runFreeCheck({ raises: [raise({ id: "x" }), raise({ id: "y", companyName: "Other Co" }), raise({ id: "z", companyName: "Third Co" })], history: [], now, config },
+    { fetcher, driver, secUserAgent: "ua x@y.z", sleep: noSleep, paid: { raise: null } });
   assert.equal(result.confirmations.length, 0);
-  assert.equal(result.headcount.length, 0);
   const flagged = result.reliability.filter((row) => row.recommendPaid).map((row) => row.method);
-  assert.ok(flagged.includes("raise:sec") && flagged.includes("raise:news") === true && flagged.includes("headcount:linkedin"), flagged.join());
+  assert.ok(flagged.includes("raise:sec") && flagged.includes("raise:news"), flagged.join());
   assert.match(renderFreeCheckReport(result, config, "x", "k"), /paid fallback recommended/);
-  void driver;
 });
 
 // ------------------------------------------------------------ store + schema
@@ -408,7 +304,7 @@ test("free-check migration matches the lazy schema, and the store stamps confirm
   const history = await freeCheckHistory(db, now);
   assert.deepEqual(history.map((item) => [item.method, item.attempts, item.answered]), [["raise:sec", 10, 9]]);
 
-  await persistHeadcount(db, [{ companyDomain: "northwind.example", observedOn: "2026-12-13", employeeCount: 1234, source: "free:linkedin-public", sourceUrl: "https://www.linkedin.com/company/northwind" }]);
+  await persistHeadcount(db, [{ companyDomain: "northwind.example", observedOn: "2026-12-13", employeeCount: 1234, source: "linkedin", sourceUrl: "https://www.linkedin.com/company/northwind" }]);
   const snap = await db.prepare("SELECT source, employee_count FROM headcount_snapshots").first<{ source: string; employee_count: number }>();
-  assert.deepEqual(snap, { source: "free:linkedin-public", employee_count: 1234 });
+  assert.deepEqual(snap, { source: "linkedin", employee_count: 1234 });
 });

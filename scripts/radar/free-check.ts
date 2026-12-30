@@ -1,8 +1,8 @@
 /**
- * Free raise confirmation + public LinkedIn headcount, runnable on its own
+ * Free raise confirmation, runnable on its own
  * (Actions, a VPS cron). Same as `tsx scripts/radar/run.ts free-check`.
  *
- *   FREE_CHECK_DRIVER=fetch|playwright|camofox  tsx scripts/radar/free-check.ts [--dry-run] [--max-calls=N]
+ *   FREE_CHECK_DRIVER=fetch|playwright  tsx scripts/radar/free-check.ts [--dry-run] [--max-calls=N]
  *
  * Logic lives in lib/radar/free-check/*; this file only selects the job.
  */

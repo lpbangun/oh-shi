@@ -20,10 +20,10 @@ with cron.
 | `form-d` | SEC EDGAR daily index → Form D XML → US/CA raises | daily 12:15 | none |
 | `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
 | `trackers` | Expected window, next roles, ghost score; freezes and scores the next-role forecasts | daily 12:15 | none |
-| `free-check` | Free raise confirmation (SEC Form D, Google News, company site) and public LinkedIn headcount, with a reliability ledger | daily 14:30 | none; paid Aviato / Blitz per item only if their switches are on (see "Free checks first") |
+| `free-check` | Free raise confirmation (SEC Form D, Google News, company site), with a reliability ledger | daily 14:30 | none; paid Aviato per item only if its switch is on (see "Free checks first") |
 | `x` | Keyword sweeps + company-account batches on X | every 2 days 13:00 | getxapi $0.00033/page |
 | `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
-| `headcount` | Exact LinkedIn employee count for companies with openings | 5th of month 13:45, after the free check has had its turn | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
+| `headcount` | Exact LinkedIn employee count for companies with openings | 5th of month 13:45 | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
 
 Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
 to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `PAID_MONTHLY_CAP_USD` (default 5)
@@ -157,9 +157,9 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 
 ## Free checks first
 
-`scripts/radar/free-check.ts` (same as `run.ts free-check`, logic in `lib/radar/free-check/*`) is the owner's "free first, paid only as fallback" path for the two checks that otherwise cost money: raise confirmation (Aviato, $0.01) and LinkedIn headcount (ScrapeCreators or Blitz).
+`scripts/radar/free-check.ts` (same as `run.ts free-check`, logic in `lib/radar/free-check/*`) is the owner's "free first, paid only as fallback" path for raise confirmation, which otherwise costs money (Aviato, $0.01).
 
-**Page drivers** (`FREE_CHECK_DRIVER=fetch|playwright|camofox`, default `fetch`): `fetch` is plain HTTP with a polite User-Agent. `playwright` is headless Chrome (in Actions, `channel: chrome` like `headless-detect`; set `HEADLESS_EXECUTABLE` for a local binary). `camofox` talks to a Camofox browser server over REST. robots.txt is honored for company sites, through `lib/public-web.ts`. LinkedIn is the one exemption: its robots.txt disallows every bot, and reading its public pages is against LinkedIn's terms. So the headcount half is OFF unless the owner sets `FREE_CHECK_LINKEDIN=on` (their call), and requests are spaced `FREE_CHECK_LINKEDIN_DELAY_MS` (3000) apart.
+**Page drivers** (`FREE_CHECK_DRIVER=fetch|playwright`, default `fetch`): `fetch` is plain HTTP with a polite User-Agent. `playwright` is headless Chrome (in Actions, `channel: chrome` like `headless-detect`; set `HEADLESS_EXECUTABLE` for a local binary). robots.txt is honored for every page that a driver reads, through `lib/public-web.ts`, and no driver works around a login or a bot check.
 
 **Raise confirmation** covers raises with no `confirm_status`, announced in the last 45 days, newest first, at most `FREE_CHECK_MAX_RAISES` (60) per run. Sources in order, first confirmation wins:
 
@@ -169,27 +169,9 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 
 Short or common one-word names ("Moss", "Mercury") need more: Form D needs a matching state or amount, a headline needs the amount (or the domain), and they are never marked conflicting. Results are stored with `confirmed_by` `free:sec` | `free:news` | `free:site`, the receipt URL is appended to the raise's evidence, and only unconfirmed raises are updated (import kind `confirmations`; it never changes amount, round or confidence, unlike the Aviato path which rewrites whole records). `not_found` is stored only once a raise is `FREE_CHECK_NOT_FOUND_AFTER_DAYS` (14) old, with `confirmed_by=free:none`; younger raises are retried next run.
 
-**Headcount** reads the public LinkedIn company page of companies with a stored LinkedIn URL and at least one opening, skipped when they already have a snapshot this month, at most `FREE_CHECK_MAX_HEADCOUNT` (40) per run, rotated daily. Exact sources: "View all 1,234 employees", JSON-LD `numberOfEmployees`, "N employees on LinkedIn". "Company size 51-200 employees" is a range: reported, never stored as a count. Authwall, login redirect, HTTP 999/429 or a challenge page is `blocked`. The page title must name the company. Stored as source `free:linkedin-public` through the normal `headcount` import.
+**Reliability ledger** (`free_check_ledger`, `drizzle/0018_free_check.sql`, also created lazily): per run and method, attempts, answered, blocked, errors. "Answered" means the source gave a usable response (a Form D search that finds nothing is answered). The run summary shows per-method rates over the last 7 days plus the run. If a method has `FREE_MIN_ATTEMPTS` (10) or more attempts and answers fewer than `FREE_MIN_RELIABILITY` (0.5), the report and a workflow warning say "paid fallback recommended". Nothing is enabled automatically.
 
-**Reliability ledger** (`free_check_ledger`, `drizzle/0018_free_check.sql`, also created lazily): per run and method, attempts, answered, blocked, errors. "Answered" means the source gave a usable response (a Form D search that finds nothing is answered; a LinkedIn page with no count is an error). The run summary shows per-method rates over the last 7 days plus the run. If a method has `FREE_MIN_ATTEMPTS` (10) or more attempts and answers fewer than `FREE_MIN_RELIABILITY` (0.5), the report and a workflow warning say "paid fallback recommended". Nothing is enabled automatically.
-
-**Paid fallback**, per item and only when the free route could not answer (all sources blocked or errored, or `not_found` after the wait): Aviato when `AVIATO_CONFIRM=on` (and `TREG_TOKEN`), Blitz headcount when `HEADCOUNT_PROVIDER=blitz`. Capped by `FREE_PAID_FALLBACK_MAX` (10) per run, `AVIATO_MAX_PER_RUN`, and the Treg monthly cap. With the switches off (the default) the job spends nothing.
-
-### Moving to Camofox on a VPS
-
-Run a [camofox-browser](https://github.com/jo-inc/camofox-browser) server (anti-detect Firefox, REST API) on the VPS, then point the same job at it:
-
-```
-export FREE_CHECK_DRIVER=camofox
-export CAMOFOX_URL=http://127.0.0.1:9377      # the server's base URL
-export CAMOFOX_API_KEY=...                    # only if the server requires one
-export OH_SHI_BASE_URL=https://... OH_SHI_INGEST_TOKEN=... SEC_USER_AGENT="Name you@example.com"
-# optional: CAMOFOX_USER_ID (default oh-shi-free-check), CAMOFOX_SESSION_KEY (default free-check)
-# crontab (daily 14:30 UTC): 
-30 14 * * * cd /opt/oh-shi && pnpm exec tsx scripts/radar/free-check.ts >> /var/log/oh-shi-free-check.log 2>&1
-```
-
-The client (`lib/radar/free-check/camofox.ts`) opens one tab (`POST /tabs {userId, sessionKey, url}`), reuses it with `POST /tabs/:id/navigate`, reads `GET /tabs/:id/snapshot` (an accessibility snapshot, so JSON-LD is not available and the count must appear as visible text), and closes it with `DELETE /tabs/:id`. All paths are in `CAMOFOX_ENDPOINTS`. It was written from the server's documented API without a live server: check one URL first. SEC and Google News always use plain HTTP.
+**Paid fallback**, per item and only when the free route could not answer (all sources blocked or errored, or `not_found` after the wait): Aviato when `AVIATO_CONFIRM=on` (and `TREG_TOKEN`). Capped by `FREE_PAID_FALLBACK_MAX` (10) per run, `AVIATO_MAX_PER_RUN`, and the Treg monthly cap. With the switch off (the default) the job spends nothing.
 
 ## Repost vs headcount check
 
