@@ -25,7 +25,7 @@ An SEC filing here is a Form D: a notice that a US company sends to the Securiti
 | --- | --- |
 | Amount and date | From the source |
 | Round, from news | From the source |
-| Round, from a filing | **Estimate.** A filing gives an amount but no round name |
+| Round, from a filing | **Estimate.** A filing gives an amount but no round name. We show no estimate when we know the stage of the company |
 | Country | From the source, or "not stated" |
 | Confirmed | A second source agrees |
 
@@ -58,7 +58,7 @@ Beside a raise we show up to three types of role. They are estimates, not open j
 
 - **With a percentage:** the forecast for that company, from its own job board. It is the same forecast as on the company's page.
 - **"Common after a Seed raise", without a percentage:** we have too little job history of that company. These are the types that other startups posted in the 30 days after such a round. "Seed-size" means that we estimated the round from the amount.
-- **Nothing:** we have neither.
+- **Nothing:** we have neither, or the common types do not fit. They fit when one of the company's newest open jobs is of such a type. Without open jobs, the field in the SEC filing must be technology.
 
 ## The right website
 

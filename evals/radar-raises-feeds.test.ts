@@ -195,7 +195,7 @@ test("confirmation fields are stored, survive a later merge, and appear in listR
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database("DB") as unknown as D1Database;
   await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
     db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
   ]);
   await persistRaises(db, [raise({ confirmedBy: "aviato", confirmedAt: "2026-12-10", confirmStatus: "confirmed" })], "2026-12-10T00:00:00Z");

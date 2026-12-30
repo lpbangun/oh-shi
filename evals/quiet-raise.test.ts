@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { likelyRoles } from "../lib/likely-roles";
+import { commonRolesFit, likelyRoles } from "../lib/likely-roles";
 import { QUIET_RAISE } from "../lib/quiet-raise";
+import { WRONG_GUESS } from "../lib/raise-jobs";
 import type { NextRolesForecast } from "../lib/radar/next-roles";
 
 const SEC = "https://www.sec.gov/Archives/edgar/data/1/primary_doc.xml";
@@ -42,6 +43,32 @@ test("a raise is quiet only when a filing is all we have and the company has ope
   await add("twice-news", { kind: "news", name: "twice", on: "2026-10-20" });
   const { results } = await db.prepare(`SELECT r.id FROM raises r WHERE ${QUIET_RAISE} ORDER BY r.id`).all<{ id: string }>();
   assert.deepEqual(results.map((row) => row.id), ["copied", "homepage", "noamount", "oldround", "quiet"]);
+});
+
+test("the common roles show only where they fit", () => {
+  const fits = (industry: string | null, ...titles: string[]) => commonRolesFit(["Sales", "Software engineering"], { industry, jobs: { newest: titles.map((title) => ({ title })) } });
+  assert.equal(fits("Other", "After Care Program Educator", "Karate Teacher"), false);
+  assert.equal(fits("Other", "Karate Teacher", "Account Executive"), true);
+  assert.equal(fits("Biotechnology"), false);
+  assert.equal(fits("Other Technology"), true);
+  assert.equal(fits(null), true);
+});
+
+test("a guessed round is not shown when we know the stage of the company", async (t) => {
+  const miniflare = new Miniflare({
+    modules: true, script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22", d1Databases: { DB: "wrong-guess" },
+  });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await db.batch([
+    db.prepare("CREATE TABLE companies (domain TEXT, stage TEXT)"),
+    db.prepare("CREATE TABLE raises (id TEXT, company_domain TEXT, round_inferred INTEGER)"),
+    db.prepare("INSERT INTO companies VALUES ('late.example','Series D'),('new.example','Not published')"),
+    db.prepare("INSERT INTO raises VALUES ('late','late.example',1),('stated','late.example',0),('new','new.example',1),('nosite',NULL,1)"),
+  ]);
+  const { results } = await db.prepare(`SELECT r.id FROM raises r WHERE ${WRONG_GUESS}`).all<{ id: string }>();
+  assert.deepEqual(results.map((row) => row.id), ["late"]);
 });
 
 test("a percentage is only for a forecast of the company itself", () => {

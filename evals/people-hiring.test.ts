@@ -398,7 +398,7 @@ test("the raises never show a link to a post, and forget it later", async () => 
   try {
     const db = await mf.getD1Database("DB") as unknown as D1Database;
     await db.batch([
-      db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
       db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
     ]);
     const raise = (companyName: string, evidenceUrl: string) => ({

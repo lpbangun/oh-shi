@@ -11,6 +11,7 @@ import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_ST
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import { likelyRoles } from "../likely-roles";
 import { QUIET_RAISE } from "../quiet-raise";
+import { WRONG_GUESS } from "../raise-jobs";
 import { addChecks } from "./raise-checks";
 import type { XPost, XPostClass } from "./x-signals";
 import type { LinkedInPosting } from "./linkedin";
@@ -123,18 +124,18 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
   await ensureRadarSchema(db);
   const now = options.now || new Date();
   const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
-  const rows = await db.prepare(`SELECT r.*, ${QUIET_RAISE} AS quiet,
+  const rows = await db.prepare(`SELECT r.*, ${QUIET_RAISE} AS quiet, ${WRONG_GUESS} AS wrong_guess,
       (SELECT roles_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS roles_json
     FROM raises r WHERE r.announced_on >= ?
     AND (r.country IS NULL OR r.country IN ('US','CA')) ${options.quiet ? `AND ${QUIET_RAISE}` : ""}
     ORDER BY r.announced_on DESC, r.company_name, r.id LIMIT ? OFFSET ?`)
-    .bind(since, options.limit, options.offset).all<RaiseRow & { quiet: number; roles_json: string | null }>();
+    .bind(since, options.limit, options.offset).all<RaiseRow & { quiet: number; wrong_guess: number; roles_json: string | null }>();
   return addChecks(db, rows.results.map((row) => ({ ...rowToRaise(row), row, evidence: rowToRaise(row).evidence.filter(isPublicSource) })).filter((raise) => raise.evidence.length).map((raise) => {
     // Only the tested forecast of the company itself; the general lists stay on the page.
     const likely = likelyRoles(readNextRoles(raise.row.roles_json), raise, now);
     return {
       id: raise.id, company_name: raise.companyName, company_domain: raise.companyDomain,
-      round_type: raise.roundType, round_inferred: raise.roundInferred, amount_usd: raise.amountUsd,
+      round_type: raise.row.wrong_guess ? "unknown" : raise.roundType, round_inferred: raise.roundInferred && !raise.row.wrong_guess, amount_usd: raise.amountUsd,
       announced_on: raise.announcedOn, source_kind: raise.sourceKind, evidence: raise.evidence,
       investors: raise.investors, industry: raise.industry, region: raise.region,
       country: raise.country, confidence: raise.confidence,

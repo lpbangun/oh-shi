@@ -6,9 +6,9 @@
 import { ensureDatabase } from "./data";
 import { formatAmount as formatDollarAmount } from "./money";
 import { isPublicSource } from "./people/links";
-import { likelyRoles, type LikelyRoles } from "./likely-roles";
+import { commonRolesFit, likelyRoles, type LikelyRoles } from "./likely-roles";
 import { QUIET_RAISE } from "./quiet-raise";
-import { addOpenJobs, HAS_JOBS, type OpenJobs } from "./raise-jobs";
+import { addOpenJobs, HAS_JOBS, WRONG_GUESS, type OpenJobs } from "./raise-jobs";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
 
@@ -32,6 +32,8 @@ export type RaiseView = {
   companySlug: string | null;
   roundType: string;
   roundInferred: boolean;
+  /** What the company wrote in its SEC filing. */
+  industry: string | null;
   amountUsd: number | null;
   announcedOn: string;
   sourceKind: string;
@@ -47,8 +49,8 @@ export type RaiseView = {
 type Row = {
   id: string; company_name: string; company_domain: string | null; round_type: string;
   round_inferred: number; amount_usd: number | null; announced_on: string; source_kind: string;
-  source_url: string; evidence_json: string; confirm_status?: string | null; confirmed_by?: string | null;
-  c_slug: string | null; c_open: number | null; t_expected: string | null; t_roles: string | null; quiet: number;
+  source_url: string; evidence_json: string; confirm_status?: string | null; confirmed_by?: string | null; industry?: string | null;
+  c_slug: string | null; c_open: number | null; t_expected: string | null; t_roles: string | null; quiet: number; wrong_guess: number;
 };
 
 const SQL_BASE = `SELECT r.*,
@@ -56,7 +58,8 @@ const SQL_BASE = `SELECT r.*,
     (SELECT open_job_count FROM companies WHERE domain = r.company_domain LIMIT 1) AS c_open,
     (SELECT expected_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS t_expected,
     (SELECT roles_json FROM tracker_snapshots WHERE company_domain = r.company_domain) AS t_roles,
-    ${QUIET_RAISE} AS quiet
+    ${QUIET_RAISE} AS quiet,
+    ${WRONG_GUESS} AS wrong_guess
   FROM raises r`;
 
 function parseJson<T>(value: string | null | undefined, fallback: T): T {
@@ -74,13 +77,14 @@ export function hiringStatusFrom(expectedJson: string | null, openRoles: number 
 
 function toView(row: Row, now: Date): RaiseView {
   const evidence = [...parseJson<string[]>(row.evidence_json, []), row.source_url].filter(isPublicSource);
+  const round = { roundType: row.wrong_guess ? "unknown" : row.round_type, roundInferred: Boolean(row.round_inferred) && !row.wrong_guess };
   return {
     id: row.id,
     companyName: row.company_name,
     companyDomain: row.company_domain,
     companySlug: row.c_slug,
-    roundType: row.round_type,
-    roundInferred: Boolean(row.round_inferred),
+    ...round,
+    industry: row.industry ?? null,
     amountUsd: row.amount_usd,
     announcedOn: row.announced_on,
     sourceKind: row.source_kind,
@@ -90,7 +94,7 @@ function toView(row: Row, now: Date): RaiseView {
     hiring: hiringStatusFrom(row.t_expected, row.c_open),
     jobs: { count: 0, newest: [] },
     quiet: Boolean(row.quiet),
-    likely: likelyRoles(readNextRoles(row.t_roles), { roundType: row.round_type, roundInferred: Boolean(row.round_inferred), announcedOn: row.announced_on }, now),
+    likely: likelyRoles(readNextRoles(row.t_roles), { ...round, announcedOn: row.announced_on }, now),
   };
 }
 
@@ -108,6 +112,7 @@ export async function listRaisesView(db: D1Database, options: {
     const rounds = options.stage === "early" ? EARLY_ROUNDS : LATE_ROUNDS;
     where.push(`r.round_type IN (${rounds.map(() => "?").join(",")})`);
     binds.push(...rounds);
+    where.push(`NOT ${WRONG_GUESS}`);
   }
   const q = options.q.trim().slice(0, 80).replace(/[\\%_]/g, (char) => `\\${char}`);
   if (q) {
@@ -124,7 +129,9 @@ export async function listRaisesView(db: D1Database, options: {
     db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...binds).first<{ total: number; with_jobs: number }>(),
   ]);
   return {
-    raises: await addOpenJobs(db, rows.results.slice(0, limit).map((row) => toView(row, now)).filter((raise) => raise.receiptUrl)), hasMore: rows.results.length > limit,
+    raises: (await addOpenJobs(db, rows.results.slice(0, limit).map((row) => toView(row, now)).filter((raise) => raise.receiptUrl)))
+      .map((raise) => (raise.likely?.kind === "common" && !commonRolesFit(raise.likely.roles, raise) ? { ...raise, likely: null } : raise)),
+    hasMore: rows.results.length > limit,
     total: Number(counts?.total || 0), withJobs: Number(counts?.with_jobs || 0),
   };
 }

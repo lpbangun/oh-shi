@@ -1,11 +1,23 @@
 /** The three most likely types of role beside a raise. It reuses the tested forecast; it is not a second model. */
 import { afterRaise } from "./radar/after-raise";
-import type { NextRolesForecast } from "./radar/next-roles";
+import { nextRoleOf, type NextRolesForecast } from "./radar/next-roles";
 
 export type LikelyRoles =
   | { kind: "forecast"; until: string; roles: Array<{ role: string; percent: string; listedNow: boolean }> }
   /** Not about this company: what others posted after such a round. So it never has a percentage. */
   | { kind: "common"; roundType: string; estimated: boolean; roles: string[] };
+
+/** Fields of a software startup: the ones in SEC filings, and "Software". */
+const TECH_FILING = /^(?:Other Technology|Software|Computers|Telecommunications|Business Services)$/;
+
+/**
+ * The common roles come from venture-backed startups, so they do not fit a school or a clinic. With open jobs, one of
+ * the newest must be of a common type. Without open jobs, the field in the SEC filing must be technology.
+ */
+export function commonRolesFit(roles: string[], company: { industry: string | null; jobs: { newest: Array<{ title: string }> } }) {
+  if (company.jobs.newest.length) return company.jobs.newest.some((job) => roles.includes(nextRoleOf(job.title) || ""));
+  return !company.industry || TECH_FILING.test(company.industry);
+}
 
 export function likelyRoles(
   forecast: NextRolesForecast | null, raise: { roundType: string; roundInferred: boolean; announcedOn: string }, now: Date,
