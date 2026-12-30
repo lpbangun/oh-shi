@@ -57,7 +57,7 @@ last 30 days; no events in that window is reported as flat.
 - Verified off-board openings: ${origin}/api/v1/off-board-openings
 - Off-board hiring signals: ${origin}/api/v1/signals
 - Recent US/Canada raises (human page): ${origin}/raises
-- Recent raises (JSON, days/limit/offset): ${origin}/api/v1/raises
+- Recent raises (JSON, days/limit/offset; quiet=1 for raises known only from an SEC filing, at companies with open jobs): ${origin}/api/v1/raises
 - Hiring outlook trackers: ${origin}/api/v1/trackers?view=expected and ?company=<domain>
   next_roles holds the 3 most probable types of role for new posts in 30 days, with tested percentages.
   early_signal is a type with no open job, and it is weak evidence.

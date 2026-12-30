@@ -322,6 +322,10 @@ test("radar migration matches the bootstrap schema and the D1 store round-trips"
   const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "radar" } });
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
+  ]);
   await persistRaises(db, [raise({})], "2026-12-01T00:00:00Z");
   const second = await persistRaises(db, [raise({ companyName: "Acme Robotics", companyDomain: "acmerobotics.com", roundInferred: false, sourceKind: "news", sourceUrl: "https://n/x", evidenceUrl: "https://n/x", announcedOn: "2026-11-22" })], "2026-12-02T00:00:00Z");
   assert.equal(second.mergedWithExisting, 1);

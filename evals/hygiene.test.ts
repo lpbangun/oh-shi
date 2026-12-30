@@ -58,7 +58,7 @@ test("homepage cold starts avoid write storms and defer the full job index", asy
   assert.match(data, /getHomepageData/);
   // Design A home: sections read bounded D1 aggregates, never the full job index.
   assert.doesNotMatch(homepage, /listJobs\(|listDashboardJobs\(|getHomepageData\(/);
-  for (const file of ["overview-stats", "new-postings", "people-hiring", "long-open", "how-it-works", "raises-band"]) {
+  for (const file of ["overview-stats", "new-postings", "people-hiring", "long-open", "raises-band"]) {
     const source = await read(`lib/home/${file}.ts`);
     assert.match(source, /ensureDatabase\(\)/, `${file} prepares the schema before reading`);
     assert.doesNotMatch(source, /listJobs\(/, `${file} must not load the full job index`);

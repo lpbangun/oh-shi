@@ -19,6 +19,8 @@ export const raiseAnswer = (raise: Row) => stated({
   amount_usd: raise.amount_usd, announced_on: raise.announced_on, country: raise.country, industry: known(raise.industry),
   investors: raise.investors, sources: list(raise.evidence).slice(0, 2),
   ...(row(raise.check).outcome === "open_jobs" ? { has_open_jobs: true } : {}),
+  ...(raise.quiet ? { quiet_raise: true } : {}),
+  likely_next_roles: raise.likely_next_roles,
 });
 
 const role = (value: unknown) => {

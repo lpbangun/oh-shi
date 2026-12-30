@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decentByFacts, decentByModel, jobFacts, siteFacts } from "../lib/decent-company";
+import { boardCompanyName } from "../lib/board-index";
+import { decentByFacts, decentByModel, decentWithProof, jobFacts, siteFacts } from "../lib/decent-company";
 
 const role = (words: string) => `${words} `.repeat(Math.ceil(1_000 / words.length));
 
@@ -19,7 +20,8 @@ test("model answers: every point must be clear, and no answer means wait", () =>
   assert.equal(decentByModel(good), "yes");
   assert.equal(decentByModel({ ...good, used: { yes: 0.2 } }), "unclear");
   assert.equal(decentByModel({ ...good, used: { yes: 0.2 } }, true), "yes");
-  assert.equal(decentByModel({ ...good, concrete: { yes: 0.1 } }), "no");
+  assert.equal(decentByModel({ ...good, concrete: { yes: 0.1 } }), "unclear");
+  assert.equal(decentByModel({ ...good, kind: { choice: "own_product", probability: 0.4 }, concrete: { yes: 0.1 } }), "no");
   assert.equal(decentByModel({ ...good, kind: { choice: "services", probability: 0.8 } }), "no");
   assert.equal(decentByModel({ ...good, kind: { choice: "services", probability: 0.4 } }), "unclear");
   assert.equal(decentByModel(null), "unclear");
@@ -28,4 +30,16 @@ test("model answers: every point must be clear, and no answer means wait", () =>
 
 test("home page text has no code in it", () => {
   assert.equal(siteFacts("<script>var a=1</script><p>Payroll&nbsp;for clinics</p>").text, "Payroll for clinics");
+});
+
+test("free startup proof and a clear product are enough; without the proof the company waits", () => {
+  const weak = { kind: { choice: "own_product", probability: 0.97 } };
+  assert.equal(decentWithProof("unclear", weak, true), "yes");
+  assert.equal(decentWithProof("unclear", weak, false), "unclear");
+  assert.equal(decentWithProof("no", weak, true), "no");
+  assert.equal(decentWithProof("unclear", null, true), "unclear");
+});
+
+test("a board title is not always the company name", () => {
+  assert.deepEqual(["Kaseya Careers", "LILT (Production)", "Coupang Internal", "Careers", "Socket"].map(boardCompanyName), ["Kaseya", "LILT", "Coupang", "Careers", "Socket"]);
 });

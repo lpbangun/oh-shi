@@ -3,7 +3,7 @@
  * One command that checks everything: lint, typecheck, evals and build at the
  * same time, one result line for each, and the failing lines when one fails.
  *
- *   pnpm check                 about 40 seconds
+ *   pnpm check                 under a minute
  *   pnpm check --e2e           also the browser tests, after the others
  *   pnpm check --only=eval     one step (lint, typecheck, eval, build, e2e)
  *
@@ -32,7 +32,8 @@ function failingLines(step, text) {
   if (step === "eval") {
     const found = lines.flatMap((line, index) => /^\s*not ok /.test(line)
       ? [line, ...lines.slice(index + 1, index + 40).filter((next) => /^\s+(error|location):|^\s+[+-] /.test(next)).slice(0, 8)] : []);
-    if (found.length) return found.slice(0, 60);
+    // A file that fails while it loads tells why only in a comment line.
+    if (found.length) return [...lines.filter((line) => /^# (\w*Error)\b/.test(line)).slice(0, 10), ...found].slice(0, 60);
   }
   if (step === "typecheck") return lines.filter((line) => /error TS/.test(line)).slice(0, 40);
   return lines.filter((line) => line.trim()).slice(-40);

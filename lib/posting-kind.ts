@@ -19,10 +19,10 @@
 export type PostingKind = "role" | "open_application" | "role_pool" | "on_call";
 
 /** Raise when the rules change, so stored rows are classified again. */
-export const POSTING_KIND_VERSION = 2;
+export const POSTING_KIND_VERSION = 3;
 
 const INVITE = new RegExp([
-  String.raw`\bgeneral\s+(?:job\s+)?(?:applications?|applicants?|app|submissions?|interest(?:\s+application)?|expression\s+of\s+interest)\b`,
+  String.raw`\bgeneral\s+(?:job\s+|internship\s+)?(?:consideration|applications?|applicants?|app|submissions?|interest(?:\s+application)?|expression\s+of\s+interest)\b`,
   String.raw`\bgeneral\s*/\s*opportunistic\s+application\b`,
   String.raw`\bopen\s+(?:applications?|resume\s+submission)\b`,
   String.raw`^\W*open\s+role\b`,
@@ -34,10 +34,11 @@ const INVITE = new RegExp([
   String.raw`\bjob\s+not\s+listed\b`,
   String.raw`^\W*looking\s+for\s+(?:another|a\s+different|other)\b.*\b(?:role|position|job)\b`,
   String.raw`\blet.?s\s+connect\b`,
+  String.raw`^\W*introduce\s+yourself\b`,
   String.raw`\(\s*evergreen\s*\)|\bevergreen\s+(?:role|req|requisition|posting)\b`,
   String.raw`\bexpression\s+of\s+interest\b`,
   String.raw`\btalent\s+(?:community|pool|network)\b(?!\s+(?:manager|lead|coordinator|specialist|partner|director|program|operations))`,
-  String.raw`\bfuture\s+(?:contract\s+)?(?:openings?|opportunit(?:y|ies)|roles?|positions?)\b`,
+  String.raw`\bfuture\s+(?:\w+\s+)?(?:openings?|opportunit(?:y|ies)|roles?|positions?)\b`,
   String.raw`\bspontaneous\s+application\b`,
   String.raw`\bany\s+(?:role|position)\s+not\s+(?:currently\s+)?listed\b`,
 ].join("|"), "i");

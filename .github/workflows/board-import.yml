@@ -9,8 +9,10 @@ name: Board import (daily)
 # startups and 2,000 jobs) and no write that takes the site over
 # BOARD_IMPORT_MAX_OPEN_JOBS open jobs (default 35000, same as the raise lookup).
 # It adds at most BOARD_IMPORT_MAX_NEW_JOBS jobs a day (default 2000), so that a load
-# problem shows before the site is full. Free: public board
-# feeds, Wikidata and company homepages. The companies go to the discovery
+# problem shows before the site is full. Sources: public board
+# feeds, Wikidata and company homepages, all free. A company without a known raise must also pass
+# the decent-company check (Gemini Decision 2, at most $0.016 a day; Logani approved it on 30 Dec 2026).
+# PAID_STEPS_OFF=decent-company stops it: then these companies wait. The companies go to the discovery
 # queue; the normal refresh checks their boards.
 on:
   # The clock starts it: DAILY_JOBS in scripts/health/start-missed-jobs.mjs.
@@ -59,6 +61,12 @@ jobs:
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
           # For the SEC list of stock-listed companies.
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || secrets.SEC_USER_AGENT }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PAID_MONTHLY_CAP_USD: ${{ vars.PAID_MONTHLY_CAP_USD }}
+          PAID_STEPS_OFF: ${{ vars.PAID_STEPS_OFF }}
+          LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
+          # Keeps money for the daily X and LinkedIn post scans.
+          LLM_RESERVE_USD_PER_DAY: "0.15"
           WRITE: ${{ inputs.write }}
           # Size rule for "large" (0 = off); Logani decides when big private startups come in.
           BOARD_INDEX_LARGE_JOBS: ${{ vars.BOARD_INDEX_LARGE_JOBS }}
@@ -72,7 +80,7 @@ jobs:
           order="--random"; [ "$ORDER" = "jobs" ] && order="--by-jobs"
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent $order --first out/morning-boards.txt \
             --reviewed data/board-index/self-funded.txt --also out/self-funded.txt \
-            --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/checked-boards.txt --skip-tracked \
+            --limit "${{ vars.BOARD_IMPORT_BOARDS || '300' }}" --skip out/checked-boards.txt --skip-tracked --decent \
             --max-open-jobs "${{ vars.BOARD_IMPORT_MAX_OPEN_JOBS || '35000' }}" \
             --max-new-jobs "${{ vars.BOARD_IMPORT_MAX_NEW_JOBS || '2000' }}" \
             --max-overdue-boards "${{ vars.BOARD_IMPORT_MAX_OVERDUE || '150' }}" $mode | tee import.txt

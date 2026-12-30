@@ -4,15 +4,12 @@
  */
 import { isNotCompanySite } from "./domain-resolve";
 import type { RaiseRecord } from "./raises";
+import { httpsUrl } from "../https-url";
 
 const ROUNDS = new Set(["pre_seed", "seed", "series_a", "series_b", "series_c", "series_d_plus", "growth", "ipo", "unknown"]);
 const SOURCES = new Set(["form_d", "news", "x", "treg_feed"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DOMAIN = /^[a-z0-9.-]+\.[a-z]{2,}$/;
-
-function httpsUrl(value: unknown) {
-  try { return typeof value === "string" && new URL(value).protocol === "https:"; } catch { return false; }
-}
 
 export function validateRaise(value: unknown): RaiseRecord | string {
   const item = value as Record<string, unknown>;

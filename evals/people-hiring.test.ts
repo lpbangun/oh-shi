@@ -397,6 +397,10 @@ test("the raises never show a link to a post, and forget it later", async () => 
   const mf = new Miniflare({ modules: true, script: "export default {}", d1Databases: { DB: "links" } });
   try {
     const db = await mf.getD1Database("DB") as unknown as D1Database;
+    await db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
+    ]);
     const raise = (companyName: string, evidenceUrl: string) => ({
       companyName, companyDomain: `${companyName.toLowerCase()}.com`, roundType: "seed", roundInferred: false, amountUsd: 5_000_000, announcedOn: "2026-12-15",
       sourceKind: evidenceUrl.includes("x.com") ? "x" : "news", sourceUrl: evidenceUrl, evidenceUrl, investors: [], industry: null, region: null, country: "US", confidence: 60,

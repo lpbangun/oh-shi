@@ -4,7 +4,7 @@
 .hb-mark { flex: none; }
 /* The logo as clear glass: the colour of the page comes through it. */
 .hb-mark svg { display: block; width: 44px; height: 44px; }
-.logo-glass { fill: url(#logo-body); stroke: url(#logo-edge); stroke-width: 24; }
+.logo-glass { fill: url(#logo-body); stroke: #fff; stroke-width: 36; }
 @media (max-width: 700px) { .hb-mark svg { width: 38px; height: 38px; } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .logo-glass { fill: #fff; stroke: none; } }
 @media (forced-colors: active) { .logo-glass { fill: LinkText; stroke: none; } }

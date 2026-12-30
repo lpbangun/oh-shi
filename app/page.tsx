@@ -1,8 +1,7 @@
 import { HeroSection } from "./home/Hero";
+import { LookOut } from "./home/LookOut";
 import { JobsAndCompanies } from "./home/JobsAndCompanies";
-import { LongOpenSection, OldJobsShort } from "./home/LongOpen";
 import { MosaicSection } from "./home/Mosaic";
-import { OldAsNewSection } from "./home/OldAsNew";
 import { SignalsSection } from "./home/SignalsSection";
 import { SnapScroll } from "./home/SnapScroll";
 
@@ -20,11 +19,7 @@ export default function Home() {
       <MosaicSection />
       <SignalsSection />
       <JobsAndCompanies />
-      {/* Lands here on every screen size: phones hide the long section. */}
-      <div id="old-jobs" />
-      <OldJobsShort />
-      <LongOpenSection />
-      <OldAsNewSection />
+      <LookOut />
     </main>
   );
 }

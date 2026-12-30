@@ -28,6 +28,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Home page | `app/page.tsx` lists the sections; each one is a file in `app/home/`, with its data in `lib/home/` |
 | Job row on `/postings` | `app/home/PostingsRows.tsx`, `app/home/postings.css`; data in `lib/home/postings.ts` and `lib/home/postings-shared.ts` |
 | New-jobs card on the home page | `app/home/NewJobsPager.tsx`, `app/home/newjobs.css`; data in `lib/home/new-postings.ts`. It is not the same code as `/postings` |
+| "What to Look Out For" on the home page (repeated posts and old jobs) | `app/home/LookOut.tsx`, `app/home/LookOutBlocks.tsx`; rules, SQL and notes in `lib/home/look-out-lists.ts`; loader `lib/home/look-out.ts`; who we name, and **the list to take a company out**: `TAKEN_OUT` in `lib/home/own-board.ts`; counting rules in words: `app/how-it-works/page.tsx` |
 | Long lists on the home page | The page carries only the first rows (`lib/home/home-lists.ts`). The rest comes from `app/home-lists/[list]/route.ts` when the list is near the screen (`app/home/useFullList.ts`) |
 | A link to another page of the site | `app/components/SiteLink.tsx`, never `next/link`: that one asks the server for every page whose link is on the screen |
 | The logo | `app/components/Logo.tsx`: glass in the top bar, colour in the footer. The same shapes are in `public/favicon.ico`, `public/favicon.png`, `public/apple-touch-icon.png` and `public/og.jpg` |
@@ -42,9 +43,11 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
+| Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
-| Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. Not used by an import yet; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |
+| Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. used by `board-import.yml` (`scripts/sources/decent-judge.ts`), for companies without a known raise; refused by hand: `data/board-index/not-wanted.txt`; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |
 | Privacy, terms, removal | `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/removal/page.tsx`. Each sentence on `/privacy` describes the code: change both together. Requests: `lib/people/removals.ts`, `app/api/removal/route.ts`; the daily delete of old personal data: `lib/people/tidy.ts` |
 | Pictures of company websites | `lib/home/site-shots.ts`. A site that shows people goes in `SHOWS_PEOPLE` |
 | Text and drawings on `/how-it-works` | `app/how-it-works/page.tsx`, `app/how-it-works/Diagrams.tsx`, `lib/home/methods.ts`. Change them when you change a counting rule |

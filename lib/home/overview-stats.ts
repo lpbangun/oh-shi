@@ -16,9 +16,6 @@ export { dayMonth };
 export const WEEKS = 16;
 export const DAYS = 28;
 export type FamilyGroup = "eng" | "gtm" | "product" | "other";
-export const GROUP_LABELS: Record<FamilyGroup, string> = {
-  eng: "Engineering", gtm: "GTM", product: "Product and data", other: "Everything else",
-};
 export const GROUP_ORDER: FamilyGroup[] = ["eng", "gtm", "product", "other"];
 
 export function familyGroup(family: string): FamilyGroup {

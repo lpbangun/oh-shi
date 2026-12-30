@@ -1,0 +1,5 @@
+# Boards that the import never takes, read by hand: provider:board,reason
+greenhouse:verve,part of a stock-listed advertising group
+greenhouse:indiecampers,rents camper vans
+greenhouse:coupanginternal,on a stock market (NYSE: CPNG)
+greenhouse:coupang,on a stock market (NYSE: CPNG)

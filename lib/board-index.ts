@@ -19,7 +19,9 @@ export type BoardClass =
   | "old"
   | "no_us_jobs"
   | "no_website"
-  | "needs_evidence";
+  | "needs_evidence"
+  /** The decent-company check refused it (lib/decent-company.ts). */
+  | "not_decent";
 
 export type BoardFacts = {
   name: string;
@@ -154,6 +156,12 @@ export function plainCompanyName(name: string) {
   let out = name.replace(/\s+/g, " ").trim();
   for (let step = 0; step < 2; step += 1) out = out.replace(LEGAL_SUFFIX, "").trim();
   return out;
+}
+
+/** The company in a board title: "Kaseya Careers" -> "Kaseya", "LILT (Production)" -> "LILT". */
+export function boardCompanyName(title: string) {
+  const name = title.replace(/\s+/g, " ").replace(/\s*\((?:production|prod|external|careers|us|usa)\)\s*$/i, "").replace(/\s+(?:careers|jobs|internal)\s*$/i, "").trim();
+  return name || title.trim();
 }
 
 /** Words that a stock-listed name often adds to the name that people use ("Hims & Hers Health, Inc."). */

@@ -16,11 +16,6 @@ export function htmlToText(html: string) {
     .replace(/\s+/g, " ").trim();
 }
 
-export function pageTitle(html: string) {
-  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return match ? decodeEntities(match[1]).replace(/\s+/g, " ").trim() : "";
-}
-
 export function registrableHost(url: string) {
   try {
     const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
