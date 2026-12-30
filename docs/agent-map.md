@@ -45,7 +45,8 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
 | Privacy, terms, removal | `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/removal/page.tsx`. Each sentence on `/privacy` describes the code: change both together. Requests: `lib/people/removals.ts`, `app/api/removal/route.ts`; the daily delete of old personal data: `lib/people/tidy.ts` |
 | Pictures of company websites | `lib/home/site-shots.ts`. A site that shows people goes in `SHOWS_PEOPLE` |
-| Text on `/how-it-works` | `app/how-it-works/page.tsx`, `lib/home/methods.ts`. Change it when you change a counting rule |
+| Text and drawings on `/how-it-works` | `app/how-it-works/page.tsx`, `app/how-it-works/Diagrams.tsx`, `lib/home/methods.ts`. Change them when you change a counting rule |
+| The GitHub logo, or the address of this repository | `lib/open-source.ts` |
 
 ### Add a job filter
 

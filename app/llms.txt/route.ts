@@ -26,7 +26,7 @@ target role (or ask one question if you know nothing about them), and send their
 excluded-company rules as filters (see "Visa, citizenship and experience" below).
 
 ## Freshness, sectors, and scoring
-Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, weekly for dormant ones.
+Canonical ATS and permitted first-party career sources are rechecked on a per-board schedule: every 8 hours for recently funded or recently changed boards, 12 to 24 hours for others, every 3 days for dormant ones.
 Industry labels remain as sourced and are also normalized into a stable public sector
 taxonomy for filtering, aggregation, and movement views. When an industry is missing,
 high-confidence company and domain context can provide the sector; records without a
