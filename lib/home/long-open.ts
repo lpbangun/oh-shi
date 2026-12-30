@@ -2,6 +2,7 @@ import { cache } from "react";
 import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { homeCopy } from "./home-copy";
+import { ownBoardSql } from "./own-board";
 import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
 
 /**
@@ -18,15 +19,10 @@ import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
  */
 export const MAX_AGE_DAYS = 1826;
 export { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE };
-export const CONCENTRATION_MIN_ROLES = 20;
-
-export type LongestRole = {
-  id: string;
-  title: string;
-  company: string;
-  listedAt: string;
-  days: number;
-};
+/** A company with fewer dated open roles does not get a row. */
+export const CONCENTRATION_MIN_ROLES = 10;
+/** The companies with the most roles over a year; only those with their own board are named. */
+const CANDIDATES = 30;
 export type ConcentrationRow = {
   slug: string;
   name: string;
@@ -36,8 +32,8 @@ export type ConcentrationRow = {
   d90to180: number;
   d180to365: number;
   over365: number;
-  share180: number;
 };
+export type FamilyRow = { family: string; open: number; over365: number };
 export type LongOpenData = {
   asOf: string;
   total: number;
@@ -46,13 +42,13 @@ export type LongOpenData = {
   over180: number;
   over365: number;
   editedLate: number;
-  longest: LongestRole[];
   concentration: ConcentrationRow[];
+  families: FamilyRow[];
 };
 
 const CLEAN_CTE = `
 WITH base AS (
-  SELECT j.id, j.company_id, j.title, j.provider, j.source_id, j.source_updated_at,
+  SELECT j.id, j.company_id, j.role_family, j.provider, j.source_id, j.source_updated_at,
     COALESCE(NULLIF(j.published_at, ''), j.first_seen_at) AS ts
   FROM jobs j WHERE j.status = 'verified_open'
     -- "General application" and talent pools stay open on purpose: they are not a long-open role.
@@ -88,26 +84,26 @@ async function load(): Promise<LongOpenData> {
           'editedLate', SUM(CASE WHEN source_updated_at IS NOT NULL AND source_updated_at <> ''
             AND julianday(source_updated_at) - julianday(ts) >= 30 THEN 1 ELSE 0 END))
         FROM clean) AS stats,
-      (SELECT json_group_array(json_object('id', id, 'title', title, 'company', company, 'listedAt', listedAt, 'days', days)) FROM (
-        SELECT clean.id, clean.title, c.name AS company, clean.ts AS listedAt, CAST(clean.age AS INTEGER) AS days
-        FROM clean JOIN companies c ON c.id = clean.company_id
-        ORDER BY clean.age DESC, clean.id LIMIT 8)) AS longest,
+      (SELECT json_group_array(json_object('family', family, 'open', open, 'over365', over365)) FROM (
+        SELECT role_family AS family, COUNT(*) AS open, SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365
+        FROM clean WHERE role_family <> 'Other' GROUP BY role_family
+        ORDER BY 1.0 * SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) / COUNT(*) DESC, role_family)) AS families,
       (SELECT json_group_array(json_object('slug', slug, 'name', name, 'domain', domain, 'open', open,
           'under90', under90, 'd90to180', d90to180, 'd180to365', d180to365, 'over365', over365)) FROM (
-        SELECT c.slug, c.name, c.domain, COUNT(*) AS open,
-          SUM(CASE WHEN age <= 90 THEN 1 ELSE 0 END) AS under90,
-          SUM(CASE WHEN age > 90 AND age <= 180 THEN 1 ELSE 0 END) AS d90to180,
-          SUM(CASE WHEN age > 180 AND age <= 365 THEN 1 ELSE 0 END) AS d180to365,
-          SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365
-        FROM clean JOIN companies c ON c.id = clean.company_id
-        GROUP BY c.id HAVING COUNT(*) >= ${CONCENTRATION_MIN_ROLES}
-        ORDER BY 1.0 * (SUM(CASE WHEN age > 180 THEN 1 ELSE 0 END)) / COUNT(*) DESC, COUNT(*) DESC, c.id
-        LIMIT 8)) AS concentration`).first<{ stats: string; longest: string; concentration: string }>(),
+        SELECT * FROM (
+          SELECT c.id, c.slug, c.name, c.domain, COUNT(*) AS open,
+            SUM(CASE WHEN age <= 90 THEN 1 ELSE 0 END) AS under90,
+            SUM(CASE WHEN age > 90 AND age <= 180 THEN 1 ELSE 0 END) AS d90to180,
+            SUM(CASE WHEN age > 180 AND age <= 365 THEN 1 ELSE 0 END) AS d180to365,
+            SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) AS over365
+          FROM clean JOIN companies c ON c.id = clean.company_id
+          GROUP BY c.id HAVING COUNT(*) >= ${CONCENTRATION_MIN_ROLES} AND SUM(CASE WHEN age > 365 THEN 1 ELSE 0 END) > 1
+          ORDER BY over365 DESC, open, c.id LIMIT ${CANDIDATES}
+        ) top WHERE ${ownBoardSql("top.id", "top.domain")}
+        ORDER BY over365 DESC, open, id LIMIT 8)) AS concentration`).first<{ stats: string; families: string; concentration: string }>(),
     db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'verified_open'").first<{ n: number }>(),
   ]);
   const stats = JSON.parse(figures?.stats || "{}") as Record<string, number | null>;
-  const longest = JSON.parse(figures?.longest || "[]") as LongestRole[];
-  const concentration = JSON.parse(figures?.concentration || "[]") as Omit<ConcentrationRow, "share180">[];
   const total = Number(stats.total || 0);
   return {
     asOf: new Date().toISOString(),
@@ -117,22 +113,14 @@ async function load(): Promise<LongOpenData> {
     over180: Number(stats.over180 || 0),
     over365: Number(stats.over365 || 0),
     editedLate: Number(stats.editedLate || 0),
-    longest: longest.map((row) => ({ ...row, days: Number(row.days) })),
-    concentration: concentration.map((row) => ({
-      ...row,
-      open: Number(row.open),
-      under90: Number(row.under90),
-      d90to180: Number(row.d90to180),
-      d180to365: Number(row.d180to365),
-      over365: Number(row.over365),
-      share180: (Number(row.d180to365) + Number(row.over365)) / Number(row.open),
-    })),
+    families: JSON.parse(figures?.families || "[]") as FamilyRow[],
+    concentration: JSON.parse(figures?.concentration || "[]") as ConcentrationRow[],
   };
 }
 
 /** Ages count in days, and this is 70% of the database time of the home figures: about 10 times a day is enough. */
 const LONG_OPEN_FRESH_MS = 2.25 * 60 * 60_000;
-/** Cached per request so LongOpen and HowItWorks share one read. */
+/** Cached per request so the home section and HowItWorks share one read. */
 export const getLongOpenData = cache(() => homeCopy(env.DB, "long-open", load, LONG_OPEN_FRESH_MS));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

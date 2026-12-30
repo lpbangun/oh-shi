@@ -59,20 +59,18 @@ test.describe("design A home", () => {
     }
   });
 
-  test("phones get short lists, and one tap shows the full old-job lists", async ({ page }, testInfo) => {
-    const short = page.locator(".os"), full = page.locator("#long-open");
-    test.skip((await short.count()) === 0, "No long-open jobs in this dataset");
-    if (!isMobile(testInfo.project.name)) {
-      await expect(short).toBeHidden();
-      await expect(full).toBeVisible();
-      return;
+  test("old roles and repeated posts are one section with two views", async ({ page }, testInfo) => {
+    const section = page.locator("#old-jobs");
+    if (isMobile(testInfo.project.name)) {
+      expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
     }
-    expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
-    await expect(full).toBeHidden();
-    await short.getByText("Show the full lists").click();
-    await expect(full).toBeVisible();
-    await page.locator("footer").getByRole("link", { name: "Long-open roles" }).click();
-    await expect(short.getByRole("heading", { name: "Old jobs" })).toBeInViewport();
+    test.skip((await section.locator("h2").count()) === 0, "No old jobs in this dataset");
+    await page.locator("footer").getByRole("link", { name: "Before you apply" }).click();
+    await expect(section.getByRole("heading", { name: "Before you apply" })).toBeInViewport();
+    await expect(section.locator(".by-role").first()).toBeHidden();
+    await section.getByRole("radio", { name: "By role" }).check();
+    await expect(section.locator(".by-role").first()).toBeVisible();
+    await expect(section.locator(".by-company").first()).toBeHidden();
   });
 
   test("the headline number is the total of the postings page", async ({ page, request }) => {

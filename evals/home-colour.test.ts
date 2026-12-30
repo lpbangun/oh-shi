@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { oldAsNew, type OldAsNewRow } from "../lib/home/old-as-new";
+import { DatabaseSync } from "node:sqlite";
+import { nameOnly, oldAsNew, type OldAsNewRow } from "../lib/home/old-as-new";
+import { ownBoardSql } from "../lib/home/own-board";
 import { boardTag, contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
 import { yearlyTop } from "../lib/pay-range";
 import { validateStatement, type HiringStatement } from "../lib/people/store";
@@ -59,15 +61,36 @@ test("cities belong to one country", () => {
   assert.equal(placeCountry("New York"), "us");
 });
 
-test("old jobs with a new date: counts, automatic days apart, one example for each company", () => {
-  const row = (id: string, over: Partial<OldAsNewRow> = {}): OldAsNewRow => ({ id, title: `Role ${id}`, location: "Remote", company: "Northwind", slug: "northwind", domain: null, published: "2026-05-01", seen: "2026-06-01", updated: "2026-12-07", ...over });
-  const bulk = { company: "Contoso", slug: "contoso" };
+test("jobs with a newer date: counts, automatic days apart, repeated posts with their dates", () => {
+  const row = (id: string, over: Partial<OldAsNewRow> = {}): OldAsNewRow => ({ id, title: `Role ${id}`, location: "Remote", company: "Northwind", slug: "northwind", domain: "northwind.example", published: "2026-05-01", seen: "2026-06-01", updated: "2026-12-07", ...over });
+  const other = { company: "Contoso", slug: "contoso" };
   const data = oldAsNew([
-    row("1"), row("2", { updated: "2026-12-10" }), row("3", { updated: "2026-05-20" }), row("4", { updated: null }),
-    ...["5", "6", "7", "8", "9"].map((id) => row(id, bulk)),
-    ...["10", "11", "12"].map((id) => row(id, { title: "Account Executive", updated: null })),
+    row("1"), row("2", { updated: "2026-12-10" }), row("3", { updated: "2026-05-20" }), row("4", { updated: null }), row("5", { updated: "2026-12-11" }),
+    ...["6", "7", "8", "9", "10"].map((id) => row(id, other)),
+    row("11", { title: "Account Executive", updated: null }), row("12", { title: "account executive ", updated: null, published: "2026-07-02" }), row("13", { title: "Account Executive", updated: null, published: null }),
+    row("14", { title: "Account Executive", updated: null, location: "Toronto" }),
   ]);
-  assert.deepEqual([data.open, data.redated, data.companies, data.bulk], [12, 7, 2, 5]);
-  assert.deepEqual(data.examples.map((item) => [item.id, item.days]), [["2", 223]]);
-  assert.deepEqual(data.same.map((item) => [item.title, item.count]), [["Account Executive", 3]]);
+  assert.deepEqual([data.open, data.redated, data.bulk, data.repeated], [14, 8, 5, 1]);
+  assert.deepEqual(data.companies.map((item) => [item.slug, item.count, item.open]), [["northwind", 3, 9]]);
+  assert.deepEqual(data.same.map((item) => [item.title, item.count, item.from.slice(0, 10), item.to.slice(0, 10)]), [["Account Executive", 3, "2026-05-01", "2026-06-01"]]);
+  const hidden = nameOnly(data, new Set());
+  assert.deepEqual([hidden.companies, hidden.same, hidden.redated], [[], [], 8], "an unproven board is counted, not named");
+  assert.equal(nameOnly(data, new Set(["northwind"])).same.length, 1);
+});
+
+test("a company is named only when its web domain is in its own job posts", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (id TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, status TEXT, canonical_url TEXT, description TEXT)");
+  const add = (id: string, domain: string, url: string, text: string | null, status = "verified_open") => {
+    db.prepare("INSERT INTO companies VALUES (?, ?)").run(id, domain);
+    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?)").run(id, status, url, text);
+  };
+  add("link", "one.example", "https://www.one.example/careers/1", null);
+  add("text", "two.example", "https://jobs.example/2", "Write to jobs@Two.example today.");
+  add("wrong", "three.example", "https://jobs.example/three", "Another company with the name Three.");
+  add("tail", "four.example", "https://jobs.example/4", "See twentyfour.example for more.");
+  add("closed", "five.example", "https://five.example/5", null, "verified_closed");
+  add("empty", "", "https://six.example/6", "Text");
+  const own = db.prepare(`SELECT c.id FROM companies c WHERE ${ownBoardSql("c.id", "c.domain")}`).all().map((item) => item.id);
+  assert.deepEqual(own, ["link", "text"]);
 });

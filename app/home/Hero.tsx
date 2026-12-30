@@ -94,7 +94,7 @@ export async function HeroSection() {
     <section className={"hero hero-pop"} data-screen="Search">
       <div className="pop-blocks" aria-hidden="true"><i>{s ? <DotField open={s.open} fresh={fresh} /> : null}</i><i /><i>{s ? <WeekBars weeks={s.weeks} /> : null}</i></div>
       <div className="hero-inner">
-        <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} funded startups.</> : "Search open roles at funded startups."}</h1>
+        <h1 className="a-h1 hero-h1">{s && s.open > 0 ? <>Search {n(s.open)} open roles at {n(s.companies)} startups.</> : "Search open roles at startups."}</h1>
         <p className="hero-sub">
           Every role is read from its company&rsquo;s careers page.
           {checked ? <> Checked at <span className="a-mono hero-sub-mono">{checked} ET</span>.</> : null}

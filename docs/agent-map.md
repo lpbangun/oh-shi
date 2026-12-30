@@ -28,6 +28,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Home page | `app/page.tsx` lists the sections; each one is a file in `app/home/`, with its data in `lib/home/` |
 | Job row on `/postings` | `app/home/PostingsRows.tsx`, `app/home/postings.css`; data in `lib/home/postings.ts` and `lib/home/postings-shared.ts` |
 | New-jobs card on the home page | `app/home/NewJobsPager.tsx`, `app/home/newjobs.css`; data in `lib/home/new-postings.ts`. It is not the same code as `/postings` |
+| "Before you apply" on the home page (long-listed and repeated jobs) | `app/home/BeforeYouApply.tsx`; data in `lib/home/long-open.ts` and `lib/home/old-as-new.ts`. It names a company only when `lib/home/own-board.ts` proves that the job board is its own |
 | Long lists on the home page | The page carries only the first rows (`lib/home/home-lists.ts`). The rest comes from `app/home-lists/[list]/route.ts` when the list is near the screen (`app/home/useFullList.ts`) |
 | A link to another page of the site | `app/components/SiteLink.tsx`, never `next/link`: that one asks the server for every page whose link is on the screen |
 | Company, job, raises pages | `app/company/[slug]/page.tsx`, `app/job/[id]/page.tsx`, `app/companies/page.tsx`, `app/raises/page.tsx` |

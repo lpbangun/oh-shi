@@ -1,0 +1,56 @@
+/* Before you apply: long-listed jobs on the left, newer dates and repeated posts on the right. */
+[data-look="pop"] .sec-before { background: var(--pop-age); }
+.sec-before p { max-width: 74ch; }
+@media (min-width: 901px) { [data-look="pop"] .sec-before > div { grid-template-columns: minmax(0, 1fr) minmax(0, 66ch); } }
+.by ol { list-style: none; }
+.by .by-tabs { display: inline-flex; margin: 0 0 14px; padding: 0; border: 0; }
+.by-tabs label { position: relative; cursor: pointer; }
+.by-tabs input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.by-tabs span { display: flex; align-items: center; min-height: 44px; padding: 0 18px; background: #fff; font-size: 16px; }
+.by-tabs input:checked + span { background: var(--ink); color: #fff; }
+.by-tabs input:focus-visible + span { outline: 2px solid var(--pop-link); outline-offset: 2px; }
+.by:has(input[value="company"]:checked) .by-role, .by:has(input[value="role"]:checked) .by-company { display: none; }
+.by-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+.by-col { display: flex; flex-direction: column; min-width: 0; padding: clamp(16px, 2.4svh, 26px) clamp(18px, 2vw, 28px); background: #fff; }
+.by-col h3 { display: flex; align-items: center; gap: 14px; font-size: 19px; line-height: 1.2; letter-spacing: -.02em; }
+.by-col h3 b { font-weight: 500; font-size: clamp(46px, 4.6vw, 68px); line-height: .9; letter-spacing: -.05em; }
+.by-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 40px; margin-top: 8px; font-size: 14px; line-height: 1.35; color: var(--muted); }
+.by-key span { display: inline-flex; align-items: center; gap: 6px; }
+.by-key i { width: 10px; height: 10px; }
+.by-col > :is(.by-company, .by-role) { flex: 1; }
+.by-row { display: grid; grid-template-columns: 30px minmax(0, 1.1fr) minmax(0, 1fr) 92px; gap: 14px; align-items: center; min-height: 50px; border-top: 1px solid var(--line); }
+.by-plain { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px; }
+.by-posts .by-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 176px) 72px; }
+.by-name { min-width: 0; }
+.by-name :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.by-name b { font-weight: 500; font-size: 16.500px; line-height: 1.25; }
+.by-name span { font-size: 14px; color: var(--muted); }
+.by-row:hover .by-name b { text-decoration: underline; text-underline-offset: 3px; }
+.by-bar { display: flex; gap: 1px; height: 16px; }
+.by-bar i { display: block; min-width: 2px; }
+.by-bar s { flex: 0 1 14px; margin-right: 3px; background: var(--age-2); }
+.by-value { font-size: 14.500px; color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.by-value b { font-weight: 600; font-size: 17px; color: var(--ink); }
+.by-foot { margin-top: 12px; font-size: 14px; color: var(--ink2); }
+.by-foot a { margin-left: 8px; text-decoration: underline; text-underline-offset: 3px; }
+.by a:focus-visible { outline: 2px solid var(--pop-link); outline-offset: 2px; }
+@media (max-width: 1000px) { .by-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .by-tabs { width: 100%; }
+  .by-tabs label { flex: 1; }
+  .by-tabs span { justify-content: center; }
+  .by-col h3 { font-size: 17px; }
+  .by-col h3 b { font-size: 46px; }
+  .by-row { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 0; }
+  .by-posts .by-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .by-plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .by-bar { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .by li:nth-child(n + 6) { display: none; }
+  .by-foot a { display: inline-flex; align-items: center; min-height: 44px; margin: 0 14px 0 0; }
+  /* The new jobs come directly after the search. */
+  .a-home { display: flex; flex-direction: column; }
+  .a-home > * { flex: none; min-width: 0; order: 2; }
+  .a-home > .hero { order: 0; }
+  .a-home > #postings { order: 1; }
+  #companies .cl-list > li:nth-child(n + 6), #companies .nj-nav > .a-btn { display: none; }
+}
