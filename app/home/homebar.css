@@ -2,6 +2,8 @@
 .hb { position: fixed; z-index: 40; top: 0; left: 0; right: 0; }
 .hb-bar { position: relative; display: flex; align-items: center; gap: 28px; height: 62px; transition: background .3s, box-shadow .3s, margin .3s, border-radius .3s; }
 .hb-mark { flex: none; }
+.hb-gh { flex: none; display: grid; place-items: center; width: 40px; height: 40px; }
+.hb-gh svg { display: block; }
 /* The logo as clear glass: the colour of the page comes through it. */
 .hb-mark svg { display: block; width: 44px; height: 44px; }
 .logo-glass { fill: url(#logo-body); stroke: #fff; stroke-width: 36; }
@@ -65,7 +67,8 @@
 }
 @media (max-width: 700px) {
   .hb-nav, .hb-cta { display: none; }
-  .hb-menu { display: block; }
+  .hb-gh { margin-left: auto; }
+  .hb-menu { display: block; margin-left: 0; }
   [data-look="pop"] .hb { top: 8px; }
   [data-look="pop"] .hb-bar { width: calc(100% - 16px); }
   [data-look] .hb-bar { padding-top: 4px; }

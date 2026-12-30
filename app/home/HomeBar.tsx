@@ -1,9 +1,11 @@
 "use client";
 
+import { GitHubMark } from "@/app/components/GitHubLink";
 import { Logo } from "@/app/components/Logo";
 import Link from "@/app/components/SiteLink";
 import { useEffect, useState } from "react";
 import type { TickerItem } from "@/lib/home/signal-feed";
+import { REPO_URL, SHOW_GITHUB_LOGO } from "@/lib/open-source";
 import { dayWord } from "@/lib/home/when";
 import { HeroLogo } from "./HeroLogo";
 import { useNow } from "./useNow";
@@ -58,6 +60,7 @@ export function HomeBar({ items, served }: { items: TickerItem[]; served: number
         <Link href="/" className="hb-mark" aria-label="OH SHI home"><Logo glass /></Link>
         {items.length ? <RunningLine served={served} items={items} /> : <span className="tk" />}
         <nav className="hb-nav" aria-label="Primary navigation">{LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
+        {SHOW_GITHUB_LOGO ? <a className="hb-gh" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Open source on GitHub"><GitHubMark size={22} /></a> : null}
         <Link href="/connect" className="a-btn hb-cta">Connect your agent</Link>
         <details className="hb-menu">
           <summary>Menu</summary>
