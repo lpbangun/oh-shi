@@ -64,6 +64,8 @@ test("the home page has a short instruction to copy", async ({ page, context, re
   expect(found.status()).toBe(200);
   expect(await found.text()).toMatch(/\/find\?q=account\+executive&location=New\+York/);
   expect((await request.get("/find?wrong=1")).status()).toBe(400);
-  await page.getByRole("link", { name: "Steps for each app" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: "Add to Claude" })).toHaveAttribute("href", /^https:\/\/claude\.ai\/customize\/connectors\?.*connectorUrl=https%3A%2F%2Fohshi\.work%2Fapi%2Fmcp$/);
+  await expect(page.getByRole("main").getByRole("link", { name: "Ask in ChatGPT" })).toHaveAttribute("href", /^https:\/\/chatgpt\.com\/\?/);
+  await page.getByRole("main").getByRole("link", { name: "More apps" }).click();
   await expect(page).toHaveURL(/\/connect$/);
 });
