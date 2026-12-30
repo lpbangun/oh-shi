@@ -12,32 +12,45 @@ test("a person can copy the instruction, the link and a command for their agent"
   if (await menu.count()) await menu.click();
   await link.click();
   await expect(page).toHaveURL(/\/connect$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your agent to OH SHI");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your agent");
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  // Retried: a click that lands before hydration is a no-op.
-  await expect(async () => {
-    await page.getByRole("button", { name: /^(Copy|Copied)$/ }).first().click();
-    expect(await clipboard()).toBe(AGENT_INSTRUCTION);
+  const main = page.getByRole("main");
+  // A computer has a list at the side, a phone has a menu. Retried: a choice that lands before hydration is a no-op.
+  const phone = await main.getByRole("combobox", { name: "Your agent" }).isVisible();
+  const choose = (name: string) => expect(async () => {
+    if (phone) await main.getByRole("combobox", { name: "Your agent" }).selectOption({ label: name });
+    else await main.getByRole("navigation", { name: "Your agent" }).getByRole("link", { name, exact: true }).click();
+    await expect(main.getByRole("region")).toHaveCount(1, { timeout: 1_000 });
+    await expect(main.getByRole("region", { name, exact: true })).toBeVisible({ timeout: 1_000 });
   }).toPass();
+
+  // Only the steps of the chosen agent show. Claude is first.
+  await expect(main.getByRole("region", { name: "Claude", exact: true })).toBeVisible();
+  await expect(main.getByText(/Your resume stays with your own agent/).filter({ visible: true })).toHaveCount(1);
+
+  await choose("Gemini CLI");
+  await main.getByRole("button", { name: "Copy command" }).click();
+  await expect.poll(clipboard).toBe(`gemini mcp add -s user --transport http ohshi ${MCP_URL}`);
+  await expect(page).toHaveURL(/\/connect#gemini-cli$/);
+  // The address opens the same agent again.
+  await page.reload();
+  await expect(main.getByRole("region", { name: "Gemini CLI" })).toBeVisible();
+
   // Gemini has no filled-in form, so its button copies the link before it opens the page.
+  await choose("Gemini");
   await context.route(/gemini\.google\.com/, (route) => route.fulfill({ body: "Gemini" }));
   const gemini = context.waitForEvent("page");
-  await page.getByRole("link", { name: /^Copy link, open Gemini/ }).click();
+  await main.getByRole("link", { name: /^Copy link, open Gemini/ }).click();
   await (await gemini).close();
   await expect.poll(clipboard).toBe(MCP_URL);
-  await page.getByRole("button", { name: /^(Copy|Copied)$/ }).first().click();
-  await expect.poll(clipboard).toBe(AGENT_INSTRUCTION);
-  await page.getByRole("button", { name: "Copy link" }).click();
-  await expect.poll(clipboard).toBe(MCP_URL);
 
-  await page.getByRole("tab", { name: "Claude", exact: true }).press("End");
-  await expect(page.getByRole("tab", { name: "Other apps" })).toBeFocused();
-  await expect(page.getByText(/Your resume stays with your own agent/)).toBeVisible();
-  await page.getByRole("tab", { name: "Gemini CLI" }).click();
-  await expect(page.getByRole("tabpanel")).toHaveCount(1);
-  await page.getByRole("button", { name: "Copy command" }).click();
-  await expect.poll(clipboard).toContain(`gemini mcp add -s user --transport http ohshi ${MCP_URL}`);
+  await choose("Any other agent");
+  await main.getByRole("button", { name: "Copy the line" }).click();
+  await expect.poll(clipboard).toBe(AGENT_INSTRUCTION);
+  await main.getByText("Your app takes MCP servers?").click();
+  await main.getByRole("button", { name: "Copy link" }).click();
+  await expect.poll(clipboard).toBe(MCP_URL);
 
   await expect(page.getByRole("main")).not.toContainText(/tested/i);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -1,7 +1,7 @@
 /** Apps with a logo file in public/app-logos. Take an id out, and its button shows the name in text only. VS Code is not here: its brand page needs a yes from Microsoft for a button. */
 const LOGOS = new Set(["claude", "chatgpt", "gemini", "claude-code", "codex", "cursor", "opencode", "pi", "openclaw", "hermes"]);
 /** Two ways into the same app show the same logo, and lose it together. */
-const SAME_APP: Record<string, string> = { "chatgpt-plugin": "chatgpt", "chatgpt-desktop": "chatgpt", "gemini-cli": "gemini" };
+const SAME_APP: Record<string, string> = { "gemini-cli": "gemini" };
 const logoOf = (id: string) => SAME_APP[id] ?? id;
 export const hasLogo = (id: string) => LOGOS.has(logoOf(id));
 
