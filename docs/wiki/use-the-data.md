@@ -30,7 +30,7 @@ Keep your resume with your own agent. OH SHI needs only the search.
 curl "https://ohshi.work/api/v1/intelligence?view=jobs&q=sales+jobs+in+New+York&limit=25"
 ```
 
-`https://ohshi.work/api/v1/intelligence` lists the views and filters. An unknown filter gives an error, not a wrong answer. For more jobs, send `page.next_cursor` back unchanged.
+`https://ohshi.work/api/v1/intelligence` lists the views and filters. An unknown filter gives an error, not a wrong answer. A sentence can also hold a pay range ("between $120K and $160K"), an industry from our list ("sales jobs in Financial Technology") or "bootstrapped startups". For more jobs, send `page.next_cursor` back unchanged.
 
 ## As files
 

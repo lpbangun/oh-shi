@@ -45,7 +45,8 @@ export function PayFilter({ minPay, maxPay, pay, onChange }: {
       const text = raw.trim();
       if (!text) return "";
       if (!/^\d+$/.test(text)) return fallback;
-      const number = Number(text);
+      // Many people type 150000 for $150K.
+      const number = Number(text) >= 1000 ? Math.round(Number(text) / 1000) : Number(text);
       return number >= 10 && number <= 999 ? String(number) : fallback;
     };
     let min = clean(typed.from, now.minPay);
@@ -127,7 +128,7 @@ export function PayFilter({ minPay, maxPay, pay, onChange }: {
         <div className="pf-range">
           <div className="pf-field">
             <label htmlFor={`${id}-from`}>From</label>
-            <input ref={fromInput} id={`${id}-from`} className="a-input" type="number" inputMode="numeric" min={10} max={999}
+            <input ref={fromInput} id={`${id}-from`} className="a-input" type="number" inputMode="numeric" min={0}
               aria-describedby={`${id}-unit`} value={shownFrom}
               onChange={(event) => updateDraft({ from: event.target.value })}
               onBlur={(event) => { if (event.relatedTarget === toInput.current || event.relatedTarget === fromInput.current) return; commit(); }}
@@ -135,14 +136,14 @@ export function PayFilter({ minPay, maxPay, pay, onChange }: {
           </div>
           <div className="pf-field">
             <label htmlFor={`${id}-to`}>To</label>
-            <input ref={toInput} id={`${id}-to`} className="a-input" type="number" inputMode="numeric" min={10} max={999}
+            <input ref={toInput} id={`${id}-to`} className="a-input" type="number" inputMode="numeric" min={0}
               aria-describedby={`${id}-unit`} value={shownTo}
               onChange={(event) => updateDraft({ to: event.target.value })}
               onBlur={(event) => { if (event.relatedTarget === fromInput.current || event.relatedTarget === toInput.current) return; commit(); }}
               onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(); } }} />
           </div>
         </div>
-        <p className="pf-note" id={`${id}-unit`}>Thousands of dollars a year, from 10 to 999.</p>
+        <p className="pf-note" id={`${id}-unit`}>In thousands of dollars a year: 120 is $120K.</p>
         <label className="pf-check">
           <input type="checkbox" checked={pay} onChange={(event) => change.current({ pay: event.target.checked })} />
           Only jobs that state pay
