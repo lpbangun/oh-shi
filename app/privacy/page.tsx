@@ -13,13 +13,14 @@ export const metadata = pageMeta({
 /** Each sentence here describes what the code does. Change the page in the same change as the code. */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" changed="28 December 2026"
+    <LegalPage title="Privacy" changed="30 December 2026"
       lede="You can use OH SHI without an account. We set no cookies and use no advertising or analytics trackers. We do show some public facts about people who write that they are hiring, and they can have them removed.">
       <LegalSection id="visitors" title="When you visit">
         <ul>
           <li>Cloudflare runs our website. It receives your IP address and the usual technical details of each request.</li>
           <li>We read the words that you search for, to find jobs. When you search with three words or more, we can send those words and the public job facts to an AI model through OpenRouter. We send nothing else about you.</li>
-          <li>To answer faster, Cloudflare keeps a copy of our pages and search answers for a short time, most of the time about 20 minutes and at most about 80 minutes. The address of a search answer holds the words that you typed. The copy does not hold your IP address.</li>
+          <li>When your AI app uses our connector, we get only what the app sends: the search words, and filters such as a place, a pay level, years of experience or &ldquo;needs a visa sponsor&rdquo;. We do not ask for your name, your resume or your chat. Please do not send them.</li>
+          <li>To answer faster, Cloudflare keeps a copy of our pages and search answers for a short time, most of the time about 20 minutes and at most about 80 minutes. The address of a search answer holds the words and the filters of the search. The copy does not hold your IP address.</li>
           <li>To stop robots, we and Cloudflare count requests for each IP address. Cloudflare counts for one minute, and we count in memory for at most a day. We do not save the address.</li>
           <li>We do not load X or LinkedIn until you open a post. When you do, X or LinkedIn receives your IP address and can set its own cookies, under its own privacy rules.</li>
         </ul>

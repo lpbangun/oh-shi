@@ -9,7 +9,6 @@ const handlers: McpHandlers = {
   async searchJobs(params) { calls.push(["searchJobs", params.toString()]); return { total: 0, jobs: [] }; },
   async getCompany(key) { calls.push(["getCompany", key]); return { found: false }; },
   async listRaises(days, limit) { calls.push(["listRaises", [days, limit]]); return []; },
-  async listChanges(params) { calls.push(["listChanges", params.toString()]); return { events: [] }; },
   async getTrackers(input) { calls.push(["getTrackers", input]); return []; },
   async listXSignals(input) { calls.push(["listXSignals", input]); return []; },
 };
@@ -28,10 +27,10 @@ test("MCP server initializes, lists tools and clamps tool arguments", async () =
   assert.equal(note.status, 202);
   const list = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 2, method: "tools/list" }), tools));
   assert.deepEqual(list.result.tools.map((tool) => tool.name),
-    ["search_jobs", "get_company", "list_raises", "list_changes", "get_trackers", "list_x_signals"]);
+    ["search_jobs", "get_company", "list_raises", "get_trackers", "list_x_signals"]);
   const call = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_raises", arguments: { days: 9999, limit: -4 } } }), tools));
   assert.equal(call.result.isError, false);
-  assert.deepEqual(calls.at(-1), ["listRaises", [365, 50]]);
+  assert.deepEqual(calls.at(-1), ["listRaises", [365, 25]]);
   await handleMcpHttp(post({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_jobs", arguments: { q: "founding engineer", evil: "x" } } }), tools);
   assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=30"]);
   const unknown = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "drop_tables" } }), tools));
