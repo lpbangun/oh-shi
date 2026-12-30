@@ -1,5 +1,6 @@
 /** D1 persistence for the pool of people we read and their hiring statements. */
 import { ensureRadarSchema } from "../radar/store";
+import { httpsUrl } from "../https-url";
 import { PEOPLE_SCHEMA_STATEMENTS } from "./schema-sql";
 import { realDatabase } from "../watched-db";
 import { deleteRaiseLinks, forgetRaisePosts } from "./links";
@@ -54,9 +55,6 @@ const CONTACTS = new Set(["dm", "email", "form", "comment"]);
 const STATUSES = new Set(["posted", "unposted", "unknown"]);
 const POST_URL = /^https:\/\/(?:(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+|www\.linkedin\.com\/(?:posts\/[\w%.-]+|feed\/update\/urn:li:(?:activity|share|ugcPost):\d+)\/?)$/;
 
-function httpsUrl(value: unknown) {
-  try { return typeof value === "string" && new URL(value).protocol === "https:"; } catch { return false; }
-}
 const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
 const isoTime = (value: unknown) => {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;

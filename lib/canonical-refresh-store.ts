@@ -19,6 +19,7 @@ import {
 } from "./job-canonicalization";
 import { retainCanonicalPostingBody } from "./job-normalization";
 import type { AtsProvider } from "./source-registry";
+import { batchInChunks } from "./d1-batch";
 
 // Close-after-two-misses rule. Structured career pages are fragile HTML, so
 // they wait a full day between misses; ATS feeds wait 12 hours. A first miss
@@ -95,21 +96,6 @@ function observationId(source: CanonicalCompanySource, externalId: string) {
   const safe = `${source.provider}_${source.id}_${externalId}`
     .replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 130);
   return `observation_${safe}_${stableIdentityHash(identity)}`;
-}
-
-// D1 limits each Worker invocation to 1000 queries; a single canonical board
-// can emit hundreds of per-job statements. Chunking keeps large boards under
-// the limit. The per-job statements are idempotent (ON CONFLICT upserts,
-// INSERT OR IGNORE changes, replayable stable IDs), so a mid-chunk failure
-// converges on the next refresh rather than leaving divergent state.
-async function batchInChunks(
-  database: D1Database,
-  statements: D1PreparedStatement[],
-  size = 50
-) {
-  for (let index = 0; index < statements.length; index += size) {
-    await database.batch(statements.slice(index, index + size));
-  }
 }
 
 const parserVersionFor = (provider: AtsProvider) =>

@@ -14,6 +14,7 @@ import {
 } from "./public-web";
 import type { NormalizedJob } from "./ats-adapters";
 import { FORM_HOST, blocks, rolesFromCareersPage, statedPlace } from "./careers-page-roles";
+import { iso } from "./ats-values";
 
 export const STRUCTURED_CAREER_ADAPTER_VERSION = "1.0";
 
@@ -31,11 +32,6 @@ const plain = (value: unknown) => text(value)
   .replace(/&#39;|&apos;/gi, "'")
   .replace(/\s+/g, " ")
   .trim();
-const iso = (value: unknown) => {
-  if (typeof value !== "string" && typeof value !== "number") return null;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : null;
-};
 /**
  * On a hiring service that many companies share (jobs.dover.com/acme), a company's site is only its own
  * folder. The rest belongs to the service or to other companies: Dover's own ad once went live under a customer.
