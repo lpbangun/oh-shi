@@ -51,9 +51,15 @@ test("formatAmount writes dollars in thousands, millions and billions", () => {
   assert.equal(formatAmount(0), "Undisclosed");
   assert.equal(formatAmount(750_000), "$750K");
   assert.equal(formatAmount(999_000), "$999K");
+  assert.equal(formatAmount(999_499), "$999K");
+  assert.equal(formatAmount(999_500), "$1M");
+  assert.equal(formatAmount(999_999), "$1M");
   assert.equal(formatAmount(1_000_000), "$1M");
   assert.equal(formatAmount(2_500_000), "$2.5M");
   assert.equal(formatAmount(999_000_000), "$999M");
+  assert.equal(formatAmount(999_900_000), "$999.9M");
+  assert.equal(formatAmount(999_950_000), "$1B");
+  assert.equal(formatAmount(999_999_999), "$1B");
   assert.equal(formatAmount(1_000_000_000), "$1B");
   assert.equal(formatAmount(1_250_000_000), "$1.25B");
   assert.equal(formatAmount(3_000_000_000), "$3B");
