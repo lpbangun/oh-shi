@@ -15,6 +15,7 @@ hiring momentum, funding signals, and recent changes.
 
 **[Open the live app](https://ohshi.work)** ·
 **[Explore the API](https://ohshi.work/api/v1/intelligence)** ·
+**[Read the wiki](docs/wiki/README.md)** ·
 **[Read the architecture](docs/architecture.md)**
 
 ![OH SHI app preview](docs/assets/app-preview.png)
@@ -160,7 +161,7 @@ Personio, SmartRecruiters, and bounded first-party structured career pages.
 Incomplete responses, suspicious mass removals, and parser failures are
 quarantined instead of closing jobs.
 
-For the refresh sequence, storage model, and code paths, read
+The [wiki](docs/wiki/README.md) explains each rule in plain words. For the refresh sequence, storage model, and code paths, read
 [`docs/architecture.md`](docs/architecture.md).
 
 ## Scores

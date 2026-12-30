@@ -10,7 +10,7 @@ import { POST_DAYS } from "@/lib/people/store";
 import { MIN_CASES_TO_CHANGE } from "@/lib/radar/next-roles";
 import { CHANGE_HOT_WINDOW_DAYS, CHECK_TIERS, NEW_BOARD_HOT_WINDOW_DAYS, RAISE_HOT_WINDOW_DAYS } from "@/lib/refresh-schedule";
 import { GitHubLink } from "@/app/components/GitHubLink";
-import { REPO_URL, SHOW_GITHUB_LOGO } from "@/lib/open-source";
+import { REPO_URL, SHOW_GITHUB_LOGO, WIKI_URL } from "@/lib/open-source";
 import { CheckRhythm, CloseRule, Path, ScoreParts } from "./Diagrams";
 import "./methods.css";
 
@@ -310,6 +310,7 @@ export default async function HowItWorksPage() {
                 <li><Link href="/exports/jobs.jsonl">All jobs as a file</Link></li>
                 <li><Link href="/api/v1/raises">Raises with their sources</Link></li>
                 <li><Link href="/llms.txt">Guide for developers and AI agents</Link></li>
+                <li><a href={WIKI_URL} target="_blank" rel="noreferrer">The wiki: each rule, and the file that does it</a></li>
                 <li>{SHOW_GITHUB_LOGO ? <GitHubLink /> : <a href={REPO_URL} target="_blank" rel="noreferrer">Source code on GitHub</a>}</li>
               </ul>
               <p>
