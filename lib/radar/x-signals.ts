@@ -1,16 +1,11 @@
 /**
- * X (Twitter) signals through Treg's getxapi search ($0.00033 a page of ~20).
+ * X (Twitter) posts: reads the answers of the X searches and labels posts. The
+ * post scan (scripts/radar/people.ts) finds them; a free search first, then
+ * getxapi ($0.00033 a page of ~20) when it is allowed.
  *
- * Two query families, both with -filter:replies (without it, 14 of 20 results
- * in testing were replies):
- * 1. Keyword sweeps for founders posting about hiring or raises.
- * 2. Company-account batches: (from:a OR from:b ...) up to 20 handles a query.
- *
- * A cheap rules pass drops obvious non-signals before anything reaches the
- * LLM, and the LLM sees posts in batches of 20 to keep token cost down.
+ * A cheap rules pass drops obvious non-signals before anything reaches the LLM.
  */
 import { completeJson, type LlmDeps } from "./llm";
-import { amountUsdFromText, roundTypeFromText, type RaiseRecord } from "./raises";
 
 export type XPost = {
   id: string;
@@ -58,33 +53,6 @@ export const countOf = (...values: unknown[]) => {
   const value = values.find((item) => typeof item === "number" && Number.isInteger(item) && item >= 0);
   return typeof value === "number" ? value : null;
 };
-
-/** A founder's personal site is not the company's domain. */
-export function domainMatchesCompany(domain: string | null, companyName: string | null) {
-  if (!domain) return null;
-  if (!companyName) return domain;
-  const root = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
-  const name = companyName.toLowerCase().replace(/\b(inc|labs?|ai|hq|technologies|the)\b/g, "").replace(/[^a-z0-9]/g, "");
-  if (root.length < 3 || name.length < 3) return null;
-  return root.includes(name) || name.includes(root) ? domain : null;
-}
-
-export const X_KEYWORD_QUERIES = [
-  `("we're hiring" OR "we are hiring" OR "now hiring") (startup OR founding OR "series a" OR seed) lang:en -filter:replies -filter:retweets`,
-  `("founding engineer" OR "first engineer" OR "founding designer" OR "first hire") (hiring OR join OR dm) lang:en -filter:replies -filter:retweets`,
-  `("join us" OR "come work with us" OR "join our team") (startup OR yc OR "series a") lang:en -filter:replies -filter:retweets`,
-  `("we raised" OR "excited to announce our" OR "announcing our") ("pre-seed" OR seed OR "series a" OR "series b") lang:en -filter:replies -filter:retweets`,
-];
-
-export function handleBatchQueries(handles: string[], sinceDate: string, batchSize = 20) {
-  const clean = [...new Set(handles.map((handle) => handle.replace(/^@/, "").trim()).filter((handle) => /^[A-Za-z0-9_]{1,15}$/.test(handle)))].sort();
-  const queries: string[] = [];
-  for (let index = 0; index < clean.length; index += batchSize) {
-    const group = clean.slice(index, index + batchSize).map((handle) => `from:${handle}`).join(" OR ");
-    queries.push(`(${group}) -filter:replies since:${sinceDate}`);
-  }
-  return queries;
-}
 
 type RawTweet = {
   id?: string; url?: string; text?: string; createdAt?: string; isReply?: boolean;
@@ -212,7 +180,7 @@ export const X_CLASSIFY_BATCH = 8;
  * Classify posts: rules first, LLM for the ambiguous rest in small batches.
  * Without an LLM the ambiguous posts are kept as low-confidence "other".
  */
-export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean; recallSample?: number } = {}) {
+export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { allToLlm?: boolean } = {}) {
   const results = new Map<string, XPostClass>();
   const ambiguous: XPost[] = [];
   let fallbacks = 0;
@@ -252,58 +220,5 @@ export async function classifyPosts(posts: XPost[], deps: LlmDeps, options: { al
       }
     }
   }
-  // Recall check: the rules settle most posts as "other" without the LLM. Ask
-  // the LLM about a sample of them; any it calls a signal is a rules blind spot
-  // (and is kept).
-  const rulesMissed: string[] = [];
-  let recallChecked = 0;
-  if (options.recallSample && deps.config) {
-    const settled = posts.filter((post) => !post.isReply && results.get(post.id)?.classifier === "rules" && results.get(post.id)?.kind === "other");
-    const pick = settled.filter((_, index) => index % Math.max(1, Math.floor(settled.length / options.recallSample!)) === 0).slice(0, options.recallSample);
-    for (let index = 0; index < pick.length; index += X_CLASSIFY_BATCH) {
-      const batch = pick.slice(index, index + X_CLASSIFY_BATCH);
-      const check = await askLlm(batch);
-      if (check.source !== "fallback") recallChecked += batch.length;
-      for (const item of check.value || []) {
-        if (item.kind === "other") continue;
-        results.set(item.id, item);
-        // This goes in a public log: the id finds the post, and names nobody.
-        rulesMissed.push(`post ${item.id} (${item.kind})`);
-      }
-    }
-  }
-  return Object.assign(results, { llmFallbackBatches: fallbacks, rulesMissed, recallChecked });
-}
-
-export function raiseFromPost(post: XPost, label: XPostClass): RaiseRecord | null {
-  if (label.kind !== "raise") return null;
-  // The name of the author is not the name of a company.
-  const company = label.companyName;
-  if (!company) return null;
-  return {
-    companyName: company,
-    companyDomain: domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName),
-    roundType: roundTypeFromText(post.text),
-    roundInferred: false,
-    amountUsd: amountUsdFromText(post.text),
-    announcedOn: post.postedAt.slice(0, 10),
-    sourceKind: "x",
-    sourceUrl: post.url,
-    evidenceUrl: post.url,
-    investors: [],
-    industry: null,
-    region: null,
-    country: label.country === "US" || label.country === "CA" ? label.country : label.country ? "other" : null,
-    confidence: Math.min(60, label.confidence),
-  };
-}
-
-export function domainFromUrl(url: string | null | undefined) {
-  if (!url) return null;
-  try {
-    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-    return /\.(com|io|ai|co|dev|app|xyz|tech|so|sh|org|net|ca|us)$/.test(host) && !/^(x|twitter|linkedin|t|bit|linktr|lnkd)\./.test(host) ? host : null;
-  } catch {
-    return null;
-  }
+  return Object.assign(results, { llmFallbackBatches: fallbacks });
 }

@@ -44,7 +44,7 @@ import { htmlToText } from "../../lib/radar/free-check/text";
 import { parseTinyfishSearch } from "../../lib/radar/news-search";
 import { MAX_CHECKS, type RaiseCheck, type StoredCheck } from "../../lib/radar/raise-checks";
 import {
-  boardResult, checkedToday, checkOutcome, companiesWithoutOwnBoard, domainRecord, knownSite, raiseKey, raisesToLookUp, storedSiteDiffers, withinJobRoom,
+  boardResult, checkedInTime, checkOutcome, companiesWithoutOwnBoard, domainRecord, knownSite, raiseKey, raisesToLookUp, storedSiteDiffers, withinJobRoom,
   type CheckFacts, type LookupFinding, type LookupRaise, type LookupState,
 } from "../../lib/radar/raise-lookup-plan";
 import { resolveCompany, type ResolveResult } from "../../lib/sources/registry";
@@ -188,7 +188,7 @@ async function loadDaily(state: LookupState) {
   allRaises = raises;
   liveDomains = live;
   const due = raisesToLookUp(raises, live, state, Number(env.LOOKUP_LIMIT) || 400);
-  console.log(`checked in the last 24 hours before this run: ${JSON.stringify(checkedToday(raises, live, state))}`);
+  console.log(`checked in the last 24 hours before this run: ${JSON.stringify(checkedInTime(raises, live, state))}`);
   console.log(`raises=${raises.length} companies on the site=${live.size} to look up today=${due.length}`);
   return due;
 }
@@ -350,10 +350,10 @@ async function main() {
       for (const group of chunks(checks, MAX_CHECKS)) await api("/api/internal/radar/raise-checks", { checks: group });
       summary(`raise checks saved: ${JSON.stringify(counts)}`);
       if (companies) { finish(); return; }
-      const { recent, checked } = checkedToday(allRaises, liveDomains, state);
-      summary(`raises of the last 30 days: ${recent}, checked in the last 24 hours: ${checked} (${Math.round((checked / Math.max(1, recent)) * 100)}%)`);
+      const { recent, checked } = checkedInTime(allRaises, liveDomains, state);
+      summary(`raises of the last 30 days: ${recent}, checked in time: ${checked} (${Math.round((checked / Math.max(1, recent)) * 100)}%)`);
       if (checked < recent * 0.8) {
-        console.log("::error title=Raise lookup::Less than 80% of the raises of the last 30 days have a check from the last 24 hours.");
+        console.log("::error title=Raise lookup::Less than 80% of the raises of the last 30 days have a check in time (24 hours in the first week after the raise, then 7 days).");
         process.exitCode = 1;
       }
     } else {

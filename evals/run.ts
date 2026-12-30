@@ -6,7 +6,6 @@ import "./data-quality-audit.test";
 import "./normalization.test";
 import "./hiring-score.test";
 import "./find-jobs.test";
-import "./funding-discovery.test";
 import "./market-intelligence.test";
 import "./refresh-scoring.test";
 import "./agent-contract.test";

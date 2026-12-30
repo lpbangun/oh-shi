@@ -19,9 +19,6 @@ import {
   type StartupDomainEvidenceInput,
 } from "./domain-registry";
 import { companyScoreReceipts } from "./hiring-score";
-import type { FundingCompanyLead, FundingDiscovery } from "./funding-discovery";
-import { fundingLeadEvidenceInput } from "./funding-discovery";
-import { persistFundingDiscoveryRecords } from "./funding-store";
 import type { HiringSignalImport } from "./hiring-signals";
 import { prepareSeedJobStatement } from "./job-store";
 import { findPlaces } from "./places";
@@ -1696,60 +1693,6 @@ async function listHomepageChanges(since: string): Promise<HomepageChangeEvent[]
      ORDER BY changes.occurred_at DESC, changes.id DESC`
   ).bind(since).all<HomepageChangeEvent>();
   return result.results;
-}
-
-/**
- * Publish verified funding announcements and immediately recompute every
- * affected company's calibrated score. Event ids are source-stable, so daily
- * discovery retries cannot duplicate a movement.
- */
-export async function persistFundingDiscoveries(
-  discoveries: FundingDiscovery[],
-  leads: FundingCompanyLead[] = []
-) {
-  await ensureDatabase();
-  let leadsRegistered = 0;
-  for (const lead of leads) {
-    const receipt = await registerStartupDomainEvidence(fundingLeadEvidenceInput(lead), "funding-news");
-    leadsRegistered += receipt.accepted;
-  }
-  if (!discoveries.length) {
-    return { announcementsAdded: 0, companiesUpdated: 0, scoresUpdated: 0, leadsRegistered };
-  }
-  const persisted = await persistFundingDiscoveryRecords(env.DB, discoveries);
-
-  // Scores only need job status/verification and open/close events. Reading
-  // every job with its description exceeded D1's 50 MB result limit and made
-  // every funding run fail from 2026-11-16 on.
-  const [companies, jobs, changes] = await Promise.all([
-    env.DB.prepare(`SELECT ${companyColumns} FROM companies`).all<Company>(),
-    env.DB.prepare(`SELECT ${scoreJobColumns} FROM jobs`).all<Job>(),
-    env.DB.prepare(`SELECT ${scoreChangeColumns} FROM changes
-      WHERE change_type IN ('job_opened', 'job_closed')`).all<ChangeEvent>(),
-  ]);
-  const now = new Date().toISOString();
-  const affectedIds = new Set(persisted.affectedCompanyIds);
-  const scoreStatements = companies.results
-    .filter((company) => affectedIds.has(company.id))
-    .map((company) => {
-      const receipts = companyScoreReceipts(
-        company,
-        jobs.results,
-        changes.results,
-        now,
-        isBoardTracked(company.id)
-      );
-      return env.DB.prepare(
-        "UPDATE companies SET hiring_score=?, evidence_confidence=? WHERE id=?"
-      ).bind(receipts.hiring.value, receipts.evidence.value, company.id);
-    });
-  if (scoreStatements.length) await env.DB.batch(scoreStatements);
-  return {
-    announcementsAdded: persisted.announcementsAdded,
-    companiesUpdated: persisted.companiesUpdated,
-    scoresUpdated: scoreStatements.length,
-    leadsRegistered,
-  };
 }
 
 export async function getCompanyBySlug(slug: string): Promise<Company | null> {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { DAILY_JOBS } from "../scripts/health/start-missed-jobs.mjs";
 
 // Keeps the guide for coding agents true: files that it names exist, each
 // scheduled job is in it, each eval runs, and no unused module is left to mislead.
@@ -32,7 +33,7 @@ test("the wiki links to files that exist and names the MCP tools that exist", ()
 
 test("each scheduled workflow is in the agent map, and the map has no others", () => {
   const scheduled = files(".github/workflows/*.yml")
-    .filter((file) => /^\s*- cron:/m.test(read(file))).map((file) => path.basename(file));
+    .filter((file) => /^\s*- cron:/m.test(read(file)) || DAILY_JOBS.some((job) => job.file === path.basename(file))).map((file) => path.basename(file));
   const mapped = [...read("docs/agent-map.md").matchAll(/^\| `([a-z-]+\.yml)` \|/gm)].map((match) => match[1]);
   assert.deepEqual([...mapped].sort(), scheduled.sort());
 });

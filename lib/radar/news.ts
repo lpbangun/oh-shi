@@ -5,7 +5,6 @@
  */
 import { completeJson, type LlmDeps } from "./llm";
 import { amountUsdFromText, roundFromAmount, roundTypeFromText, type RaiseRecord, type RoundType } from "./raises";
-import { companyNameFromFundingTitle } from "../funding-discovery";
 
 export type RssItem = { title: string; link: string; pubDate: string; description: string };
 
@@ -145,4 +144,16 @@ export async function headlineToRaise(item: RssItem, feedUrl: string, llm: LlmDe
   const unanswered = Boolean(llm.config);
   if (!amount || !company) return { raise: null, via: "rules", unanswered };
   return { via: "rules", unanswered, raise: { ...base, companyName: company, roundType: roundTypeFromText(text), amountUsd: amount, confidence: 50 } };
+}
+
+/** The company in a title such as "Acme raises $5M". */
+function companyNameFromFundingTitle(title: string) {
+  const cleaned = title.replace(/\s+/g, " ").trim();
+  const match = cleaned.match(
+    /^(.{2,80}?)\s+(?:raises?|raised|secures?|secured|closes?|closed|lands?|landed|announces?|announced)\b/i
+  );
+  const name = match?.[1]?.replace(/^[\s:;|–—-]+|[\s:;|–—-]+$/g, "").trim() || "";
+  if (!name || /^(breaking|exclusive|how|why|what|the)\b/i.test(name)) return null;
+  if (name.split(/\s+/).length > 8) return null;
+  return name;
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildJobSearchSql, JOB_SEARCH_PARAMETERS, parseJobSearch } from "../lib/job-search";
 import { radarTools, type McpHandlers } from "../lib/radar/mcp";
 import { postingKind } from "../lib/posting-kind";
-import { findReposts, type RepostJob } from "../lib/radar/reposts";
+import { findLinkedInReposts, type LinkedInRepostRow } from "../lib/radar/reposts";
 import { nextRoleOf } from "../lib/radar/next-roles";
 
 // Titles seen on live boards, 23 Dec 2026.
@@ -44,14 +44,12 @@ test("open applications, role pools and real roles are told apart by title", () 
 
 test("open applications are never a repost or a forecast role", () => {
   const now = new Date("2026-12-23T00:00:00Z");
-  const job = (id: string, title: string, firstSeenAt: string, closedAt: string | null): RepostJob => ({
-    id, companyDomain: "acme.com", title, status: closedAt ? "verified_closed" : "verified_open", firstSeenAt, closedAt, url: `https://jobs.example/${id}`,
+  const row = (jobId: string, title: string, firstSeenAt: string, lastSeenAt: string): LinkedInRepostRow => ({
+    jobId, companyDomain: "acme.com", title, url: `https://jobs.example/${jobId}`, postedOn: null, firstSeenAt, lastSeenAt,
   });
-  const jobs = [
-    job("a", "General Application", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
-    job("b", "General Application", "2026-11-03T00:00:00Z", null),
-  ];
-  assert.equal(findReposts(jobs, [], now).findings.length, 0);
+  const twice = (title: string) => [row("a", title, "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"), row("b", title, "2026-11-03T00:00:00Z", "2026-12-01T00:00:00Z")];
+  assert.equal(findLinkedInReposts(twice("Designer"), now).length, 1);
+  assert.equal(findLinkedInReposts(twice("General Application"), now).length, 0);
   assert.equal(nextRoleOf("Create your own role"), null);
 });
 
