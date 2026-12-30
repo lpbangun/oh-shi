@@ -239,7 +239,11 @@ async function scan() {
 
   // Opens with this month's spend. If that is unknown, the ledger stops all paid calls.
   const ledger = await openRunLedger({ runKey, env });
-  const llm: LlmDeps = { config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`) };
+  const byTask: Record<string, { calls: number; usd: number }> = {};
+  const llm: LlmDeps = {
+    config: llmConfigFromEnv(env), cache: memoryLlmCache(), ledger, onError: (reason) => console.warn(`llm: ${reason.slice(0, 160)}`),
+    onUsage: ({ task, costUsd }) => { const row = byTask[task] ||= { calls: 0, usd: 0 }; row.calls += 1; row.usd += costUsd; },
+  };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
   // A known pause, not a fault: the run stays green, and the next scan with money reads the last week again.
   const pause = async (what: string) => {
@@ -370,7 +374,7 @@ async function scan() {
     await writeFile(cacheFile, JSON.stringify([...new Set([...seen, ...read])].slice(-20_000)));
     if (linkedInRead) await writeFile(lastScanFile, now.toISOString());
   }
-  Object.assign(report, { people: people.size, checked_again: again.length, llm_usd: spend.reduce((sum, item) => sum + item.usd, 0) });
+  Object.assign(report, { people: people.size, checked_again: again.length, llm_usd: spend.reduce((sum, item) => sum + item.usd, 0), llm_by_task: byTask });
   console.log(JSON.stringify(report, null, 2));
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `## People hiring\n\n\`\`\`json\n${JSON.stringify(report, null, 2)}\n\`\`\`\n`);
 }

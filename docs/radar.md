@@ -47,12 +47,13 @@ commit them or paste them into chat.
 | `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount and HQ lookup), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
 | `LINKEDIN_DATES` | variable | `off` stops the weekly LinkedIn search for Ashby companies (listing dates: "first listed" and "shown as new"). Default on, up to `LINKEDIN_DATES_PER_RUN` (15) companies a week, about $0.03 a month, inside the `linkedin-jobs` cap of $0.45 |
 | `TREG_MONTHLY_CAP_USD` | variable | Optional, default 2; `0` stops Treg |
-| `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1017`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
+| `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1214`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |
-| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1017` on OpenRouter, `deepseek-flash` on DeepSeek |
+| `LLM_MODEL_FAST` / `LLM_MODEL_SMART` | variable | Optional. Default `deepseek/deepseek-v4.1-flash-1214` on OpenRouter, `deepseek-flash` on DeepSeek |
 | `LLM_REASONING_EFFORT` | variable | Optional. `max` by default on OpenRouter (none/minimal/low/medium/high/xhigh/max). Reasoning tokens are billed as output |
 | `LLM_MONTHLY_BUDGET_USD` | variable | Optional, default 8 |
-| `LLM_MODEL_BACKUPS` | variable | Optional. Models with commas between them, asked in this order when the first one fails; `none` turns them off. The default on OpenRouter is the two DeepSeek V4.1 Flash versions |
+| `LLM_HOSTS_OFF` | variable | Optional. OpenRouter hosts that never get our text, with commas between them, `none` for no such host. The default on OpenRouter is `baidu` |
+| `LLM_MODEL_BACKUPS` | variable | Optional. Models with commas between them, asked in this order when the first one fails; `none` turns them off. The default on OpenRouter is Hy4.1 Flash (another maker, always without thinking), then DeepSeek V4.1 Flash 1017 |
 | `AVIATO_CONFIRM` | variable | Optional, **off** unless `on`. `free-check` then confirms raises that the free sources could not answer with `aviato.companies.funding_rounds` ($0.01 per success) |
 | `AVIATO_MAX_PER_RUN` | variable | Optional, default 10 Aviato calls per run |
 | `HEADCOUNT_PROVIDER` | variable | Optional, `scrapecreators` (default) or `blitz` (`blitzapi.companies.enrich`, $0.001 per hit) |
