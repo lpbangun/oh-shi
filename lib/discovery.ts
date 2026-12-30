@@ -19,7 +19,7 @@ import {
   summarizeDiscoveryReceipts,
   type DiscoverySourceReceipt,
 } from "./refresh-contract";
-import { linksFromHtml, permittedFetch } from "./public-web";
+import { boundedPage, linksFromHtml, permittedFetch } from "./public-web";
 import { normalizeDomain, sourceKey } from "./source-registry";
 import { boardOwnedByOtherCompany } from "./board-owner";
 export { boardOwnedByOtherCompany };
@@ -60,7 +60,7 @@ const titleFromDomain = (domain: string) =>
 function explicitCompanyWebsiteLinks(html: string, baseUrl: string) {
   const links = new Set<string>();
   for (const match of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const label = match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    const label = match[2].replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
     if (!/(?:visit|view|company|official)\s+(?:the\s+)?(?:website|site)|^website$/i.test(label)) continue;
     try {
       const url = new URL(match[1], baseUrl);
@@ -74,7 +74,7 @@ function explicitCompanyWebsiteLinks(html: string, baseUrl: string) {
 
 function companyNameFromProfile(html: string, fallbackDomain: string) {
   const match = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
-  const heading = match?.[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
+  const heading = match?.[1].replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
   if (
     heading.length >= 2 &&
     heading.length <= 120 &&
@@ -170,7 +170,7 @@ async function discoverInvestorSource(source: {
     };
   }
   const response = await permittedFetch(source.portfolioUrl, fetcher);
-  const html = await response.text();
+  const html = await boundedPage(response, 8_000_000);
   const sourceDomain = normalizeDomain(source.portfolioUrl);
   const pageLinks = linksFromHtml(html, source.portfolioUrl);
   const allDetailLinks = pageLinks.filter((link) => {
@@ -192,7 +192,7 @@ async function discoverInvestorSource(source: {
     const pages = await Promise.all(group.map(async (link) => {
       try {
         const detail = await permittedFetch(link, fetcher);
-        const detailHtml = await detail.text();
+        const detailHtml = await boundedPage(detail);
         const redirectedDomain = normalizeDomain(detail.url);
         if (redirectedDomain && redirectedDomain !== sourceDomain) {
           return [{

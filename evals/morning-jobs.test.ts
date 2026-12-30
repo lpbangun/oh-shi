@@ -63,8 +63,11 @@ test("only what a company says about itself is proof", () => {
 
 test("stock-listed companies are out, also those from Y Combinator; one short word proves nothing", () => {
   assert.equal(classifyBoard({ provider: "greenhouse", name: "Airbnb", domain: "airbnb.com", northAmericaJobs: 107, listedCompany: true, knownStartup: true }), "public_company");
-  const sec = listedNameSet(["Hims & Hers Health, Inc.", "PagerDuty, Inc.", "EquipmentShare.com Inc", "Definitive Healthcare Corp.", "Circle Internet Group, Inc.", "Arena Group Holdings, Inc."]);
+  const sec = listedNameSet(["Hims & Hers Health, Inc.", "PagerDuty, Inc.", "EquipmentShare.com Inc", "Definitive Healthcare Corp.", "Circle Internet Group, Inc.", "Arena Group Holdings, Inc.", "Marqeta, Inc.", "monday.com Ltd."]);
   for (const name of ["Hims & Hers", "PagerDuty", "EquipmentShare", "Definitive Healthcare, US"]) assert.equal(isListedName(name, sec), true, name);
+  assert.equal(isListedName("Marqeta", sec, "marqeta.com"), true);
+  assert.equal(isListedName("monday.com", sec, "monday.com"), true);
+  assert.equal(isListedName("Monday", sec, "monday.health"), false);
   for (const name of ["Circle", "Arena", "Crux AI", "Hers"]) assert.equal(isListedName(name, sec), false, name);
 });
 

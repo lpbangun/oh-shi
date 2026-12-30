@@ -3,7 +3,9 @@
  * HTTP, headless Chrome (Playwright) and a Camofox browser server, so the
  * checks never care which one runs. Pick with FREE_CHECK_DRIVER=fetch|playwright|camofox.
  */
-import { PublicWebSession, robotsAllows } from "../../public-web";
+import { browserEnv } from "../../browser-env.mjs";
+import { readablePage } from "../../page-text";
+import { boundedText, PublicWebSession, robotsAllows } from "../../public-web";
 import { CamofoxDriver, camofoxConfigFromEnv } from "./camofox";
 import { htmlToText } from "./text";
 
@@ -29,7 +31,7 @@ export class FetchDriver implements PageDriver {
       headers: { "User-Agent": this.userAgent, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5", "Accept-Language": "en-US,en;q=0.8" },
       redirect: "follow", signal: AbortSignal.timeout(this.timeoutMs),
     });
-    const html = (await response.text()).slice(0, MAX_BYTES);
+    const html = readablePage((await boundedText(response, 5 * MAX_BYTES)).slice(0, MAX_BYTES));
     return { status: response.status, finalUrl: response.url || url, html, text: htmlToText(html) };
   }
 }
@@ -45,23 +47,30 @@ export class PlaywrightDriver implements PageDriver {
     if (this.browser) return this.browser;
     const { chromium } = await import("playwright-core");
     this.browser = await chromium.launch(this.options.executablePath
-      ? { executablePath: this.options.executablePath, args: ["--no-sandbox", ...(this.options.args || [])] }
-      : { channel: this.options.channel || "chrome", args: ["--disable-dev-shm-usage", ...(this.options.args || [])] });
+      ? { env: browserEnv(), executablePath: this.options.executablePath, args: ["--no-sandbox", ...(this.options.args || [])] }
+      : { env: browserEnv(), channel: this.options.channel || "chrome", args: ["--disable-dev-shm-usage", ...(this.options.args || [])] });
     return this.browser;
   }
   async get(url: string): Promise<PageResult> {
     const browser = await this.launch();
     const context = await browser.newContext({ userAgent: this.options.userAgent || FREE_CHECK_USER_AGENT, serviceWorkers: "block" });
-    try {
+    // A page can keep its own process busy, and then no step below ends by itself.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("page_too_slow")), 60_000); });
+    const read = async (): Promise<PageResult> => {
       await context.route("**/*", (route) => ["image", "font", "media"].includes(route.request().resourceType()) ? route.abort() : route.continue());
       const page = await context.newPage();
       const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
       await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
-      const html = (await page.content()).slice(0, MAX_BYTES);
+      const html = readablePage((await page.content()).slice(0, MAX_BYTES));
       const text = await page.evaluate(() => document.body?.innerText || "").catch(() => htmlToText(html));
       return { status: response?.status() ?? 0, finalUrl: page.url(), html, text: text || htmlToText(html) };
+    };
+    try {
+      return await Promise.race([read(), tooLong]);
     } finally {
-      await context.close();
+      clearTimeout(timer);
+      await Promise.race([context.close().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 10_000).unref())]);
     }
   }
   async close() { await this.browser?.close(); this.browser = null; }

@@ -72,7 +72,7 @@ jobs:
           cat out/morning-boards.txt >> first.txt || true
           pnpm exec tsx scripts/sources/import-board-index.ts out/boards.csv --recent --random --first first.txt \
             --reviewed data/board-index/self-funded.txt --also out/self-funded.txt \
-            --limit 90 --skip out/imported-boards.txt --skip-tracked --dry-run | tee import.txt
+            --limit 90 --skip out/checked-boards.txt --skip-tracked --dry-run | tee import.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

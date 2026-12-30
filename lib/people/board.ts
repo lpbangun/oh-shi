@@ -11,7 +11,7 @@ import { detectAtsFromLinks, fetchCanonicalBoard, type AtsDetection } from "../a
 import { probeAtsBySlug } from "../ats-slug-probe";
 import { probeCanonicalSource } from "../canonical-source-discovery";
 import { registrableDomain } from "../domain-registry";
-import { boundedText, PublicWebSession } from "../public-web";
+import { boundedPage, PublicWebSession } from "../public-web";
 import { guessedBoardIsCompany } from "../radar/company-site";
 import { candidateDomains, domainsFromEvidence, NOT_COMPANY_HOST, PROFILE_HOST, scoreHomepage, RESOLVER_USER_AGENT } from "../radar/domain-resolve";
 import { htmlToText } from "../radar/free-check/text";
@@ -88,7 +88,7 @@ export async function findCompanyDomain(statement: HiringStatement, evidence: Ev
     try {
       const response = await session.fetch(`https://${domain}/`, 3);
       if (!response.ok) return null;
-      const html = await boundedText(response, 1_000_000);
+      const html = await boundedPage(response, 1_000_000);
       const named = scoreHomepage({ status: response.status, contentType: response.headers.get("content-type"), html, companyName: statement.companyName }).accepted;
       const linked = handles.some((handle) => handlesOnPage(html).has(handle));
       const site = registrableDomain(response.url || `https://${domain}/`) || domain;
@@ -174,7 +174,7 @@ export async function readSiteFacts(domain: string, statement: HiringStatement, 
   try {
     const response = await new PublicWebSession(deps.fetcher, RESOLVER_USER_AGENT).fetch(`https://${domain}/`, 3);
     if (!response.ok) return null;
-    html = await boundedText(response, 1_000_000);
+    html = await boundedPage(response, 1_000_000);
   } catch { return null; }
   const text = htmlToText(html);
   const site = text.length > 5_000 ? `${text.slice(0, 3_000)}\n[...]\n${text.slice(-2_000)}` : text;

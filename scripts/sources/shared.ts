@@ -1,44 +1,10 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { registrableDomain } from "../../lib/domain-registry";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
-import { YC_DIRECTORY_URL } from "../../lib/startup-directory";
-import type { CompanyIdentity, SourceAdapter, SourceContext } from "../../lib/sources/registry";
+import type { SourceAdapter, SourceContext } from "../../lib/sources/registry";
 import { WEB_ADAPTERS } from "../../lib/sources/adapters";
 import { enabledAdapters, failedOnRateLimit, resolveCompany, type ResolveResult } from "../../lib/sources/registry";
 import { createRenderAdapter } from "./render-adapter";
-
-export type YcCompany = {
-  name: string; slug?: string; website?: string; status?: string; batch?: string;
-  isHiring?: boolean; regions?: string[];
-};
-
-export async function loadYcDirectory() {
-  const response = await fetch(YC_DIRECTORY_URL, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) throw new Error(`yc-oss HTTP ${response.status}`);
-  return await response.json() as YcCompany[];
-}
-
-export function ycIdentity(company: YcCompany): CompanyIdentity | null {
-  if (!company.website) return null;
-  let website: URL;
-  try { website = new URL(company.website.replace(/^http:/i, "https:")); } catch { return null; }
-  const domain = registrableDomain(website.hostname);
-  if (!domain) return null;
-  return { name: company.name, domain, websiteUrl: website.href, ycSlug: company.slug || null };
-}
-
-/** Same pool and seed as scripts/radar/coverage-audit.ts so numbers compare. */
-export function ycSample(all: YcCompany[], size: number) {
-  const pool = all.filter((company) => (company.status || "").toLowerCase() === "active" && company.website &&
-    Number(String(company.batch || "").match(/(\d{2})$/)?.[1]) >= 22 &&
-    (company.regions || []).some((region) => /united states|america|canada|remote/i.test(region)));
-  const hiring = pool.filter((company) => company.isHiring);
-  let seed = 12_345;
-  return [...(hiring.length >= size ? hiring : pool)]
-    .sort(() => { seed = (seed * 1_103_515_245 + 12_345) >>> 0; return (seed % 3) - 1; })
-    .slice(0, size);
-}
 
 export function makeContext(env = process.env): SourceContext {
   return {

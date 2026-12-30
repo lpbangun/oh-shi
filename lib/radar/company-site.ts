@@ -47,7 +47,7 @@ const STRONG = new Set<SiteProof>(["story_links_site", "raise_links_site", "phon
 export type SiteCandidate = { domain: string; from: "story" | "raise" | "search" | "guess"; websiteUrl: string; title: string; proofs: SiteProof[]; reject: string | null };
 export type SiteOutcome = { domain: string | null; websiteUrl: string | null; proofs: SiteProof[]; reason: "accepted" | "no_candidate" | "no_proof" | "two_companies"; candidates: SiteCandidate[]; searches: number };
 
-const tag = (xml: string, name: string) => (xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i"))?.[1] || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").trim();
+const tag = (xml: string, name: string) => (xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i"))?.[1] || "").replace(/<[^<>]+>/g, " ").replace(/&amp;/g, "&").trim();
 
 /** Phone, city and people from a Form D primary_doc.xml. */
 export function formDContact(xml: string): FormDContact {

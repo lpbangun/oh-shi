@@ -20,6 +20,7 @@ import {
   homepageProfile, parseSearchResults, PLACEHOLDER_PROFILE, raiseEvidence, raisesFor, raisesToAdd, rankEvidence, readStage, stageQueries, stageTargets,
   type CompanyFundingRecord, type CompanyRaise, type StageCompany, type StageEvidence, type StageRaise,
 } from "../../lib/radar/funding-stage";
+import { readablePage } from "../../lib/page-text";
 import { aiMoneyUsed, llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../../lib/radar/llm";
 import { paidStepsOff, summarizeSpend } from "../../lib/radar/spend";
 import { openRunLedger } from "./ledger";
@@ -145,7 +146,7 @@ async function lookUp() {
     if (company.description && !PLACEHOLDER_PROFILE.test(company.description)) return company.description;
     try {
       const response = await fetch(`https://${company.domain}/`, { headers: { "User-Agent": "OH-SHI/1.0 radar (https://ohshi.work/about)", Accept: "text/html" }, signal: AbortSignal.timeout(20_000) });
-      return response.ok ? homepageProfile((await response.text()).slice(0, 1_000_000)) : "";
+      return response.ok ? homepageProfile(readablePage((await response.text()).slice(0, 1_000_000))) : "";
     } catch { return ""; }
   };
 

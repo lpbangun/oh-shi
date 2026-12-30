@@ -12,7 +12,7 @@ export type RssItem = { title: string; link: string; pubDate: string; descriptio
 export function rssItems(xml: string): RssItem[] {
   return [...xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/g)].map((match) => {
     const field = (name: string) => (match[1].match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1] || "")
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&")
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^<>]+>/g, " ").replace(/&amp;/g, "&")
       .replace(/&#8217;|&rsquo;/g, "'").replace(/&#8216;|&lsquo;/g, "'").replace(/\s+/g, " ").trim();
     return { title: field("title"), link: field("link"), pubDate: field("pubDate") || field("dc:date"), description: field("description").slice(0, 600) };
   });

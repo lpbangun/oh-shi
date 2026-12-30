@@ -20,7 +20,6 @@ const sizeLimits = sizeLimitsFromEnv(process.env);
 import { registrableDomain } from "../../lib/domain-registry";
 import { isNorthAmericaEligible } from "../../lib/job-normalization";
 import { pacedFetcher, resolveRaiseDomain } from "../../lib/radar/domain-resolve";
-import { fetchYcDirectory } from "../../lib/startup-directory";
 import { productProof, type ProductProof } from "../../lib/own-product";
 import { textProof, type TextProof } from "../../lib/startup-proof";
 import { extraCareersUrl, isExtraAtsProvider } from "../../lib/ats-extra";
@@ -210,14 +209,32 @@ async function secListedNames() {
   }
 }
 
-const [listed, yc, raised, secNames] = await Promise.all([listedDomains(), fetchYcDirectory().catch(() => []), raisedDomains(), secListedNames()]);
-for (const company of yc) {
-  if (company.status !== "Public" || !company.website) continue;
-  try { listed.add(registrableDomain(new URL(/^https?:/.test(company.website) ? company.website : `https://${company.website}`).hostname)); } catch { /* skip */ }
+/**
+ * Startup domains that our own registry already holds (protected route). They
+ * count as proof that a company is a startup. Do not print the domains: the
+ * logs of this repository are public.
+ */
+async function registryStartupDomains() {
+  const base = process.env.OH_SHI_BASE_URL?.trim();
+  const secret = process.env.OH_SHI_INGEST_TOKEN?.trim();
+  if (!base || !secret) {
+    console.log("Registry startup list not read: OH_SHI_BASE_URL or OH_SHI_INGEST_TOKEN is not set. The rules are stricter.");
+    return new Set<string>();
+  }
+  try {
+    const response = await fetch(new URL("/api/internal/discovery/domains", base), { headers: { "User-Agent": USER_AGENT, Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Set((await response.json() as { domains: string[] }).domains);
+  } catch (error) {
+    // Without the list the rules are stricter, never looser.
+    console.log(`registry startup list failed: ${(error as Error).message}`);
+    return new Set<string>();
+  }
 }
-const ycDomains = new Set(yc.map((company) => { try { return registrableDomain(new URL(/^https?:/.test(company.website || "") ? company.website as string : `https://${company.website}`).hostname); } catch { return ""; } }).filter(Boolean));
-const isKnownStartup = (domain: string | null) => Boolean(domain && (ycDomains.has(domain) || raised.has(domain)));
-console.log(`Listed-company domains ${listed.size}; YC domains ${ycDomains.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
+
+const [listed, held, raised, secNames] = await Promise.all([listedDomains(), registryStartupDomains(), raisedDomains(), secListedNames()]);
+const isKnownStartup = (domain: string | null) => Boolean(domain && (held.has(domain) || raised.has(domain)));
+console.log(`Listed-company domains ${listed.size}; registry startup domains ${held.size}; raised domains ${raised.size}; SEC names ${secNames.size}; boards to check ${boards.length}`);
 
 const fetcher = pacedFetcher(fetch, { perHostMs: 1_200, timeoutMs: 15_000 });
 const JOB_BOARD_SITE = /^(?:ashbyhq|greenhouse|lever|gem|rippling|hs-sites|notion|linkedin)\./;
@@ -271,7 +288,7 @@ for (const board of boards) {
       product = productProof(name, eligible);
     }
   } catch { /* board did not answer: counted as no jobs */ }
-  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text, product }, sizeLimits);
+  const boardClass = classifyBoard({ provider: board.provider, name, domain, northAmericaJobs: northAmerica, listedCompany: isListedName(name, secNames, domain) || Boolean(domain && listed.has(domain)), knownStartup: isKnownStartup(domain) || reviewedKeys.has(key.toLowerCase()), roles, text, product }, sizeLimits);
   results.push({ board: key, name, domain, jobs, northAmerica, class: boardClass, careersUrl, roles, text, product });
   console.log(`${boardClass.padEnd(24)} ${key} "${name}" ${domain || "-"} na=${northAmerica}/${jobs} known=${isKnownStartup(domain) ? 1 : 0} text=${text.startup.toFixed(1)}/${text.agency.toFixed(1)} tech=${roles.tech.toFixed(1)} product=${product.product.toFixed(1)}/${product.growing.toFixed(1)}`);
 }
@@ -297,6 +314,8 @@ const counts = results.reduce<Record<string, { boards: number; jobs: number }>>(
 console.log(`Classes: ${JSON.stringify(counts)}`);
 await writeFile("board-index-results.json", JSON.stringify(results, null, 1));
 
+/** Startups that found no room today. They are not recorded as checked, so the next run takes them again. */
+const waiting = new Set<string>();
 let startups = results.filter((item) => item.class === "startup" && item.domain);
 // --max-open-jobs N: keep the site under N open jobs (the jobs of these boards
 // go live after discovery, so the room is counted now, before the write).
@@ -307,10 +326,14 @@ if (maxOpenIndex >= 0) {
   const coverage = await (await fetch(`${site}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) })).json() as { data?: { verifiedOpenJobs?: number }; verifiedOpenJobs?: number };
   const open = Number((coverage.data || coverage).verifiedOpenJobs);
   if (!Number.isFinite(open) || !Number.isFinite(cap)) throw new Error("Cannot read open jobs for --max-open-jobs.");
-  let room = cap - open;
+  // --max-new-jobs N: grow in daily steps, so that a load problem shows before the site is full.
+  const newIndex = args.indexOf("--max-new-jobs");
+  const daily = newIndex >= 0 ? Number(args[newIndex + 1]) : Infinity;
+  if (Number.isNaN(daily)) throw new Error("--max-new-jobs needs a number.");
+  let room = Math.min(cap - open, daily);
   const fitting: typeof startups = [];
-  for (const item of startups) { if (item.northAmerica <= room) { fitting.push(item); room -= item.northAmerica; } }
-  console.log(`Open jobs ${open}, cap ${cap}: ${fitting.length} of ${startups.length} startups fit.`);
+  for (const item of startups) { if (item.northAmerica <= room) { fitting.push(item); room -= item.northAmerica; } else waiting.add(item.board); }
+  console.log(`Open jobs ${open}, cap ${cap}, at most ${daily} new today: ${fitting.length} of ${startups.length} startups fit.`);
   startups = fitting;
 }
 console.log(`Startups to import: ${startups.length} boards, ${startups.reduce((sum, item) => sum + item.northAmerica, 0)} US/Canada jobs.`);
@@ -335,12 +358,12 @@ for (let index = 0; index < records.length; index += 250) {
   await new Promise((resolve) => setTimeout(resolve, 5_000));
 }
 
-// --record <file>: add every board checked in this run, so that the next daily
+// --record <file>: add every board checked in this run (not the startups that wait for room), so that the next daily
 // run takes new boards. Delete the file to check all boards again (after a
 // rule change).
 const recordIndex = args.indexOf("--record");
 if (recordIndex >= 0) {
   const { appendFile } = await import("node:fs/promises");
-  await appendFile(args[recordIndex + 1], results.map((item) => item.board).join("\n") + "\n");
-  console.log(`Recorded ${results.length} checked boards in ${args[recordIndex + 1]}.`);
+  await appendFile(args[recordIndex + 1], results.map((item) => item.board).filter((board) => !waiting.has(board)).join("\n") + "\n");
+  console.log(`Recorded ${results.length - waiting.size} checked boards in ${args[recordIndex + 1]}. ${waiting.size} startups wait for room.`);
 }

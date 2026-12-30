@@ -29,7 +29,7 @@ export type BoardFacts = {
   foundedYear?: number | null;
   /** The domain belongs to a listed (public) company in a free source. */
   listedCompany?: boolean;
-  /** The domain is in a startup source we already trust (YC directory, a raise). */
+  /** The domain is in a startup source we already trust (our registry, a raise). */
   knownStartup?: boolean;
   /** Wikidata names a parent company (a subsidiary is not a startup). */
   hasParent?: boolean;
@@ -167,12 +167,17 @@ function listedNameKeys(name: string) {
 
 /** Names of all companies in the SEC ticker file (company_tickers.json), to compare with isListedName. */
 export function listedNameSet(titles: string[]) {
-  return new Set(titles.flatMap(listedNameKeys));
+  return new Set(titles.flatMap((title) => [...listedNameKeys(title), `=${shortName(title)}`]));
 }
 
-/** One short word ("Circle", "Arena") is never enough: many companies share it. */
-export function isListedName(name: string, listed: Set<string>) {
-  return listedNameKeys(name).some((key) => listed.has(key));
+/** "monday.com Ltd." -> "monday", "Marqeta, Inc." -> "marqeta". */
+const shortName = (name: string) => plainCompanyName(name.replace(/\s*\/.*$/, "")).toLowerCase().replace(/\.com\b/g, "");
+
+/** One short word ("Circle", "Arena") is not enough, because many companies share it. With the website word.com it is. */
+export function isListedName(name: string, listed: Set<string>, domain: string | null = null) {
+  if (listedNameKeys(name).some((key) => listed.has(key))) return true;
+  const short = shortName(name);
+  return /^[a-z0-9]{4,}$/.test(short) && domain === `${short}.com` && listed.has(`=${short}`);
 }
 
 /** "www.instacart.careers" and "instacart.com" both give "instacart". */
@@ -224,7 +229,11 @@ export function mergeCompanyFacts(candidates: Array<{ name: string; domain: stri
   return facts;
 }
 
-/** One SPARQL query per 30 candidates: by website IRI, and by exact English name. */
+/**
+ * One SPARQL query per 30 candidates: by website IRI, and by exact English name.
+ * Only "parent organization" (P749) counts as a parent. "Owned by" (P127) also names
+ * founders and investors, so it put out Tailscale and Perplexity on 29 Dec 2026.
+ */
 export async function wikidataCompanyFacts(candidates: Array<{ name: string; domain: string }>, fetcher: typeof fetch, registrable: (host: string) => string, userAgent: string) {
   const rows: FactRow[] = [];
   for (let index = 0; index < candidates.length; index += 30) {
@@ -238,7 +247,7 @@ export async function wikidataCompanyFacts(candidates: Array<{ name: string; dom
   { VALUES ?label { ${labels} } ?item rdfs:label ?label ; wdt:P856 ?w . }
   OPTIONAL { ?item wdt:P571 ?inception }
   OPTIONAL { ?item wdt:P414 ?listed }
-  OPTIONAL { ?item wdt:P749|wdt:P127 ?parent }
+  OPTIONAL { ?item wdt:P749 ?parent }
   OPTIONAL { ?item wdt:P1128 ?emp }
 }`;
     for (let attempt = 0; attempt < 4; attempt += 1) {

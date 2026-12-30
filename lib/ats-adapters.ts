@@ -88,7 +88,7 @@ const iso = (value: unknown) => {
   const parsed = new Date(value);
   return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : null;
 };
-const plain = (value: unknown) => text(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const plain = (value: unknown) => text(value).replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 function detectionFromLink(link: string): AtsDetection | null {
   let url: URL;
@@ -226,6 +226,13 @@ function addHttpsUrl(urls: Set<string>, raw: string, baseUrl: string) {
   }
 }
 
+/** An address in a text can end with the signs of the sentence. */
+function withoutLastSigns(url: string) {
+  let end = url.length;
+  while (end > 0 && "),.;".includes(url[end - 1])) end -= 1;
+  return url.slice(0, end);
+}
+
 /**
  * Career pages often mount a supported board in an iframe, script src, or
  * inline JS string rather than an <a href>. Those are still existing-adapter
@@ -240,7 +247,7 @@ export function atsEvidenceUrlsFromHtml(html: string, baseUrl: string) {
     addHttpsUrl(urls, match[1], baseUrl);
   }
   for (const match of html.matchAll(ATS_HOST_URL)) {
-    addHttpsUrl(urls, match[0].replace(/[),.;]+$/, ""), baseUrl);
+    addHttpsUrl(urls, withoutLastSigns(match[0]), baseUrl);
   }
   return [...urls];
 }
@@ -248,6 +255,11 @@ export function atsEvidenceUrlsFromHtml(html: string, baseUrl: string) {
 export function detectAtsCandidatesFromHtml(html: string, baseUrl: string) {
   return detectAtsCandidatesFromLinks(atsEvidenceUrlsFromHtml(html, baseUrl));
 }
+
+/** Far above real postings; a longer value is a mistake of the board. */
+const MAX_TITLE = 500;
+const MAX_LOCATION = 2_000;
+const MAX_DESCRIPTION = 200_000;
 
 function normalized(input: {
   externalId: unknown; title: unknown; department?: unknown; location?: unknown;
@@ -257,17 +269,17 @@ function normalized(input: {
   payText?: unknown;
   country?: string;
 }): NormalizedJob | null {
-  const title = text(input.title);
+  const title = text(input.title).slice(0, MAX_TITLE);
   const externalId = String(input.externalId ?? "").trim();
   const canonicalUrl = text(input.url);
   if (!title || !externalId || !/^https:\/\//.test(canonicalUrl)) return null;
-  const location = text(input.location) || "Location not specified";
+  const location = text(input.location).replace(/\s+/g, " ").slice(0, MAX_LOCATION) || "Location not specified";
   const jobInput = {
     title,
     department: text(input.department),
     location,
     isRemote: input.remote,
-    descriptionPlain: plain(input.description),
+    descriptionPlain: plain(text(input.description).slice(0, MAX_DESCRIPTION)),
     ...(input.country ? { address: { postalAddress: { addressCountry: input.country } } } : {}),
   };
   if (!isNorthAmericaEligible(jobInput)) return null;

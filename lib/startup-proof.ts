@@ -24,7 +24,7 @@ const NOT_OUR_MONEY = /\b(?:clients?|insurance|insurers?|medicare|medicaid|you h
 export type TextProof = { jobs: number; startup: number; agency: number; selfFunded?: number };
 
 function sentences(text: string) {
-  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>|https?:\/\/\S+?(?=[$€£]|\d+[MB]\b|\s|$)|&[a-z]+;|&#?\w+;/gi, " ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/);
+  return text.slice(0, 50_000).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^<>]+>|https?:\/\/\S+?(?=[$€£]|\d+[MB]\b|\s|$)|&[a-z]+;|&#?\w+;/gi, " ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/);
 }
 
 export function saysStartup(text: string) {

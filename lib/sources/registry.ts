@@ -30,7 +30,7 @@ export type CompanyIdentity = {
   domain: string;
   websiteUrl: string;
   careersUrl?: string | null;
-  /** YC directory slug when known (yc-oss or startup_domain_evidence). */
+  /** YC directory slug when known (startup_domain_evidence). */
   ycSlug?: string | null;
 };
 

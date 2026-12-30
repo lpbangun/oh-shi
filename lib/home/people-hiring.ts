@@ -7,10 +7,9 @@ import { cache } from "react";
 import { ensureDatabase } from "../data";
 import { WINDOW_DAYS } from "../people/scan";
 import { readStatements, type HiringStatement } from "../people/store";
-import { pickStatements } from "./people-hiring-pick";
+import { MAX_PEOPLE, pickStatements } from "./people-hiring-pick";
 import { getRaisesBand, type BandRaise } from "./raises-band";
 
-export const MAX_PEOPLE = 30;
 /** Below this many people, raises fill the list up to this number. */
 export const FILL_TO = 10;
 

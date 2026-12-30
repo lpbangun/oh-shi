@@ -200,6 +200,11 @@ conditions prohibit scraping/data mining and restrict reproduction:
 https://www.ycombinator.com/legal/. It remains manual/permission-gated unless
 written authorization or a separately consented source is available.
 
+From August to 28 December 2026 a daily job did read company names and websites
+from yc-oss, an unofficial copy of that directory with no license stated. That
+job is gone. The records that we already hold stay in the registry with the
+source kind `ycombinator-oss`, so they can be found and deleted if needed.
+
 ## Manual import and blocked access
 
 `POST /api/internal/discovery/import` is the protected manual import path for

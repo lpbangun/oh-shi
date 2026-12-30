@@ -11,7 +11,7 @@ export function homepageNamesCompany(html: string, companyName: string) {
   if (key.length < 3) return false;
   const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
   const ogName = (html.match(/property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || "");
-  const head = html.slice(0, 40_000).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+  const head = html.slice(0, 40_000).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^<>]+>/g, " ");
   return [title, ogName, head].some((text) => normalizeCompanyName(text).includes(key));
 }
 

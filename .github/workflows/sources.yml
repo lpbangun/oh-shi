@@ -1,7 +1,7 @@
 name: Job sources
 
 # Health: is every feed parser and board finder still working? (weekly + on change)
-# Coverage: what share of hiring YC companies get a verified board, and from which source?
+# Coverage: what share of startups get a verified board, and from which source?
 # Free by default. Paid finders (Treg job index) only run when the dispatch input
 # `paid` is true AND the TREG_TOKEN secret exists; spend is capped by `budget_usd`.
 on:
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       coverage:
-        description: Also run the 300-company coverage test
+        description: Also run the coverage test
         type: boolean
         default: true
       size:
@@ -97,18 +97,18 @@ jobs:
           if-no-files-found: ignore
 
   coverage:
-    if: github.event_name != 'workflow_dispatch' || inputs.coverage
+    # Live-data populations read the production API, so on PRs they run only
+    # when the PR has the "live-sources" label; a site outage must not turn
+    # ordinary PR CI red.
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.coverage) || contains(github.event.pull_request.labels.*.name, 'live-sources')
     runs-on: ubuntu-latest
     timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        # yc: YC hiring sample. raises: funded companies on the live site (mostly non-YC).
+        # raises: funded companies on the live site.
         # queue: prod registry companies the Worker could not place. empty: tracked boards showing 0 jobs.
-        # Live-data populations read the production API, so on PRs they run only
-        # when the PR has the "live-sources" label; a site outage must not turn
-        # ordinary PR CI red.
-        population: ${{ fromJSON((github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'live-sources')) && '["yc"]' || '["yc","raises","queue","empty"]') }}
+        population: [raises, queue, empty]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -119,7 +119,7 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Coverage on the YC hiring sample
+      - name: Coverage
         env:
           HEADLESS_CHANNEL: chrome
           COVERAGE_SIZE: ${{ inputs.size || '300' }}

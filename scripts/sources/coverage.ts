@@ -4,9 +4,7 @@
  *
  *   pnpm exec tsx scripts/sources/coverage.ts
  *
- * Population: the same YC sample as the Dec 2026 audit (active, US/CA, batch
- * 2022+, flagged hiring, seed 12345), where a plain fetch saw no jobs for 113
- * of 300. Every free web adapter runs for every company ("all" mode) so the
+ * Population: see population() below. Every free web adapter runs for every company ("all" mode) so the
  * report shows overlap and what each source adds alone. The browser renderer
  * only runs for companies nothing else found. Paid adapters run only with
  * SOURCE_PAID=1 (Treg job index, ~$0.000016-0.002 a company, capped by
@@ -16,7 +14,7 @@
  */
 import { registrableDomain } from "../../lib/domain-registry";
 import { resolveCompany, type CompanyIdentity, type ResolveResult } from "../../lib/sources/registry";
-import { loadYcDirectory, makeContext, nodeAdapters, pct, pool, retryRateLimited, summary, writeReport, ycIdentity, ycSample } from "./shared";
+import { makeContext, nodeAdapters, pct, pool, retryRateLimited, summary, writeReport } from "./shared";
 
 type Row = Record<string, unknown>;
 const str = (row: Row, keys: string[]) => {
@@ -36,15 +34,11 @@ function identityFromRow(row: Row): CompanyIdentity | null {
 
 /**
  * Populations:
- *  yc       YC hiring sample (default; same as the Dec audit)
- *  raises   recently funded companies from the live /api/v1/raises (mostly non-YC)
+ *  raises   recently funded companies from the live /api/v1/raises (default)
  *  queue    the prod registry's unplaced companies (internal headless-queue; needs OH_SHI_INGEST_TOKEN)
  *  empty    tracked companies whose board currently shows 0 open jobs
  */
 async function population(kind: string, size: number): Promise<CompanyIdentity[]> {
-  if (kind === "yc") {
-    return ycSample(await loadYcDirectory(), size).map(ycIdentity).filter((item): item is CompanyIdentity => Boolean(item));
-  }
   const base = (process.env.OH_SHI_BASE_URL || "").replace(/\/+$/, "");
   if (!base) throw new Error(`COVERAGE_POPULATION=${kind} needs OH_SHI_BASE_URL`);
   const rowsOf = (body: Row, key: string) =>
@@ -81,15 +75,8 @@ async function population(kind: string, size: number): Promise<CompanyIdentity[]
 
 async function main() {
   const size = Number(process.env.COVERAGE_SIZE) || 300;
-  const kind = process.env.COVERAGE_POPULATION || "yc";
+  const kind = process.env.COVERAGE_POPULATION || "raises";
   const companies = await population(kind, size);
-  if (kind !== "yc") {
-    // Give non-YC rows a YC slug when the directory knows them.
-    try {
-      const yc = new Map((await loadYcDirectory()).map(ycIdentity).filter((item): item is CompanyIdentity => Boolean(item)).map((item) => [item.domain, item.ycSlug]));
-      for (const company of companies) company.ycSlug ||= yc.get(company.domain) || null;
-    } catch { /* optional */ }
-  }
   const { adapters, close } = nodeAdapters();
   const context = makeContext();
   const cheap = adapters.filter((adapter) => adapter.id !== "render");

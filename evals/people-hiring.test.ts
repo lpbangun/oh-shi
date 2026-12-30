@@ -8,7 +8,7 @@ import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage, findCompanySite, wrongCompany } from "../lib/people/board";
 import { LINKEDIN_QUERIES, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
 import { isSlowDay, quietDays } from "../lib/people/season";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, pausePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { domainsFromEvidence } from "../lib/radar/domain-resolve";
@@ -105,6 +105,12 @@ test("the check before publishing needs a named company, a yes on each point and
   const none = await check(null);
   assert.deepEqual([none.checks.size, none.failed], [0, ["1"]], "no answer: nothing is published and the post is read again");
   assert.ok(companyIsNamed("North Wind, Inc.", post()) && !companyIsNamed("X", post()));
+});
+
+test("work with no fixed pay is not a job, normal sales pay is", () => {
+  const says = (text: string) => hasNoFixedPay({ ...post(), text });
+  for (const text of ["This role is 100% commission + equity over time.", "Commission-only to start.", "Straight commission.", "Equity-only until we raise.", "Equity and future compensation subject to funding.", "An unpaid internship."]) assert.ok(says(text), text);
+  for (const text of ["Base of $100K, uncapped commission and equity.", "50% base, 50% commission.", "Salary $120K. We just closed our funding round.", "We never ask for unpaid trials."]) assert.ok(!says(text), text);
 });
 
 test("only a contact that can help is kept, and each other post has a reason", () => {
@@ -375,6 +381,11 @@ test("agents get the posts of the site, and raises without a person", async () =
     assert.doesNotMatch(JSON.stringify(await recentXSignals(db, { limit: 10, now })), /gus/i);
     await pausePerson(db, "bo");
     assert.deepEqual(await names(), ["raise"]);
+    // The site shows 30 people at most. A post after them is not on the site, so agents do not get it either.
+    await persistStatements(db, [statement({ id: "10012", personHandle: "di", companyName: "Tailspin", companyDomain: "tailspin.com", roles: [], unpostedRoles: [], contact: null, boardStatus: "unknown" })]);
+    assert.deepEqual(await names("tailspin.com"), ["di"]);
+    await persistStatements(db, Array.from({ length: 30 }, (_, index) => statement({ id: `2${index + 1000}`, personHandle: `p${index}`, companyName: `Company ${index}`, companyDomain: `c${index}.com` })));
+    assert.deepEqual(await names("tailspin.com"), []);
   } finally { await mf.dispose(); }
 });
 

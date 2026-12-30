@@ -12,7 +12,7 @@ export function htmlToText(html: string) {
   return decodeEntities(html
     .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, " "))
+    .replace(/<[^<>]+>/g, " "))
     .replace(/\s+/g, " ").trim();
 }
 

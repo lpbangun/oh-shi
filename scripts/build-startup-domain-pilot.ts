@@ -5,17 +5,12 @@ import {
   registrableDomain,
   type StartupDomainEvidenceInput,
 } from "../lib/domain-registry";
-import {
-  YC_SOURCE_KIND,
-  fetchYcDirectory,
-  ycEvidenceInputs,
-} from "../lib/startup-directory";
 
 const ENDPOINT = "https://query.wikidata.org/sparql";
 const TERMS_URL = "https://www.wikidata.org/wiki/Wikidata:Copyright";
 const COHORT = "startup-directory-2026-08-01";
 const TARGET_DOMAINS = 25_000;
-const MINIMUM_DOMAINS = 2_000;
+const MINIMUM_DOMAINS = 500;
 const USER_AGENT = "OH-SHI/1.0 startup-domain-pilot (https://ohshi.work/about)";
 
 const QUERIES = [
@@ -136,14 +131,6 @@ async function main() {
       reviewStatus: "pending",
     });
   }
-  // Wikidata alone yields a cohort of large, long-established companies. The YC
-  // directory supplies the actual startup universe, so it is the primary source
-  // and Wikidata is retained only as supplementary evidence.
-  const ycCompanies = await fetchYcDirectory();
-  const ycInputs = ycEvidenceInputs(ycCompanies, observedAt);
-  sourceReceipts.push({ id: YC_SOURCE_KIND, rows: ycInputs.length });
-  inputs.push(...ycInputs);
-
   const pilot = buildStartupDomainPilot(inputs, TARGET_DOMAINS, COHORT);
   if (pilot.entries.length < MINIMUM_DOMAINS) {
     throw new Error(
@@ -179,7 +166,7 @@ async function main() {
     cohort: COHORT,
     generatedAt: observedAt,
     license:
-      "Wikidata structured-data evidence is CC0; the YC directory mirror is MIT-licensed; linked websites retain their own rights.",
+      "Wikidata structured-data evidence is CC0; linked websites retain their own rights.",
     activation: "none",
     source: {
       endpoint: ENDPOINT,

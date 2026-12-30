@@ -65,7 +65,7 @@ export function readLinkedInCompany(page: PageResult, company: { name: string; d
   const blocked = linkedInBlock(page);
   if (blocked) return { kind: "blocked", reason: blocked };
   if (!linkedInPageIsCompany(page, company)) return { kind: "mismatch", reason: `page title "${pageTitle(page.html).slice(0, 80)}" does not name ${company.name}` };
-  const text = `${page.text} ${page.html.replace(/<[^>]+>/g, " ")}`.replace(/\s+/g, " ");
+  const text = `${page.text} ${page.html.replace(/<[^<>]+>/g, " ")}`.replace(/\s+/g, " ");
   const viewAll = text.match(/View all ([\d,]+) employees/i);
   if (viewAll && sane(num(viewAll[1]))) return { kind: "exact", count: num(viewAll[1]), evidence: viewAll[0] };
   const ld = jsonLdEmployees(page.html);
