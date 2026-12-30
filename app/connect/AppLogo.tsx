@@ -13,5 +13,5 @@ export function AppLogo({ id, size = 20 }: { id: string; size?: number }) {
 
 /** The one-colour version of the logo, in the colour of the text around it (files in public/app-logos/mono). */
 export function AppMark({ id, size = 24 }: { id: string; size?: number }) {
-  return <span aria-hidden="true" style={{ display: "block", width: size, height: size, background: "currentColor", mask: `url(/app-logos/mono/${id}.svg) center / contain no-repeat` }} />;
+  return hasLogo(id) ? <span aria-hidden="true" style={{ display: "block", width: size, height: size, background: "currentColor", mask: `url(/app-logos/mono/${logoOf(id)}.svg) center / contain no-repeat` }} /> : null;
 }

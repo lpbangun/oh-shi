@@ -2,7 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { ConnectApp } from "@/lib/connect-agent";
-import { AppLogo } from "./AppLogo";
+import { AppMark } from "./AppLogo";
 import { CopyButton } from "./CopyButton";
 
 export function AppTabs({ apps }: { apps: ConnectApp[] }) {
@@ -22,7 +22,7 @@ export function AppTabs({ apps }: { apps: ConnectApp[] }) {
         {apps.map((app, index) => (
           <button key={app.id} type="button" role="tab" id={`cn-tab-${app.id}`} aria-controls={`cn-panel-${app.id}`} aria-selected={index === active}
             tabIndex={index === active ? 0 : -1} ref={(node) => { tabs.current[index] = node; }}
-            className={index === active ? "a-chip is-active" : "a-chip"} onClick={() => setActive(index)}><AppLogo id={app.id} size={16} />{app.name}</button>
+            className={index === active ? "a-chip is-active" : "a-chip"} onClick={() => setActive(index)}><AppMark id={app.id} size={16} />{app.name}</button>
         ))}
       </div>
       {apps.map((app, index) => (
