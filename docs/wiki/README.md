@@ -8,21 +8,24 @@ How OH SHI works, in short pages. You can check each rule: the page names the fi
 | [Early signals: people who say they are hiring](hiring-posts.md) | Which public posts do we show, and what do we delete? |
 | [Raises](raises.md) | How do we find funding rounds, and which facts are estimates? |
 | [Numbers and scores](numbers.md) | How do we count, and what is in each score? |
+| [What AI does](what-ai-does.md) | Which steps use AI, and what does AI never decide? |
 | [Use the data](use-the-data.md) | How do I connect an AI agent, call the API or download the files? |
 | [Check our work](check-our-work.md) | How can I prove that a job, a date or a rule is right? |
 
+**What goes in, and what comes out?**
+
 ```mermaid
 flowchart LR
-  B["Company job boards"] --> R["Read and compare"]
-  F["Funding news and SEC filings"] --> C["Match to a company"]
-  P["Public hiring posts"] --> K["Check the writer and the board"]
-  R --> D[("One database")]
-  C --> D
-  K --> D
-  D --> S["Website"]
-  D --> A["API and files"]
-  D --> M["AI agents"]
+  accTitle: OH SHI in one picture
+  accDescr: Job boards, funding news and hiring posts go into OH SHI, which checks and compares them. The website and AI agents show the same result.
+  boards["Company job boards"] -->|"prove that a job is open"| ohshi["OH SHI checks and compares"]
+  money["Funding news and filings"] -->|"show who raised money"| ohshi
+  posts["Public hiring posts"] -->|"give hints"| ohshi
+  ohshi -->|"for people"| site["Website"]
+  ohshi -->|"for software"| agents["AI agents, API and files"]
 ```
+
+The website and the agents read the same data.
 
 ## Four rules
 

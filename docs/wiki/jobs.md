@@ -2,16 +2,18 @@
 
 ## From the employer to you
 
+**How does a job get on the site?**
+
 ```mermaid
 flowchart LR
-  A["A company posts a job on its own board"] --> B["We read the board"]
-  B --> C{"Full answer?"}
-  C -- No --> D["Keep the last good result, try again"]
-  C -- Yes --> E["Compare with the last read"]
-  E --> F["New: open it"]
-  E --> G["Changed: update it"]
-  E --> H["Gone: start the close rule"]
+  accTitle: How a job gets on the site
+  accDescr: A company posts a job on its own board. We read the board and compare it with our last read. A new job goes on the site. A job that is gone starts the close rule.
+  post["Company posts a job on its own board"] -->|"we read it"| compare["Compare with our last read"]
+  compare -->|"new job"| show["Show it on the site"]
+  compare -->|"job is gone"| close["Start the close rule"]
 ```
+
+If we cannot read the full board, we change nothing and try again later.
 
 Most boards run on hiring software such as Ashby, Greenhouse or Lever. For some companies we read the careers page on their own website. Each job links to the original posting, and you apply there. We show facts and a short summary, not the employer's text.
 
@@ -39,13 +41,19 @@ Code: `lib/refresh-schedule.ts`
 
 ## When a job closes
 
+**When does a job close?**
+
 ```mermaid
 stateDiagram-v2
-  [*] --> Open: seen on the board
-  Open --> Missing: first miss
-  Missing --> Open: seen again
-  Missing --> Closed: second miss, 12 hours later or more
-  Closed --> Open: seen again
+  accTitle: When a job closes
+  accDescr: An open job that is missing one time waits. If it is seen again, it stays open. If it is missing again at least 12 hours later, it closes. A closed job that comes back opens again.
+  direction LR
+  Open: Open
+  Waiting: Still shown as open
+  Open --> Waiting: missing one time
+  Waiting --> Open: seen again
+  Waiting --> Closed: missing again, 12 hours later or more
+  Closed --> Open: posted again
 ```
 
 - For a careers page on a company's own website, the two misses are at least 24 hours apart.
