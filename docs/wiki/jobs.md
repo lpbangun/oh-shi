@@ -26,6 +26,12 @@ Most boards run on hiring software such as Ashby, Greenhouse or Lever. For some 
 
 [The board list](../board-list.md) names the open lists and their licences.
 
+## Which companies we take
+
+A company from the open lists must make its own product or run its own platform. We leave out stock-listed companies, parts of larger groups, recruiters, consultancies, clinics, shops and non-profits, as far as free sources show it. A known funding round is good proof, but it is not needed. For a company without one, AI reads the home page and three job posts and answers four fixed questions. If the answers are not clear, the company waits. Some mistakes stay possible.
+
+Code: `lib/board-index.ts`, `lib/decent-company.ts`
+
 ## How often we check
 
 | Board | Check |
