@@ -1,14 +1,18 @@
-/* What to Look Out For: three blocks, one figure and one turning example in each. */
+/* What to Look Out For: four blocks, one figure and one turning example in each. */
 [data-look="pop"] .sec-before { background: var(--pop-age); }
 @media (min-width: 901px) { [data-look="pop"] .sec-before > div { grid-template-columns: auto minmax(0, 62ch); justify-content: space-between; } }
 .lo-text p { max-width: none; }
 .sec-head .lo-when { margin-top: 6px; font-size: 14.500px; }
 .lo-when a { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
-.lo-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); min-height: 560px; }
+.lo-blocks { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+@media (min-width: 620px) { .lo-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 901px) { .lo-blocks { min-height: 1120px; } }
+@media (min-width: 1200px) { .lo-blocks { grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 560px; } }
 .lo-block { display: flex; flex-direction: column; gap: clamp(12px, 2svh, 24px); min-width: 0; padding: clamp(18px, 3.6svh, 40px) clamp(22px, 2.6vw, 48px) clamp(16px, 3svh, 32px); color: #141313; }
 .lo-again { background: #141313; color: #fff; }
 .lo-year { background: #ffb053; }
 .lo-older { background: #ff7ab8; }
+.lo-places { background: #2d4ae6; color: #fff; }
 .lo-all { display: block; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .lo-all b { display: block; font: 500 clamp(64px, min(8vw, 14svh), 132px)/.9 var(--font-display); letter-spacing: -.06em; font-variant-numeric: normal; }
 .lo-all span { display: block; max-width: 15em; margin-top: 14px; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
@@ -21,6 +25,7 @@
 .lo-share { display: grid; gap: 4px; }
 .lo-share i { aspect-ratio: 1; background: rgba(20,19,19,.17); }
 .lo-share .is-on { background: #141313; }
+.lo-places .lo-share i.is-on { background: #fff; }
 .lo-dates { display: grid; gap: clamp(10px, 2.2svh, 22px); margin: 0; }
 .lo-dates dt { font-size: 16px; }
 .lo-dates dd { margin: 0; font: 500 clamp(30px, 3.2vw, 50px)/1.05 var(--font-display); letter-spacing: -.04em; }
@@ -30,6 +35,7 @@
 .lo-item a > span:last-child > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.35; }
 .lo-item a > span:last-child > b { font-weight: 500; font-size: 19px; }
 :is(.lo-older, .lo-year) .lo-item a > span:last-child > :nth-child(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+:is(.lo-again, .lo-places) .lo-item a > span:last-child > :nth-child(3) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-overflow: clip; }
 .lo-item a:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .lo-item .a-logo { flex: none; }
 .lo-turn { flex: none; display: flex; margin-right: -10px; }
@@ -50,7 +56,6 @@
 @media (max-height: 760px) and (min-width: 901px) and (max-width: 1100px) { .lo-text p { font-size: 15px; line-height: 1.4; } .sec-head .lo-when { font-size: 14px; } }
 @media (max-width: 720px) {
   .lo-when a { margin-left: 0; display: block; width: max-content; margin-top: 4px; }
-  .lo-blocks { min-height: 0; }
   .lo-block { gap: 22px; padding: 28px 18px 20px; }
   .lo-all b { font-size: 84px; }
   .lo-pic { flex: none; min-height: 150px; }

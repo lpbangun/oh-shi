@@ -7,7 +7,7 @@ import { getNewPostings } from "@/lib/home/new-postings";
 
 export const dynamic = "force-dynamic";
 
-/** The full lists of the home page: /home-lists/jobs, /home-lists/companies, and the three lists of "What to Look Out For". Same saved copy as the page. */
+/** The full lists of the home page: /home-lists/jobs, /home-lists/companies, and the four lists of "What to Look Out For". Same saved copy as the page. */
 export async function GET(_request: Request, { params }: { params: Promise<{ list: string }> }) {
   const { list } = await params;
   const lookOut = LISTS.find((name) => name === list);
