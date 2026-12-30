@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { homeCopy } from "./home-copy";
 import { ownBoardSql } from "./own-board";
-import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
+import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS } from "./listing-rules";
 
 /**
  * Long-open numbers for the home page. Neutral facts only: age of a role is
@@ -17,8 +17,7 @@ import { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE } from "./listing-rules";
  *    or more share one calendar publish date. Those are bulk re-stamps, not
  *    real listing dates.
  */
-export const MAX_AGE_DAYS = 1826;
-export { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE };
+export { BOARD_MIN_ROLES, BOARD_SAME_DATE_SHARE, MAX_AGE_DAYS };
 /** A company with fewer dated open roles does not get a row. */
 export const CONCENTRATION_MIN_ROLES = 10;
 /** The companies with the most roles over a year; only those with their own board are named. */

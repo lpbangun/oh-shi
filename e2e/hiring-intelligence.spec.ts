@@ -59,18 +59,15 @@ test.describe("design A home", () => {
     }
   });
 
-  test("old roles and repeated posts are one section with two views", async ({ page }, testInfo) => {
+  test("repeated posts and old jobs are one section", async ({ page }, testInfo) => {
     const section = page.locator("#old-jobs");
     if (isMobile(testInfo.project.name)) {
       expect(await page.locator("#companies .cl-list > li:visible").count()).toBeLessThanOrEqual(5);
     }
     test.skip((await section.locator("h2").count()) === 0, "No old jobs in this dataset");
-    await page.locator("footer").getByRole("link", { name: "Before you apply" }).click();
-    await expect(section.getByRole("heading", { name: "Before you apply" })).toBeInViewport();
-    await expect(section.locator(".by-role").first()).toBeHidden();
-    await section.getByRole("radio", { name: "By role" }).check();
-    await expect(section.locator(".by-role").first()).toBeVisible();
-    await expect(section.locator(".by-company").first()).toBeHidden();
+    await page.locator("footer").getByRole("link", { name: "What to look out for" }).click();
+    await expect(section.getByRole("heading", { name: "What to look out for before you apply" })).toBeInViewport();
+    await expect(section.getByRole("listitem").first()).toBeVisible();
   });
 
   test("the headline number is the total of the postings page", async ({ page, request }) => {

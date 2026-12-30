@@ -1,98 +1,93 @@
 import type { ReactNode } from "react";
 import Link from "@/app/components/SiteLink";
-import { getOldAsNew } from "@/lib/home/before-you-apply";
-import { getLongOpenData, longDate, shortDate, type ConcentrationRow } from "@/lib/home/long-open";
-import { SAME_DAY_AUTOMATIC, type SameJob } from "@/lib/home/old-as-new";
+import { getBeforeYouApply } from "@/lib/home/before-you-apply";
+import { getLongOpenData, longDate, shortDate } from "@/lib/home/long-open";
 import { postingsHref } from "@/lib/home/postings-shared";
+import { WINDOW_DAYS, type ManyPosts, type PutBack } from "@/lib/home/posted-again";
 import { HeroLogo } from "./HeroLogo";
 import "./before.css";
 
 const n = (value: number) => value.toLocaleString("en-US");
-const AGES = [["Under 90 days", "var(--age-0)"], ["90 to 180", "var(--age-1)"], ["180 to 365", "var(--age-2)"], ["Over a year", "var(--age-3)"]] as const;
+const day = (iso: string) => shortDate(iso, false);
+const month = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
-function Row({ href, logo, name, sub, bar, value, of }: { href: string; logo?: { domain: string; name: string }; name: string; sub?: string; bar: ReactNode; value: string; of: string }) {
+function Row({ href, domain, company, name, sub, children }: { href: string; domain: string; company: string; name: string; sub: string; children?: ReactNode }) {
   return (
     <li>
-      <Link href={href} className={logo ? "by-row" : "by-row by-plain"}>
-        {logo ? <HeroLogo domain={logo.domain} name={logo.name} size={30} /> : null}
-        <span className="by-name"><b>{name}</b>{sub ? <span>{sub}</span> : null}</span>
-        <span className="by-bar" aria-hidden="true">{bar}</span>
-        <span className="by-value"><b>{value}</b> {of}</span>
+      <Link href={href} className="by-row">
+        <HeroLogo domain={domain} name={company} size={30} />
+        <span className="by-name"><b title={name}>{name}</b><span>{sub}</span></span>
+        {children ? <span className="by-value">{children}</span> : null}
       </Link>
     </li>
   );
 }
 
-const Ages = ({ row }: { row: ConcentrationRow }) =>
-  [row.under90, row.d90to180, row.d180to365, row.over365].map((part, index) => part ? <i key={AGES[index][0]} style={{ flex: part, background: AGES[index][1] }} /> : null);
-/** One part of a whole. */
-const Part = ({ part, whole }: { part: number; whole: number }) => <><i style={{ flex: `${part / whole * 100} 1 0`, background: "var(--age-2)" }} /><i style={{ flex: `${Math.max(0, 1 - part / whole) * 100} 1 0`, background: "var(--age-0)" }} /></>;
-
-function posted({ from, to }: SameJob) {
-  if (from.slice(0, 10) === to.slice(0, 10)) return `all on ${shortDate(from, false)}`;
-  return `dated ${shortDate(from, from.slice(0, 4) !== to.slice(0, 4))} to ${shortDate(to, false)}`;
+/** One short date line. When the jobs came back on different days, only the last day. */
+const putBack = (row: PutBack) => row.againFrom === row.againTo
+  ? `All ${row.jobs} posted again on the same day, ${day(row.againTo)}`
+  : `Posted again, most recently on ${day(row.againTo)}`;
+function manyPosts(row: ManyPosts) {
+  if (row.from === row.to) return `${row.company}. All ${row.count} posts on ${day(row.to)}`;
+  return `${row.company}. ${row.topCount >= 3 ? `${row.topCount} of the ${row.count} posts on ${day(row.topDay)}` : `From ${day(row.from)} to ${day(row.to)}`}`;
 }
 
-/** Old roles and repeated posts in one place. Counts and dates only: no verdict on a job or a company. */
+/** Repeated posts first, then old jobs. Counts and dates only: no verdict on a job or a company. */
 export async function BeforeYouApply() {
-  const [long, old] = await Promise.all([
+  const [long, data] = await Promise.all([
     getLongOpenData().catch((error) => { console.error("long open failed", error); return null; }),
-    getOldAsNew().catch((error) => { console.error("old as new failed", error); return null; }),
+    getBeforeYouApply().catch((error) => { console.error("before you apply failed", error); return null; }),
   ]);
+  const again = data?.again.total ? data.again : null;
+  const old = data?.old.total ? data.old : null;
   // The footer links here, also when there is nothing to show.
-  if (!long?.over365 && !old?.redated) return <div id="old-jobs" />;
-  const topShare = Math.max(0.01, ...(long?.families ?? []).map((row) => row.over365 / row.open));
+  if (!again && !long?.over365 && !old) return <div id="old-jobs" />;
   return (
-    <section className="by" id="old-jobs" data-screen="Before you apply" aria-labelledby="by-title">
+    <section className="by" id="old-jobs" data-screen="What to look out for" aria-labelledby="by-title">
       <header className="sec-head sec-before"><div className="a-wrap">
-        <h2 className="a-h2" id="by-title">Before you apply</h2>
-        <p>Some jobs stay listed for more than a year, or get a new date. The company may always hire for the role, have several openings, or find it hard to fill. Hiring software can also change a date by itself. Ask if the role is still open before you spend time on it.</p>
+        <h2 className="a-h2" id="by-title">What to look out for before you apply</h2>
+        <p>Some companies post the same job again and again, or leave it up for years. There can be a good reason: they may need several people, the job is hard to fill, or their hiring software posted it again. Ask the company if the job is still open before you spend time on it.</p>
       </div></header>
       <div className="a-wrap">
-        <fieldset className="by-tabs">
-          <legend className="sr-only">Show the lists by</legend>
-          <label><input type="radio" name="by" value="company" defaultChecked /><span>By company</span></label>
-          <label><input type="radio" name="by" value="role" /><span>By role</span></label>
-        </fieldset>
-        <div className="by-cols">
+        {again ? (
+          <div className="by-card by-again">
+            <h3><b>{n(again.total)}</b> open jobs were posted more than once in the last {WINDOW_DAYS} days</h3>
+            <p className="by-key">Same company, same job title, same place. An earlier post counts even if the company took it down.</p>
+            <div className="by-lists">
+              {again.companies.length ? <div>
+                <h4>Companies that reposted the most jobs</h4>
+                <ol>{again.companies.map((row) => (
+                  <Row key={row.slug} href={postingsHref({ company: row.slug })} domain={row.domain} company={row.company} name={row.company} sub={putBack(row)}><b>{n(row.jobs)}</b> jobs</Row>
+                ))}</ol>
+              </div> : null}
+              {again.jobs.length ? <div>
+                <h4>Jobs that were posted the most times</h4>
+                <ol>{again.jobs.map((row) => (
+                  <Row key={`${row.slug} ${row.title} ${row.place}`} href={postingsHref({ company: row.slug, sort: "title" })} domain={row.domain} company={row.company} name={row.title} sub={manyPosts(row)}><b>{n(row.count)}</b> times</Row>
+                ))}</ol>
+              </div> : null}
+            </div>
+          </div>
+        ) : null}
+        <div className="by-more">
           {long?.over365 ? (
-            <div className="by-col">
-              <h3><b>{n(long.over365)}</b> jobs were first listed more than a year ago</h3>
-              <div className="by-company">
-                <p className="by-key">{AGES.map(([label, colour]) => <span key={label}><i style={{ background: colour }} />{label}</span>)}</p>
-                <ol>{long.concentration.map((row) => (
-                  <Row key={row.slug} href={postingsHref({ company: row.slug, sort: "posted_oldest" })} logo={row} name={row.name} bar={<Ages row={row} />} value={n(row.over365)} of={`of ${n(row.open)}`} />
-                ))}</ol>
-              </div>
-              <div className="by-role">
-                <p className="by-key">Share of each job type that was listed more than a year ago</p>
-                <ol>{long.families.map((row) => (
-                  <Row key={row.family} href={postingsHref({ family: row.family, sort: "posted_oldest" })} name={row.family} bar={<Part part={row.over365 / row.open} whole={topShare} />} value={`${(row.over365 / row.open * 100).toFixed(1)}%`} of={`${n(row.over365)} of ${n(row.open)}`} />
-                ))}</ol>
-              </div>
+            <div className="by-card">
+              <h3><b>{n(long.over365)}</b> open jobs were first posted more than a year ago</h3>
+              <ol>{long.concentration.map((row) => (
+                <Row key={row.slug} href={postingsHref({ company: row.slug, sort: "posted_oldest" })} domain={row.domain} company={row.name} name={row.name} sub={`${n(row.over365)} of its ${n(row.open)} open jobs are more than a year old`} />
+              ))}</ol>
             </div>
           ) : null}
-          {old?.redated ? (
-            <div className="by-col">
-              <div className="by-company">
-                <h3><b>{n(old.redated)}</b> jobs show a newer date, 30 days or more after the first one</h3>
-                <p className="by-key">Open jobs with a newer date. We leave out days when a company changed {SAME_DAY_AUTOMATIC} or more.</p>
-                <ol>{old.companies.map((row) => (
-                  <Row key={row.slug} href={`/company/${row.slug}`} logo={{ domain: row.domain, name: row.company }} name={row.company} bar={<Part part={row.count} whole={row.open} />} value={n(row.count)} of={`of ${n(row.open)}`} />
-                ))}</ol>
-              </div>
-              <div className="by-role by-posts">
-                <h3><b>{n(old.repeated)}</b> job titles have two or more open posts for the same place</h3>
-                <p className="by-key">The most posts first. It can be several openings.</p>
-                <ol>{old.same.map((row) => (
-                  <Row key={`${row.slug} ${row.title} ${row.place}`} href={postingsHref({ company: row.slug, sort: "title" })} logo={{ domain: row.domain, name: row.company }} name={row.title} sub={`${row.company}, ${posted(row)}`}
-                    bar={Array.from({ length: Math.min(row.count, 12) }, (_, index) => <s key={index} />)} value={n(row.count)} of="open" />
-                ))}</ol>
-              </div>
+          {old ? (
+            <div className="by-card">
+              <h3><b>{n(old.total)}</b> open jobs are older than the date they show</h3>
+              <ol>{old.examples.map((job) => (
+                <Row key={job.id} href={`/job/${job.id}`} domain={job.domain} company={job.company} name={`${job.title}, ${job.company}`} sub={`Shows the date ${day(job.shown)}, first posted in ${month(job.first)}`} />
+              ))}</ol>
             </div>
           ) : null}
         </div>
-        <p className="by-foot">{long ? `As of ${longDate(long.asOf)}. ` : ""}We name a company only when its own web address is in its job posts. <Link href="/how-it-works#counts">How we count</Link> <Link href="/removal">Report a mistake</Link></p>
+        <p className="by-foot">{long ? `Checked on ${longDate(long.asOf)}. ` : ""}<Link href="/how-it-works#counts">How we count</Link> <Link href="/removal">Report a mistake</Link></p>
       </div>
     </section>
   );
