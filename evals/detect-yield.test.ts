@@ -95,7 +95,7 @@ function usLever(board: string) {
   }];
 }
 
-function usWorkable(board: string) {
+function usWorkable() {
   return {
     jobs: [{
       shortcode: "W100",
@@ -467,7 +467,7 @@ function boardPayload(provider: string, boardId: string, kind: "us" | "empty" | 
   if (provider === "ashby") return usAshby(boardId);
   if (provider === "greenhouse") return usGreenhouse(boardId);
   if (provider === "lever") return usLever(boardId);
-  if (provider === "workable") return usWorkable(boardId);
+  if (provider === "workable") return usWorkable();
   if (provider === "recruitee") return usRecruitee(boardId);
   if (provider === "personio") return PERSONIO_XML;
   throw new Error(`no payload for ${provider}`);
