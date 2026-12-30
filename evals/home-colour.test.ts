@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { oldAsNew, type OldAsNewRow } from "../lib/home/old-as-new";
-import { postedAgain, postGroupsSql, type PostGroup } from "../lib/home/posted-again";
+import { AGAIN_SQL, lookOut, OLDER_SQL, YEAR_SQL, type AgainRow, type OlderRow, type YearRow } from "../lib/home/look-out-lists";
 import { ownBoardSql } from "../lib/home/own-board";
 import { boardTag, contactLink, deckOrder, signalCompanies } from "../lib/home/signal-cards";
 import { yearlyTop } from "../lib/pay-range";
@@ -63,46 +62,41 @@ test("cities belong to one country", () => {
   assert.equal(placeCountry("New York"), "us");
 });
 
-test("old jobs with a new date: automatic days are not shown, one job for each company", () => {
-  const now = Date.parse("2026-12-15");
-  const row = (id: string, over: Partial<OldAsNewRow> = {}): OldAsNewRow => ({ id, title: `Role ${id}`, company: "Northwind", slug: "northwind", domain: "northwind.example", published: "2026-05-01", seen: "2026-06-01", updated: "2026-12-07", ...over });
-  const other = { company: "Contoso", slug: "contoso" };
-  const data = oldAsNew([
-    row("1"), row("2", { updated: "2026-12-10", published: "2026-03-02" }), row("3", { updated: "2026-05-20" }), row("4", { updated: null }), row("5", { slug: "fabrikam", updated: "2026-10-01" }),
-    ...["6", "7", "8", "9", "10"].map((id) => row(id, other)),
-  ], now);
-  assert.equal(data.total, 8);
-  assert.deepEqual(data.examples.map((job) => [job.id, job.first.slice(0, 10), job.shown.slice(0, 10)]), [["2", "2026-03-02", "2026-12-10"]]);
-});
-
-test("a job posted more than once: closed posts count, other places, boards and copies do not", () => {
+test("What to Look Out For: which jobs count, their notes, and the number is the list", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE companies (id TEXT, slug TEXT, name TEXT, domain TEXT); CREATE TABLE jobs (company_id TEXT, title TEXT, location TEXT, provider TEXT, source_id TEXT, external_id TEXT, status TEXT, published_at TEXT, first_seen_at TEXT, last_verified_at TEXT, posting_kind TEXT)");
+  db.exec("CREATE TABLE companies (id TEXT, slug TEXT, name TEXT, domain TEXT); CREATE TABLE jobs (id INTEGER PRIMARY KEY, company_id TEXT, external_id TEXT, title TEXT, location TEXT, provider TEXT, source_id TEXT, status TEXT, published_at TEXT, source_updated_at TEXT, last_verified_at TEXT, posting_kind TEXT)");
   db.exec("INSERT INTO companies VALUES ('a', 'northwind', 'Northwind', 'northwind.example'), ('b', 'contoso', 'Contoso', 'contoso.example')");
   const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
   let id = 0;
-  const add = (company: string, title: string, days: number, over: { place?: string; provider?: string; source?: string; status?: string; checked?: number } = {}) =>
-    db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'role')").run(company, title, over.place ?? "Austin", over.provider ?? "ashby", over.source ?? "ashby:x", String(id += 1), over.status ?? "verified_open", ago(days), ago(days), ago(over.checked ?? 0));
-  const closed = { status: "verified_closed" };
-  add("a", "Seller", 12, closed); add("a", "seller ", 2); add("a", "Seller", 2); add("a", "Seller", 2, { place: "Toronto" }); add("a", "Seller", 200, closed);
-  add("a", "Engineer", 10, closed); add("a", "Engineer", 1);
-  add("b", "Gone", 9, closed); add("b", "Gone", 3, closed);
-  add("b", "Moved", 9, { ...closed, source: "lever:x", provider: "lever" }); add("b", "Moved", 3);
+  type Over = { place?: string; provider?: string; board?: string; closed?: boolean; checked?: number; shown?: number; kind?: string };
+  const add = (company: string, title: string, days: number, over: Over = {}) => db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id += 1, company, `x${id}`, title, over.place ?? "Austin", over.provider ?? "ashby", over.board ?? company, over.closed ? "verified_closed" : "verified_open", ago(days), over.shown === undefined ? null : ago(over.shown), ago(over.checked ?? 0), over.kind ?? "role");
+  add("a", "Seller", 12, { closed: true }); add("a", "seller ", 2); add("a", "Seller", 2); add("a", "Seller", 3, { place: "Toronto" }); add("a", "Seller", 200, { closed: true });
+  add("a", "Engineer", 10, { closed: true }); add("a", "Engineer", 1);
+  add("a", "Talent pool", 9, { kind: "open_application" }); add("a", "Talent pool", 3, { kind: "open_application" });
+  add("b", "Gone", 9, { closed: true }); add("b", "Gone", 3, { closed: true });
+  add("b", "Moved", 9, { closed: true, board: "old", provider: "lever" }); add("b", "Moved", 4);
   add("b", "Copy", 9, { provider: "yc" }); add("b", "Copy", 3, { provider: "yc" });
-  add("b", "Old read", 9, { source: "ashby:old", checked: 7 }); add("b", "Old read", 3, { source: "ashby:old", checked: 7 });
-  add("b", "Gone since", 9, { checked: 1 }); add("b", "Gone since", 3);
-  add("b", "Twins", 5); add("b", "Twins", 5);
-  const groups = db.prepare(postGroupsSql("1 = 1")).all().map((group) => ({ ...group, dates: JSON.parse(String(group.dates)) })) as unknown as PostGroup[];
-  const data = postedAgain(groups);
-  assert.equal(data.total, 3, "Seller in Austin, Engineer, Twins");
-  assert.deepEqual(data.jobs.map((job) => [job.title, job.count, job.topCount]), [["Seller", 3, 2]]);
-  assert.deepEqual(data.companies.map((row) => [row.slug, row.jobs, row.days, row.last]), [["northwind", 2, 2, ago(1).slice(0, 10)]]);
-  const group = (slug: string, title: string, dates: string[]): PostGroup => ({ slug, title, dates, company: slug, domain: "", place: "" });
-  const order = postedAgain([
-    ...["a", "b", "c"].map((title) => group("one-day", title, ["2026-12-01", "2026-12-24"])),
-    group("many-days", "a", ["2026-12-01", "2026-12-08"]), group("many-days", "b", ["2026-12-01", "2026-12-15"]),
-  ]);
-  assert.deepEqual(order.companies.map((row) => [row.slug, row.days]), [["many-days", 2], ["one-day", 1]], "one-day cases come last");
+  add("b", "Old read", 9, { board: "stale", checked: 7 }); add("b", "Old read", 3, { board: "stale", checked: 7 }); add("b", "Old", 800, { board: "stale", checked: 7, shown: 8 });
+  add("b", "Gone since", 11, { checked: 1 }); add("b", "Gone since", 5);
+  add("b", "Twins", 6); add("b", "Twins", 6);
+  add("a", "Two years", 730); add("a", "Three years", 1095, { shown: 7 }); add("a", "Two years", 730, { place: "Boston" }); add("a", "Too old", 2500);
+  for (const day of [40, 41, 42, 43, 44]) add("b", `Automatic ${day}`, day, { shown: 1 });
+  for (let i = 0; i < 12; i += 1) add("b", `Same date ${i}`, 700, { board: "bulk" });
+
+  const again = db.prepare(AGAIN_SQL).all().map((row) => ({ ...row, posts: JSON.parse(String(row.posts)) })) as unknown as AgainRow[];
+  const input = { at: "", today: "", again, year: db.prepare(YEAR_SQL).all() as unknown as YearRow[], older: db.prepare(OLDER_SQL).all() as unknown as OlderRow[] };
+  const data = lookOut({ ...input, named: new Set(["northwind", "contoso"]) });
+  assert.deepEqual(data.lists.again.map((row) => row.title), ["Engineer", "seller", "Twins"], "newest post first");
+  assert.match(data.lists.again[0].note, /^2 posts, \d+ \w+ and \d+ \w+$/);
+  assert.match(data.lists.again[1].note, /^3 posts on 2 days, /);
+  assert.match(data.lists.again[2].note, /^Both posts on /);
+  assert.equal(data.lists.again[0].id, 7, "the link opens the post that is open");
+  assert.deepEqual(data.lists.year.map((row) => row.title), ["Two years", "Two years", "Three years"]);
+  assert.deepEqual(data.examples.year.map((row) => [row.part, row.whole]), [[3, 7]]);
+  assert.deepEqual(data.lists.older.map((row) => row.title), ["Three years"], "days with many changes are automatic");
+  const fewer = lookOut({ ...input, named: new Set(["contoso"]) });
+  assert.deepEqual([fewer.lists.again.length, fewer.lists.year.length, fewer.examples.older.length], [1, 0, 0], "a company that we may not name is not counted");
 });
 
 test("a company is named only when its web domain is in its own job posts", () => {
@@ -117,7 +111,6 @@ test("a company is named only when its web domain is in its own job posts", () =
   add("wrong", "three.example", "https://jobs.example/three", "Another company with the name Three.");
   add("tail", "four.example", "https://jobs.example/4", "See twentyfour.example for more.");
   add("closed", "five.example", "https://five.example/5", null, "verified_closed");
-  add("stale", "seven.example", "https://seven.example/7", null, "verified_open", 5);
   add("empty", "", "https://six.example/6", "Text");
   const own = db.prepare(`SELECT c.id FROM companies c WHERE ${ownBoardSql("c.id", "c.domain")}`).all().map((item) => item.id);
   assert.deepEqual(own, ["link", "text"]);

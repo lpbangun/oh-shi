@@ -28,7 +28,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Home page | `app/page.tsx` lists the sections; each one is a file in `app/home/`, with its data in `lib/home/` |
 | Job row on `/postings` | `app/home/PostingsRows.tsx`, `app/home/postings.css`; data in `lib/home/postings.ts` and `lib/home/postings-shared.ts` |
 | New-jobs card on the home page | `app/home/NewJobsPager.tsx`, `app/home/newjobs.css`; data in `lib/home/new-postings.ts`. It is not the same code as `/postings` |
-| "What to look out for before you apply" on the home page (repeated posts and old jobs) | `app/home/BeforeYouApply.tsx`; data in `lib/home/posted-again.ts`, `lib/home/old-as-new.ts`, `lib/home/long-open.ts`; who we name: `lib/home/own-board.ts`; counting rules in words: `app/how-it-works/page.tsx` |
+| "What to Look Out For" on the home page (repeated posts and old jobs) | `app/home/LookOut.tsx`, `app/home/LookOutBlocks.tsx`; rules, SQL and notes in `lib/home/look-out-lists.ts`; loader `lib/home/look-out.ts`; who we name, and **the list to take a company out**: `TAKEN_OUT` in `lib/home/own-board.ts`; counting rules in words: `app/how-it-works/page.tsx` |
 | Long lists on the home page | The page carries only the first rows (`lib/home/home-lists.ts`). The rest comes from `app/home-lists/[list]/route.ts` when the list is near the screen (`app/home/useFullList.ts`) |
 | A link to another page of the site | `app/components/SiteLink.tsx`, never `next/link`: that one asks the server for every page whose link is on the screen |
 | Company, job, raises pages | `app/company/[slug]/page.tsx`, `app/job/[id]/page.tsx`, `app/companies/page.tsx`, `app/raises/page.tsx` |

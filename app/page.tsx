@@ -1,5 +1,5 @@
-import { BeforeYouApply } from "./home/BeforeYouApply";
 import { HeroSection } from "./home/Hero";
+import { LookOut } from "./home/LookOut";
 import { JobsAndCompanies } from "./home/JobsAndCompanies";
 import { MosaicSection } from "./home/Mosaic";
 import { SignalsSection } from "./home/SignalsSection";
@@ -19,7 +19,7 @@ export default function Home() {
       <MosaicSection />
       <SignalsSection />
       <JobsAndCompanies />
-      <BeforeYouApply />
+      <LookOut />
     </main>
   );
 }
