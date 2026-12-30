@@ -41,11 +41,6 @@ test("the repository link is visible and keyboard accessible", async ({ page }) 
     await expect(repositoryLink).toBeFocused();
   }
 });
-  await expect(repositoryLink).toBeVisible();
-  await expect(repositoryLink).toHaveAttribute("href", "https://github.com/lpbangun/oh-shi");
-  await repositoryLink.focus();
-  await expect(repositoryLink).toBeFocused();
-});
 
 test.describe("design A home", () => {
   test.beforeEach(async ({ page }) => {
