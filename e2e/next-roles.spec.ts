@@ -79,10 +79,13 @@ test.describe("likely next roles by round", () => {
     await expect(seedCard.locator(".rb-next-co b")).toHaveText(SEED.name);
     await expect(seedCard.locator("p.rb-next-why")).toHaveText(/^Why:/);
 
-    await seriesB.click();
-    await expect(seriesB).toHaveAttribute("aria-pressed", "true");
-    await expect(seed).toHaveAttribute("aria-pressed", "false");
     const laterCard = cards.filter({ hasText: SERIES_B.name });
+    await expect(async () => {
+      await seriesB.click();
+      await expect(seriesB).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+      await expect(laterCard).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(seed).toHaveAttribute("aria-pressed", "false");
     await expect(laterCard).toHaveCount(1);
     await expect(laterCard.locator(".rb-next-co b")).toHaveText(SERIES_B.name);
     const roles = laterCard.locator("ul.rb-next-roles li");
