@@ -927,7 +927,7 @@ test.describe("postings", () => {
     } }));
     await page.route("**/api/v1/dashboard/postings/check", (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: answer }); });
     await page.goto("/postings");
-    const search = page.getByRole("searchbox", { name: /Search postings/ });
+    const search = page.getByRole("searchbox", { name: "Describe the job you want" });
     const wrong = page.getByText("Data Engineer, Trucks");
     // Retried: words typed before hydration are lost.
     await expect(async () => {

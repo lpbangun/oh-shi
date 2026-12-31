@@ -116,6 +116,14 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     setFilters(next);
   };
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Words that the reader typed before the code of the page was ready count too.
+  useEffect(() => {
+    const typed = searchRef.current?.value ?? "";
+    if (typed !== filters.q) change({ q: typed }, "q");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const back = () => {
       if (window.location.pathname !== "/postings") return;
@@ -194,7 +202,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     || filters.status || filters.pitch || filters.unstated || moreCount
   );
   /** What the search words already ask for, so that a control does not say "Any" beside it. */
-  const fromWords = (...names: string[]) => (filters.q.trim() && !noMatch ? read.find(({ name }) => names.includes(name))?.label : undefined);
+  const fromWords = (...names: string[]) => (filters.q.trim() ? read.find(({ name }) => names.includes(name))?.label : undefined);
   const askedRange = rangeAsked(filters, read);
   const oldList = filters.pitch ? "Open applications" : filters.status === "closed" ? "Closed jobs" : filters.status === "all" ? "Open and closed" : "";
   const sortOptions: Array<readonly [PostingsSort, string]> = SORT_OPTIONS
@@ -236,7 +244,7 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   return (
     <div className="a-card po-card">
       <div className="po-filters">
-        <input className="a-input po-search" type="search" placeholder="Describe the job you want" aria-label="Describe the job you want"
+        <input ref={searchRef} autoComplete="off" className="a-input po-search" type="search" placeholder="Describe the job you want" aria-label="Describe the job you want"
           value={filters.q} onChange={(e) => change({ q: e.target.value }, "q")} />
         <select className={filters.family ? "a-input po-select po-role is-set" : "a-input po-select po-role"} aria-label="Role" value={filters.family} onChange={(e) => change({ family: e.target.value })}>
           <option value="">{fromWords("role", "field") ? "From search" : "Any role"}</option>
