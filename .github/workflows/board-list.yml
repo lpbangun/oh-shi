@@ -9,8 +9,7 @@ name: Board list
 # It writes no data to the site. The result is one commit on the branch
 # "board-list-data", replaced on each run so that the repository stays small.
 on:
-  schedule:
-    - cron: "0 8 * * *"
+  # The clock starts it: DAILY_JOBS in scripts/health/start-missed-jobs.mjs.
   workflow_dispatch:
 
 permissions:

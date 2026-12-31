@@ -95,26 +95,24 @@ The reader is a person who looks for a job, or an auditor who does not know the 
 
 ### Change a schedule
 
-The cron text is in the workflow twice when one workflow runs several jobs: under `schedule` and in the step that picks the job (`radar.yml`). An unknown cron there runs a different job without an error. `scripts/health/start-missed-jobs.mjs` has its own list of daily slots, with an eval, and the watch has the longest gaps. Change them together. The news search and the raise lookup share one free search key, so do not start them together. A new schedule takes effect after the merge to `main`.
+The jobs have no cron line of their own. `DAILY_JOBS` in `scripts/health/start-missed-jobs.mjs` holds each slot and the inputs of a real run, and `WATCHED_WORKFLOWS` in `scripts/health/pipeline-watch.mjs` holds the longest gaps. Change them together, and also the wiki page that names the job. GitHub's own cron stays on `daily-refresh.yml` (it starts the chain again), `pipeline-watch.yml` (an alarm that does not need the chain) and `sources.yml`; an eval stops any other. The news search and the raise lookup share one free search key, so do not start them together. A new schedule takes effect after the merge to `main`.
 
 ## Scheduled jobs
 
-`pnpm jobs` shows the state of each one. Cron times are in the workflow files. GitHub often starts them hours late, so the refresh chain is the real clock: `scripts/health/start-missed-jobs.mjs` starts a daily job that is late, and tries a failed one again.
+`pnpm jobs` shows the state of each one. There is one clock: the refresh chain runs `scripts/health/start-missed-jobs.mjs` all the time. It starts each job about 15 minutes after its slot, and tries a failed one again, three times at most. Most jobs have no cron of their own, because GitHub starts its schedules hours late.
 
 | Workflow | What it does | Off switch (repository variable) |
 | --- | --- | --- |
 | `daily-refresh.yml` | Finds companies, checks the boards that are due, starts late or failed daily jobs. It starts itself again every 4 hours | `OH_SHI_REFRESH_CHAIN=off` stops the chain |
-| `radar.yml` | Raises, news, X posts, headcount, forecasts: many jobs in one workflow | `PAID_STEPS_OFF` stops paid steps |
-| `daily-funding-discovery.yml` | Raises from official pages | none |
+| `radar.yml` | Raises from SEC filings and news, forecasts, a free check of raises, LinkedIn dates on Monday. The headcount job runs only by hand | `PAID_STEPS_OFF` stops paid steps |
 | `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
-| `raise-lookup.yml` | From a raise to the website and the job board; then the own boards of companies that have only a Y Combinator page | writes only with `RAISE_LOOKUP_WRITE=on` |
+| `raise-lookup.yml` | From a raise to the website and the job board (every day in the first week after the raise, then every week); then the own boards of companies that have only a Y Combinator page | writes only with `RAISE_LOOKUP_WRITE=on` |
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |
 | `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again; after 3 failed runs in a row the alarm fires at once | runs only with `PEOPLE_SCAN=on` |
-| `site-shots.yml` | Pictures of company websites | none |
+| `site-shots.yml` | Pictures of company websites, twice a day | none |
 | `sources.yml` | Weekly test of the board finders | none |
-| `repost-check.yml` | Weekly check of jobs posted again | none |
 | `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |
 
 When something looks wrong:
@@ -122,10 +120,9 @@ When something looks wrong:
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
 - A red `pipeline-watch` is an alarm about another job. Read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
-- The watch reads results, not only run status: late runs that skipped their work do not count, and it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
+- The watch reads results, not only run status: it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
 - If GitHub itself is silent for 9 hours, the Worker's timer sends one email a day (`lib/silence-mail.ts`). The address is the Worker secret `ALARM_MAIL_TO`, set in the Cloudflare dashboard; without it, no email goes out. One test email goes out after the set-up.
-- A new workflow that asks `start-missed-jobs.mjs --guard` needs its work step in `WORK_STEPS` there.
-- The watch does not see every job, and sees some Radar jobs only as a group. `pnpm jobs` shows each one.
+- The watch does not see every job: of `radar.yml` it sees only `all-free` and `linkedin`. `pnpm jobs` shows each one.
 - Do not run `scripts/health/pipeline-watch.mjs` by hand with a GitHub token: it can open an issue. Set `WATCH_REPORT_ONLY=1`, or use `pnpm jobs`.
 - A red `deploy-cloudflare.yml` run: read which step failed. After a failed live check the site is back on the version before, but new SQL files stay applied.
 - The alarm says that a removal request waits: read the table `removal_requests` in the live database, or `GET /api/internal/removals` with the ingest token. End it with `POST {id, answer}`. Never put its text in a log, an issue or a pull request.

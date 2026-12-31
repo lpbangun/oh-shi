@@ -14,12 +14,12 @@ flowchart LR
   subgraph Inputs["Evidence sources"]
     ATS["Canonical ATS boards"]
     INV["Permitted investor and directory evidence"]
-    NEWS["Official funding pages and approved publications"]
+    NEWS["SEC filings, funding news feeds and news search"]
   end
 
   subgraph Automation["GitHub Actions"]
     DISCOVERY["Four-hour discovery and canonical refresh"]
-    FUNDING["Daily funding discovery"]
+    FUNDING["Daily raises, raise lookup and funding stage"]
   end
 
   subgraph Runtime["Cloudflare Worker runtime"]
@@ -124,12 +124,12 @@ expired checkpoints return HTTP 410 and require a fresh initial query.
 | --- | --- |
 | Human UI | `app/page.tsx` and `app/home/` (home sections, also `/postings`), `app/companies/`, `app/company/`, `app/job/`, `app/raises/` |
 | Public API | `app/api/v1/**`, `app/exports/**`, `app/llms.txt/route.ts` |
-| Ingestion entry points | `app/api/internal/refresh/route.ts`, `app/api/internal/funding/refresh/route.ts`, `app/api/internal/discovery/**` |
+| Ingestion entry points | `app/api/internal/refresh/route.ts`, `app/api/internal/radar/**`, `app/api/internal/discovery/**` |
 | Discovery and refresh | `lib/discovery.ts`, `lib/refresh.ts`, `lib/canonical-refresh-store.ts` |
 | ATS adapters | `lib/ats-adapters.ts`, `lib/structured-career-page.ts`, `lib/source-registry.ts` |
 | Data access | `lib/data.ts`, `db/index.ts`, `db/schema.ts` |
 | Scoring | `lib/hiring-score.ts`, `lib/derive.ts` |
-| Scheduled operations | `.github/workflows/daily-refresh.yml`, `.github/workflows/daily-funding-discovery.yml` |
+| Scheduled operations | `.github/workflows/daily-refresh.yml`, `scripts/health/start-missed-jobs.mjs` (the clock of the other jobs) |
 
 For source rights, access status, robots handling, and manual-import policy,
 see [`docs/discovery-sources.md`](discovery-sources.md).

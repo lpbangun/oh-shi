@@ -1,13 +1,10 @@
 name: Radar
 # The run name says which job ran; scripts/health/start-missed-jobs.mjs reads it.
-run-name: Radar ${{ inputs.job || github.event.schedule || 'backfill' }}
+run-name: Radar ${{ inputs.job || 'backfill' }}
 
-# Free jobs run daily. Paid jobs (Treg) run on sparse schedules sized to stay
-# under TREG_MONTHLY_CAP_USD (default $2): LinkedIn weekly, headcount monthly.
-# X runs daily on Treg's free allowance. The Fundable recall audit
-# (fundable-audit, $0.60 a run) has no schedule: the owner has not approved it.
-# News search runs every 3 hours on weekdays and every 6 hours at weekends: it
-# is free with TINYFISH_API_KEY, else about $0.03 a day through Treg.
+# Free jobs run daily: "all-free" at 12:15 UTC, the news search a second time at 00:50.
+# The paid LinkedIn job (Treg) runs weekly. Headcount and the Fundable recall audit
+# (fundable-audit, $0.60 a run) run only by hand.
 # Each source keeps a cursor (finished Form D days, seen links) in .radar-cache,
 # so runs do not read the same filing or story twice.
 on:
@@ -15,18 +12,11 @@ on:
     # One-off 90-day backfill: change this file on the branch to start it.
     branches: [claude/project-thread-wk1unl]
     paths: [.github/radar-backfill.trigger]
-  schedule:
-    - cron: "15 12 * * *"    # profiles, Form D, news feeds, news search, trackers (free)
-    - cron: "0 13 * * *"     # X signals (Treg free allowance, getxapi fallback)
-    - cron: "50 */3 * * 1-5"  # news search, weekdays
-    - cron: "50 */6 * * 0,6"  # news search, weekends
-    - cron: "30 13 * * 1"    # LinkedIn postings for companies with no board
-    - cron: "45 13 5 * *"    # headcount snapshots; on the 5th, so the daily free check goes first
-    - cron: "30 14 * * *"    # free raise confirmation (no paid calls unless switches are on)
+  # The clock starts the daily and weekly jobs: DAILY_JOBS in scripts/health/start-missed-jobs.mjs.
   workflow_dispatch:
     inputs:
       job:
-        description: "probe (live sources, writes nothing) | profiles | form-d | news | news-search | x | linkedin | headcount | trackers | free-check | resolve-domains | fundable-audit | backfill | all-free"
+        description: "probe (live sources, writes nothing) | profiles | form-d | news | news-search | linkedin | headcount | trackers | free-check | resolve-domains | fundable-audit | backfill | all-free"
         required: true
         default: all-free
       max_calls:
@@ -36,18 +26,16 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  # The X job can wait hours for free searches, so it must not hold back the others.
-  group: radar${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && '-x' || '' }}
+  group: radar
   cancel-in-progress: false
 
 jobs:
   run:
     runs-on: ubuntu-latest
     # The backfill reads ~90 days of Form D filings and news; everything else is short.
-    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 240 || 45 }}
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.job == 'backfill') && 345 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
@@ -63,35 +51,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .radar-cache
-          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-
-      - name: Pick job
-        id: pick
-        env:
-          SCHEDULE: ${{ github.event.schedule }}
-          INPUT_JOB: ${{ inputs.job }}
-          EVENT: ${{ github.event_name }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          case "$SCHEDULE" in
-            "0 13 * * *") echo "job=x" >> "$GITHUB_OUTPUT" ;;
-            "50 */3 * * 1-5"|"50 */6 * * 0,6") echo "job=news-search" >> "$GITHUB_OUTPUT" ;;
-            "30 13 * * 1") echo "job=linkedin" >> "$GITHUB_OUTPUT" ;;
-            "45 13 5 * *") echo "job=headcount" >> "$GITHUB_OUTPUT" ;;
-            "30 14 * * *") echo "job=free-check" >> "$GITHUB_OUTPUT" ;;
-            "") if [ "$EVENT" = "push" ]; then echo "job=backfill" >> "$GITHUB_OUTPUT"; else echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT"; fi ;;
-            *) echo "job=all-free" >> "$GITHUB_OUTPUT" ;;
-          esac
-          # The clock (start-missed-jobs.mjs) may have done this slot hours ago.
-          job=$(tail -1 "$GITHUB_OUTPUT" | cut -d= -f2)
-          if [ -n "$SCHEDULE" ]; then
-            case "$job" in all-free|x|linkedin|free-check)
-              node scripts/health/start-missed-jobs.mjs --guard radar.yml --job "$job" | tee guard.txt
-              tail -1 guard.txt >> "$GITHUB_OUTPUT" ;;
-            esac
-          fi
+          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-llm-
       - name: Run radar job
-        if: ${{ steps.pick.outputs.skip != 'true' }}
         env:
           OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
           OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
@@ -112,8 +74,8 @@ jobs:
           LLM_MODEL_FAST: ${{ vars.LLM_MODEL_FAST }}
           LLM_MODEL_SMART: ${{ vars.LLM_MODEL_SMART }}
           LLM_MONTHLY_BUDGET_USD: ${{ vars.LLM_MONTHLY_BUDGET_USD }}
-          # Every job but the X post scan leaves money for the daily post scans.
-          LLM_RESERVE_USD_PER_DAY: ${{ steps.pick.outputs.job == 'x' && '0' || '0.15' }}
+          # Leaves money for the daily post scan.
+          LLM_RESERVE_USD_PER_DAY: "0.15"
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
           # Reasoning stays at max (owner, 11 Dec 2026). 20 X posts in one call used all
           # 13,200 tokens on reasoning (25 Dec), so a call has fewer posts and more room.
@@ -130,9 +92,9 @@ jobs:
           LINKEDIN_DATES_PER_RUN: ${{ vars.LINKEDIN_DATES_PER_RUN }}
           RADAR_HOMEPAGE_EVIDENCE: ${{ vars.RADAR_HOMEPAGE_EVIDENCE }}
           MAX_CALLS: ${{ inputs.max_calls }}
-          RADAR_JOB: ${{ steps.pick.outputs.job }}
+          RADAR_JOB: ${{ inputs.job || 'backfill' }}
         run: |
-          case "$RADAR_JOB" in probe|profiles|form-d|news|news-search|x|linkedin|headcount|trackers|free-check|resolve-domains|fundable-audit|backfill|all-free) ;; *) echo "bad job"; exit 1 ;; esac
+          case "$RADAR_JOB" in probe|profiles|form-d|news|news-search|linkedin|headcount|trackers|free-check|resolve-domains|fundable-audit|backfill|all-free) ;; *) echo "bad job"; exit 1 ;; esac
           extra=""
           if [[ "$MAX_CALLS" =~ ^[0-9]+$ ]]; then extra="--max-calls=$MAX_CALLS"; fi
           pnpm exec tsx scripts/radar/run.ts "$RADAR_JOB" $extra
@@ -141,4 +103,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .radar-cache
-          key: radar-${{ (github.event.schedule == '0 13 * * *' || inputs.job == 'x') && 'x-' || '' }}llm-${{ github.run_id }}-${{ github.run_attempt }}
+          key: radar-llm-${{ github.run_id }}-${{ github.run_attempt }}

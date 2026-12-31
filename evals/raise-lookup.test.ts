@@ -6,7 +6,7 @@ import test from "node:test";
 import { fetchStructuredCareerSource } from "../lib/structured-career-page";
 import { embeddedJobIds, looksLikeRoleTitle, openRolesLinks, rolesFromCareersPage, samePageText, saysItHires, showHiddenEmails, statedPlace } from "../lib/careers-page-roles";
 import { onMainTopic, guessedBoardIsCompany, linkedBoardIsCompany, isOtherRaise, chooseSite, domainsInStory, isDatabasePage, siteLinksOnStory, findCompanySite, formDContact, proofIsEnough, shortName, siteProofs, type RaiseFacts, type SiteCandidate } from "../lib/radar/company-site";
-import { boardResult, checkedToday, checkOutcome, domainRecord, knownSite, raisesToLookUp, storedSiteDiffers, withinJobRoom, type CheckFacts, type LookupRaise } from "../lib/radar/raise-lookup-plan";
+import { boardResult, checkedInTime, checkOutcome, domainRecord, knownSite, raisesToLookUp, storedSiteDiffers, withinJobRoom, type CheckFacts, type LookupRaise } from "../lib/radar/raise-lookup-plan";
 
 const FORM_D = `<edgarSubmission><primaryIssuer><entityName>Kaliber Labs Inc.</entityName><issuerAddress><city>SAN FRANCISCO</city><stateOrCountry>CA</stateOrCountry></issuerAddress><issuerPhoneNumber>415-555-0123</issuerPhoneNumber></primaryIssuer>
 <relatedPersonsList><relatedPersonInfo><relatedPersonName><firstName>Ray</firstName><middleName>Q</middleName><lastName>Rahman</lastName></relatedPersonName></relatedPersonInfo></relatedPersonsList></edgarSubmission>`;
@@ -118,22 +118,27 @@ test("on a hiring service that companies share, only the company's own folder is
 
 const lookupRow = (id: string, over: Partial<LookupRaise> = {}): LookupRaise => ({ id, company_name: id, company_domain: null, round_type: "seed", amount_usd: 1, announced_on: "2026-12-01", source_kind: "news", country: "US", evidence: ["https://news.example/a"], ...over });
 
-test("every raise of the last 30 days is checked once a day, then older ones; not other countries or companies on the site", () => {
+test("a new raise is checked every day in its first week, then every week, then older ones; not other countries or companies on the site", () => {
   const row = lookupRow;
   const now = new Date("2026-12-23T00:00:00Z");
   const due = raisesToLookUp([
     row("old", { announced_on: "2026-11-01" }), row("oldPre", { announced_on: "2026-11-01", round_type: "pre_seed" }), row("new", { round_type: "series_a", country: "CA" }),
     row("pre", { round_type: "pre_seed" }), row("later", { round_type: "series_b" }), row("abroad", { country: "GB" }), row("unstated", { country: null, announced_on: "2026-11-15" }),
-    row("live", { company_domain: "www.live.com" }), row("yesterday"), row("today"), row("failed"),
-    row("retry", { announced_on: "2026-10-01" }), row("lastWeek", { announced_on: "2026-10-01" }),
+    row("live", { company_domain: "www.live.com" }), row("yesterday", { announced_on: "2026-12-18" }), row("today", { announced_on: "2026-12-18" }), row("failed"),
+    row("weekly"), row("weekOver"), row("noRoom"),
+    row("retry", { announced_on: "2026-10-01" }), row("lastWeek", { announced_on: "2026-10-01" }), row("enough", { announced_on: "2026-08-01" }),
   ], new Set(["live.com"]), {
     yesterday: { at: "2026-12-22T01:00:00Z", tries: 9, outcome: "no_website" },
     today: { at: "2026-12-22T20:00:00Z", tries: 1, outcome: "no_open_jobs" },
     failed: { at: "2026-12-22T20:00:00Z", tries: 1, outcome: "check_failed" },
+    weekly: { at: "2026-12-18T00:00:00Z", tries: 9, outcome: "no_open_jobs" },
+    weekOver: { at: "2026-12-16T00:30:00Z", tries: 9, outcome: "no_open_jobs" },
+    noRoom: { at: "2026-12-22T01:00:00Z", tries: 9, outcome: "over_job_limit" },
     retry: { at: "2026-12-01T00:00:00Z", tries: 1, outcome: "no_website" },
+    enough: { at: "2026-12-01T00:00:00Z", tries: 5, outcome: "no_website" },
     lastWeek: { at: "2026-12-16T00:00:00Z", tries: 1, outcome: "no_website" },
   }, 20, now);
-  assert.deepEqual(due.map((item) => item.id), ["new", "later", "pre", "yesterday", "failed", "unstated", "old", "retry"]);
+  assert.deepEqual(due.map((item) => item.id), ["new", "later", "pre", "yesterday", "failed", "weekOver", "noRoom", "unstated", "old", "retry"]);
 });
 
 test("a website from an earlier check needs no new search, unless the raise has another one now", () => {
@@ -143,11 +148,11 @@ test("a website from an earlier check needs no new search, unless the raise has 
   assert.equal(knownSite(lookupRow("a"), { ...mark, domain: undefined }), null);
 });
 
-test("the share of recent raises with a check from the last 24 hours counts companies on the site", () => {
+test("the share of recent raises with a check in time counts companies on the site", () => {
   const now = new Date("2026-12-23T12:00:00Z");
-  const raises = [lookupRow("a"), lookupRow("b"), lookupRow("c", { company_domain: "live.com" }), lookupRow("d"), lookupRow("old", { announced_on: "2026-10-01" }), lookupRow("abroad", { country: "GB" })];
+  const raises = [lookupRow("a"), lookupRow("b", { announced_on: "2026-12-20" }), lookupRow("weekly"), lookupRow("late"), lookupRow("c", { company_domain: "live.com" }), lookupRow("d"), lookupRow("old", { announced_on: "2026-10-01" }), lookupRow("abroad", { country: "GB" })];
   const mark = (at: string) => ({ at, tries: 1, outcome: "no_website" });
-  assert.deepEqual(checkedToday(raises, new Set(["live.com"]), { a: mark("2026-12-23T01:00:00Z"), b: mark("2026-12-21T01:00:00Z") }, now), { recent: 4, checked: 2 });
+  assert.deepEqual(checkedInTime(raises, new Set(["live.com"]), { a: mark("2026-12-23T01:00:00Z"), b: mark("2026-12-21T01:00:00Z"), weekly: mark("2026-12-18T01:00:00Z"), late: mark("2026-12-15T01:00:00Z") }, now), { recent: 6, checked: 3 });
 });
 
 test("each check has one plain result, and a failed read is never no jobs", () => {

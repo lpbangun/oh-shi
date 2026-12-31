@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { DAILY_JOBS } from "../scripts/health/start-missed-jobs.mjs";
 
 // Keeps the guide for coding agents true: files that it names exist, each
 // scheduled job is in it, each eval runs, and no unused module is left to mislead.
@@ -36,6 +37,7 @@ test("each AI step in the code is in the wiki, and the wiki has no others", () =
   // The version at the end of a name changes with the words of the question; the wiki leaves it out.
   const steps = new Set(code.flatMap((file) => read(file).split("\n").filter((line) => /\btask:/.test(line))
     .flatMap((line) => [...line.matchAll(/"([a-z_]+)_v\d+"/g)].map((match) => match[1]))));
+  steps.delete("x_classify"); // no job asks it: only the model comparison (scripts/radar/llm-bench.ts)
   const rows = page.split("\n").filter((line) => line.startsWith("| ") && line.includes("`"));
   const named = rows.flatMap((line) => [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
   assert.ok(steps.size > 10, "the search for AI steps finds nothing");
@@ -59,7 +61,7 @@ test("each graph in the wiki is small, has no own colours, and has words for a s
 
 test("each scheduled workflow is in the agent map, and the map has no others", () => {
   const scheduled = files(".github/workflows/*.yml")
-    .filter((file) => /^\s*- cron:/m.test(read(file))).map((file) => path.basename(file));
+    .filter((file) => /^\s*- cron:/m.test(read(file)) || DAILY_JOBS.some((job) => job.file === path.basename(file))).map((file) => path.basename(file));
   const mapped = [...read("docs/agent-map.md").matchAll(/^\| `([a-z-]+\.yml)` \|/gm)].map((match) => match[1]);
   assert.deepEqual([...mapped].sort(), scheduled.sort());
 });

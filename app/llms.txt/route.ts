@@ -31,8 +31,8 @@ Canonical ATS and permitted first-party career sources are rechecked on a per-bo
 Industry labels remain as sourced and are also normalized into a stable public sector
 taxonomy for filtering, aggregation, and movement views. When an industry is missing,
 high-confidence company and domain context can provide the sector; records without a
-reliable signal are returned as sector Other. Funding discovery is a separate daily
-process. The /exports/daily-changes.json compatibility surface is a daily changes
+reliable signal are returned as sector Other. Raises come from separate daily
+jobs. The /exports/daily-changes.json compatibility surface is a daily changes
 export and does not mean canonical jobs refresh only once per day.
 
 Hiring signal is a directional 0–100 measure of observed hiring momentum, not a
@@ -165,7 +165,7 @@ Responses use camelCase record fields. Each envelope includes schema_version,
 generated_at, data_as_of, applied_filters, page, methodology_version, license, and
 data. Company records include signal and confidence calculation receipts. Movement
 records include underlying jobs, stable record IDs, and source URLs.
-Funding movements use a separate daily discovery process, remain standalone company
+Funding movements come from separate daily jobs, remain standalone company
 movements, and always include a navigable official-company or reputable-publication source URL.
 The affected company's directional score is recomputed when newer funding is published.
 

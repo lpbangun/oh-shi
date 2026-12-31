@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 test("pipeline watch reports a stale refresh, no new jobs and a stuck queue", async () => {
@@ -41,20 +40,20 @@ test("the alarm opens one issue, comments only on new problems, and closes when 
   assert.equal(issueAction([], undefined, ""), "none");
   assert.equal(issueAction(["Refresh late"], undefined, ""), "open");
   assert.equal(issueAction(["Refresh late"], issue, "Refresh late"), "none");
-  assert.equal(issueAction(["Refresh late", "X posts late"], issue, "Refresh late"), "comment");
+  assert.equal(issueAction(["Refresh late", "Raises late"], issue, "Refresh late"), "comment");
   assert.equal(issueAction([], issue, "Refresh late"), "close");
 });
 
 test("radar jobs are watched one by one, not by any radar run", async () => {
   const { WATCHED_WORKFLOWS, runsOfJob } = await import("../scripts/health/pipeline-watch.mjs");
-  const x = WATCHED_WORKFLOWS.find((workflow: { name: string }) => workflow.name === "X posts");
+  const linkedin = WATCHED_WORKFLOWS.find((workflow: { name: string }) => workflow.name === "LinkedIn dates (weekly)");
   const runs = [
-    { display_title: "Radar 50 */3 * * 1-5", conclusion: "success" },
-    { display_title: "Radar 0 13 * * *", conclusion: "failure" },
-    { display_title: "Radar x", conclusion: "failure" },
+    { display_title: "Radar news-search", conclusion: "success" },
+    { display_title: "Radar 30 13 * * 1", conclusion: "failure" },
+    { display_title: "Radar linkedin", conclusion: "failure" },
   ];
-  // 25 Dec 2026: news search every 3 h was green, so a dead X search looked fine.
-  assert.deepEqual(runsOfJob(x, runs).map((run: { conclusion: string }) => run.conclusion), ["failure", "failure"]);
+  // 25 Dec 2026: the news search was green, so a dead job in the same workflow looked fine.
+  assert.deepEqual(runsOfJob(linkedin, runs).map((run: { conclusion: string }) => run.conclusion), ["failure", "failure"]);
   assert.ok(WATCHED_WORKFLOWS.some((workflow: { file: string }) => workflow.file === "people-hiring.yml"));
 });
 
@@ -125,36 +124,6 @@ test("the alarm sees when the public address stops showing our site", async () =
   assert.match((await check("old", "new"))[0], /another version or another site/);
   assert.match((await check(null, "new"))[0], /an error or no answer/);
   assert.deepEqual(await check("new", null), [], "the other checks report a Worker that does not answer");
-});
-
-test("a run that skipped its work is not a success, for the watch and for the clock", async () => {
-  const { lastRealSuccess } = await import("../scripts/health/pipeline-watch.mjs");
-  const { didNothing, isMissed, markEmptyRuns, DAILY_JOBS, WORK_STEPS } = await import("../scripts/health/start-missed-jobs.mjs");
-  const run = (id: number, event: string, conclusion: string, hour: string) => ({
-    id, event, conclusion, status: "completed", display_title: "Radar 15 12 * * *", created_at: `2026-12-28T${hour}:00Z`, updated_at: `2026-12-28T${hour}:30Z`,
-  });
-  const steps = (conclusion: string) => ({ jobs: [{ steps: [{ name: "Pick job", conclusion: "success" }, { name: WORK_STEPS["radar.yml"], conclusion }] }] });
-  const get = async (path: string) => steps(path.includes("/101/") ? "skipped" : "success");
-  const empty = run(101, "schedule", "success", "15:00"), real = run(102, "schedule", "success", "13:00"), failed = run(103, "workflow_dispatch", "failure", "12:30");
-  assert.equal(await didNothing("radar.yml", empty, get), true);
-  assert.equal(await didNothing("radar.yml", real, get), false);
-  assert.equal(await didNothing("radar.yml", run(104, "workflow_dispatch", "success", "13:00"), async () => { throw new Error("not needed"); }), false);
-  assert.equal(await lastRealSuccess("radar.yml", [empty, failed, real], (file: string, item: object) => didNothing(file, item, get)), real);
-  // The first run fails after the second one skipped: the clock must start the job again.
-  const job = DAILY_JOBS.find((item: { inputs: { job?: string } }) => item.inputs.job === "all-free");
-  const now = Date.parse("2026-12-28T17:00:00Z");
-  assert.equal(isMissed(job, [empty, failed], now).missed, false, "without the steps it looks done");
-  assert.equal(isMissed(job, await markEmptyRuns(job, [empty, failed], now, get), now).missed, true);
-});
-
-test("each workflow that can skip its slot names the step that does the work", async () => {
-  const { WORK_STEPS } = await import("../scripts/health/start-missed-jobs.mjs");
-  const files = readdirSync(".github/workflows").filter((file) => readFileSync(`.github/workflows/${file}`, "utf8").includes("start-missed-jobs.mjs --guard"));
-  assert.deepEqual(files.sort(), Object.keys(WORK_STEPS).sort());
-  for (const file of files) {
-    const after = readFileSync(`.github/workflows/${file}`, "utf8").split(`- name: ${WORK_STEPS[file as keyof typeof WORK_STEPS]}\n`)[1];
-    assert.match(after?.split("\n")[0] ?? "", /outputs\.skip != 'true'/, file);
-  }
 });
 
 test("the alarm sees a dead provider, an old board, a full site and a stopped timer", async () => {
