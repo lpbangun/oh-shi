@@ -114,7 +114,7 @@
   .a-company .co-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: start; padding: 11px 0; }
   .a-company .co-row-main { display: contents; }
   [data-look] .a-company .co-row-title { grid-column: 1; grid-row: 1; font-size: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .a-company .co-row-fam { grid-column: 2; grid-row: 1; }
+  .a-company .co-row-fam { grid-column: 2; grid-row: 1; justify-self: end; }
   .a-company .co-row-sub { grid-column: 1; grid-row: 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .a-company .co-row-date { grid-column: 2; grid-row: 2; text-align: right; }
   .a-company .co-row-first { display: none; }

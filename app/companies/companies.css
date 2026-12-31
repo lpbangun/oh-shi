@@ -62,12 +62,12 @@
 @media (max-width: 720px) {
   .ct-lede-wide { display: none; }
   .ct-lede-phone { display: inline; }
-  .ct-form { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
-  .ct-form > input[type="search"] { grid-column: 1 / 9; grid-row: 1; }
-  .ct-form > .a-btn { grid-column: 9 / 13; grid-row: 1; }
-  .ct-form > select { grid-column: span 4; min-width: 0; }
-  .ct-form > select + select { grid-column: span 3; }
-  .ct-form > .ct-form-sort { grid-column: span 5; min-width: 0; }
+  .ct-form { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 6px; }
+  .ct-form > input[type="search"] { grid-column: 1 / 17; grid-row: 1; }
+  .ct-form > .a-btn { grid-column: 17 / 25; grid-row: 1; }
+  .ct-form > select { grid-column: span 8; min-width: 0; }
+  .ct-form > select + select { grid-column: span 7; }
+  .ct-form > .ct-form-sort { grid-column: span 9; min-width: 0; }
   .ct-form :is(.a-input, .a-btn) { height: 44px; }
   .ct-form .po-select { width: 100%; padding-left: 9px; padding-right: 20px; font-size: 13.5px; text-overflow: ellipsis; background-position: right 7px center; }
   .ct-meta { gap: 10px; margin: 10px 0; }
