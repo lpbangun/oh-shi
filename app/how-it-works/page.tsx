@@ -218,7 +218,7 @@ export default async function HowItWorksPage() {
               <Path label="The path of an early signal" steps={[
                 { title: "A public post", text: "A person writes that their own company is hiring." },
                 { title: "We check the writer", text: "We look for founders and the manager of the job. We leave out recruiters and shared posts." },
-                { title: "We check the job board", text: "Is the job listed there? If we cannot read the board, we say “Not checked”." },
+                { title: "We check the job board", text: "Is the job listed there? We say “Not on the job board” only when we read the whole board and did not find the job." },
                 { title: "Early signal", text: "The facts and a link to the post. It is a hint, not a verified job." },
                 { title: `After ${POST_DAYS} days`, text: "We delete the name, the title and the links from the signal." },
               ]} />

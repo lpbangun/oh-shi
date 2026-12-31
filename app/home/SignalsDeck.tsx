@@ -54,8 +54,8 @@ function Face({ item, lead, onSee }: { item: DeckItem; lead: boolean; onSee: (it
       </div>
       <div className="sg-body">
         <p className="sg-co"><HeroLogo domain={item.domain} name={item.company} size={26} /><span>{item.company}</span>{item.listed
-          ? <a className="sg-tag sg-quiet" data-short={item.tag} href={item.listed} target="_blank" rel="noreferrer" aria-label={`Also listed: see the posting of ${item.company}`}>{item.tag}</a>
-          : <b className={item.unposted ? "sg-tag" : "sg-tag sg-quiet"} data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b>}</p>
+          ? <a className="sg-job" href={item.listed} target="_blank" rel="noreferrer" aria-label={`See the job posting of ${item.company}`}>Job posting</a>
+          : item.tag ? <b className="sg-tag" data-short={item.tag.replace("on the job board", "posted")}>{item.tag}</b> : null}</p>
         <p className="sg-role">{item.says}</p>
         {item.why ? <p className="sg-why">{item.why}</p> : null}
         <div className="sg-foot">
@@ -155,7 +155,7 @@ export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summ
   return (
     <div className="sg" ref={box}>
       <header className="a-wrap sg-head">
-        <h2 className="a-h2">Early signals <Hint label="What is an early signal?">A founder or an employee wrote in public that they are hiring. Each card says if the role is not on the job board of the company, is also listed there, or was not checked. You can write to the person before you apply. Most posts do not state the pay.</Hint></h2>
+        <h2 className="a-h2">Early signals <Hint label="What is an early signal?">A founder or an employee wrote in public that they are hiring. A card says &quot;Not on the job board&quot; only when we read the job board of the company and did not find the role. A card with no such mark means that the role is also listed, or that we could not check it. You can write to the person before you apply. Most posts do not state the pay.</Hint></h2>
         <p><span className="t-wide">{summary}</span><span className="t-phone">{short}</span></p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
@@ -210,7 +210,7 @@ export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summ
             {items.map((item) => (
               <li key={item.key}>
                 <HeroLogo domain={item.domain} name={item.company} size={34} />
-                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.why ? `, ${item.why.toLowerCase().replace(". ", ", ")}` : ""}{`, ${item.unposted ? item.tag.toLowerCase() : item.listed ? "also listed" : "job board not checked"}`}</span></p>
+                <p><a href={item.post} target="_blank" rel="noreferrer" onClick={here(() => setView(item))}><b>{item.company}</b> {item.says}</a><span>{item.person}, {item.date}{item.why ? `, ${item.why.toLowerCase().replace(". ", ", ")}` : ""}{item.unposted ? `, ${item.tag.toLowerCase()}` : ""}{item.listed ? <>, <a className="sg-job" href={item.listed} target="_blank" rel="noreferrer" aria-label={`See the job posting of ${item.company}`}>job posting</a></> : null}</span></p>
                 <a className="sg-act" href={item.contact.href} target="_blank" rel="noreferrer"><Network name={item.network} /><span>{item.contact.text}<i>{item.contact.where}</i></span></a>
               </li>
             ))}

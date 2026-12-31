@@ -39,13 +39,13 @@ test("an unposted company keeps all its roles and counts the hidden ones, and th
   assert.deepEqual(deckOrder([hidden], other("2027-06-01T00:00:00.000Z")).map((item) => item.company), ["Contoso", "Northwind"]);
 });
 
-test("a card says not listed, also listed or not checked", () => {
+test("a card has a mark only for a role that is on no job board; a listed role keeps its link", () => {
   const tag = (over: Partial<HiringStatement>, unposted = false) => { const [item] = signalCompanies([statement(over)], unposted); return [boardTag(item), item.listed]; };
   const boardUrl = "https://jobs.ashbyhq.com/northwind/1";
   assert.deepEqual(tag({ boardStatus: "unposted", unpostedRoles: ["Engineer"], boardUrl }, true), ["1 of 2 not on the job board", null]);
-  assert.deepEqual(tag({ boardStatus: "posted", boardUrl }), ["Also listed", boardUrl]);
-  assert.deepEqual(tag({ boardUrl }), ["Not checked", null], "a board that we could not compare is not a listing");
-  assert.deepEqual(tag({ boardStatus: "posted", boardUrl, roles: [] }), ["Not checked", null], "a post with no named role has nothing to compare");
+  assert.deepEqual(tag({ boardStatus: "posted", boardUrl }), ["", boardUrl]);
+  assert.deepEqual(tag({ boardUrl }), ["", null], "a board that we could not compare is not a listing");
+  assert.deepEqual(tag({ boardStatus: "posted", boardUrl, roles: [] }), ["", null], "a post with no named role has nothing to compare");
 });
 
 test("the top of a pay label is one year of pay", () => {

@@ -64,7 +64,8 @@ test("search leads the home page; the people who said they are hiring and the ne
   await expect(pia).toHaveCount(1);
   await expect(pia).not.toContainText("Not on the job board");
   await expect(pia).toContainText("Runs the team. Asks for messages");
-  await expect(pia.getByRole("link", { name: "Also listed: see the posting of Pia Posted Labs" })).toHaveAttribute("href", "https://jobs.ashbyhq.com/example");
+  await expect(pia).not.toContainText(/Also listed|Not checked/);
+  await expect(pia.getByRole("link", { name: "See the job posting of Pia Posted Labs" })).toHaveAttribute("href", "https://jobs.ashbyhq.com/example");
   await expect(signals).not.toContainText("Otto Old");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
