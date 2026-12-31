@@ -101,10 +101,6 @@ export async function HeroSection() {
         </p>
         <SearchBox s={s} />
         <div className="hero-agent">
-          <div className="hero-agent-head">
-            <h2 className="hero-agent-title">Let your AI agent find your jobs</h2>
-            <Link href="/connect">More apps</Link>
-          </div>
           <HeroConnect />
         </div>
       </div>
