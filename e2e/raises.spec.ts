@@ -19,6 +19,10 @@ async function post(request: import("@playwright/test").APIRequestContext, kind:
   });
 }
 
+// The server keeps the first page of /raises for 5 minutes, and a link that another test touches can load it before
+// these raises are stored. No other test opens the 90 days, so that page is always read after the import.
+const RAISES = "/raises?days=90";
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("raise radar pages", () => {
@@ -46,11 +50,10 @@ test.describe("raise radar pages", () => {
 
   test("lists recent raises with filters and links tracked companies", async ({ page }) => {
     const list = page.getByLabel("Recent raises");
-    await page.goto("/raises");
+    await page.goto(RAISES);
     await expect(page.getByRole("heading", { name: /Who raised/ })).toBeVisible();
     await expect(list.getByRole("link", { name: /Cognition/ })).toHaveAttribute("href", "/company/cognition");
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toBeVisible();
-    await expect(list.getByRole("row", { name: "Old Money Inc" })).toHaveCount(0);
     await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/open jobs?|Raised/);
 
     await page.getByRole("link", { name: "Late (B and later)" }).click();
@@ -58,13 +61,15 @@ test.describe("raise radar pages", () => {
     await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
 
+    await page.goto("/raises?q=old+money");
+    await expect(page.getByText("No raises match these filters yet.")).toBeVisible();
     await page.goto("/raises?days=90&q=old+money");
     await expect(list.getByRole("row", { name: "Old Money Inc" })).toBeVisible();
   });
 
   test("shows the likely roles, and the filter gives only quiet raises", async ({ page }) => {
     const list = page.getByLabel("Recent raises");
-    await page.goto("/raises");
+    await page.goto(RAISES);
     await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/Likely in 30 days.*Sales/);
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toContainText("Common after a Seed raise");
     await page.getByRole("link", { name: "Quiet raises" }).click();
