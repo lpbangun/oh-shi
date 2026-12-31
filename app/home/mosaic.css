@@ -127,13 +127,15 @@
 .nx-why b { font-weight: 600; }
 .nx-empty { padding-top: 10px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 .mo-next .nx-roles li:nth-child(n + 3) { display: flex; }
+.nx-many .nx-item { overflow-x: clip; }
 .nx-many .nx-item + .nx-item { padding-top: 8px; border-top: 1px solid rgba(20,19,19,.28); }
 .nx-many .nx-co { grid-template-columns: 28px auto minmax(0, 1fr); column-gap: 8px; padding: 3px 0; }
 .nx-many .nx-co b { font-size: 18px; }
+.mo-next .nx-many .nx-co:focus-visible { outline-offset: -2px; }
 .nx-many .nx-sector { display: none; }
-.mo-raised.mo-next .nx-many .nx-roles { display: block; }
+.mo-raised.mo-next .nx-many .nx-roles { display: block; margin-left: -1em; }
 .mo-next .nx-many .nx-roles li { display: inline-block; max-width: 100%; padding: 0; border-top: 0; font-size: 15px; line-height: 1.2; }
-.mo-next .nx-many .nx-roles li:not(:last-child)::after { content: "·"; margin: 0 .4em; }
+.mo-next .nx-many .nx-roles li::before { content: "·"; display: inline-block; width: 1em; text-align: center; }
 .mo-next .nx-many .nx-roles li span, .mo-next .nx-many .nx-roles li em { margin-left: .35em; }
 .nx-many .nx-why { font-size: 14px; line-height: 1.2; }
 @media (min-width: 721px) {
