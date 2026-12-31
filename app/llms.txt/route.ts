@@ -116,7 +116,7 @@ board_active, board_failing, board_quarantined, board_pending, or no_board.
 ## Visa, citizenship and experience
 Simple rules read these facts from the posting text. Each job has visaSponsorship (offered,
 limited, not_offered, not_stated), workEligibility (us_citizens_only, us_persons_only,
-us_persons_or_licence, not_stated) and minYearsExperience (null = not stated; 0 = the posting says no experience is needed). not_checked
+us_persons_or_licence, not_stated) and minYearsExperience (null = not stated; 0 = 0 years is enough). not_checked
 means the text was not read yet. Most postings say nothing about visas: not_stated is not
 a "no". These filters keep not-stated jobs: hide_no_sponsorship=true, hide_us_persons_only=true
 and max_years=3. my_years and pay filters need include_unstated=true to keep not-stated jobs.

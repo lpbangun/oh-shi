@@ -70,7 +70,7 @@ export function jobSummary(job: FactsInput, skills: string[] = []) {
     `${job.title}${place ? `, ${place}` : ""}${work && !place?.toLowerCase().includes(work) ? ` (${work})` : ""}.`,
     jobType(job.employmentType) && `${jobType(job.employmentType)}.`,
     stated(job.compensation) ? `Pay: ${job.compensation}.` : "Pay is not stated.",
-    years === 0 ? "The posting says that no experience is needed." : typeof years === "number" ? `Asks for ${years}+ years of experience.` : null,
+    years === 0 ? "0 years of experience is enough." : typeof years === "number" ? `Asks for ${years}+ years of experience.` : null,
     stated(rules.visa_sponsorship) && `Visa sponsorship: ${rules.visa_sponsorship}.`,
     stated(rules.citizenship_rule) && `Who can apply: ${rules.citizenship_rule}.`,
     skills.length ? `The posting names ${skills.join(", ")}.` : null,

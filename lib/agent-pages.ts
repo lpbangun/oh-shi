@@ -100,7 +100,7 @@ export function findPage(origin: string, params: URLSearchParams, answer: Answer
       job.stage && `stage ${job.stage}`, job.latest_raise && `last raise: ${job.latest_raise}`, stated(job.pay) ? `pay ${job.pay}` : "pay not stated", stated(job.employment_type) && `type of contract: ${job.employment_type}`,
       job.posted_days_ago === null ? "no posting date" : `posted ${job.posted_days_ago === 0 ? "today" : job.posted_days_ago === 1 ? "1 day ago" : `${job.posted_days_ago} days ago`}`,
       job.updated_as_new_on && `an older job that was updated on ${job.updated_as_new_on}`,
-      typeof job.min_years_experience === "number" && (job.min_years_experience === 0 ? "says that no experience is needed" : `asks for ${job.min_years_experience}+ years`),
+      typeof job.min_years_experience === "number" && (job.min_years_experience === 0 ? "0 years of experience is enough" : `asks for ${job.min_years_experience}+ years`),
       stated(job.visa_sponsorship) && `visa sponsorship: ${job.visa_sponsorship}`, stated(job.citizenship_rule) && `citizenship: ${job.citizenship_rule}`,
       params.get("hide_no_sponsorship") === "true" && job.company_past_h1b && `past H-1B visas of the company: ${job.company_past_h1b}`,
     ].filter(Boolean).join("; ");
