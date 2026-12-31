@@ -27,6 +27,8 @@ const VIEW_PARAMETERS: Record<IntelligenceView, Set<string>> = {
     "hide_no_sponsorship",
     "hide_us_persons_only",
     "max_years",
+    "my_years",
+    "include_unstated",
     "min_pay",
     "max_pay",
     "entry_level",

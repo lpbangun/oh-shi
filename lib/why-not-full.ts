@@ -3,6 +3,7 @@ import { locationCountries } from "./job-normalization";
 import { SENIOR_TITLE_WORDS, type JobSearchInput } from "./job-search";
 import { PAY_UNKNOWN, yearlyTop } from "./pay-range";
 import { findPlaces } from "./places";
+import { START_YEARS, yearsThatFit } from "./my-years";
 
 const SENIOR_TITLE = new RegExp(`\\b(?:${SENIOR_TITLE_WORDS.join("|")})\\b`);
 
@@ -49,8 +50,9 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, { unsureField, 
   }
   if (query.raisedSince && !((job.company?.latestFundingDate || "") >= query.raisedSince)) reasons.push("we know of no recent raise by the company");
   if (query.minPay || query.maxPay) {
-    if (!job.compensation || job.compensation === PAY_UNKNOWN) reasons.push("the posting states no pay");
-    else {
+    if (!job.compensation || job.compensation === PAY_UNKNOWN) {
+      if (!query.includeUnstated) reasons.push("the posting states no pay");
+    } else {
       const low = yearlyLow(job.compensation);
       const belowMin = Boolean(query.minPay) && (yearlyTop(job.compensation) || 0) < query.minPay! * 1000;
       const aboveMax = Boolean(query.maxPay) && (low === null || low > query.maxPay! * 1000);
@@ -58,6 +60,21 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, { unsureField, 
     }
   }
   const years = job.minYearsExperience;
+  const earlyYears = query.myYears !== null && query.myYears <= START_YEARS;
+  let seniorNoYears = false;
+  if (query.myYears !== null) {
+    if (typeof years !== "number") {
+      if (!query.includeUnstated) reasons.push("the posting states no years of experience");
+      if (earlyYears && SENIOR_TITLE.test(normalizeWords(job.title || ""))) {
+        reasons.push("a more senior title");
+        seniorNoYears = true;
+      }
+    } else {
+      const { from, to } = yearsThatFit(query.myYears);
+      if (to !== null && years > to) reasons.push(`asks for ${years} ${years === 1 ? "year" : "years"} of experience`);
+      else if (years < from) reasons.push(`asks for only ${years} ${years === 1 ? "year" : "years"} of experience`);
+    }
+  }
   const most = query.maxYears ?? (query.entryLevel ? 2 : null);
   if (most !== null && typeof years === "number" && years > most) reasons.push(`asks for ${years} years of experience`);
   if (query.remoteStatus && !job.remoteStatus.toLowerCase().startsWith(query.remoteStatus.toLowerCase())) reasons.push(`not marked as ${query.remoteStatus}`);
@@ -67,7 +84,7 @@ export function whyNotFull(job: JobFacts, query: JobSearchInput, { unsureField, 
   if (types.length && !types.some((type) => stated.includes(` ${type === "Internship" ? "intern" : type.toLowerCase().replace("-", " ")}`))) {
     reasons.push(`not marked as ${types.join(" or ")}`);
   }
-  if (query.entryLevel && SENIOR_TITLE.test(normalizeWords(job.title || ""))) reasons.push("a more senior title");
+  if (query.entryLevel && !seniorNoYears && SENIOR_TITLE.test(normalizeWords(job.title || ""))) reasons.push("a more senior title");
   if (unsureField) reasons.push(`the company may not work in ${unsureField}`);
   if (!reasons.length || (similarWork && !(query.q && holdsTitle(job.title || "", [query.q])))) reasons.push("similar work with another title");
   return reasons.join("; ");

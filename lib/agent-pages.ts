@@ -61,7 +61,7 @@ OH SHI lists open jobs at startups in the US and Canada, read from each company'
 If a page says "No match", tell the person that first. Then show the closest jobs with the reason why each one is not a full match.
 
 ## Privacy
-Match the jobs with the person on your side. Send only job titles, places and rules to OH SHI, never a resume, a name or contact details. OH SHI gives facts and links. It does not apply or contact anyone.
+Match the jobs with the person on your side. Send only job titles, places and rules to OH SHI, never a resume, a name or contact details. If the person shares a resume, read it yourself and send only the years of experience, job titles, place and pay. OH SHI gives facts and links. It does not apply or contact anyone.
 
 ## Ready links
 ${READY_SEARCHES.map(({ group, searches }) => `### ${group}\n${searches.map(([label, q]) => `- ${label}: ${link(origin, { q })}`).join("\n")}`).join("\n\n")}
@@ -71,7 +71,7 @@ ${READY_SEARCHES.map(({ group, searches }) => `### ${group}\n${searches.map(([la
 - Companies that raised money recently: ${link(origin, { q: "startups that raised money recently" })}
 
 ## More rules for a search
-Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (thousands of dollars a year), max_pay=160 (thousands of dollars a year: the stated range starts at or below this), entry_level=true, max_years=3, hide_no_sponsorship=true (the person needs a visa sponsor; each job then also shows how many H-1B visas the company got before), hide_us_persons_only=true, posted_within_days=0 (any age), offset=30 (next jobs).
+Add these to a /find address: location=Remote, country=us or ca, min_pay=120 (thousands of dollars a year), max_pay=160 (thousands of dollars a year: the stated range starts at or below this), entry_level=true, my_years=3 (years of experience the person has, 0 to 10: gives jobs that ask for 3 years or up to 2 fewer; 0 gives jobs that ask for at most 1 year, those that ask for none first; leaves out jobs that state no years), max_years=3 (at most 3 years; also keeps jobs that state no years), include_unstated=true (also keeps jobs that state no pay or no years when min_pay, max_pay or my_years asks for them; with my_years 0 to 2 a senior title still leaves out a job that states no years; the answer counts hidden jobs as unstated), hide_no_sponsorship=true (the person needs a visa sponsor; each job then also shows how many H-1B visas the company got before), hide_us_persons_only=true, posted_within_days=0 (any age), offset=30 (next jobs).
 
 ## With MCP
 If the person's app can add an MCP server or connector, this one has the same search and more tools (company history, recent raises). It is read-only and needs no sign-in:
@@ -100,7 +100,7 @@ export function findPage(origin: string, params: URLSearchParams, answer: Answer
       job.stage && `stage ${job.stage}`, job.latest_raise && `last raise: ${job.latest_raise}`, stated(job.pay) ? `pay ${job.pay}` : "pay not stated", stated(job.employment_type) && `type of contract: ${job.employment_type}`,
       job.posted_days_ago === null ? "no posting date" : `posted ${job.posted_days_ago === 0 ? "today" : job.posted_days_ago === 1 ? "1 day ago" : `${job.posted_days_ago} days ago`}`,
       job.updated_as_new_on && `an older job that was updated on ${job.updated_as_new_on}`,
-      stated(job.min_years_experience) && `asks for ${job.min_years_experience}+ years`,
+      typeof job.min_years_experience === "number" && (job.min_years_experience === 0 ? "says that no experience is needed" : `asks for ${job.min_years_experience}+ years`),
       stated(job.visa_sponsorship) && `visa sponsorship: ${job.visa_sponsorship}`, stated(job.citizenship_rule) && `citizenship: ${job.citizenship_rule}`,
       params.get("hide_no_sponsorship") === "true" && job.company_past_h1b && `past H-1B visas of the company: ${job.company_past_h1b}`,
     ].filter(Boolean).join("; ");

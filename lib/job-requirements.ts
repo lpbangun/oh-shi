@@ -25,7 +25,7 @@ export type JobRequirements = {
 };
 
 /** Raise this when a rule changes, so that the backfill reads old jobs again. */
-export const REQUIREMENTS_VERSION = 1;
+export const REQUIREMENTS_VERSION = 2;
 
 const BREAKS = /<\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b[^<>]{0,2000}>|&lt;\/?(?:p|li|br|div|h\d|ul|ol|tr|section)\b(?:(?!&lt;).){0,2000}?&gt;/gi;
 
@@ -156,6 +156,26 @@ const YEARS = new RegExp(
 const EXPERIENCE = /experience|\bexp\b|YOE|background|track record|working (?:in|as|on|with)|\bworked\b|professional|building|leading|managing|selling|in (?:a|an) [\w -]{0,40}(?:role|position|environment)|career|proven|hands-on|\bin (?:sales|marketing|recruiting|engineering|software|product|finance|design|operations|consulting|customer)/i;
 const NOT_EXPERIENCE = /\b(?:vest(?:ing|s)?|cliff|founded|for over|over the (?:last|past|next)|in the (?:last|past|next|first)|(?:last|past|next|first|every|each|within|after|per)\s*$|years? old|years? ago|anniversar|tenure|employment\)|sabbatical|of age|warranty|lease|contract length|combined|collective(?:ly)?|our (?:team|founders?))\b/i;
 
+const NONE_NEEDED = /\bexperience\s+(?:is\s+)?(not\s+)?(?:required|needed|necessary)\b/gi;
+/** "sales experience" is general here, "crypto experience" is about one subject. */
+const GENERAL_WORDS = /^(?:(?:prior|previous)\s+)?(?:(?:work|professional|sales|relevant|formal|direct)\s+)?$/i;
+/** "required to use our product", "needed with Kubernetes": not about the whole job. */
+const NARROWED = /^\s+(?:(?:with|in|using|on)\b|to\s+(?:use|operate|run|set\s+up|install|access|attend|participate|get\s+started|buy|purchase|play|watch|read|understand)\b)/i;
+const SOFT_BEFORE = /\b(?:preferred|bonus|nice[- ]to[- ]have|a plus|desired|optional)\b/i;
+
+/** "no experience required", "prior experience is not required": about the job as a whole. */
+function saysNoExperience(part: string) {
+  return [...part.matchAll(NONE_NEEDED)].some((match) => {
+    const before = part.slice(Math.max(0, match.index - 60), match.index);
+    // The words of the same clause. "a role where experience is not required": those before "where" say nothing about it.
+    const clause = before.replace(/^[^]*[^\w\s-]/, "").trimStart();
+    const words = match[1] ? clause.replace(/^[^]*\b(?:and|or|but|that|where|when|as|role|position|job)\s+/i, "")
+      : /(?:^|\s)no\s+((?:[\w-]+\s+){0,2})$/i.exec(clause)?.[1];
+    const after = part.slice(match.index + match[0].length, match.index + match[0].length + 40);
+    return words !== undefined && GENERAL_WORDS.test(words) && !NARROWED.test(after) && !SOFT_BEFORE.test(before.slice(-35));
+  });
+}
+
 function readYears(parts: string[]): number | null {
   let required: number | null = null;
   const soft = softLines(parts);
@@ -179,7 +199,8 @@ function readYears(parts: string[]): number | null {
       else if (required === null || years > required) required = years;
     }
   }
-  return required;
+  if (required !== null) return required;
+  return parts.some((part, index) => !soft[index] && saysNoExperience(part)) ? 0 : null;
 }
 
 const VISA_LABELS: Record<string, string> = {

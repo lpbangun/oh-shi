@@ -33,10 +33,10 @@ const ALWAYS_NEW = /^\/api\/v1\/(?:coverage|pipeline(?!\/selftest$))(?:\/|$)/;
 const TAKES_NO_WORDS = /^\/(?:(?:connect|how-it-works|about|privacy|terms|skill\.md|llms\.txt|robots\.txt|sitemap\.xml|agent-policy\.json)?|(?:exports|home-lists|logo|company|job)\/.*|api\/v1\/(?:coverage|pipeline\/selftest))$/;
 /** These read some words and pass over all others. The other addresses refuse a word that they do not know. */
 const TAKES_ONLY: Array<[RegExp, Set<string>]> = [
-  [/^\/postings$/, "q family role_family location company sector country posted new stage min_pay max_pay status remote pay kind sort"],
+  [/^\/postings$/, "q family role_family location company sector country posted new stage min_pay max_pay my_years unstated status remote pay kind sort"],
   [/^\/companies$/, "q sector stage hiring sort dir page"],
   [/^\/raises$/, "q days stage jobs quiet offset"],
-  [/^\/api\/v1\/dashboard\/postings$/, "q role_family location company sector country posted stage min_pay max_pay status remote pay kind sort days limit page"],
+  [/^\/api\/v1\/dashboard\/postings$/, "q role_family location company sector country posted stage min_pay max_pay my_years unstated status remote pay kind sort days limit page"],
   [/^\/api\/v1\/raises$/, "days limit offset quiet"],
   [/^\/api\/v1\/trackers$/, "company view limit offset"],
   [/^\/api\/v1\/boards$/, "company"],

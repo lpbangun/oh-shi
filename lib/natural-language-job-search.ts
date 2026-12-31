@@ -70,6 +70,8 @@ export type NaturalLanguageJobFilters = {
   min_pay: number | null;
   /** Highest yearly pay, in thousands. */
   max_pay: number | null;
+  /** The person's years of experience, when the sentence says that none are needed. */
+  my_years: number | null;
   max_years: number | null;
   /** The person starts their career: leave out senior titles. */
   entry_level: boolean;
@@ -228,7 +230,8 @@ const SINGLE_PAY = new RegExp(PAY_PREFIX +
 /** "3 years in customer success": the number is the experience, the rest stays. */
 const YEARS_IN = /\b(?:i have\s+|with\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s+(?=(?:in|as|of|doing|working)\b)/i;
 const YEARS = /\b(?:with\s+|i have\s+)?(?:about\s+|only\s+|under\s+|less than\s+|up to\s+)?(\d{1,2})(?:\s*(?:-|–|—|to)\s*(\d{1,2}))?\s*\+?\s*(?:years?|yrs?)(?:'|’)?(?:\s+of)?(?:\s+\w+)?\s+(?:experience|exp)\b/i;
-const ENTRY_LEVEL = /\b(?:entry[- ]level|junior|jr|new[- ]grads?|(?:recent|new|fresh)\s+(?:(?!graduate)\w+\s+){0,3}graduates?|(?:my\s+|a\s+)?first (?:real\s+)?job(?:\s+(?:after|out of|from)\s+(?:college|university|school))?|(?:right|straight|fresh)?\s*(?:after|out of) (?:college|university|school)|(?:with\s+)?no experience(?:\s+(?:needed|required|necessary))?)\b/gi;
+const NO_EXPERIENCE_NEEDED = /\b(?:where\s+)?no\s+(?:[\w'-]+\s+){0,2}experience(?:\s+is)?\s+(?:needed|required|necessary)\b(?!\s+to\s+(?:use|operate|run|set\s+up|install|access|attend|participate|get\s+started|buy|purchase|play|watch|read|understand)\b)/i;
+const ENTRY_LEVEL = /\b(?:entry[- ]level|junior|jr|new[- ]grads?|(?:recent|new|fresh)\s+(?:(?!graduate)\w+\s+){0,3}graduates?|(?:my\s+|a\s+)?first (?:real\s+)?job(?:\s+(?:after|out of|from)\s+(?:college|university|school))?|(?:right|straight|fresh)?\s*(?:after|out of) (?:college|university|school)|(?:with\s+)?no experience(?:\s+(?:needed|required|necessary))?|without experience)\b/gi;
 /** "I just graduated with a CS degree and": the sentence is about the person, not the work. */
 const GRADUATED = /\b(?:i\s+)?(?:have\s+|am\s+)?(?:just\s+|recently\s+)?(?:graduated|(?:finished|completed|left|got|finishing|leaving)(?=\s+(?:(?!and\b)[\w.]+\s+){0,4}(?:degree|college|university|school|studies|bachelor|master)))(?:\s+(?!(?:and|want|need|looking)\b)[\w.']+){0,6}(?:\s*,|\s+and\b)?/i;
 /** "my first software job" keeps "software". */
@@ -406,6 +409,7 @@ function interpretationFor(filters: NaturalLanguageJobFilters, input: string, to
     filters.min_pay ? `pay of $${filters.min_pay}K or more a year` : null,
     filters.max_pay ? `pay of up to $${filters.max_pay}K a year` : null,
     filters.entry_level ? "for the start of a career" : null,
+    filters.my_years === 0 ? "no experience needed" : null,
     filters.max_years !== null ? `at most ${filters.max_years} years of experience` : null,
     filters.posted_since ? `posted since ${filters.posted_since.slice(0, 10)}` : null,
     filters.new_since ? `added since ${filters.new_since.slice(0, 10)}` : null,
@@ -441,6 +445,7 @@ export function parseNaturalLanguageJobSearch(
     stage: null,
     min_pay: null,
     max_pay: null,
+    my_years: null,
     max_years: null,
     entry_level: false,
   };
@@ -460,6 +465,11 @@ export function parseNaturalLanguageJobSearch(
   if (yearsIn) {
     filters.max_years = Number(yearsIn[1]);
     remaining = `${remaining.slice(0, yearsIn.index)} ${remaining.slice(yearsIn.index + yearsIn[0].length)}`;
+  }
+  const noExperience = NO_EXPERIENCE_NEEDED.exec(remaining);
+  if (noExperience) {
+    filters.my_years = 0;
+    remaining = `${remaining.slice(0, noExperience.index)} ${remaining.slice(noExperience.index + noExperience[0].length)}`;
   }
   const computerScience = /\b(?:cs|computer science)\b/i.test(remaining);
   const withoutLevel = remaining.replace(ENTRY_LEVEL, " ").replace(GRADUATED, " ").replace(FIRST_JOB, " $1 job ");

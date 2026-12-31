@@ -55,7 +55,7 @@ test("a normal page stays as it is", () => {
 });
 
 test("broken posting text takes a short time", () => {
-  for (const piece of ["<", "&lt;p ", "<p ", " ", "a.", "a-", "- ", "(", "general ", "$1 "]) {
+  for (const piece of ["<", "&lt;p ", "<p ", " ", "a.", "a-", "- ", "(", "general ", "$1 ", "no ", "experience ", "no experience needed with "]) {
     const text = fill(piece, 300_000);
     quick(`requirements ${piece}`, 3_000, () => readJobRequirements(text));
     quick(`pay ${piece}`, 3_000, () => postingPlainText(text));

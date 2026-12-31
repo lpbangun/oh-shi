@@ -788,7 +788,7 @@ test("a later identity-only snapshot does not wipe a stored posting body", async
   assert.deepEqual(
     await database.prepare(`SELECT visa_sponsorship AS visa, work_eligibility AS eligibility,
       min_years AS years, requirements_version AS version FROM jobs WHERE external_id='role-1'`).first(),
-    { visa: "offered", eligibility: "us_persons_only", years: 3, version: 1 }
+    { visa: "offered", eligibility: "us_persons_only", years: 3, version: 2 }
   );
   assert.deepEqual(
     await database.prepare(
