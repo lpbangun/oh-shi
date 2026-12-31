@@ -19,6 +19,16 @@ export function commonRolesFit(roles: string[], company: { industry: string | nu
   return !company.industry || TECH_FILING.test(company.industry);
 }
 
+/** The real input of the first likely role, in one sentence. Not written by a model. */
+export function whyLine(forecast: NextRolesForecast | null): string | null {
+  const item = forecast?.roles.find((role) => role.probability >= 0.075);
+  const reason = item?.reason.trim();
+  if (!item || !reason) return null;
+  const end = reason.indexOf(".");
+  const first = end < 0 ? reason : reason.slice(0, end + 1);
+  return first.replaceAll(" of this type", ` in ${item.role}`);
+}
+
 export function likelyRoles(
   forecast: NextRolesForecast | null, raise: { roundType: string; roundInferred: boolean; announcedOn: string }, now: Date,
 ): LikelyRoles | null {
