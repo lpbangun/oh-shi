@@ -49,6 +49,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
 | Round range of raises (page, API and MCP) | One list of stops: `lib/raise-rounds.ts` |
 | Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
+| Likely next roles by round on the home page and `/raises` | Data: `lib/home/next-by-round.ts`; rule for the "Why:" line: `lib/likely-roles.ts`; shown in `app/home/Mosaic.tsx` and at the top of `app/raises/page.tsx` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
 | Is a company decent enough for the list | `lib/decent-company.ts`: free rules, then fixed questions for the decision model. used by `board-import.yml` (`scripts/sources/decent-judge.ts`), for companies without a known raise; refused by hand: `data/board-index/not-wanted.txt`; test: `.github/workflows/decent-company-test.yml` on `data/board-index/decent-test.csv` |
