@@ -56,8 +56,11 @@ test.describe("raise radar pages", () => {
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toBeVisible();
     await expect(list.getByRole("row", { name: /Cognition/ })).toContainText(/open jobs?|Raised/);
 
-    await page.getByRole("link", { name: "Late (B and later)" }).click();
-    await expect(page).toHaveURL(/stage=late/);
+    await page.getByRole("slider", { name: "Earliest round" }).focus();
+    for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/round_from=series_b/);
+    await expect(page).not.toHaveURL(/round_to|stage=/);
+    await expect(page.getByRole("group", { name: "Round" }).locator(".po-slider-value")).toHaveText("Series B or later");
     await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
 
@@ -65,6 +68,78 @@ test.describe("raise radar pages", () => {
     await expect(page.getByText("No raises match these filters yet.")).toBeVisible();
     await page.goto("/raises?days=90&q=old+money");
     await expect(list.getByRole("row", { name: "Old Money Inc" })).toBeVisible();
+  });
+
+  test("the round slider picks one round, and old links still work", async ({ page }) => {
+    const list = page.getByLabel("Recent raises");
+    const earliest = page.getByRole("slider", { name: "Earliest round" });
+    const latest = page.getByRole("slider", { name: "Latest round" });
+    const round = page.getByRole("group", { name: "Round" });
+    const words = round.locator(".po-slider-value");
+
+    await page.goto(`${RAISES}&round_from=series_b`);
+    await expect(earliest).toHaveValue("3");
+    await expect(latest).toHaveValue("5");
+
+    await latest.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page).toHaveURL(/round_from=series_b/);
+    await expect(page).toHaveURL(/round_to=series_b/);
+    await expect(words).toHaveText("Series B only");
+    await expect(list.getByRole("row", { name: "Late Stage Labs" })).toHaveCount(0);
+
+    const before = page.url();
+    await latest.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(latest).toHaveValue("3");
+    await expect(earliest).toHaveValue("3");
+    await expect(words).toHaveText("Series B only");
+    await expect(page).toHaveURL(before);
+
+    await page.goto(`${RAISES}&stage=late`);
+    await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
+    await expect(earliest).toHaveValue("3");
+
+    await page.goto(`${RAISES}&round_to=seed`);
+    await expect(words).toHaveText("Up to Seed");
+    await expect(list.getByRole("row", { name: /Hotplate/ })).toBeVisible();
+    await page.getByRole("link", { name: "Named rounds only" }).click();
+    await expect(page).toHaveURL(/named=1/);
+    await expect(list.getByRole("row", { name: /Hotplate/ })).toHaveCount(0);
+    await expect(list.getByRole("row", { name: "Radar Seed Co" })).toBeVisible();
+
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(fits).toBe(true);
+    const box = await round.boundingBox();
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
+  });
+
+  test("the API and MCP filter raises by round", async ({ page }) => {
+    const api = await (await page.request.get("/api/v1/raises?days=90&round_from=series_c")).json();
+    expect(api.data.round_filter).toBe("Series C or later");
+    expect(api.data.raises.length).toBeGreaterThan(0);
+    expect(api.data.raises.every((row: { round_type: string }) =>
+      ["series_c", "series_d_plus", "growth", "ipo"].includes(row.round_type))).toBe(true);
+    expect(api.data.raises.some((row: { company_domain: string }) => row.company_domain === "latestage.example.com")).toBe(true);
+
+    const named = await (await page.request.get("/api/v1/raises?days=90&named=1")).json();
+    expect(named.data.raises.length).toBeGreaterThan(0);
+    expect(named.data.raises.every((row: { round_inferred: boolean }) => row.round_inferred === false)).toBe(true);
+    expect(named.data.raises.some((row: { company_domain: string }) => row.company_domain === "hotplate.com")).toBe(false);
+
+    const mcp = await page.request.post("/api/mcp", {
+      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_raises", arguments: { days: 90, round_from: "series_c" } } },
+    });
+    const mcpRaises = JSON.parse((await mcp.json()).result.content[0].text);
+    expect(mcpRaises.length).toBeGreaterThan(0);
+    expect(mcpRaises.every((row: { round: string }) =>
+      ["series_c", "series_d_plus", "growth", "ipo"].includes(row.round))).toBe(true);
+    expect(mcpRaises.some((row: { company: string; round: string }) => row.company === "Late Stage Labs" && row.round === "series_c")).toBe(true);
   });
 
   test("shows the likely roles, and the filter gives only quiet raises", async ({ page }) => {
