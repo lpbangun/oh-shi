@@ -9,7 +9,7 @@
  */
 import { appendFileSync } from "node:fs";
 import { SITE_URL } from "../../lib/connect-agent.ts";
-import { quietDays } from "../../lib/people/season.ts";
+import { quietDays, scanRests } from "../../lib/people/season.ts";
 import { ownJob } from "../own-job.mjs";
 
 const base = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
@@ -30,7 +30,7 @@ export const WATCHED_WORKFLOWS = [
   { file: "board-import.yml", name: "Board import", maxHours: 30 },
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   // The clock starts a red scan again, three times in all. After the third the scan of that day is lost, so the alarm does not wait for the 30 h.
-  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1], failsInRow: 3 },
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, rests: scanRests, failsInRow: 3 },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
   { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
 ];
@@ -301,17 +301,17 @@ async function onMainSince(file) {
 
 // Hours since the last success; with no success, hours since the workflow
 // reached main. A scheduled job that never ran (GitHub skipped its slot)
-// must show red too, not only one that failed. The hours of the UTC weekdays on
-// which the job rests do not count.
-/** @param {string | undefined} lastSuccessAt @param {string | undefined} onMainAt @param {number} [now] @param {number[]} [skipWeekdays] */
-export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), skipWeekdays = []) {
+// must show red too, not only one that failed. The hours of a UTC day whose
+// slot at 00:10 is a rest day of the job do not count.
+/** @param {string | undefined} lastSuccessAt @param {string | undefined} onMainAt @param {number} [now] @param {(at: Date) => boolean} [rests] */
+export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), rests = () => false) {
   const since = lastSuccessAt || onMainAt;
   const time = since ? Date.parse(since) : NaN;
   if (!Number.isFinite(time)) return Infinity;
   let counted = 0;
   for (let from = time; from < now;) {
     const to = Math.min((Math.floor(from / 86_400_000) + 1) * 86_400_000, now);
-    if (!skipWeekdays.includes(new Date(from).getUTCDay())) counted += to - from;
+    if (!rests(new Date(Math.floor(from / 86_400_000) * 86_400_000 + 600_000))) counted += to - from;
     from = to;
   }
   return counted / 3_600_000;
@@ -364,7 +364,7 @@ async function main() {
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
     const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
     const success = done.find((run) => run.conclusion === "success");
-    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekdays);
+    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.rests);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
     // A run that the queue cancelled is no try.
     const failed = failedInRowProblems(workflow, done.filter((run) => run.conclusion !== "cancelled"));
