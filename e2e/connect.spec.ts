@@ -97,6 +97,8 @@ test("the home page bar changes to the button or the text of the chosen agent", 
   await bar.getByRole("button", { name: "Copy the line" }).click();
   await expect.poll(clipboard).toBe(AGENT_INSTRUCTION);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // The new words fade in, and a half-faded text has too little contrast.
+  await bar.evaluate((item) => Promise.all(item.getAnimations({ subtree: true }).map((animation) => animation.finished)));
   const { violations } = await new AxeBuilder({ page }).include(".hc").analyze();
   expect(violations).toEqual([]);
 
