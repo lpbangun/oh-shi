@@ -20,7 +20,7 @@ flowchart TD
 
 Each card says what we found on the job board: "Not on the job board", "Also listed" or "Not checked".
 
-We also leave out shared posts, people with many job posts, companies outside the US and Canada, stock-listed companies, and work without fixed pay. We also leave out a post when all four are true: it has a link to apply, the job is not missing from the job board, the writer does not ask for messages, and the post has more than 30 replies. Then an answer is not likely. At a large company, the writer must ask for messages.
+We also leave out shared posts, people with many job posts, companies outside the US and Canada, stock-listed companies, work without fixed pay, and searches for a co-founder. A sales job with commission on top of fixed pay stays. We also leave out a post when all four are true: it has a link to apply, the job is not missing from the job board, the writer does not ask for messages, and the post has more than 30 replies. Then an answer is not likely. At a large company, the writer must ask for messages.
 
 "Real openings" means a post such as "we have many open roles" from a founder or a manager. It counts when the job board has open jobs, or when the person asks for messages.
 

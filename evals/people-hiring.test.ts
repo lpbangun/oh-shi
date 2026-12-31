@@ -8,7 +8,7 @@ import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage, findCompanySite, wrongCompany } from "../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, followQueries, hasNextPage, linkedInSearchError, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
 import { isSlowDay, quietDays } from "../lib/people/season";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, notAPaidJob, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, pausePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { domainsFromEvidence } from "../lib/radar/domain-resolve";
@@ -111,6 +111,20 @@ test("work with no fixed pay is not a job, normal sales pay is", () => {
   const says = (text: string) => hasNoFixedPay({ ...post(), text });
   for (const text of ["This role is 100% commission + equity over time.", "Commission-only to start.", "Straight commission.", "Equity-only until we raise.", "Equity and future compensation subject to funding.", "An unpaid internship."]) assert.ok(says(text), text);
   for (const text of ["Base of $100K, uncapped commission and equity.", "50% base, 50% commission.", "Salary $120K. We just closed our funding round.", "We never ask for unpaid trials."]) assert.ok(!says(text), text);
+});
+
+test("a commission role with no word of fixed pay and a co-founder search are no jobs, sales with base pay is", () => {
+  assert.equal(notAPaidJob(["US commission sales rep"], "Become a rep. Earn on each deal that you close."), "no fixed pay");
+  assert.equal(notAPaidJob(["Remote cold caller", "Closer"], "Remote team, flexible hours."), null, "one role is not a commission role by its name");
+  assert.equal(notAPaidJob(["Closer"], "Remote team, flexible hours."), "no fixed pay");
+  assert.equal(notAPaidJob(["Commission sales rep"], "Base of $60K plus commission."), null);
+  assert.equal(notAPaidJob(["Commissioned account executive"], "$25 an hour and commission on top."), null);
+  assert.equal(notAPaidJob(["Account Executive"], "Uncapped commission."), null, "a normal sales title stays");
+  assert.equal(notAPaidJob(["Technical Co-Founder", "Strategic Partner"], "Looking for a builder."), "co-founder search");
+  assert.equal(notAPaidJob(["Cofounder"], ""), "co-founder search");
+  assert.equal(notAPaidJob(["Technical Co-Founder", "Founding Engineer"], ""), null, "a post that also names a job stays");
+  assert.equal(notAPaidJob(["Partner Growth Manager"], ""), null);
+  assert.equal(notAPaidJob([], "commission"), null);
 });
 
 test("only a contact that can help is kept, and each other post has a reason", () => {

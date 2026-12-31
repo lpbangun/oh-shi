@@ -178,6 +178,21 @@ const NO_FIXED_PAY = /\bcommission[- ](?:only|based)\b|\b(?:100\s?%|fully|purely
 /** True when the post itself says that the work has no fixed pay now. */
 export const hasNoFixedPay = (post: XPost) => NO_FIXED_PAY.test(post.text);
 
+const COMMISSION_ROLE = /\bcommission(?:ed)?\b|\bcloser\b/i;
+const FIXED_PAY = /\b(?:base|salary|salaried|ote|hourly|w-?2|stipend|retainer)\b|[$\u20ac\u00a3]\s?\d[\d,.]*\s?k?\s?(?:\/|per |an? )\s?(?:h|hr|hour|week|month|year|yr)\b|\bcommission\b[^.]{0,40}\bon top\b|\bplus commission\b|\+\s?commission\b/i;
+const COFOUNDER = /\bco-?founder\b/i;
+/**
+ * Roles that are not paid jobs, by their names (31 Dec 2026: 3 such cards passed the rule above).
+ * A commission role or a "closer" with no word of fixed pay in the post, and a search for a co-founder.
+ * Narrow on purpose: sales work with commission on top of fixed pay stays, and so does a post that also names another role.
+ */
+export function notAPaidJob(roles: string[], text: string): "no fixed pay" | "co-founder search" | null {
+  if (!roles.length) return null;
+  if (roles.every((role) => COFOUNDER.test(role) || /\bpartner\b/i.test(role)) && roles.some((role) => COFOUNDER.test(role))) return "co-founder search";
+  if (roles.every((role) => COMMISSION_ROLE.test(role)) && !FIXED_PAY.test(text)) return "no fixed pay";
+  return null;
+}
+
 /** The job title decides when it is clear. The AI's answer counts for the rest. */
 export function posterKind(title: string | null, answer: unknown): Poster {
   if (/\b(?:co-?)?founder\b(?!['\u2019]s)|\bceo\b/i.test(title || "")) return "founder";
@@ -207,7 +222,7 @@ export async function checkBeforePublish(items: Array<{ post: XPost; label: Stat
   const checks = new Map<string, PublishCheck>();
   const failed: string[] = [];
   const named = items.filter(({ post, label }) => {
-    const reason = !companyIsNamed(label.company, post) ? "company not named" : hasNoFixedPay(post) ? "no fixed pay" : null;
+    const reason = !companyIsNamed(label.company, post) ? "company not named" : hasNoFixedPay(post) ? "no fixed pay" : notAPaidJob(label.roles, post.text);
     if (reason) checks.set(post.id, { ...REFUSED, reason });
     return !reason;
   });
