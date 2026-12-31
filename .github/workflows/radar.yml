@@ -90,6 +90,8 @@ jobs:
           LINKEDIN_FALLBACK: ${{ vars.LINKEDIN_FALLBACK }}
           LINKEDIN_DATES: ${{ vars.LINKEDIN_DATES }}
           LINKEDIN_DATES_PER_RUN: ${{ vars.LINKEDIN_DATES_PER_RUN }}
+          LINKEDIN_REPEATS: ${{ vars.LINKEDIN_REPEATS }}
+          LINKEDIN_REPEATS_PER_RUN: ${{ vars.LINKEDIN_REPEATS_PER_RUN }}
           RADAR_HOMEPAGE_EVIDENCE: ${{ vars.RADAR_HOMEPAGE_EVIDENCE }}
           MAX_CALLS: ${{ inputs.max_calls }}
           RADAR_JOB: ${{ inputs.job || 'backfill' }}

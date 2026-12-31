@@ -35,7 +35,7 @@ import { summarizeSpend } from "../../lib/radar/spend";
 import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
-import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
+import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, repeatTargets, socialProfilesFromHtml, type LinkedInPosting } from "../../lib/radar/linkedin";
 import { freezeForecast, scoreByModel, type FrozenForecast } from "../../lib/radar/next-roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
@@ -651,7 +651,15 @@ async function runNews(companies: Company[], llm: LlmDeps) {
 // The stored LinkedIn job ids prove a "listed by" date (lib/linkedin-dates.ts).
 // LINKEDIN_DATES=off stops only this part. Greenhouse needs no call: its feed
 // gives first_published for free.
+//
+// Repeated-post roles (owner approved 2026-12-30, under $0.20 a month): the
+// roles in the "What to Look Out For" lists (again, places) are searched, up to
+// LINKEDIN_REPEATS_PER_RUN a week (80 calls x $0.00045 x 4.35 weeks = $0.16, and
+// a few cents for the employer check by the AI model).
+// LINKEDIN_REPEATS=off stops only this part; LINKEDIN_REPEATS_PER_RUN changes
+// the limit.
 const LINKEDIN_DATES_PER_RUN = 15;
+const LINKEDIN_REPEATS_PER_RUN = 80;
 const isAshbyBoard = (careersUrl: string) => /(^|\/\/)jobs\.ashbyhq\.com\//i.test(careersUrl);
 async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
   if ((env.LINKEDIN_FALLBACK || "on").toLowerCase() === "off") return { skipped: "LINKEDIN_FALLBACK is off" };
@@ -672,26 +680,56 @@ async function runLinkedIn(companies: Company[], treg: TregDeps, llm: LlmDeps) {
       .slice(0, datesLimit)
     : [];
   const targets = [...fallback, ...dates];
-  const rows = [];
+  const rows: Array<LinkedInPosting & { companyDomain: string }> = [];
   let calls = 0;
   let failures = 0;
   let rejected = 0;
-  for (const company of targets) {
+  let repeatRoles = 0;
+  const search = async (company: Company, query: string) => {
     try {
-      const { data } = await tregCall("crawl4ai.linkedin.search.jobs", { method: "POST", body: { query: `"${company.name}"`, location: "United States", posted: "month", limit: 25 } }, treg);
+      const { data } = await tregCall("crawl4ai.linkedin.search.jobs", { method: "POST", body: { query, location: "United States", posted: "month", limit: 25 } }, treg);
       calls += 1;
       const candidates = postingsForCompany(parseLinkedInJobs(data), company.name).filter((posting) => isUsCanadaLocation(posting.location));
       const confirmed = await confirmEmployer(company, candidates, llm);
       rejected += candidates.length - confirmed.accepted.length;
       for (const posting of confirmed.accepted) rows.push({ ...posting, companyDomain: company.domain });
+      return true;
     } catch (error) {
-      if (refused(error)) break;
+      if (refused(error)) return false;
       failures += 1;
       console.warn(`linkedin query failed: ${(error as Error).message}`);
+      return true;
+    }
+  };
+  for (const company of targets) if (!(await search(company, `"${company.name}"`))) break;
+  if ((env.LINKEDIN_REPEATS || "on").toLowerCase() !== "off") {
+    const fetchList = async (name: string): Promise<Array<{ company: string; domain: string; title: string }>> => {
+      try {
+        const response = await fetch(`${baseUrl()}/home-lists/${name}`, { signal: AbortSignal.timeout(30_000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data: unknown = await response.json();
+        if (!Array.isArray(data)) throw new Error("not an array");
+        return data as Array<{ company: string; domain: string; title: string }>;
+      } catch (error) {
+        console.warn(`linkedin repeat list ${name} failed: ${(error as Error).message}`);
+        return [];
+      }
+    };
+    const [againRows, placesRows] = await Promise.all([fetchList("again"), fetchList("places")]);
+    const configured = Number(env.LINKEDIN_REPEATS_PER_RUN);
+    const repeatsLimit = env.LINKEDIN_REPEATS_PER_RUN?.trim() && Number.isFinite(configured) ? Math.max(0, configured) : LINKEDIN_REPEATS_PER_RUN;
+    const limit = maxCalls ? Math.min(repeatsLimit, maxCalls) : repeatsLimit;
+    const turn = Math.floor(now.getTime() / (7 * 86_400_000));
+    const byDomain = new Map(companies.map((company) => [company.domain, company]));
+    for (const target of repeatTargets([...againRows, ...placesRows], limit, turn)) {
+      const company = byDomain.get(target.domain);
+      if (!company) continue;
+      repeatRoles += 1;
+      if (!(await search(company, target.query))) break;
     }
   }
   if (calls > 0 || failures > 0) counters.sources.linkedin = { seen: rows.length + rejected, kept: rows.length, ...(calls ? {} : { error: "every LinkedIn search failed" }) };
-  return { calls, companies: targets.length, listing_date_companies: dates.length, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
+  return { calls, companies: targets.length, listing_date_companies: dates.length, repeat_roles: repeatRoles, postings: rows.length, rejected_name_collisions: rejected, stored: await write("linkedin", rows) };
 }
 
 async function runHeadcount(companies: Company[], treg: TregDeps) {

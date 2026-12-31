@@ -22,8 +22,10 @@ with cron. The times come from the one clock of all jobs, `scripts/health/start-
 | `news` | 7 free funding RSS feeds (below) → rules prefilter → LLM → second check → raises | daily 12:15 | LLM on prefiltered headlines only, capped per run. Optional Aviato confirm (off) |
 | `trackers` | Expected window, next roles, ghost score; freezes and scores the next-role forecasts | daily 12:15 | none |
 | `free-check` | Free raise confirmation (SEC Form D, Google News, company site), with a reliability ledger | daily 14:30 | none; paid Aviato per item only if its switch is on (see "Free checks first") |
-| `linkedin` | LinkedIn cards for companies with no board | Mondays 13:30 | crawl4ai $0.00045/call with rows |
+| `linkedin` | LinkedIn cards for companies with no board, Ashby listing dates and "What to Look Out For" roles | Mondays 13:30 | crawl4ai $0.00045/call with rows |
 | `headcount` | Exact LinkedIn employee count for companies with openings | by hand only | ScrapeCreators $0.00188/call (default), or Blitz $0.001/hit with `HEADCOUNT_PROVIDER=blitz` |
+
+The weekly `linkedin` job has three groups: companies with no board, Ashby listing dates, and the roles in "What to Look Out For" (`again` and `places`), which rotate through up to 80 roles a week. The third group costs about $0.16 a month at $0.00045 a call, and a few cents for the employer check, inside the `linkedin-jobs` cap of $0.65. `LINKEDIN_REPEATS=off` stops only this third group, and `LINKEDIN_REPEATS_PER_RUN` changes its weekly limit.
 
 Expected monthly spend at today's coverage: Treg well under $1, LLM about $1
 to $2. With both optional switches on, add up to about $3 for Aviato (10 calls a day, in practice far fewer because each company is checked once) and subtract about $0.05 from headcount (Blitz). Hard caps: `PAID_MONTHLY_CAP_USD` (default 10)
@@ -45,7 +47,9 @@ commit them or paste them into chat.
 | `TREG_TOKEN` | secret | Scoped Treg org token (`treg org agent-new ohshi-radar`) |
 | `PAID_MONTHLY_CAP_USD` | variable | Optional, default 10. One cap shared by all paid data and AI calls; `0` stops them all. Hosting is not in it |
 | `PAID_STEPS_OFF` | variable | Optional comma list of steps to stop: `x-search`, `linkedin-jobs`, `linkedin-company` (headcount), `aviato`, `blitz-headcount`, `llm`, `funding-stage` |
-| `LINKEDIN_DATES` | variable | `off` stops the weekly LinkedIn search for Ashby companies (listing dates: "first listed" and "shown as new"). Default on, up to `LINKEDIN_DATES_PER_RUN` (15) companies a week, about $0.03 a month, inside the `linkedin-jobs` cap of $0.45 |
+| `LINKEDIN_DATES` | variable | `off` stops the weekly LinkedIn search for Ashby companies (listing dates: "first listed" and "shown as new"). Default on, up to `LINKEDIN_DATES_PER_RUN` (15) companies a week, about $0.03 a month, inside the `linkedin-jobs` cap of $0.65 |
+| `LINKEDIN_REPEATS` | variable | `off` stops only the weekly LinkedIn search for the roles in the "What to Look Out For" lists (`again` and `places`). Default on, up to `LINKEDIN_REPEATS_PER_RUN` (80) roles a week, about $0.16 a month, inside the `linkedin-jobs` cap of $0.65 |
+| `LINKEDIN_REPEATS_PER_RUN` | variable | Optional, default 80 roles a week for `LINKEDIN_REPEATS` |
 | `TREG_MONTHLY_CAP_USD` | variable | Optional, default 2; `0` stops Treg |
 | `LLM_API_KEY` | secret | An OpenRouter key (`sk-or-…`) needs nothing else: it defaults to OpenRouter and `deepseek/deepseek-v4.1-flash-1214`, cheapest provider first. A DeepSeek key defaults to `deepseek-flash`. Any OpenAI-compatible key works with `LLM_BASE_URL` |
 | `LLM_BASE_URL` | variable | Optional. Inferred from the key (OpenRouter or DeepSeek). OpenCode Zen or Command Code provider API also work |

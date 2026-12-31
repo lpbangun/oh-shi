@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { amountUsdFromText, mergeRaises, roundFromAmount, roundTypeFromText, type RaiseRecord } from "../lib/radar/raises";
 import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "../lib/radar/form-d";
 import { classifyByRules, classifyPosts, parseGetXApiSearch } from "../lib/radar/x-signals";
-import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../lib/radar/linkedin";
+import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, repeatTargets, socialProfilesFromHtml } from "../lib/radar/linkedin";
 import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJsonReply } from "../lib/radar/llm";
 import { memorySpendLedger, totalCapFromEnv } from "../lib/radar/spend";
 import { openRunLedger } from "../scripts/radar/ledger";
@@ -274,6 +274,29 @@ test("LinkedIn and headcount parsing keep only the searched employer", () => {
   assert.equal(parseScrapeCreatorsCompany({ success: false }), null);
   assert.deepEqual(socialProfilesFromHtml(`<a href="https://twitter.com/intent/tweet">s</a><a href="https://x.com/acmehq">x</a><a href="https://www.linkedin.com/company/acme-robotics/">li</a>`),
     { xHandle: "acmehq", linkedinUrl: "https://www.linkedin.com/company/acme-robotics" });
+});
+
+test("repeatTargets keeps one role per company and place, cleans its query and rotates by week", () => {
+  const rows = [
+    { company: "Lumora Works", domain: "lumora.example", title: "Support Engineer (New York, NY)", place: "New York, NY", id: "1", note: "" },
+    { company: "Lumora Works", domain: "lumora.example", title: "Support Engineer (Toronto, ON)", place: "Toronto, ON", id: "2", note: "" },
+  ];
+  const one = repeatTargets(rows, 10, 0);
+  assert.equal(one.length, 1, "two rows of the same role in different places are one target");
+  assert.equal(one[0].title, "Support Engineer (New York, NY)");
+
+  const longTitle = `Senior "Platform" Engineer ${'x'.repeat(100)}`;
+  const quoted = repeatTargets([{ company: 'Fablio "Labs"', domain: "fablio.example", title: longTitle }], 10, 0)[0];
+  assert.equal(quoted.query, `"Fablio Labs" ${longTitle.replace(/"/g, "").slice(0, 80)}`);
+  assert.equal(quoted.query.includes('"', 1 + quoted.company.length), false, "no quotes in the title part");
+  assert.equal(quoted.query.length, '"Fablio Labs" '.length + 80, "title is cut to 80 characters");
+
+  const roles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((title) => ({ company: "Quibble Systems", domain: "quibble.example", title }));
+  assert.deepEqual(repeatTargets(roles, 2, 0).map((item) => item.title), ["Alpha", "Bravo"]);
+  assert.deepEqual(repeatTargets(roles, 2, 1).map((item) => item.title), ["Charlie", "Delta"]);
+  assert.deepEqual(repeatTargets(roles, 2, 2).map((item) => item.title), ["Echo", "Alpha"]);
+  assert.deepEqual(repeatTargets(roles, 0, 0), []);
+  assert.deepEqual(repeatTargets([{ company: "", domain: "empty.example", title: "Engineer" }, { company: "Empty Title", domain: "empty.example", title: " - " }, { company: "No Domain", domain: " ", title: "Engineer" }], 10, 0), []);
 });
 
 test("Expected tracker shrinks sparse groups toward round priors and labels its basis", () => {
