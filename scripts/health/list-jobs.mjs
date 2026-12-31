@@ -5,33 +5,35 @@
  *   pnpm jobs              the last 48 hours
  *   pnpm jobs --hours=168  the last week
  *
- * The list comes from the cron lines in .github/workflows, so a new job shows by
- * itself. Radar runs many jobs in one workflow; each of them has its own line here.
+ * The list comes from the clock (DAILY_JOBS in start-missed-jobs.mjs) and the cron lines
+ * in .github/workflows, so a new job shows by itself. Radar runs many jobs in one workflow; each of them has its own line here.
  * It uses the `gh` command when there is one, else GITHUB_TOKEN or no sign-in.
  */
 import { execFile } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { promisify } from "node:util";
 import { WATCHED_WORKFLOWS } from "./pipeline-watch.mjs";
+import { DAILY_JOBS } from "./start-missed-jobs.mjs";
 
 const call = promisify(execFile);
 const repo = process.env.GITHUB_REPOSITORY || "lpbangun/oh-shi";
 const hours = Number(process.argv.find((arg) => arg.startsWith("--hours="))?.slice(8) || 48);
 if (!(hours > 0)) throw new Error("--hours needs a number above 0.");
 
-/** The scheduled workflows in a folder: file, name and cron lines. */
+/** The scheduled workflows in a folder: file, name and the jobs that the clock starts in it. */
 export function scheduledWorkflows(folder = ".github/workflows") {
   return readdirSync(folder).filter((file) => /\.ya?ml$/.test(file)).sort().flatMap((file) => {
     const text = readFileSync(`${folder}/${file}`, "utf8");
-    const crons = [...text.matchAll(/^\s*- cron:\s*["']([^"']+)["']/gm)].map((match) => match[1]);
-    return crons.length ? [{ file, name: text.match(/^name:\s*(.+)$/m)?.[1].trim() || file, crons }] : [];
+    const jobs = DAILY_JOBS.filter((job) => job.file === file).map((job) => job.inputs.job).filter(Boolean);
+    const scheduled = /^ {2}schedule:/m.test(text) || DAILY_JOBS.some((job) => job.file === file);
+    return scheduled ? [{ file, name: text.match(/^name:\s*(.+)$/m)?.[1].trim() || file, jobs }] : [];
   });
 }
 
-/** One line for each kind of run: Radar names its runs "Radar <job or cron>". */
+/** One line for each kind of run: Radar names its runs "Radar <job>". */
 export function groupRuns(workflow, runs) {
   if (workflow.file !== "radar.yml") return [{ label: workflow.name, runs }];
-  const groups = new Map(workflow.crons.map((cron) => [`Radar ${cron}`, []]));
+  const groups = new Map(workflow.jobs.map((job) => [`Radar ${job}`, []]));
   for (const run of runs) {
     const title = run.display_title || workflow.name;
     groups.set(title, [...(groups.get(title) || []), run]);
@@ -84,8 +86,8 @@ async function main() {
       console.log(`| ${group.label} | ${workflow.file} | ${good ? ago(good.created_at) : runs.length < 100 ? "never" : "not in the last 100 runs"} | ${recent.filter((run) => run.conclusion === "success").length} | ${bad.length} | ${bad[0]?.html_url || ""} | ${watch} |`);
     }
   });
-  console.log("\nWatched = pipeline-watch.mjs turns red when the workflow has no good run for too long. In radar.yml it watches the X and LinkedIn jobs by name, and the rest as one job.");
-  console.log("GitHub starts scheduled runs late or skips them; the refresh chain (start-missed-jobs.mjs) then starts most of them. A job with an off switch runs only when its repository variable is on (docs/agent-map.md).");
+  console.log("\nWatched = pipeline-watch.mjs turns red when the workflow has no good run for too long. In radar.yml it watches the jobs all-free and linkedin.");
+  console.log("The refresh chain starts the jobs (start-missed-jobs.mjs). A job with an off switch runs only when its repository variable is on (docs/agent-map.md).");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

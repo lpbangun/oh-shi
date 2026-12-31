@@ -2,18 +2,8 @@
  * Free checks for blind spots the main pipeline can't see by itself
  * (ranked list in docs/radar.md, "Catching mistakes early").
  */
-import { normalizeCompanyName, type RaiseRecord } from "./raises";
+import type { RaiseRecord } from "./raises";
 import type { ContextJob } from "./compute-trackers";
-
-/** #3 wrong domain: does the homepage name the company? */
-export function homepageNamesCompany(html: string, companyName: string) {
-  const key = normalizeCompanyName(companyName);
-  if (key.length < 3) return false;
-  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
-  const ogName = (html.match(/property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || "");
-  const head = html.slice(0, 40_000).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^<>]+>/g, " ");
-  return [title, ogName, head].some((text) => normalizeCompanyName(text).includes(key));
-}
 
 /** #4 old round shown as new. Returns a problem, or null when the dates look fresh. */
 export function staleRaiseProblem(raise: Pick<RaiseRecord, "announcedOn">, now: Date, firstSale?: string | null, maxAgeDays = 60) {

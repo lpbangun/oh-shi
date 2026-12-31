@@ -34,7 +34,7 @@ const DEFAULT_CANDIDATES = [
   "hy-off=^tencent/hy4\\.1-flash$@none",
 ];
 
-// Monthly volumes at the current schedules (see docs/radar.md): X every 2 days
+// Monthly volumes of the old X scan of Radar (removed 30 Dec 2026): every 2 days
 // at ~120 searches x ~20 posts, of which ~70% reach the LLM; news ~30 headlines
 // a day, ~45% pass the keyword screen.
 const X_POSTS_TO_LLM_PER_MONTH = 15 * 120 * 20 * 0.7;
