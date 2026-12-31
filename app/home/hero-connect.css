@@ -40,9 +40,14 @@
   .hero-agent .hc-wide { display: none; }
   .hero-agent .hc-phone { display: inline; }
   .hero-agent .hc-top { display: block; height: auto; white-space: normal; }
-  .hero-agent .hc-top p { display: block !important; padding: 8px 12px 2px; color: #fff; font-size: 16px; font-weight: 500; }
+  .hero-agent .hc-top p { display: block !important; padding: 11px 12px 7px; color: #fff; font-size: 16px; font-weight: 500; }
   .hero-agent .hc-tabs { flex-wrap: wrap; width: 100%; }
   .hero-agent .hc-tabs button { flex: 1 0 44px; width: auto; height: 44px; }
-  .hero-agent .hc-bar { height: auto; min-height: 56px; }
+  /* The words on one line, then the button from edge to edge: the same margin of 12px on all sides. */
+  .hero-agent .hc-bar { display: grid; gap: 8px; height: auto; padding: 10px 12px 12px; }
+  .hero-agent .hc-say { padding: 0; font-size: 14.5px; line-height: 1.35; }
+  /* A command shows whole, on two lines if it must. */
+  .hero-agent .hc-say:has(code) { white-space: normal; overflow-wrap: anywhere; }
+  .hero-agent .hc-go { justify-content: center; height: 44px; margin: 0; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .hc * { animation: none !important; transition: none !important; } }
