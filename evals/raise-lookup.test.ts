@@ -56,6 +56,103 @@ test("a namesake with no agreeing fact is refused end to end", async () => {
   assert.equal(out.reason, "no_proof");
 });
 
+test("a contact page with the filing phone number proves a site", async () => {
+  const pages: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. <a href="/contact">Contact</a></body></html>`,
+    "https://kaliberlabs.com/contact": `<html><title>Contact</title><body>Call (415) 555-0123.</body></html>`,
+  };
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const out = await findCompanySite(raise(), { fetcher, search: async () => [] });
+  assert.equal(out.domain, "kaliberlabs.com");
+  assert.equal(out.reason, "accepted");
+  assert.ok(out.proofs.includes("phone_on_site"));
+});
+
+test("an our-story page with the filing person proves a site", async () => {
+  const pages: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. <a href="/our-story">Our story</a></body></html>`,
+    "https://kaliberlabs.com/our-story": `<html><title>Our story</title><body>Kaliber Labs was founded by Ray Q. Rahman.</body></html>`,
+  };
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const out = await findCompanySite(raise(), { fetcher, search: async () => [] });
+  assert.equal(out.domain, "kaliberlabs.com");
+  assert.equal(out.reason, "accepted");
+  assert.ok(out.proofs.includes("person_on_site"));
+});
+
+test("at most 4 extra pages are read, and none after a strong proof", async () => {
+  const asked: string[] = [];
+  const fetcherFor = (pages: Record<string, string>) => (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    asked.push(url);
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const weak = `<html><title>Page</title><body>Kaliber Labs.</body></html>`;
+  const links = `<a href="/contact">Contact</a><a href="/about">About</a><a href="/people">People</a><a href="/team">Team</a><a href="/our-story">Story</a><a href="/founders">Founders</a>`;
+  const many: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. ${links}</body></html>`,
+    "https://kaliberlabs.com/contact": weak, "https://kaliberlabs.com/about": weak, "https://kaliberlabs.com/people": weak,
+    "https://kaliberlabs.com/team": weak, "https://kaliberlabs.com/our-story": weak, "https://kaliberlabs.com/founders": weak,
+  };
+  const extras = () => asked.filter((url) => url.startsWith("https://kaliberlabs.com/") && url !== "https://kaliberlabs.com/");
+  await findCompanySite(raise(), { fetcher: fetcherFor(many), search: async () => [] });
+  assert.deepEqual(extras(), ["https://kaliberlabs.com/people", "https://kaliberlabs.com/team", "https://kaliberlabs.com/founders", "https://kaliberlabs.com/contact"]);
+
+  asked.length = 0;
+  const strong: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. <a href="/contact">Contact</a><a href="/people">People</a></body></html>`,
+    "https://kaliberlabs.com/people": `<html><title>People</title><body>Ray Q. Rahman founded Kaliber Labs.</body></html>`,
+    "https://kaliberlabs.com/contact": `<html><title>Contact</title><body>Call (415) 555-0123.</body></html>`,
+  };
+  const out = await findCompanySite(raise(), { fetcher: fetcherFor(strong), search: async () => [] });
+  assert.equal(out.reason, "accepted");
+  assert.ok(out.proofs.includes("person_on_site"));
+  assert.deepEqual(extras(), ["https://kaliberlabs.com/people"]);
+});
+
+test("a raise without contact asks for no extra page", async () => {
+  const asked: string[] = [];
+  const pages: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. <a href="/contact">Contact</a><a href="/people">People</a></body></html>`,
+    "https://kaliberlabs.com/contact": `<html><title>Contact</title><body>Call (415) 555-0123.</body></html>`,
+    "https://kaliberlabs.com/people": `<html><title>People</title><body>Ray Q. Rahman founded Kaliber Labs.</body></html>`,
+  };
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    asked.push(url);
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const out = await findCompanySite(raise({ sourceKind: "news", contact: null }), { fetcher, search: async () => [] });
+  const extras = asked.filter((url) => url.startsWith("https://kaliberlabs.com/") && url !== "https://kaliberlabs.com/");
+  assert.deepEqual(extras, []);
+  assert.equal(out.domain, null);
+});
+
+test("a contact page of a namesake with another phone and another city gives no site", async () => {
+  const pages: Record<string, string> = {
+    "https://kaliberlabs.com/": `<html><title>Kaliber Labs</title><body>Kaliber Labs makes software. <a href="/contact">Contact</a></body></html>`,
+    "https://kaliberlabs.com/contact": `<html><title>Contact</title><body>New York office. Call (212) 555-9999.</body></html>`,
+  };
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+    return pages[url] ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as typeof fetch;
+  const out = await findCompanySite(raise(), { fetcher, search: async () => [] });
+  assert.equal(out.domain, null);
+  assert.equal(out.reason, "no_proof");
+});
+
 test("shortName drops the legal ending", () => {
   assert.equal(shortName("Kaliber Labs Inc."), "Kaliber Labs");
   assert.equal(shortName("North Beam, Inc."), "North Beam");

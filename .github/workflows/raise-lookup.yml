@@ -14,6 +14,15 @@ on:
         required: false
         default: "400"
         type: string
+      only:
+        description: "all | signals (only signals, real run) | signals-report (only signals, writes nothing)"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - signals
+          - signals-report
 
 permissions:
   contents: read
@@ -24,6 +33,7 @@ concurrency:
 
 jobs:
   lookup:
+    if: ${{ !inputs.only || inputs.only == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -64,7 +74,7 @@ jobs:
   # board or careers page. It reads no page of Y Combinator. No search, $0.
   companies:
     needs: lookup
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (!inputs.only || inputs.only == 'all') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -91,3 +101,35 @@ jobs:
           name: company-boards
           path: artifacts/raise-lookup/
           if-no-files-found: ignore
+
+  # The websites of Early signals companies that have no website: a free second look, no AI.
+  signals:
+    needs: lookup
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Look for company websites of signals
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          RAISE_LOOKUP_WRITE: ${{ vars.RAISE_LOOKUP_WRITE }}
+        run: pnpm exec tsx scripts/radar/signal-sites.ts ${{ inputs.only == 'signals-report' && '--dry-run' || '' }}
+      - name: Test the rule against known sites
+        if: ${{ inputs.only == 'signals-report' }}
+        env:
+          OH_SHI_BASE_URL: ${{ vars.OH_SHI_BASE_URL }}
+          OH_SHI_INGEST_TOKEN: ${{ secrets.OH_SHI_INGEST_TOKEN }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          RAISE_LOOKUP_WRITE: ${{ vars.RAISE_LOOKUP_WRITE }}
+        run: pnpm exec tsx scripts/radar/signal-sites.ts --known
