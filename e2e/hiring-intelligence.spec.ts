@@ -175,7 +175,7 @@ test.describe("postings", () => {
     await role.selectOption("");
     await expect(page).not.toHaveURL(/family=/);
 
-    const search = page.getByLabel("Search postings by role, company or city");
+    const search = page.getByLabel("Describe the job you want");
     await search.fill("zzzz-no-such-role");
     await expect(total).toContainText(/\b0\b/);
     await search.fill("");
@@ -893,6 +893,20 @@ test.describe("postings", () => {
     expect(panelBox).not.toBeNull();
     expect(panelBox!.y).toBeGreaterThan(moreBox!.y);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test("the controls show what the sentence asks for, and a slider takes over when it moves", async ({ page }) => {
+    await page.goto("/postings?q=" + encodeURIComponent("engineer in san francisco over $100K with 4 years of experience"));
+    const card = page.locator(".po-filters");
+    await expect(card.getByText("From your search", { exact: true })).toHaveCount(2);
+    await expect(card.getByText("$100K or more a year.")).toBeVisible();
+    await expect(card.getByText("Up to 4 years of experience.")).toBeVisible();
+    await expect(page.getByPlaceholder("In San Francisco")).toBeVisible();
+    await page.getByLabel("Your experience").focus();
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/my_years=3/);
+    await expect(card.getByText("Jobs that ask for 1 to 3 years.")).toBeVisible();
+    await expect(card.getByText("Up to 4 years of experience.")).toHaveCount(0);
   });
 
   test("the page says how it read the search words", async ({ page }) => {

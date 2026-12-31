@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
-  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
+  COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, sentence, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
 import { PaySlider } from "./PaySlider";
@@ -193,6 +193,8 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     filters.q.trim() || filters.family || filters.myYears || filters.location || filters.minPay || filters.maxPay || filters.pay
     || filters.status || filters.pitch || filters.unstated || moreCount
   );
+  /** What the search words already ask for, so that a control does not say "Any" beside it. */
+  const fromWords = (...names: string[]) => (filters.q.trim() && !noMatch ? read.find(({ name }) => names.includes(name))?.label : undefined);
   const askedRange = rangeAsked(filters, read);
   const oldList = filters.pitch ? "Open applications" : filters.status === "closed" ? "Closed jobs" : filters.status === "all" ? "Open and closed" : "";
   const sortOptions: Array<readonly [PostingsSort, string]> = SORT_OPTIONS
@@ -234,13 +236,13 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   return (
     <div className="a-card po-card">
       <div className="po-filters">
-        <input className="a-input po-search" type="search" placeholder="Role, company or city" aria-label="Search postings by role, company or city"
+        <input className="a-input po-search" type="search" placeholder="Describe the job you want" aria-label="Describe the job you want"
           value={filters.q} onChange={(e) => change({ q: e.target.value }, "q")} />
         <select className={filters.family ? "a-input po-select po-role is-set" : "a-input po-select po-role"} aria-label="Role" value={filters.family} onChange={(e) => change({ family: e.target.value })}>
-          <option value="">Any role</option>
+          <option value="">{fromWords("role", "field") ? "From search" : "Any role"}</option>
           {FAMILY_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
         </select>
-        <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
+        <FilterCombo label="Place" placeholder={fromWords("location") ? sentence(fromWords("location")!).slice(0, -1) : "Any place"} value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
         <button ref={moreRef} type="button" className="a-input po-select po-extra-btn" aria-expanded={showMore} aria-controls="po-more-filters"
           onClick={() => setShowMore(!showMore)}>
           <span className="po-more-text">More filters{moreCount ? ` (${moreCount})` : ""} <span className="po-extra-hint">stage, industry, date</span></span>
@@ -282,9 +284,9 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
             </div>
           </div>
         </div>
-        <YearsSlider myYears={filters.myYears} onChange={(myYears) => change({ myYears }, "years")}
+        <YearsSlider myYears={filters.myYears} fromWords={fromWords("max_years", "my_years", "entry_level")} onChange={(myYears) => change({ myYears }, "years")}
           onSlideStart={() => { typing.current = ""; }} onSlideEnd={() => { typing.current = ""; }} />
-        <PaySlider minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay}
+        <PaySlider minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay} fromWords={fromWords("min_pay", "max_pay")}
           onChange={(patch) => change(patch, "pay")}
           onSlideStart={() => { typing.current = ""; }} onSlideEnd={() => { typing.current = ""; }} />
       </div>
