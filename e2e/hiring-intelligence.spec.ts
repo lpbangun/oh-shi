@@ -149,15 +149,9 @@ async function openMore(page: Page) {
   }).toPass();
 }
 
-async function openPay(page: Page) {
-  const button = page.getByRole("button", { name: /^Pay:/ });
-  await expect(async () => {
-    if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-    await expect(button).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
-  }).toPass();
-  const panel = page.getByRole("dialog", { name: "Pay" });
-  await expect(panel).toBeVisible();
-  return panel;
+/** Where a pay thumb sits inside the 300-step track, for mouse drags. */
+function thumbX(box: { x: number; width: number }, value: number) {
+  return box.x + 18 + (value / 300) * (box.width - 36);
 }
 
 test.describe("postings", () => {
@@ -271,15 +265,23 @@ test.describe("postings", () => {
     await expect(page.locator(".po-years-hint")).toHaveText("");
   });
 
-  test("the 0 years mark shows only for my_years 0 to 2 on rows that state 0 years", async ({ page }) => {
-    const row = (id: string, title: string, years: number | null) => ({
-      id, title, company: "Acme", domain: "acme.example", stage: "", location: "New York", country: "US", family: "Engineering", pay: "", years,
-      firstSeenAt: "2026-12-20T00:00:00Z", companySlug: "acme", postedAt: "2026-12-20T00:00:00Z", closedAt: null, sourceUrl: "https://acme.example/jobs", sourceName: "Ashby",
+  test("rows show the years stated, the country only when not named, and one link each", async ({ page }) => {
+    const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+      id, title, company: "Acme", domain: "acme.example", stage: "", location: "New York", country: "US", family: "Engineering", pay: "", years: null,
+      firstSeenAt: "2026-12-20T00:00:00Z", companySlug: "acme", postedAt: "2026-12-20T00:00:00Z", closedAt: null,
+      sourceUrl: "https://acme.example/jobs", sourceName: "Ashby", ...extra,
     });
     await page.route("**/api/v1/dashboard/postings?**", (route) => route.fulfill({ json: {
-      data: [row("zero", "Zero Years Role", 0), row("one", "One Year Role", 1), row("none", "Unstated Years Role", null)],
+      data: [
+        row("zero", "Zero Years Role", { years: 0, location: "San Francisco, CA", country: "US", stage: "Seed", pay: "$150K–$200K" }),
+        row("one", "One Year Role", { years: 1, location: "New York, United States", country: "US" }),
+        row("two", "Two Year Role", { years: 2, location: "Remote - US", country: "US", pay: "$150K–$200K" }),
+        row("campus", "Campus Role", { years: null, location: "Campus, Boston", country: "US" }),
+        row("toronto", "Toronto Role", { years: 3, location: "Toronto, Ontario, Canada", country: "Canada" }),
+        row("both", "Both Countries Role", { years: null, location: "Remote", country: "US + Canada" }),
+      ],
       understood: null, read: [], no_match: null, unstated: null,
-      page: { number: 1, limit: 40, total: 3, next_page: null },
+      page: { number: 1, limit: 40, total: 6, next_page: null },
     } }));
     await page.goto("/postings");
     const role = page.getByLabel("Role", { exact: true });
@@ -288,45 +290,54 @@ test.describe("postings", () => {
       await expect(page).toHaveURL(/family=Engineering/, { timeout: 1000 });
       await expect(page.getByText("Zero Years Role")).toBeVisible({ timeout: 1000 });
     }).toPass();
-    const zeroRow = page.locator("a[href='/job/zero']");
-    const oneRow = page.locator("a[href='/job/one']");
-    const noneRow = page.locator("a[href='/job/none']");
-    const mark = page.getByText("0 years is enough", { exact: true });
-    await expect(mark).toHaveCount(0);
-    const slider = page.getByLabel("Your experience", { exact: true });
-    const setYears = async (position: number, value: string) => {
-      await expect(async () => {
-        await slider.focus();
-        await page.keyboard.press("Home");
-        for (let i = 0; i < position; i += 1) await page.keyboard.press("ArrowRight");
-        await expect(page).toHaveURL(new RegExp(`my_years=${value}`), { timeout: 2000 });
-      }).toPass();
-    };
-    await setYears(1, "0");
-    await expect(mark).toHaveCount(1);
-    await expect(zeroRow).toContainText("0 years is enough");
-    await expect(page.getByRole("link", { name: /0 years is enough/ })).toHaveCount(1);
-    await expect(oneRow).not.toContainText("0 years is enough");
-    await expect(noneRow).not.toContainText("0 years is enough");
-    await setYears(3, "2");
-    await expect(mark).toHaveCount(1);
-    await expect(zeroRow).toContainText("0 years is enough");
-    await expect(oneRow).not.toContainText("0 years is enough");
-    await expect(noneRow).not.toContainText("0 years is enough");
-    await setYears(4, "3");
-    await expect(mark).toHaveCount(0);
-    await setYears(2, "1");
-    await expect(mark).toHaveCount(1);
-    await expect(zeroRow).toContainText("0 years is enough");
-    await expect(oneRow).not.toContainText("0 years is enough");
-    await expect(noneRow).not.toContainText("0 years is enough");
+    const rows = page.locator(".po-list .po-row");
+    await expect(rows).toHaveCount(6);
+    await expect(page.locator(".po-list a[href^='/job/']")).toHaveCount(6);
+    await expect(page.locator(".po-list a[href^='http']")).toHaveCount(0);
+    const shapes = await rows.evaluateAll((items) => items.map((item) => ({
+      tag: item.tagName, links: item.querySelectorAll("a").length,
+    })));
+    expect(shapes).toEqual(Array.from({ length: 6 }, () => ({ tag: "A", links: 0 })));
+    await expect(page.locator("a[href='https://acme.example/jobs']")).toHaveCount(0);
+    await expect(page.getByText("Ashby ↗")).toHaveCount(0);
+
+    const zero = page.locator("a[href='/job/zero']");
+    const one = page.locator("a[href='/job/one']");
+    const two = page.locator("a[href='/job/two']");
+    const campus = page.locator("a[href='/job/campus']");
+    const toronto = page.locator("a[href='/job/toronto']");
+    const both = page.locator("a[href='/job/both']");
+    await expect(zero).toContainText("0 years is enough");
+    await expect(zero).toContainText("Acme · San Francisco, CA, US · Seed");
+    await expect(one).toContainText("1+ years");
+    await expect(one).toContainText("Acme · New York, United States");
+    await expect(one).not.toContainText("New York, United States, US");
+    await expect(two).toContainText("2+ years");
+    await expect(two).toContainText("Acme · Remote - US");
+    await expect(two).not.toContainText("Remote - US, US");
+    await expect(campus).toContainText("Acme · Campus, Boston, US");
+    await expect(campus).not.toContainText("years");
+    await expect(toronto).toContainText("3+ years");
+    await expect(toronto).toContainText("Acme · Toronto, Ontario, Canada");
+    await expect(toronto).not.toContainText("Canada, Canada");
+    await expect(both).toContainText("Acme · Remote, US + Canada");
+    const experience = page.getByLabel("Your experience", { exact: true });
+    await expect(async () => {
+      await experience.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/my_years=4/, { timeout: 2000 });
+    }).toPass();
+    await expect(zero).toContainText("0 years is enough");
+    await expect(one).toContainText("1+ years");
+    await expect(two).toContainText("2+ years");
   });
 
-  test("the country filter matches the API total and marks each row", async ({ page, request }) => {
+  test("the country filter matches the API total and writes the country in the row", async ({ page, request }) => {
     await page.goto("/postings");
     await openMore(page);
     const country = page.getByLabel("Country", { exact: true });
-    for (const [label, value, mark] of [["Canada", "ca", /Canada/], ["US", "us", /US/]] as const) {
+    for (const [label, value, mark] of [["Canada", "ca", /Canada|Canadian/i], ["US", "us", /USA?|U\.S\.|United States|\bUS\b/i]] as const) {
       await expect(async () => {
         await country.selectOption(value);
         await expect(page).toHaveURL(new RegExp(`country=${value}`), { timeout: 1000 });
@@ -336,26 +347,321 @@ test.describe("postings", () => {
       const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&country=${value}`)).json();
       await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
       if (body.page.total > 0) {
-        await expect(page.locator("main a[href^='/job/'] .a-country").first()).toHaveText(mark);
+        await expect(page.locator("main a[href^='/job/']").first()).toContainText(mark);
+        await expect(page.locator(".a-country")).toHaveCount(0);
       }
     }
   });
 
-  test("the pay filter matches the API total and every row states pay", async ({ page, request }) => {
+  test("the pay slider words, aria text, address and total agree with the API", async ({ page, request }) => {
+    await page.goto("/postings");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const high = page.getByLabel("Highest pay", { exact: true });
+    const words = page.locator(".po-pay-slider .po-slider-value");
+    const hint = page.locator(".po-pay-slider .po-slider-hint");
+    await expect(page.getByRole("group", { name: "Pay a year" })).toBeVisible();
+    await expect(page.locator(".po-pay-slider").getByText("Pay a year", { exact: true })).toBeVisible();
+    await expect(low).toHaveAttribute("type", "range");
+    await expect(low).toHaveAttribute("min", "0");
+    await expect(low).toHaveAttribute("max", "300");
+    await expect(low).toHaveAttribute("step", "10");
+    await expect(high).toHaveAttribute("type", "range");
+    await expect(high).toHaveAttribute("min", "0");
+    await expect(high).toHaveAttribute("max", "300");
+    await expect(high).toHaveAttribute("step", "10");
+    await expect(low).toHaveValue("0");
+    await expect(high).toHaveValue("300");
+    await expect(words).toHaveText("Any");
+    await expect(low).toHaveAttribute("aria-valuetext", "No lowest pay");
+    await expect(high).toHaveAttribute("aria-valuetext", "No highest pay");
+    await expect(hint).toHaveText("");
+
+    const expectTotal = async (query: string) => {
+      const body = await (await request.get(`/api/v1/dashboard/postings?limit=1&${query}`)).json();
+      await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
+    };
+
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 12; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/min_pay=120/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("120");
+    await expect(low).toHaveAttribute("aria-valuetext", "$120K");
+    await expect(high).toHaveAttribute("aria-valuetext", "No highest pay");
+    await expect(words).toHaveText("$120K or more");
+    const hintId = await hint.getAttribute("id");
+    expect(hintId).toBeTruthy();
+    await expect(hint).toHaveText("Jobs that state pay in this range.");
+    await expect(low).toHaveAttribute("aria-describedby", hintId!);
+    await expect(high).toHaveAttribute("aria-describedby", hintId!);
+    await expectTotal("min_pay=120");
+
+    await expect(async () => {
+      await high.focus();
+      await page.keyboard.press("End");
+      for (let i = 0; i < 10; i += 1) await page.keyboard.press("ArrowLeft");
+      await expect(page).toHaveURL(/min_pay=120&max_pay=200/, { timeout: 2000 });
+    }).toPass();
+    await expect(high).toHaveValue("200");
+    await expect(high).toHaveAttribute("aria-valuetext", "$200K");
+    await expect(words).toHaveText("$120K to $200K");
+    await expect(hint).toHaveText("Jobs that state pay in this range.");
+    await expectTotal("min_pay=120&max_pay=200");
+
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("End");
+      await expect(page).toHaveURL(/min_pay=200&max_pay=200/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("200");
+    await expect(low).toHaveAttribute("aria-valuetext", "$200K");
+    await expect(high).toHaveAttribute("aria-valuetext", "$200K");
+    await expect(words).toHaveText("$200K");
+    await expectTotal("min_pay=200&max_pay=200");
+  });
+
+  test("the pay slider moves by dragging a thumb and by clicking the track", async ({ page }) => {
+    await page.goto("/postings");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const words = page.locator(".po-pay-slider .po-slider-value");
+    const box = await page.locator(".po-pay-track").boundingBox();
+    expect(box).not.toBeNull();
+    const y = box!.y + box!.height / 2;
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("Home");
+      await page.mouse.move(thumbX(box!, 0), y);
+      await page.mouse.down();
+      await page.mouse.move(thumbX(box!, 120), y, { steps: 8 });
+      await page.mouse.up();
+      await expect(page).toHaveURL(/min_pay=120/, { timeout: 5000 });
+    }).toPass();
+    await expect(low).toHaveValue("120");
+    await expect(words).toHaveText("$120K or more");
+
+    const track = page.locator(".po-pay-track");
+    await expect(async () => {
+      await track.click({ position: { x: thumbX(box!, 60) - box!.x, y: box!.height / 2 } });
+      await expect(page).toHaveURL(/min_pay=60/, { timeout: 5000 });
+    }).toPass();
+    await expect(low).toHaveValue("60");
+    await expect(words).toHaveText("$60K or more");
+  });
+
+  test("the pay thumbs never cross and stay at 10 or more", async ({ page }) => {
+    await page.goto("/postings?min_pay=120&max_pay=200");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const high = page.getByLabel("Highest pay", { exact: true });
+    await expect(low).toHaveValue("120");
+    await expect(high).toHaveValue("200");
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("End");
+      await expect(page).toHaveURL(/min_pay=200&max_pay=200/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("200");
+    await expect(high).toHaveValue("200");
+    await low.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(400);
+    await expect(page).toHaveURL(/min_pay=200&max_pay=200/);
+    await expect(low).toHaveValue("200");
+    await high.focus();
+    await page.keyboard.press("Home");
+    await page.waitForTimeout(400);
+    await expect(page).toHaveURL(/min_pay=200&max_pay=200/);
+    await expect(high).toHaveValue("200");
+
+    await page.goto("/postings");
+    await expect(async () => {
+      await high.focus();
+      await page.keyboard.press("Home");
+      await expect(page).toHaveURL(/max_pay=10/, { timeout: 2000 });
+    }).toPass();
+    await expect(high).toHaveValue("10");
+    await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText("Up to $10K");
+
+    await page.goto("/postings");
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("End");
+      await expect(page).toHaveURL(/min_pay=300/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("300");
+    await expect(page).not.toHaveURL(/max_pay=/);
+    await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText("$300K or more");
+  });
+
+  test("both thumbs on one spot can be pulled apart, low and high on the track", async ({ page }) => {
+    for (const spot of [
+      { query: "min_pay=120&max_pay=120", from: 120, to: 200, url: /min_pay=120&max_pay=200/, words: "$120K to $200K" },
+      { query: "min_pay=180&max_pay=180", from: 180, to: 100, url: /min_pay=100&max_pay=180/, words: "$100K to $180K" },
+    ]) {
+      await page.goto(`/postings?${spot.query}`);
+      const low = page.getByLabel("Lowest pay", { exact: true });
+      const high = page.getByLabel("Highest pay", { exact: true });
+      await expect(low).toHaveValue(String(spot.from));
+      await expect(high).toHaveValue(String(spot.from));
+      const box = await page.locator(".po-pay-track").boundingBox();
+      expect(box).not.toBeNull();
+      const y = box!.y + box!.height / 2;
+      await expect(async () => {
+        await page.mouse.move(thumbX(box!, spot.from), y);
+        await page.mouse.down();
+        await page.mouse.move(thumbX(box!, spot.to), y, { steps: 8 });
+        await page.mouse.up();
+        await expect(page).toHaveURL(spot.url, { timeout: 5000 });
+      }).toPass();
+      await expect(low).toHaveValue(String(spot.from === 120 ? 120 : spot.to));
+      await expect(high).toHaveValue(String(spot.from === 120 ? spot.to : 180));
+      await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText(spot.words);
+    }
+  });
+
+  test("one Back step for several quick pay keys, and experience then pay makes two", async ({ page }) => {
+    await page.goto("/postings");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/min_pay=50/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("50");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/postings$/);
+    await expect(low).toHaveValue("0");
+    await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText("Any");
+
+    const experience = page.getByLabel("Your experience", { exact: true });
+    await expect(async () => {
+      await experience.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/my_years=2/, { timeout: 2000 });
+    }).toPass();
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 2; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/min_pay=20&my_years=2/, { timeout: 2000 });
+    }).toPass();
+    await page.goBack();
+    await expect(page).toHaveURL(/my_years=2/);
+    await expect(page).not.toHaveURL(/min_pay=/);
+    await expect(low).toHaveValue("0");
+    await expect(experience).toHaveValue("3");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/postings$/);
+    await expect(experience).toHaveValue("0");
+  });
+
+  test("exact old pay values stay in the address and words until their thumb moves", async ({ page }) => {
+    await page.goto("/postings?min_pay=125&max_pay=350");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const high = page.getByLabel("Highest pay", { exact: true });
+    const words = page.locator(".po-pay-slider .po-slider-value");
+    await expect(words).toHaveText("$125K to $350K");
+    await expect(low).toHaveValue("130");
+    await expect(high).toHaveValue("300");
+    await expect(low).toHaveAttribute("aria-valuetext", "$125K");
+    await expect(high).toHaveAttribute("aria-valuetext", "$350K");
+    await expect(async () => {
+      await low.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 12; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/min_pay=120&max_pay=350/, { timeout: 2000 });
+    }).toPass();
+    await expect(words).toHaveText("$120K to $350K");
+    await expect(high).toHaveAttribute("aria-valuetext", "$350K");
+
+    await page.goto("/postings?min_pay=125&max_pay=350");
+    await expect(async () => {
+      await high.focus();
+      await page.keyboard.press("Home");
+      await expect(page).toHaveURL(/min_pay=125&max_pay=130/, { timeout: 2000 });
+    }).toPass();
+    await expect(low).toHaveValue("130");
+    await expect(high).toHaveValue("130");
+    await expect(low).toHaveAttribute("aria-valuetext", "$125K");
+    await expect(words).toHaveText("$125K to $130K");
+  });
+
+  test("States pay matches the API, and moving a thumb or Clear all removes pay=1", async ({ page, request }) => {
     await page.goto("/postings?pay=1");
-    const pay = page.getByRole("button", { name: /^Pay:/ });
-    await expect(pay).toHaveText("States pay");
+    const words = page.locator(".po-pay-slider .po-slider-value");
+    const hint = page.locator(".po-pay-slider .po-slider-hint");
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const high = page.getByLabel("Highest pay", { exact: true });
+    await expect(words).toHaveText("States pay");
+    await expect(hint).toHaveText("Jobs that state pay.");
+    await expect(low).toHaveAttribute("aria-valuetext", "No lowest pay");
+    await expect(high).toHaveAttribute("aria-valuetext", "No highest pay");
     const body = await (await request.get("/api/v1/dashboard/postings?limit=40&pay=1")).json();
     expect(body.data.every((row: { pay: string }) => row.pay !== "")).toBe(true);
     await expect(page.getByTestId("postings-total")).toContainText(body.page.total.toLocaleString("en-US"));
-    const panel = await openPay(page);
-    await expect(panel.getByRole("checkbox")).toHaveCount(0);
     await expect(async () => {
-      await panel.getByRole("button", { name: "Any pay", exact: true }).click();
-      await expect(page).not.toHaveURL(/pay=1/, { timeout: 1000 });
+      await low.focus();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/min_pay=10/, { timeout: 2000 });
     }).toPass();
-    await expect(panel).toBeHidden();
-    await expect(pay).toHaveText("Any pay");
+    await expect(page).not.toHaveURL(/[?&]pay=1(?:&|$)/);
+    await expect(words).toHaveText("$10K or more");
+    await expect(hint).toHaveText("Jobs that state pay in this range.");
+
+    await page.goto("/postings?pay=1");
+    await expect(async () => {
+      await page.getByRole("button", { name: "Clear all" }).click();
+      await expect(page).toHaveURL(/\/postings$/, { timeout: 1000 });
+    }).toPass();
+    await expect(page).not.toHaveURL(/[?&]pay=1(?:&|$)/);
+    await expect(words).toHaveText("Any");
+    await expect(hint).toHaveText("");
+    await expect(low).toHaveValue("0");
+    await expect(high).toHaveValue("300");
+  });
+
+  test("closed panel chips show, remove a filter, move focus and hide when the panel opens", async ({ page }) => {
+    await page.goto("/postings?stage=early&remote=1&posted=7");
+    const chipButtons = page.getByRole("button", { name: /^Remove: / });
+    await expect(chipButtons).toHaveCount(3);
+    const stageChip = page.getByRole("button", { name: "Remove: Early (Seed and Series A)", exact: true });
+    const postedChip = page.getByRole("button", { name: "Remove: Last 7 days", exact: true });
+    const remoteChip = page.getByRole("button", { name: "Remove: Remote only", exact: true });
+    await expect(stageChip).toHaveText("Early (Seed and Series A) ×");
+    await expect(stageChip.locator("[aria-hidden='true']")).toHaveText("×");
+    await expect(page.locator("#po-more-filters")).toBeHidden();
+    await expect(async () => {
+      await stageChip.click();
+      await expect(page).toHaveURL(/posted=7/);
+      await expect(page).toHaveURL(/remote=1/);
+      await expect(page).not.toHaveURL(/stage=early/);
+      await expect(postedChip).toBeFocused();
+    }).toPass();
+    await expect(chipButtons).toHaveCount(2);
+    await openMore(page);
+    await expect(chipButtons).toHaveCount(0);
+    await expect(page.locator("#po-more-filters")).toBeVisible();
+    const more = page.getByRole("button", { name: /^More filters/ });
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(chipButtons).toHaveCount(2);
+    await expect(async () => {
+      await postedChip.click();
+      await expect(page).toHaveURL(/remote=1/);
+      await expect(page).not.toHaveURL(/posted=7/);
+      await expect(remoteChip).toBeFocused();
+    }).toPass();
+    await expect(chipButtons).toHaveCount(1);
+    await expect(async () => {
+      await remoteChip.click();
+      await expect(page).toHaveURL(/\/postings$/);
+      await expect(more).toBeFocused();
+    }).toPass();
+    await expect(chipButtons).toHaveCount(0);
   });
 
   test("place, company and date filters agree with the API, and Back undoes them", async ({ page, request }) => {
@@ -376,7 +682,8 @@ test.describe("postings", () => {
     const slug = new URL(page.url()).searchParams.get("company")!;
     await expectTotal(`company=${slug}`);
 
-    const posted = page.getByLabel("Date posted");
+    const posted = page.getByLabel("Posted", { exact: true });
+    await expect(posted.locator("option").first()).toHaveText("Any");
     await expect(async () => {
       await posted.selectOption("30");
       await expect(page).toHaveURL(/posted=30/, { timeout: 1000 });
@@ -389,82 +696,37 @@ test.describe("postings", () => {
 
     await page.getByRole("button", { name: "Clear all" }).click();
     await expect(page).toHaveURL(/\/postings$/);
-    const place = page.getByRole("combobox", { name: "Place" });
+    const place = page.getByRole("combobox", { name: "Place", exact: true });
     await place.fill("Toronto");
     await place.press("Enter");
-    await page.getByLabel("Date posted").selectOption("30");
+    await page.getByLabel("Posted", { exact: true }).selectOption("30");
     await expect(page).toHaveURL(/location=Toronto&posted=30/);
     await expectTotal("location=Toronto&posted=30");
   });
 
-  test("the stage and pay choices agree with the API", async ({ page, request }) => {
+  test("the stage and pay range choices agree with the API", async ({ page, request }) => {
     await page.goto("/postings");
     await openMore(page);
+    const stage = page.getByLabel("Stage", { exact: true });
+    await expect(stage.locator("option").first()).toHaveText("Any");
     await expect(async () => {
-      await page.getByLabel("Company stage").selectOption("early");
+      await stage.selectOption("early");
       await expect(page).toHaveURL(/stage=early/, { timeout: 1000 });
     }).toPass();
-    const stage = await (await request.get("/api/v1/dashboard/postings?limit=1&stage=early")).json();
-    await expect(page.getByTestId("postings-total")).toContainText(stage.page.total.toLocaleString("en-US"));
+    const stageBody = await (await request.get("/api/v1/dashboard/postings?limit=1&stage=early")).json();
+    const total = page.getByTestId("postings-total");
+    await expect(total).toContainText(stageBody.page.total.toLocaleString("en-US"));
 
-    const panel = await openPay(page);
+    const low = page.getByLabel("Lowest pay", { exact: true });
     await expect(async () => {
-      await panel.getByRole("button", { name: "$150K or more", exact: true }).click();
-      await expect(page).toHaveURL(/stage=early&min_pay=150/, { timeout: 1000 });
+      await low.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 15; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/stage=early&min_pay=150/, { timeout: 2000 });
     }).toPass();
-    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("$150K or more");
+    await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText("$150K or more");
     const pay = await (await request.get("/api/v1/dashboard/postings?limit=1&stage=early&min_pay=150")).json();
-    await expect(page.getByTestId("postings-total")).toContainText(pay.page.total.toLocaleString("en-US"));
-  });
-
-  test("a typed pay range sets min_pay and max_pay and shows it in the field", async ({ page }) => {
-    await page.goto("/postings");
-    const panel = await openPay(page);
-    await panel.getByLabel("From").fill("120");
-    await panel.getByLabel("To").fill("160");
-    await panel.getByLabel("To").press("Enter");
-    await expect(page).toHaveURL(/min_pay=120/);
-    await expect(page).toHaveURL(/max_pay=160/);
-    const pay = page.getByRole("button", { name: /^Pay:/ });
-    await expect(pay).toHaveText("$120K–$160K");
-    await expect(pay).toHaveAccessibleName("Pay: $120K–$160K");
-  });
-
-  test("a pay range typed the wrong way round is swapped, and leaving the panel applies it", async ({ page }) => {
-    await page.goto("/postings");
-    const panel = await openPay(page);
-    await panel.getByLabel("From").fill("160");
-    await panel.getByLabel("To").fill("120");
-    await page.getByRole("heading", { level: 1 }).click();
-    await expect(page).toHaveURL(/min_pay=120&max_pay=160/);
-    await expect(panel).toBeHidden();
-    await expect(page.getByRole("button", { name: /^Pay:/ })).toHaveText("$120K–$160K");
-  });
-
-  test("Esc closes the pay panel and returns focus to its field", async ({ page }) => {
-    await page.goto("/postings");
-    const pay = page.getByRole("button", { name: /^Pay:/ });
-    const panel = await openPay(page);
-    await panel.getByLabel("From").focus();
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden();
-    await expect(pay).toHaveAttribute("aria-expanded", "false");
-    await expect(pay).toBeFocused();
-  });
-
-  test("Back undoes a typed pay range in one step and the inputs follow", async ({ page }) => {
-    await page.goto("/postings");
-    const pay = page.getByRole("button", { name: /^Pay:/ });
-    const panel = await openPay(page);
-    await panel.getByLabel("From").fill("120");
-    await panel.getByLabel("To").fill("160");
-    await panel.getByLabel("To").press("Enter");
-    await expect(page).toHaveURL(/min_pay=120&max_pay=160/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/postings$/);
-    await expect(pay).toHaveText("Any pay");
-    await expect(panel.getByLabel("From")).toHaveValue("");
-    await expect(panel.getByLabel("To")).toHaveValue("");
+    await expect(total).toContainText(pay.page.total.toLocaleString("en-US"));
   });
 
   test("old status and kind addresses show one chip that removes the setting", async ({ page }) => {
@@ -546,18 +808,23 @@ test.describe("postings", () => {
     expect(id).toBeTruthy();
     const panel = page.locator(`#${id}`);
     await expect(panel).toBeHidden();
-    await expect(page.getByLabel("Company stage")).toBeHidden();
+    await expect(page.getByLabel("Stage", { exact: true })).toBeHidden();
     await expect(async () => {
       await more.click();
       await expect(more).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
     }).toPass();
     await expect(panel).toBeVisible();
-    await expect(page.getByLabel("Company stage")).toHaveValue("early");
-    const remote = page.getByRole("button", { name: "Remote only" });
-    await expect(remote).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Stage", { exact: true })).toHaveValue("early");
+    const work = page.getByLabel("Work place", { exact: true });
+    await expect(work.locator("option")).toHaveText(["Any", "Remote only"]);
+    await expect(work).toHaveValue("1");
+    await expect(page.getByRole("combobox", { name: "Industry", exact: true })).toHaveAttribute("placeholder", "Any");
+    await expect(page.getByRole("combobox", { name: "Company", exact: true })).toHaveAttribute("placeholder", "Any");
+    await expect(page.getByLabel("Posted", { exact: true }).locator("option:checked")).toHaveText("Any");
+    await expect(page.getByLabel("Country", { exact: true }).locator("option:checked")).toHaveText("Any");
     await expect(async () => {
-      await remote.click();
-      await expect(remote).toHaveAttribute("aria-pressed", "false", { timeout: 1000 });
+      await work.selectOption("");
+      await expect(work).toHaveValue("", { timeout: 1000 });
       await expect(page.getByRole("button", { name: /^More filters \(1\)/ })).toBeVisible();
     }).toPass();
     await expect(page).not.toHaveURL(/remote=1/);
@@ -578,47 +845,54 @@ test.describe("postings", () => {
     await expect(sort.locator("option:checked")).toHaveText("First on OH SHI");
   });
 
-  test("at 320 px the fields and experience slider fit without sideways scroll", async ({ page }) => {
+  test("at 320 px the fields, both sliders and More filters fit without sideways scroll", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/postings");
     await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^More filters/ })).toContainText("stage, industry, date");
-    await expect(page.getByLabel("Role", { exact: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Place", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Pay:/ })).toBeVisible();
-    const slider = page.getByLabel("Your experience", { exact: true });
-    await expect(slider).toBeVisible();
-    await expect(page.getByText("Your experience", { exact: true })).toBeVisible();
-    await expect(page.locator(".po-years-value")).toHaveText("Any");
-    const sliderBox = await slider.boundingBox();
-    expect(sliderBox).not.toBeNull();
-    expect(sliderBox!.height).toBeGreaterThanOrEqual(40);
     const more = page.getByRole("button", { name: /^More filters/ });
-    const moreBox = await more.boundingBox();
-    expect(moreBox).not.toBeNull();
-    expect(moreBox!.height).toBeLessThanOrEqual(40);
-    expect(moreBox!.x).toBeGreaterThanOrEqual(0);
-    expect(moreBox!.x + moreBox!.width).toBeLessThanOrEqual(320);
-    await expectNoHorizontalOverflow(page);
-    await openMore(page);
-    await expect(page.getByLabel("Company stage")).toBeVisible();
-    await expect(page.getByLabel("Country", { exact: true })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-  });
-
-  test("at 320 and 375 px the open pay panel lies inside the screen", async ({ page }) => {
-    for (const width of [320, 375]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/postings");
-      const panel = await openPay(page);
-      const box = await panel.boundingBox();
+    await expect(more).toContainText("stage, industry, date");
+    const role = page.getByLabel("Role", { exact: true });
+    const place = page.getByRole("combobox", { name: "Place", exact: true });
+    const low = page.getByLabel("Lowest pay", { exact: true });
+    const high = page.getByLabel("Highest pay", { exact: true });
+    const experience = page.getByLabel("Your experience", { exact: true });
+    for (const control of [role, place, more, low, high, experience]) {
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
       expect(box).not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(40);
       expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-      await expectNoHorizontalOverflow(page);
-      await page.keyboard.press("Escape");
-      await expect(panel).toBeHidden();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
     }
+    await expect(page.getByText("Your experience", { exact: true })).toBeVisible();
+    await expect(page.getByText("Pay a year", { exact: true })).toBeVisible();
+    await expect(page.locator(".po-years-value")).toHaveText("Any");
+    await expect(page.locator(".po-pay-slider .po-slider-value")).toHaveText("Any");
+    await expectNoHorizontalOverflow(page);
+
+    const boxes = await Promise.all([role, place, page.locator(".po-years"), page.locator(".po-pay-slider"), more].map(async (item) => {
+      const box = await item.boundingBox();
+      expect(box).not.toBeNull();
+      return box!;
+    }));
+    expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(4);
+    expect(boxes[0].y).toBeLessThan(boxes[2].y);
+    expect(boxes[2].y).toBeLessThan(boxes[3].y);
+    expect(boxes[3].y).toBeLessThan(boxes[4].y);
+
+    await openMore(page);
+    await expect(page.getByRole("combobox", { name: "Industry", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Stage", { exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Company", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Posted", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Country", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Work place", { exact: true })).toBeVisible();
+    const moreBox = await more.boundingBox();
+    const panelBox = await page.locator("#po-more-filters").boundingBox();
+    expect(moreBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.y).toBeGreaterThan(moreBox!.y);
+    await expectNoHorizontalOverflow(page);
   });
 
   test("the page says how it read the search words", async ({ page }) => {

@@ -9,7 +9,7 @@ import { cleanAddress } from "../lib/edge-cache";
 import { radarTools, type McpHandlers } from "../lib/radar/mcp";
 import { parseNaturalLanguageJobSearch } from "../lib/natural-language-job-search";
 import { whyNotFull } from "../lib/why-not-full";
-import { postingsHref, readPostingsFilters } from "../lib/home/postings-shared";
+import { payWords, placeLine, postingsHref, readPostingsFilters, yearsNeeded } from "../lib/home/postings-shared";
 import { yearsThatFit } from "../lib/my-years";
 
 test("the years of the reader and unstated stay in the page address", () => {
@@ -301,4 +301,33 @@ test("the public lists and descriptions use my_years and leave the old names out
   assert.match(source("lib/home/postings.ts"), /params\.get\("my_years"\)/);
   assert.match(source("lib/home/postings.ts"), /years: job\.minYearsExperience \?\? null/);
   assert.match(source("lib/agent-pages.ts"), /read it yourself and send only the years of experience/);
+});
+
+test("the pay words, the years words and the place line follow the list rules", () => {
+  assert.equal(payWords("", "", false), "Any");
+  assert.equal(payWords("", "", true), "States pay");
+  assert.equal(payWords("120", "", false), "$120K or more");
+  assert.equal(payWords("", "160", false), "Up to $160K");
+  assert.equal(payWords("120", "200", false), "$120K to $200K");
+  assert.equal(payWords("120", "120", false), "$120K");
+  assert.equal(payWords("125", "350", false), "$125K to $350K");
+  assert.equal(payWords("120", "", true), "$120K or more");
+
+  assert.equal(yearsNeeded(null), "");
+  assert.equal(yearsNeeded(0), "0 years is enough");
+  assert.equal(yearsNeeded(1), "1+ years");
+  assert.equal(yearsNeeded(2), "2+ years");
+  assert.equal(yearsNeeded(8), "8+ years");
+
+  assert.equal(placeLine("New York, United States", "US"), "New York, United States");
+  assert.equal(placeLine("Remote - US", "US"), "Remote - US");
+  assert.equal(placeLine("Toronto, Ontario, Canada", "Canada"), "Toronto, Ontario, Canada");
+  assert.equal(placeLine("San Francisco, CA", "US"), "San Francisco, CA, US");
+  assert.equal(placeLine("Austin", "US"), "Austin, US");
+  assert.equal(placeLine("", "US"), "US");
+  assert.equal(placeLine("Remote", "US + Canada"), "Remote, US + Canada");
+  assert.equal(placeLine("Remote - US or Canada", "US + Canada"), "Remote - US or Canada");
+  assert.equal(placeLine("Campus, Boston", "US"), "Campus, Boston, US");
+  assert.equal(placeLine("New York, USA", "US"), "New York, USA");
+  assert.equal(placeLine("New York, U.S.", "US"), "New York, U.S.");
 });
