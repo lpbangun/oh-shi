@@ -93,7 +93,7 @@ export function PayFilter({ minPay, maxPay, pay, onChange }: {
   return (
     <div className="pf" ref={root}
       onBlur={(event) => {
-        // Safari names no next element for a click on the checkbox; a click outside is handled above.
+        // Safari names no next element for a click on a button; a click outside is handled above.
         if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget as Node)) closeWithCommit();
       }}
       onKeyDown={(event) => {
@@ -144,10 +144,6 @@ export function PayFilter({ minPay, maxPay, pay, onChange }: {
           </div>
         </div>
         <p className="pf-note" id={`${id}-unit`}>In thousands of dollars a year: 120 is $120K.</p>
-        <label className="pf-check">
-          <input type="checkbox" checked={pay} onChange={(event) => change.current({ pay: event.target.checked })} />
-          Only jobs that state pay
-        </label>
       </div>
     </div>
   );
