@@ -27,6 +27,8 @@
   .hc-tabs button { width: 40px; height: 44px; }
   .hc-open .hc-tabs button { width: 30px; }
   .hc-say { padding: 0 12px; font-size: 14px; }
+  /* No fade on a phone: the new words are at full contrast at once. */
+  .hc-say span { animation: none; }
   .hc-say:not(:has(code)) { white-space: normal; }
   .hc-go { height: 44px; margin-right: 6px; padding: 0 13px; }
 }
