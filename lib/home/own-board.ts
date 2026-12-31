@@ -18,6 +18,10 @@ export const READ_AND_RIGHT = [
   "noxmetals.com", // 30 Dec 2026: "About Nox Metals", metal supply in Michigan
   "simplyinsured.com", // 30 Dec 2026: "At SimplyInsured", health insurance for small companies
   "vyncacare.com", // 30 Dec 2026: "At Vynca", care for people with complex needs
+  "bebravehealth.com", // 30 Dec 2026: "At Brave Health", mental health care by video
+  "cesiumastro.com", // 30 Dec 2026: "At CesiumAstro", communication systems for space
+  "getmaintainx.com", // 30 Dec 2026: "MaintainX", maintenance software, a company of Autodesk
+  "legora.com", // 30 Dec 2026: "Legora", software for legal work
 ];
 
 /**
