@@ -29,7 +29,7 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
   const top = useRef<HTMLUListElement>(null);
   const now = useNow(first.served);
   const word = (day: JobRole["day"]) => nearDay(day.key, now) || day.word;
-  const PAGE = useFit(top, 74, 8);
+  const PAGE = useFit(top, 74, 8, 1, 5);
   const { list, failed, load } = useFullList<JobCompany>("jobs", top);
   const companies = list ?? [];
   const active = Boolean(day || family || place || pay);

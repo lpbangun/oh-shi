@@ -15,7 +15,7 @@
 .hb-menu summary { display: flex; align-items: center; height: 44px; padding: 0 6px; font-weight: 500; cursor: pointer; list-style: none; }
 .hb-menu summary::-webkit-details-marker { display: none; }
 .hb-menu nav { position: absolute; top: calc(100% + 8px); right: 0; display: grid; min-width: 220px; padding: 8px; border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 50px rgba(16,15,15,.25); }
-.hb-menu nav a { padding: 12px 14px; }
+.hb-menu nav a { display: flex; align-items: center; min-height: 44px; padding: 12px 14px; }
 .hb a:focus-visible, .hb button:focus-visible, .hb summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 6px; }
 
 /* The running line */
@@ -71,11 +71,12 @@
   [data-look] .hb-bar { padding-top: 4px; }
   [data-look] .hb .tk { margin-top: 0; }
   .hb-menu nav { top: 52px; right: 8px; }
-  /* A phone has no room for the running line. Its button stays: it stops the company rows under the search. */
-  [data-look] .hb .tk { order: 0; flex: none; height: 44px; margin: 0 0 0 auto; border: 0; }
+  /* A phone has no room for the running line. Its button stays on the home page: it stops the company rows under the search. */
+  [data-look] .hb .tk { display: none; order: 0; flex: none; height: 44px; margin: 0 0 0 auto; border: 0; }
+  html:has(.hero-track) .hb .tk { display: flex; }
+  html:has(.hero-track) .hb .hb-menu { margin-left: 0; }
   [data-look="pop"] .is-moved .tk:not(:focus-within) { height: 44px; opacity: 1; visibility: visible; }
   .tk-view { display: none; }
   .tk-pause { width: 44px; }
-  .hb .tk + .hb-nav ~ .hb-menu { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-track { animation: none; } .tk-view { overflow-x: auto; } .tk-list[aria-hidden], .tk-pause { display: none; } .hb-bar { transition: none; } }

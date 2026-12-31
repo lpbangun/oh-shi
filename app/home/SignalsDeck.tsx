@@ -11,7 +11,20 @@ export type DeckItem = {
   person: string; title: string; handle: string; date: string; iso: string; why: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
-const SIZE = 5;
+const SIZE = 5, SMALL = 4;
+
+/** Four signals on a phone, five on wider screens. The first render uses 5 for the server; the phone CSS hides the fifth card until the script knows. */
+function usePageSize() {
+  const [size, setSize] = useState(SIZE);
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 720px)");
+    const update = () => setSize(phone.matches ? SMALL : SIZE);
+    update();
+    phone.addEventListener("change", update);
+    return () => phone.removeEventListener("change", update);
+  }, []);
+  return size;
+}
 
 function Network({ name }: { name: DeckItem["network"] }) {
   return name === "X"
@@ -73,8 +86,8 @@ function Slot({ item, lead, active, onActive, onSee }: { item: DeckItem; lead: b
   );
 }
 
-/** The signals of one page. The last page starts again with the first signals, so five cards always turn. */
-const pageOf = (page: number, count: number) => Array.from({ length: Math.min(SIZE, count) }, (_, place) => (page * SIZE + place) % count);
+/** The signals of one page. The last page starts again with the first signals, so all cards always turn. */
+const pageOf = (page: number, count: number, size: number) => Array.from({ length: Math.min(size, count) }, (_, place) => (page * size + place) % count);
 
 export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: string }) {
   const [page, setPage] = useState(0);
@@ -83,10 +96,15 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
   const [seen, setSeen] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const [view, setView] = useState<DeckItem | null>(null);
+  const size = usePageSize();
+  const [lastSize, setLastSize] = useState(size);
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fingers = useRef(0);
+  const swiped = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const all = useRef<HTMLDialogElement>(null);
   const idle = useRef(0);
-  const pages = Math.ceil(items.length / SIZE), more = pages > 1;
+  const pages = Math.ceil(items.length / size), more = pages > 1;
 
   useEffect(() => {
     const watch = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { threshold: 0.4 });
@@ -96,11 +114,15 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
   // The next pictures load before their turn, so a flap never shows an empty place.
   useEffect(() => {
     if (!seen) return;
-    pageOf((page + 1) % pages, items.length).forEach((index, slot) => {
+    pageOf((page + 1) % pages, items.length, size).forEach((index, slot) => {
       const { shot } = items[index];
       if (shot) Object.assign(new Image(), { sizes: slot ? SIDE : LEAD }, shotSources(shot));
     });
-  }, [page, pages, items, seen]);
+  }, [page, pages, items, seen, size]);
+  if (size !== lastSize) {
+    setLastSize(size);
+    setPage(0);
+  }
 
   /** A pointer that rests for 15 seconds does not stop the board. */
   function touch(slot: number, on: boolean) {
@@ -110,7 +132,7 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
   }
   const go = (step: number) => { setPage((page + step + pages) % pages); setTurns(turns + 1); };
   const still = paused || !seen || active !== null || view !== null;
-  const first = page * SIZE + 1, last = Math.min(items.length, first + SIZE - 1);
+  const first = page * size + 1, last = Math.min(items.length, first + size - 1);
 
   return (
     <div className="sg" ref={box}>
@@ -119,16 +141,46 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
         <p>{summary}</p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
-            <button type="button" onClick={() => go(-1)} aria-label="Previous five signals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <button type="button" onClick={() => go(-1)} aria-label={`Previous ${size === SMALL ? "four" : "five"} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             <span>{first === last ? first : `${first}–${last}`} of {items.length}</span>
-            <button type="button" onClick={() => go(1)} aria-label="Next five signals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            <button type="button" onClick={() => go(1)} aria-label={`Next ${size === SMALL ? "four" : "five"} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
             <button type="button" className="sg-pause" onClick={() => setPaused(!paused)} aria-pressed={paused} aria-label={paused ? "Start the changes" : "Stop the changes"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={paused ? "M8 5l11 7-11 7z" : "M8 5v14M16 5v14"} /></svg></button>
             <button type="button" className="sg-all" onClick={() => all.current?.showModal()}>See all {items.length}</button>
           </div>
         ) : null}
       </header>
-      <ul className={`sg-grid sg-${Math.min(SIZE, items.length)}`}>
-        {pageOf(page, items.length).map((index, slot) => <Slot key={slot} lead={!slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} onSee={setView} />)}
+      <ul className={`sg-grid sg-${Math.min(size, items.length)}`}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch") return;
+          swiped.current = 0;
+          fingers.current += 1;
+          swipe.current = fingers.current === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+        }}
+        onPointerUp={(event) => {
+          if (event.pointerType !== "touch") return;
+          const start = swipe.current;
+          swipe.current = null;
+          fingers.current = Math.max(0, fingers.current - 1);
+          if (!start || fingers.current !== 0 || start.id !== event.pointerId) return;
+          const dx = event.clientX - start.x, dy = event.clientY - start.y;
+          if (Math.abs(dx) < 48 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return;
+          swiped.current = Date.now();
+          go(dx < 0 ? 1 : -1);
+        }}
+        onPointerCancel={(event) => {
+          if (event.pointerType !== "touch") return;
+          swipe.current = null;
+          fingers.current = Math.max(0, fingers.current - 1);
+        }}
+        onClickCapture={(event) => {
+          if (swiped.current && Date.now() - swiped.current < 600) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          swiped.current = 0;
+        }}
+      >
+        {pageOf(page, items.length, size).map((index, slot) => <Slot key={slot} lead={!slot} item={items[index]} active={active === slot} onActive={(on) => touch(slot, on)} onSee={setView} />)}
       </ul>
       {more ? <i className="sg-time" key={turns} data-hold={still || undefined} onAnimationEnd={() => go(1)} aria-hidden="true" /> : null}
       <dialog className="sg-list" ref={all} aria-label="All early signals" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>

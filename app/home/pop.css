@@ -79,7 +79,9 @@
   .a-home .hero-pop .hero-h1 { font-size: clamp(32px, 9.2vw, 40px); }
   .a-home .hero-pop .hero-sub { margin-top: 10px; font-size: 15px; line-height: 1.4; }
   .a-home .hero-pop .hero-search { margin-top: 16px; }
-  .a-home .hero-pop .hero-chips { margin-top: 10px; }
+  .a-home .hero-pop .hero-chips { flex-wrap: nowrap; overflow-x: auto; margin: 10px 0 0; padding-inline: 18px; scrollbar-width: none; }
+  .a-home .hero-pop .hero-chips::-webkit-scrollbar { display: none; }
+  .a-home .hero-pop .hero-chips .a-chip { flex: none; }
   .a-home .hero-pop .hero-chips .a-chip { min-height: 40px; }
   .a-home .hero-pop .hero-agent { order: 0; margin: 12px 18px 0; }
   .a-home .hero-pop .hero-drift { margin-top: 14px; }

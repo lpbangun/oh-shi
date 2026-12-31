@@ -156,21 +156,21 @@ a.sg-quiet:hover { background: #fff; color: #141313; }
   .sg-ctl > button:first-child { left: 18px; width: 72px; }
   .sg-ctl > span { left: 0; right: 0; width: max-content; margin: auto; line-height: 44px; }
   .sg-ctl > span + button { right: 18px; width: 72px; }
-  .sg-grid { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
-  .sg-grid .sg-card:nth-child(n) { height: 100px; }
+  .sg-grid { grid-template-columns: minmax(0, 1fr); margin-top: 12px; touch-action: pan-y; }
+  .sg-grid .sg-card:nth-child(n) { height: 106px; }
   .sg-grid .sg-card:first-child { height: 128px; }
   .sg-grid .sg-card:nth-child(n + 5), .sg-pic, .sg-why { display: none; }
   .sg-grid .sg-card:nth-child(n) .sg-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 44px; grid-template-rows: auto 1fr auto; gap: 0 12px; padding: 10px 18px 12px; }
   .sg-grid .sg-card:nth-child(n) .sg-co { grid-column: 1 / -1; font-size: 15px; }
   .sg-grid .sg-co .a-logo { width: 22px !important; height: 22px !important; }
-  .sg-grid .sg-card:nth-child(n) .sg-role { align-self: center; margin: 0; font-size: 17px; line-height: 1.2; letter-spacing: -0.02em; -webkit-line-clamp: 1; }
+  .sg-grid .sg-card:nth-child(n) .sg-role { align-self: center; margin: 0; font-size: 17px; line-height: 1.2; letter-spacing: -0.02em; -webkit-line-clamp: 2; }
   .sg-grid .sg-card:first-child .sg-role { font-size: 21px; line-height: 1.12; -webkit-line-clamp: 2; }
   .sg-grid .sg-foot { display: contents; }
   .sg-grid .sg-card:nth-child(n) .sg-by { grid-column: 1; color: #e2dfda; font-size: 14px; }
   .sg-grid .sg-by br, .sg-grid .sg-by > span:not(.sg-on) { display: none; }
   .sg-grid .sg-by time { margin-left: .5em; }
   /* The whole row opens the post, so the words of the link are not shown. The square button writes to the person. */
-  .sg-grid .sg-see { font-size: 0; }
+  .sg-grid .sg-see { position: absolute; inset: 0; overflow: hidden; color: transparent; font-size: 0; }
   .sg-grid .sg-card:nth-child(n) .sg-act { grid-column: 2; grid-row: 2 / 4; align-self: center; gap: 0; width: 44px; min-height: 44px; padding: 0; font-size: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sg-pic > *, .sg-go { transition: none !important; } .fl { display: none; } .sg-time { display: none; } }

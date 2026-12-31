@@ -49,7 +49,8 @@ test.describe("design A home", () => {
 
   test("sections follow the agreed order", async ({ page }, testInfo) => {
     const tops: number[] = [];
-    for (const id of ["postings", "companies", "old-jobs"]) {
+    // On a phone What to Look Out For comes before the companies.
+    for (const id of isMobile(testInfo.project.name) ? ["postings", "old-jobs", "companies"] : ["postings", "companies", "old-jobs"]) {
       const section = page.locator(`#${id}`);
       await expect(section).toHaveCount(1);
       tops.push(await section.evaluate((node) => node.getBoundingClientRect().top + window.scrollY));

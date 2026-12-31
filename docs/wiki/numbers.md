@@ -70,6 +70,16 @@ Posting health needs at least 3 open jobs. Team size comes from outside data ser
 
 Code: `lib/hiring-score.ts`, `lib/radar/trackers.ts`
 
+## The home page on a phone
+
+On a phone, the home page is shorter. Its parts come in this order: search, early signals, new jobs, What to Look Out For, figures, companies. The order comes from the styles, not from the order in the code.
+
+The bar at the top has no running line of latest updates. Its stop button stays. The search, the agent bar and the two rows of company cards fit on the first screen. The agent bar comes before the company rows, and the company cards show no picture.
+
+What to Look Out For stands its four blocks in two columns. It leaves out each block's picture and example job.
+
+The figures stand side by side and scroll sideways, one place at a time. Lists with a row of choices scroll that row sideways instead of wrapping it.
+
 ## Forecasts
 
 For companies with an Ashby board, we estimate which types of job come in the next 30 days. We save each forecast before we know the result, and we score it later. In our test of December 2026, at least one of our 3 types was right in 79% of 415 cases. If you always name the 3 most common types, you are right in 76%. So our forecast is only a little better than that. The [How it works page](https://ohshi.work/how-it-works#next-roles) shows the live score.

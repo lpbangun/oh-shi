@@ -92,13 +92,14 @@
   .a-home .nj-day { padding: 6px 0 2px; }
   .a-home .nj-day b { font-size: 30px; }
   .a-home .nj-card { position: relative; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; padding: 10px 0; }
+  .a-home #postings .nj-card:nth-child(n + 6 of .nj-card) { display: none; }
   .a-home .nj-card .a-logo { width: 36px !important; height: 36px !important; }
   .a-home .nj-co { flex-wrap: nowrap; overflow: hidden; font-size: 14px; white-space: nowrap; }
   .a-home .nj-title { overflow: hidden; margin: 0; font-size: 16.5px; text-overflow: ellipsis; white-space: nowrap; }
   /* The whole row opens the job. */
   .a-home .nj-title::after { content: ""; position: absolute; inset: 0; }
   .a-home .nj-sub { display: block; overflow: hidden; grid-column: 2 / -1; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-  .a-home .nj-sub span + span::before { content: " \00b7 "; }
+  .a-home .nj-sub span + span::before { content: "\00a0\00b7\00a0"; }
   .a-home .nj-side { font-size: 14px; }
   .a-home .nj-side a { position: relative; z-index: 1; margin: -4px 0 -12px -12px; padding: 4px 0 12px 12px; }
   .a-home .nj-nav { gap: 8px; margin-top: 12px; }
