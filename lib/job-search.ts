@@ -13,6 +13,7 @@ import {
 } from "./natural-language-job-search";
 import { matchSql, normalizedSql, parseQueryMatch, rankSql, wordIndexQuery } from "./job-query-match";
 import { PAY_UNKNOWN } from "./pay-range";
+import { MOST_YEARS, START_YEARS, yearsThatFit } from "./my-years";
 
 export const JOB_SORTS = [
   "signal", "newest_match", "posted", "title", "title_desc", "company", "company_desc", "sector",
@@ -61,6 +62,10 @@ export type JobSearchInput = {
   hideUsPersonsOnly: boolean;
   /** Drops postings that ask for more years; "not stated" stays. */
   maxYears: number | null;
+  /** Years of experience the person has, 0 to 10; 10 means 10 or more. */
+  myYears: number | null;
+  /** Also keeps jobs that state no pay or no years when a range asks for them. */
+  includeUnstated: boolean;
   /** Names, slugs or domains that the caller does not want to see. */
   excludeCompanies: string[];
   /**
@@ -70,8 +75,12 @@ export type JobSearchInput = {
   postingKind?: PostingKindFilter | null;
   /** Set by the server only: search inside these job ids. */
   jobIds?: string[];
+  /** Set by the server only: only jobs that fit all rules but miss a stated range. */
+  unstatedOnly?: "any" | "pay";
   /** Lowest yearly pay in thousands. Jobs that state no pay do not match. */
   minPay?: number | null;
+  /** Highest yearly pay in thousands. Jobs that state no pay do not match. */
+  maxPay?: number | null;
   /** Leaves out senior titles and postings that ask for more than 2 years. */
   entryLevel?: boolean;
   /** Where the words of q must be. Default "all": also the work field, the place and the industry. */
@@ -142,7 +151,7 @@ const inThousands = (pay: number) => (pay >= 1000 ? Math.round(pay / 1000) : pay
 export const JOB_SEARCH_PARAMETERS = new Set([
   "q", "status", "company", "sector", "role_family", "location", "country",
   "remote_status", "has_pay", "employment_type", "provider", "investor", "new_since", "posted_since", "posted_within_days", "stage", "sort",
-  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "min_pay", "entry_level", "exclude_companies", "posting_kind",
+  "visa", "hide_no_sponsorship", "hide_us_persons_only", "max_years", "my_years", "include_unstated", "min_pay", "max_pay", "entry_level", "exclude_companies", "posting_kind",
   "limit", "offset", "page", "cursor", "include_closed", "view",
 ]);
 
@@ -275,6 +284,28 @@ export function parseJobSearch(
   if (excludeCompanies.length > MAX_EXCLUDED_COMPANIES) {
     throw new JobSearchError(`exclude_companies takes at most ${MAX_EXCLUDED_COMPANIES} companies.`);
   }
+  const hasMinPay = params.has("min_pay");
+  const hasMaxPay = params.has("max_pay");
+  const minPayParam = hasMinPay ? inThousands(boundedInteger(params, "min_pay", 0, 0, 10_000_000)) : null;
+  const maxPayParam = hasMaxPay ? inThousands(boundedInteger(params, "max_pay", 0, 0, 10_000_000)) : null;
+  if (hasMinPay && hasMaxPay && minPayParam !== null && maxPayParam !== null && minPayParam > maxPayParam) {
+    throw new JobSearchError("min_pay must not be greater than max_pay.");
+  }
+  let minPay = hasMinPay ? minPayParam : natural?.filters.min_pay ?? null;
+  let maxPay = hasMaxPay ? maxPayParam : natural?.filters.max_pay ?? null;
+  if (minPay !== null && maxPay !== null && minPay > maxPay) {
+    if (hasMinPay && !hasMaxPay) maxPay = null;
+    else if (hasMaxPay && !hasMinPay) minPay = null;
+  }
+  const hasMyYears = params.has("my_years");
+  const hasMaxYears = params.has("max_years");
+  if (hasMyYears && hasMaxYears) throw new JobSearchError("Use my_years or max_years, not both.");
+  const myYearsParam = hasMyYears ? boundedInteger(params, "my_years", 0, 0, MOST_YEARS) : null;
+  const maxYearsParam = hasMaxYears ? boundedInteger(params, "max_years", 0, 0, 50) : null;
+  // An explicit year limit replaces the years read from the words, so the two never mix.
+  const myYears = hasMyYears || hasMaxYears ? myYearsParam : natural?.filters.my_years ?? null;
+  const maxYears = hasMyYears || hasMaxYears ? maxYearsParam : natural?.filters.max_years ?? null;
+  const includeUnstated = flag("include_unstated");
   return {
     q: naturalQ,
     status: status as JobSearchInput["status"],
@@ -296,8 +327,11 @@ export function parseJobSearch(
     visa,
     hideNoSponsorship: flag("hide_no_sponsorship"),
     hideUsPersonsOnly: flag("hide_us_persons_only"),
-    maxYears: params.has("max_years") ? boundedInteger(params, "max_years", 0, 0, 50) : natural?.filters.max_years ?? null,
-    minPay: params.has("min_pay") ? inThousands(boundedInteger(params, "min_pay", 0, 0, 10_000_000)) : natural?.filters.min_pay ?? null,
+    maxYears,
+    myYears,
+    includeUnstated,
+    minPay,
+    maxPay,
     entryLevel: params.has("entry_level") ? flag("entry_level") : natural?.filters.entry_level || false,
     topic: natural?.topic || null,
     wish: natural?.wish || null,
@@ -420,6 +454,8 @@ const TEXT_FOR = { all: SEARCH_TEXT, title: "jobs.title", title_and_company: "jo
 const EARLY_STAGES = ["seed", "series a"];
 /** Titles that already lead people or a field, so not for the first years of work. */
 export const SENIOR_TITLE_WORDS = ["senior", "sr", "staff", "principal", "director", "head", "vp", "vice president", "chief", "lead", "manager", "founding"];
+const NO_SENIOR_TITLE = `NOT EXISTS (SELECT 1 FROM (SELECT ${normalizedSql("jobs.title")} AS words LIMIT 1) WHERE ${SENIOR_TITLE_WORDS
+  .map((word) => `instr(words, ' ${word} ') > 0`).join(" OR ")})`;
 const ENTRY_LEVEL_YEARS = 2;
 
 const companyKey = (value: string) => value.toLowerCase()
@@ -552,14 +588,34 @@ export function buildJobSearchSql(
     where.push("companies.latest_funding_date >= ?");
     bindings.push(input.raisedSince);
   }
-  if (input.minPay) {
-    where.push(`${annualPaySql("high")} >= ?`);
-    bindings.push(input.minPay);
+  const payMissing = `${annualPaySql("high")} IS NULL`;
+  const hiddenMode = input.includeUnstated ? null : input.unstatedOnly;
+  const payAsked = Boolean(input.minPay || input.maxPay);
+  if (hiddenMode === "any") {
+    if (payAsked) {
+      const statedPay = [
+        input.minPay ? `${annualPaySql("high")} >= ?` : null,
+        input.maxPay ? `${annualPaySql("low")} <= ?` : null,
+      ].filter(Boolean).join(" AND ");
+      where.push(`(${payMissing} OR (${statedPay}))`);
+      if (input.minPay) bindings.push(input.minPay);
+      if (input.maxPay) bindings.push(input.maxPay);
+    }
+  } else if (hiddenMode === "pay") {
+    if (payAsked) where.push(payMissing);
+  } else {
+    if (input.minPay) {
+      where.push(input.includeUnstated ? `(${payMissing} OR ${annualPaySql("high")} >= ?)` : `${annualPaySql("high")} >= ?`);
+      bindings.push(input.minPay);
+    }
+    if (input.maxPay) {
+      where.push(input.includeUnstated ? `(${payMissing} OR ${annualPaySql("low")} <= ?)` : `${annualPaySql("low")} <= ?`);
+      bindings.push(input.maxPay);
+    }
   }
   if (input.entryLevel) {
     where.push(`(jobs.min_years IS NULL OR jobs.min_years <= ${ENTRY_LEVEL_YEARS})`);
-    where.push(`NOT EXISTS (SELECT 1 FROM (SELECT ${normalizedSql("jobs.title")} AS words LIMIT 1) WHERE ${SENIOR_TITLE_WORDS
-      .map((word) => `instr(words, ' ${word} ') > 0`).join(" OR ")})`);
+    where.push(NO_SENIOR_TITLE);
   }
   if (input.visa === "not_stated") {
     where.push("jobs.requirements_version > 0 AND jobs.visa_sponsorship IS NULL");
@@ -571,7 +627,41 @@ export function buildJobSearchSql(
   if (input.hideUsPersonsOnly) {
     where.push("COALESCE(jobs.work_eligibility, '') NOT IN ('us_citizens_only', 'us_persons_only')");
   }
-  if (input.maxYears !== null) {
+  const myBounds = input.myYears === null ? null : yearsThatFit(input.myYears);
+  const statedYears = (target: unknown[]) => {
+    const parts: string[] = [];
+    if (myBounds) {
+      parts.push("jobs.min_years >= ?");
+      target.push(myBounds.from);
+      if (myBounds.to !== null) {
+        parts.push("jobs.min_years <= ?");
+        target.push(myBounds.to);
+      }
+    }
+    if (input.maxYears !== null) {
+      parts.push("jobs.min_years <= ?");
+      target.push(input.maxYears);
+    }
+    return parts.length ? `(${parts.join(" AND ")})` : null;
+  };
+  const earlyYears = input.myYears !== null && input.myYears <= START_YEARS;
+  const missingYears = earlyYears ? `(jobs.min_years IS NULL AND ${NO_SENIOR_TITLE})` : "jobs.min_years IS NULL";
+  if (hiddenMode === "any") {
+    if (input.myYears !== null) {
+      where.push(`(${missingYears} OR ${statedYears(bindings)})`);
+    } else if (input.maxYears !== null) {
+      where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
+      bindings.push(input.maxYears);
+    }
+    const missing = [
+      ...(payAsked ? [payMissing] : []),
+      ...(input.myYears !== null ? [missingYears] : []),
+    ];
+    if (missing.length) where.push(`(${missing.join(" OR ")})`);
+  } else if (input.myYears !== null) {
+    const stated = statedYears(bindings)!;
+    where.push(input.includeUnstated ? `(${stated} OR ${missingYears})` : `(jobs.min_years IS NOT NULL AND ${stated})`);
+  } else if (input.maxYears !== null) {
     where.push("(jobs.min_years IS NULL OR jobs.min_years <= ?)");
     bindings.push(input.maxYears);
   }
@@ -599,11 +689,13 @@ export function buildJobSearchSql(
   // Only these orders rank by relevance; any other sort is kept as asked.
   const ranked = ["signal", "newest_match"].includes(input.sort) && input.rankText ? parseQueryMatch(input.rankText) : [];
   const rank = ranked.length ? rankSql("jobs.title", "companies.name", ranked) : null;
+  const zeroFirst = input.myYears === 0 && ["signal", "newest_match", "posted"].includes(input.sort)
+    ? "CASE WHEN jobs.min_years = 0 THEN 0 ELSE 1 END, " : "";
   return {
     countSql: `SELECT COUNT(*) AS total${from}${predicate}`,
     /** The ids alone, in no order. It always has a WHERE, so a caller can add to it. */
     idsSql: `SELECT jobs.id${from}${predicate}`,
-    dataSql: `SELECT ${columns}${from}${predicate} ORDER BY ${input.sort === "signal" || rank ? `${YEAR_OLD_LAST}, ` : ""}${rank ? `${rank}, ` : ""}${ORDER_BY[input.sort]} LIMIT ? OFFSET ?`,
+    dataSql: `SELECT ${columns}${from}${predicate} ORDER BY ${input.sort === "signal" || rank ? `${YEAR_OLD_LAST}, ` : ""}${zeroFirst}${rank ? `${rank}, ` : ""}${ORDER_BY[input.sort]} LIMIT ? OFFSET ?`,
     bindings,
   };
 }

@@ -19,7 +19,26 @@ function federalHolidays(year: number) {
     if (weekday === 6 && day > 1) days.push([month, day - 1]);
     if (weekday === 0) days.push([month, day + 1]);
   }
+  // 1 January on a Saturday gives 31 December of the year before off.
+  if (new Date(Date.UTC(year + 1, 0, 1)).getUTCDay() === 6) days.push([12, 31]);
   return new Set(days.map(([month, day]) => `${month}-${day}`));
+}
+
+const EASTERN = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+/**
+ * The calendar of the scan for hiring posts: true on a Saturday, a Sunday and a US federal holiday, by the date in
+ * US Eastern time. The scan of 00:10 UTC belongs to the evening before. Slow seasons are not rest days.
+ */
+export function scanRests(at: Date) {
+  const day = new Date(`${EASTERN.format(at)}T00:00:00Z`);
+  return day.getUTCDay() === 6 || day.getUTCDay() === 0 || federalHolidays(day.getUTCFullYear()).has(`${day.getUTCMonth() + 1}-${day.getUTCDate()}`);
+}
+
+/** Days since the scan before this one: 1 after a working day, 3 after a weekend, 4 after a weekend with a holiday next to it. */
+export function daysSinceScan(now: Date) {
+  let days = 1;
+  while (scanRests(new Date(now.getTime() - days * DAY))) days += 1;
+  return days;
 }
 
 /**

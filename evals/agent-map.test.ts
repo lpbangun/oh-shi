@@ -66,6 +66,13 @@ test("each scheduled workflow is in the agent map, and the map has no others", (
   assert.deepEqual([...mapped].sort(), scheduled.sort());
 });
 
+test("the wiki names each job and time of the clock, and no others", () => {
+  const rows = [...read("docs/wiki/daily-jobs.md").matchAll(/^\| ([^|]+) \|.*\| `([a-z-]+\.yml)` \|$/gm)];
+  const named = rows.flatMap(([, when, file]) => [...when.matchAll(/\d\d:\d\d/g)].map(([slot]) => `${file} ${slot}`));
+  // sources.yml runs on its own GitHub cron.
+  assert.deepEqual(named.sort(), [...DAILY_JOBS.map((job) => `${job.file} ${job.slot}`), "sources.yml 06:17"].sort());
+});
+
 test("each eval file runs with the suite", () => {
   const suite = read("evals/run.ts");
   // live-api reads the live site; `pnpm eval:live` runs it.

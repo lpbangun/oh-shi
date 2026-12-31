@@ -9,6 +9,7 @@ How OH SHI works, in short pages. You can check each rule: the page names the fi
 | [Raises](raises.md) | How do we find funding rounds, and which facts are estimates? |
 | [Numbers and scores](numbers.md) | How do we count, and what is in each score? |
 | [What AI does](what-ai-does.md) | Which steps use AI, and what does AI never decide? |
+| [What runs each day](daily-jobs.md) | Which jobs run by themselves, at what time, and who sees a failure? |
 | [Use the data](use-the-data.md) | How do I connect an AI agent, call the API or download the files? |
 | [Check our work](check-our-work.md) | How can I prove that a job, a date or a rule is right? |
 

@@ -43,6 +43,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| Stage "Bootstrapped" | `lib/bootstrapped.ts`: companies that say it themselves. Never from "no known raise" |
 | Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
 | Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
@@ -65,6 +66,8 @@ One rule must work everywhere. Do all of these:
 5. Descriptions: `app/api/v1/intelligence/route.ts`, `app/llms.txt/route.ts`, `lib/agent-pages.ts`.
 6. Tests: `evals/job-requirements.test.ts`, `evals/find-jobs.test.ts`, `e2e/agent-contract.spec.ts`.
 7. Check that the live data has the field. A filter on an empty field finds nothing.
+
+Year filters are `my_years` and `max_years` (`lib/job-search.ts`). `my_years` is what the person has (0 to 10) and fits jobs that ask for 2 fewer to that many years, with `my_years=0` giving 0 to 1 year and jobs that ask for 0 years first in signal, newest_match and posted. Jobs that state no years are hidden unless `include_unstated=true`; with `my_years` 0 to 2 a senior title still stays out. `max_years` alone keeps jobs that state no years. The two cannot be sent together. The hidden count is `unstated` in `lib/find-jobs.ts`.
 
 ### Add a stored field
 
@@ -110,7 +113,7 @@ The jobs have no cron line of their own. `DAILY_JOBS` in `scripts/health/start-m
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |
-| `people-hiring.yml` | People who say that they are hiring | runs only with `PEOPLE_SCAN=on` |
+| `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again; after 3 failed runs in a row the alarm fires at once | runs only with `PEOPLE_SCAN=on` |
 | `site-shots.yml` | Pictures of company websites, twice a day | none |
 | `sources.yml` | Weekly test of the board finders | none |
 | `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |

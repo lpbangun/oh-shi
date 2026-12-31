@@ -79,4 +79,16 @@
   .ro-family { grid-template-rows: auto 1fr; }
   .ro-family .st-family { grid-template-columns: 1fr; }
 }
+/* A phone: the four places stand side by side, one on the screen at a time. The edge of the next one shows that there is more. */
+@media (max-width: 720px) {
+  .mo { flex-direction: row; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .mo::-webkit-scrollbar { display: none; }
+  .mo > div { flex: 0 0 87vw; scroll-snap-align: start; }
+  .mo > .ro { flex-basis: 100vw; min-height: 0; }
+  .mo { height: 100svh; min-height: 560px; }
+  .mo-week .ov-weekly { height: 100%; }
+  .mo-week .ov-toggle button { min-height: 44px; }
+  .mo-raised .mo-big { font-size: 76px; }
+  .mo-top .st-top a { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) { .ro-face { transition: none; } .ro-tabs i { animation: none !important; } }

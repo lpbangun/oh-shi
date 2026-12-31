@@ -24,10 +24,14 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
   if (country) search.set("country", country);
   if (params.get("remote") === "1") search.set("remote_status", "Remote");
   if (params.get("pay") === "1") search.set("has_pay", "true");
-  for (const name of ["location", "company", "sector", "stage", "min_pay"]) {
+  for (const name of ["location", "company", "sector", "stage", "min_pay", "max_pay"]) {
     const value = params.get(name)?.trim().slice(0, MAX_TEXT);
     if (value) search.set(name, value);
   }
+  const myYears = params.get("my_years")?.trim() || "";
+  const myYearsSet = /^(?:\d|10)$/.test(myYears);
+  if (myYearsSet) search.set("my_years", myYears);
+  if (params.get("unstated") === "1") search.set("include_unstated", "true");
   // The normal list holds real openings. "Open to pitches" (kind=pitch) lists
   // the open applications and role pools that the normal list leaves out.
   search.set("posting_kind", params.get("kind") === "pitch" ? "pitch" : "role");
@@ -56,6 +60,7 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     country: countryMark(job.location),
     family: job.roleFamily,
     pay: job.compensation === PAY_UNKNOWN ? "" : job.compensation,
+    years: job.minYearsExperience ?? null,
     firstSeenAt: job.firstSeenAt,
     companySlug: job.company?.slug || "",
     postedAt: job.publishedAt || null,
@@ -65,17 +70,18 @@ export async function queryPostings(params: URLSearchParams, defaults: { days: n
     sourceName: job.provider === "structured" ? "Careers page" : providerLabel(job.provider || job.source),
   }));
   // What the reader set by hand is on the page already.
-  const read = q ? found.read.filter(({ name }) => !params.get(name)) : [];
+  const payByHand = Boolean(params.get("min_pay") || params.get("max_pay"));
+  const byHand = (name: string) => (/_pay$/.test(name) ? payByHand : /_years$/.test(name) ? myYearsSet : Boolean(params.get(name)));
+  const read = q ? found.read.filter(({ name }) => !byHand(name)) : [];
   const facts = [
     found.noMatch || (read.length && read.map(({ label }) => label).join(", ")) || null,
     ...found.warnings,
-    found.withoutPay ? found.withoutPay === 1 ? "1 more job fits but states no pay." : `${found.withoutPay.toLocaleString("en-US")} more jobs fit but state no pay.` : null,
     found.withoutStage ? found.withoutStage === 1 ? "1 more job fits, but the stage of the company is not known." : `${found.withoutStage.toLocaleString("en-US")} more jobs fit, but the stage of the company is not known.` : null,
   ].filter(Boolean);
   return {
     rows, total: found.total, page, limit, nextPage: page * limit < found.reachable ? page + 1 : null,
     understood: facts.length ? facts.map((fact) => fact!.replace(/\.$/, "")).join(". ") + (found.noMatch ? "." : "") : null,
-    read, noMatch: found.noMatch, withoutPay: found.withoutPay,
+    read, noMatch: found.noMatch, withoutPay: found.withoutPay, unstated: found.unstated,
   };
 }
 

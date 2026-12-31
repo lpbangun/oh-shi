@@ -27,7 +27,7 @@ export function CompaniesPager({ first }: { first: FirstCompanies }) {
   const [sort, setSort] = useState<Sort>("");
   const [wanted, setPage] = useState(0);
   const list = useRef<HTMLOListElement>(null);
-  const PAGE = useFit(list, 66, 18, 3);
+  const PAGE = useFit(list, 66, 18, 3, 54);
   const { list: full, failed, load } = useFullList<CompanyListRow>("companies", list);
   const pick = <T,>(set: (value: T) => void) => (value: T) => { load(); set(value); setPage(0); };
   // Until the full list is here, the rows that came with the page stay.

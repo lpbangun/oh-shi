@@ -113,7 +113,8 @@ export type Candidate = {
 export function candidateLine(job: Candidate, now = Date.now(), words = 130) {
   const posted = Date.parse(job.publishedAt || "");
   return [
-    job.title, job.company?.name || "?", `${job.location}, ${job.remoteStatus}`, job.employmentType, job.compensation, `${job.minYearsExperience ?? "?"} years`,
+    job.title, job.company?.name || "?", `${job.location}, ${job.remoteStatus}`, job.employmentType, job.compensation,
+    job.minYearsExperience === 0 ? "0 years is enough" : `${job.minYearsExperience ?? "?"} years`,
     `${Number.isFinite(posted) ? Math.max(0, Math.floor((now - posted) / 86_400_000)) : "?"} days`, postingStart(job.description, words) || "",
   ].join(" | ").replace(/\s+/g, " ");
 }

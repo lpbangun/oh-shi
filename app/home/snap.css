@@ -44,6 +44,16 @@
   [data-snap] .lo { display: flex; flex-direction: column; }
   [data-snap] .lo-blocks { flex: 1; min-height: 0; }
 }
+/* A phone: each section fills the screen and the scroll stops at each section. A section that is higher than the screen scrolls as usual to its end. */
+@media (max-width: 720px) {
+  .a-home { --sec-top: var(--bar-h); }
+  html[data-look] .a-home > [data-screen] { scroll-margin: 0 !important; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 720px) {
+  html[data-look="pop"]:has([data-snap]) { scroll-snap-type: y mandatory; }
+  html[data-look="pop"] [data-snap] [data-screen] { scroll-snap-align: start; }
+  html[data-look="pop"]:has([data-snap]) .a-footer { scroll-snap-align: end; }
+}
 /* A low window: the first two screens use less height. */
 @media (min-width: 901px) and (max-height: 800px) {
   [data-snap] .hero-pop .hero-inner { padding: calc(var(--bar-h) + 6px) clamp(20px, 2.6vw, 52px) 52px; }
@@ -52,7 +62,6 @@
   [data-snap] .hero-pop .hero-search { margin-top: 18px; }
   [data-snap] .hero-pop .hero-input { height: 66px; }
   [data-snap] .hero-pop .hero-go { top: 8px; right: 8px; height: 50px; }
-  [data-snap] .hero-pop .hero-key { bottom: 10px; font-size: 13px; }
   [data-snap] .hero-pop .hero-agent { margin-top: 16px; }
   .mo :is(.mo-week, .mo-top, .mo-raised) { padding-top: 14px; padding-bottom: 12px; }
   .mo-week .ov-weekly-big { margin: 2px 0 4px; }
@@ -72,6 +81,13 @@
   .mo-raised li:nth-child(n + 3), .mo-top li:nth-child(n + 6) { display: none; }
   .mo-note { font-size: 14.500px; }
 }
-@media (min-width: 901px) and (max-width: 1160px) and (max-height: 780px) { .hero-pop .hero-key { display: none; } .hero-pop .hero-inner { padding-bottom: 24px !important; } .ro-side > p { font-size: 15px; } }
+@media (min-width: 901px) and (max-width: 1160px) and (max-height: 780px) { .hero-pop .hero-inner { padding-bottom: 24px !important; } .ro-side > p { font-size: 15px; } }
 @media (min-width: 1000px) and (min-height: 600px) { [data-snap] .ro-stage { grid-template-rows: minmax(0, 1fr); } }
 @media (min-width: 1000px) and (max-height: 800px) { [data-snap] .ro-age .ro-side > p { display: none; } }
+/* Text with a short form for a phone: .t-wide shows in wide windows, .t-phone on a phone. */
+.t-phone { display: none !important; }
+@media (max-width: 720px) {
+  .t-wide { display: none !important; }
+  span.t-phone { display: inline !important; }
+  p.t-phone, .lo-all span.t-phone { display: block !important; }
+}

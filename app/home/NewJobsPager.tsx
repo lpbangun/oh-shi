@@ -29,7 +29,7 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
   const top = useRef<HTMLUListElement>(null);
   const now = useNow(first.served);
   const word = (day: JobRole["day"]) => nearDay(day.key, now) || day.word;
-  const PAGE = useFit(top, 74, 8);
+  const PAGE = useFit(top, 74, 8, 1, 78);
   const { list, failed, load } = useFullList<JobCompany>("jobs", top);
   const companies = list ?? [];
   const active = Boolean(day || family || place || pay);
@@ -60,7 +60,8 @@ export function NewJobsPager({ first, open }: { first: FirstJobs; open: number }
   return (
     <>
       <div className="ff" role="group" aria-label="Filter the new jobs">
-        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Last 7 days"], ...first.days.map(({ day: one, roles }) => [one.key, `${word(one)}, ${one.number} ${one.month} (${roles})`] as const)]} />
+        <Choice label="Day" value={day} onChange={pick(setDay)} options={[["", "Newest, last 7 days"], ...first.days.map(({ day: one, roles }) => [one.key, `${word(one)}, ${one.number} ${one.month} (${roles})`] as const)]} />
+        <Link className="ff-full" href="/postings">All filters</Link>
         <Choice label="Place" value={place} onChange={(value) => { load(); setPlace(value); setCity(""); setPage(0); }} options={PLACES} />
         {cities.length ? <Choice label="City" value={city} onChange={pick(setCity)} options={[["", place === "ca" ? "All of Canada" : "All cities"], ...cities.map(([name, roles]) => [name, `${name} (${roles})`] as const)]} /> : null}
         <Choice label="Kind of work" value={family} onChange={pick(setFamily)} options={[["", "All work"], ...first.families.map((name) => [name, name] as const)]} />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountFromLabel, companiesHref, countJobs, readCompaniesQuery, selectCompanies, type CompanyRow } from "../lib/home/companies-table";
+import { amountFromLabel, companiesHref, countJobs, readCompaniesQuery, selectCompanies, stageOptions, type CompanyRow } from "../lib/home/companies-table";
 import { lastGood } from "../lib/home/last-good";
 import { postingsHref, readPostingsFilters } from "../lib/home/postings-shared";
 import { buildJobSearchSql, parseJobSearch } from "../lib/job-search";
@@ -28,6 +28,10 @@ test("the companies table sorts by each column and keeps unknown values last bot
   assert.equal(names(rows, "sector=healthcare"), "Cedar");
   assert.equal(names(rows, "hiring=1&q=ac"), "Acme");
   assert.equal(companiesHref(readCompaniesQuery(new URLSearchParams("sort=name&dir=desc&page=2&hiring=1"))), "/companies?hiring=1&sort=name&dir=desc&page=2");
+});
+
+test("Bootstrapped comes first in the stage order", () => {
+  assert.deepEqual(stageOptions(["Series A", "Seed", "Bootstrapped", "Accelerator"]), ["Bootstrapped", "Accelerator", "Seed", "Series A"]);
 });
 
 test("new jobs use the posting date, and a board with one date for most jobs gives no number", () => {

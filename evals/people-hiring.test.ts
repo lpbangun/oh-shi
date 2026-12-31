@@ -7,8 +7,8 @@ import { byCompany, MAX_PEOPLE, pickStatements } from "../lib/home/people-hiring
 import { linkedInEmbed } from "../app/home/PostView";
 import { checkBoard, compareWithPage, findCompanySite, wrongCompany } from "../lib/people/board";
 import { LINKEDIN_QUERIES, LINKEDIN_SEARCH, followQueries, hasNextPage, linkedInSearchError, mayBeHiringOnLinkedIn, parseLinkedInSearch, pointsToJob } from "../lib/people/linkedin";
-import { isSlowDay, quietDays } from "../lib/people/season";
-import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
+import { daysSinceScan, isSlowDay, quietDays, scanRests } from "../lib/people/season";
+import { checkBeforePublish, cleanName, companyIsNamed, compareWithBoard, hasNoFixedPay, isOpenAnywhere, notAPaidJob, labelStatements, limitUnposted, mayBeHiring, openXQueries, placeInPost, poolQueries, QUERY_LIMIT, posterKind, roleOnBoard, saysUsOrCanada, toStatement, whyLeftOut } from "../lib/people/scan";
 import { PEOPLE_SCHEMA_STATEMENTS } from "../lib/people/schema-sql";
 import { deletePerson, expirePosts, hidePerson, pausePerson, persistPool, persistStatements, readPool, readStatements, reviewStatements, validateStatement, type HiringStatement } from "../lib/people/store";
 import { domainsFromEvidence } from "../lib/radar/domain-resolve";
@@ -111,6 +111,20 @@ test("work with no fixed pay is not a job, normal sales pay is", () => {
   const says = (text: string) => hasNoFixedPay({ ...post(), text });
   for (const text of ["This role is 100% commission + equity over time.", "Commission-only to start.", "Straight commission.", "Equity-only until we raise.", "Equity and future compensation subject to funding.", "An unpaid internship."]) assert.ok(says(text), text);
   for (const text of ["Base of $100K, uncapped commission and equity.", "50% base, 50% commission.", "Salary $120K. We just closed our funding round.", "We never ask for unpaid trials."]) assert.ok(!says(text), text);
+});
+
+test("a commission role with no word of fixed pay and a co-founder search are no jobs, sales with base pay is", () => {
+  assert.equal(notAPaidJob(["US commission sales rep"], "Become a rep. Earn on each deal that you close."), "no fixed pay");
+  assert.equal(notAPaidJob(["Remote cold caller", "Closer"], "Remote team, flexible hours."), null, "one role is not a commission role by its name");
+  assert.equal(notAPaidJob(["Closer"], "Remote team, flexible hours."), "no fixed pay");
+  assert.equal(notAPaidJob(["Commission sales rep"], "Base of $60K plus commission."), null);
+  assert.equal(notAPaidJob(["Commissioned account executive"], "$25 an hour and commission on top."), null);
+  assert.equal(notAPaidJob(["Account Executive"], "Uncapped commission."), null, "a normal sales title stays");
+  assert.equal(notAPaidJob(["Technical Co-Founder", "Strategic Partner"], "Looking for a builder."), "co-founder search");
+  assert.equal(notAPaidJob(["Cofounder"], ""), "co-founder search");
+  assert.equal(notAPaidJob(["Technical Co-Founder", "Founding Engineer"], ""), null, "a post that also names a job stays");
+  assert.equal(notAPaidJob(["Partner Growth Manager"], ""), null);
+  assert.equal(notAPaidJob([], "commission"), null);
 });
 
 test("only a contact that can help is kept, and each other post has a reason", () => {
@@ -557,4 +571,13 @@ test("a free call to a provider's own endpoint keeps its GET", async () => {
   await tregCall(LINKEDIN_SEARCH, { method: "GET", query: { search: "hiring", page: "2" } }, { config: tregConfigFromEnv({ TREG_TOKEN: "test" })!, ledger: memorySpendLedger({}, 0), fetcher });
   assert.match(asked![0], /search=hiring&page=2/);
   assert.deepEqual(asked!.slice(1), ["GET", undefined]);
+});
+
+test("the post scan rests on weekends and US federal holidays, by the US Eastern date, and the next one reaches back", () => {
+  const slot = (day: string) => new Date(`${day}T00:10:00Z`);
+  // The slot of 00:10 UTC is the evening before in the US, in summer and in winter.
+  for (const day of ["2027-01-02", "2027-01-03", "2027-01-04", "2026-12-26", "2027-01-19", "2027-07-06", "2027-11-26", "2028-01-01"]) assert.ok(scanRests(slot(day)), day);
+  for (const day of ["2026-12-31", "2027-01-01", "2027-01-05", "2027-01-20", "2027-07-07", "2027-11-25", "2027-11-27"]) assert.ok(!scanRests(slot(day)), day);
+  assert.deepEqual(["2027-01-01", "2027-01-05", "2027-01-12", "2027-01-20", "2027-11-27"].map((day) => daysSinceScan(slot(day))), [1, 4, 3, 4, 2]);
+  for (let at = slot("2026-01-01").getTime(); at < slot("2036-01-01").getTime(); at += 86_400_000) assert.ok(daysSinceScan(new Date(at)) <= 5, "the searches of a week cover each gap");
 });

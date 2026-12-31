@@ -64,8 +64,12 @@ export async function answerJobSearch(params: URLSearchParams) {
   const warnings = [...query.warnings, ...found.warnings];
   const days = found.widenedToDays || AGENT_POSTED_DAYS;
   const nextOffset = query.offset + found.jobs.length;
+  const missingYears = query.myYears !== null && found.unstated !== null
+    ? Math.max(0, found.unstated - (found.withoutPay ?? 0))
+    : null;
   return {
     total: found.total,
+    unstated: found.unstated,
     ...(found.noMatch ? { no_match: found.noMatch, note: found.older
       ? "Tell the person that sentence. The jobs without why_not_a_full_match reasons other than their age are good answers: they are still open. Show them first with their age, then the others as the closest ones."
       : "No job fits everything that was asked. Tell the person this first. Then show the jobs below as the closest ones, each with why_not_a_full_match and its age. Do not present them as matches." } : {}),
@@ -76,6 +80,10 @@ export async function answerJobSearch(params: URLSearchParams) {
     ...(found.read.length ? { understood_as: found.read.map(({ label }) => label).join(" · ") } : {}),
     ...(found.jobs.some((job) => job.matchedBy === "meaning") ? { about_matched_by: "matched_by=meaning: the title does not hold the words of q, but the work or the company is close to it. Check that it fits before you show it." } : {}),
     ...(found.withoutPay ? { left_out_because_no_pay_is_stated: found.withoutPay } : {}),
+    ...(missingYears ? {
+      left_out_because_no_years_are_stated: missingYears,
+      to_see_them: "Send include_unstated=true to show jobs that state no pay or no years.",
+    } : {}),
     ...(found.withoutStage ? { also_fit_but_company_stage_is_not_known: found.withoutStage, to_see_only_those: "Send stage=unknown" } : {}),
     ...(warnings.length ? { warnings } : {}),
     ...(excluded?.unknownExcludedCompanies.length ? { unknown_excluded_companies: excluded.unknownExcludedCompanies } : {}),

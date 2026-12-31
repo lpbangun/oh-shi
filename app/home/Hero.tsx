@@ -101,15 +101,11 @@ export async function HeroSection() {
         </p>
         <SearchBox s={s} />
         <div className="hero-agent">
-          <div className="hero-agent-head">
-            <h2 className="hero-agent-title">Let your AI agent find your jobs</h2>
-            <Link href="/connect">More apps</Link>
-          </div>
           <HeroConnect />
         </div>
       </div>
       {shown.length ? <Drift tiles={shown} /> : null}
-      {s ? <p className="hero-key">Left: each square is one open role, and the {n(fresh)} white ones were posted in the last 7 days. Right: each bar is one week of new roles.</p> : null}
+      {s ? <p className="sr-only">The pattern behind the search: each square is one open role, and the {n(fresh)} white ones were posted in the last 7 days. The bars show the new roles of each week.</p> : null}
     </section>
   );
 }

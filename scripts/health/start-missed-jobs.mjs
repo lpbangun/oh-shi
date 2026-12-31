@@ -14,12 +14,13 @@
 //
 // Env: GITHUB_REPOSITORY, GH_TOKEN, and the jobs' own switches BOARD_IMPORT_DAILY, PEOPLE_SCAN.
 
+import { scanRests } from "../../lib/people/season.ts";
+
 const HOUR = 3_600_000;
 
 // A job: its slot (UTC), the inputs of a real run (some workflows make a dry
 // run by default), and how to tell its run apart (Radar runs many jobs; its
-// run name says which). weekday: 1 = only on Mondays. skipWeekdays: no slot on those UTC days.
-// The post scans rest on Saturday and Sunday (US Eastern). The Monday scan reads the whole weekend.
+// run name says which). weekday: 1 = only on Mondays. rests: tells for a slot time if the job has a day off.
 export const DAILY_JOBS = [
   { file: "headless-detect.yml", slot: "05:45", inputs: {} },
   { file: "board-list.yml", slot: "08:00", inputs: {} },
@@ -31,8 +32,8 @@ export const DAILY_JOBS = [
   { file: "radar.yml", slot: "13:30", weekday: 1, inputs: { job: "linkedin" }, title: /^Radar linkedin$/ },
   { file: "radar.yml", slot: "14:30", inputs: { job: "free-check" }, title: /^Radar free-check$/ },
   { file: "funding-stage.yml", slot: "14:40", inputs: { mode: "write" } },
-  // 00:10 UTC on Sunday and Monday is Saturday and Sunday evening in the US.
-  { file: "people-hiring.yml", slot: "00:10", skipWeekdays: [0, 1], inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
+  // No scan on weekends and US federal holidays (US Eastern date). The next scan reads the days in between.
+  { file: "people-hiring.yml", slot: "00:10", rests: scanRests, inputs: { dry_run: "false" }, switchVar: "PEOPLE_SCAN" },
   // Two slots a day for the site pictures and four for the watch; each slot is checked on its own.
   ...["05:40", "17:40"].map((slot) => ({ file: "site-shots.yml", slot, inputs: {} })),
   // A red watch is a true answer, so it is never started again.
@@ -45,19 +46,19 @@ export const RETRY_AFTER_HOURS = 1;
 const PASS_MINUTES = 10;
 
 // The last slot time at or before now.
-/** @param {string} slot @param {number} now @param {number} [weekday] @param {number[]} [skipWeekdays] */
-export function lastSlot(slot, now, weekday, skipWeekdays = []) {
+/** @param {string} slot @param {number} now @param {number} [weekday] @param {(at: Date) => boolean} [rests] */
+export function lastSlot(slot, now, weekday, rests = () => false) {
   const [hour, minute] = slot.split(":").map(Number);
   const day = new Date(now);
   let time = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute);
   if (time > now) time -= 24 * HOUR;
-  while ((weekday !== undefined && new Date(time).getUTCDay() !== weekday) || skipWeekdays.includes(new Date(time).getUTCDay())) time -= 24 * HOUR;
+  while ((weekday !== undefined && new Date(time).getUTCDay() !== weekday) || rests(new Date(time))) time -= 24 * HOUR;
   return time;
 }
 
 // The runs of this job's last slot. A run cancelled by the queue did nothing.
 export function slotRuns(job, runs, now) {
-  const slot = lastSlot(job.slot, now, job.weekday, job.skipWeekdays);
+  const slot = lastSlot(job.slot, now, job.weekday, job.rests);
   return runs.filter((run) => Date.parse(run.created_at) >= slot
     && run.conclusion !== "cancelled" && run.conclusion !== "skipped"
     && (!job.title || job.title.test(run.display_title || run.name || "")));
@@ -66,7 +67,7 @@ const done = (run) => run.status !== "completed" || run.conclusion === "success"
 
 export function isMissed(job, runs, now, vars = {}) {
   if (job.switchVar && vars[job.switchVar] !== "on") return { missed: false, reason: `${job.switchVar} is not on` };
-  if (now - lastSlot(job.slot, now, job.weekday, job.skipWeekdays) < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
+  if (now - lastSlot(job.slot, now, job.weekday, job.rests) < GRACE_HOURS * HOUR) return { missed: false, reason: "slot is still recent" };
   const found = slotRuns(job, runs, now);
   if (!found.length) return { missed: true, reason: `no run since the ${job.slot} UTC slot` };
   if (found.some(done) || job.retry === false) return { missed: false, reason: `ran ${found[0].created_at}` };

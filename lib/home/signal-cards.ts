@@ -29,10 +29,13 @@ const whyThem = (row: HiringStatement) => [
   row.contact === "dm" ? "Asks for messages" : row.contact === "email" ? "Asks for emails" : row.contact === "comment" ? "Asks for comments" : "",
 ].filter(Boolean).join(". ");
 
-/** What a card says about the job board. "Not checked" is never shown as "not listed". */
-export function boardTag(item: Pick<SignalCompany, "unposted" | "hidden" | "roles" | "listed">) {
-  if (item.unposted) return item.hidden < item.roles.length ? `${item.hidden} of ${item.roles.length} not on the job board` : "Not on the job board";
-  return item.listed ? "Also listed" : "Not checked";
+/**
+ * The one marker of a card: a role that is on no job board, and only when we read the whole board.
+ * A card with no marker has a listed role or a board that we could not check (owner, 31 Dec 2026: "Not checked" and "Also listed" said nothing useful).
+ */
+export function boardTag(item: Pick<SignalCompany, "unposted" | "hidden" | "roles">) {
+  if (!item.unposted) return "";
+  return item.hidden < item.roles.length ? `${item.hidden} of ${item.roles.length} not on the job board` : "Not on the job board";
 }
 
 /** The order of the deck: the newest post first. The tag on a card, not its place, says that a role is on no job board. */

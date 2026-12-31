@@ -20,7 +20,7 @@ export default function TermsPage() {
       <LegalSection id="promise" title="What we do not promise">
         <ul>
           <li>Our data comes from public sources. It can be wrong, late or incomplete. Open the original posting before you apply or decide.</li>
-          <li>Scores, forecasts and categories are our own calculations. They are not facts about a company.</li>
+          <li>Scores, forecasts and industries are our own calculations. They are not facts about a company.</li>
           <li>A job that is open for a long time can have many reasons. It is not proof that the company does not want to hire.</li>
           <li>The service, its features and its price can change or stop at any time.</li>
         </ul>

@@ -1,42 +1,79 @@
 /* Postings section, /postings page and job page (Design A). Prefix po-. */
 
-.po-section { padding-top: 28px; }
-.po-stack { display: grid; gap: 24px; }
-
-.po-note { flex: 1; min-width: 200px; color: var(--ink2); font-size: 11.5px; line-height: 1.5; }
-.po-controls { display: flex; align-items: center; gap: 8px; column-gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.po-search { width: 250px; flex: none; }
-.po-chips { display: flex; gap: 7px; flex-wrap: wrap; }
-.po-chips .a-chip { height: 32px; padding: 0 11px; font-size: 13px; }
 .po-list { margin-top: 12px; transition: opacity .15s; }
 .po-list[aria-busy="true"] { opacity: .55; }
 
-.po-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 176px 150px 64px; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
+.po-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 112px 150px 96px; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+.po-row + .po-row { border-top: 1px solid var(--line); }
 .po-row:hover .a-list-title { text-decoration: underline; text-underline-offset: 3px; }
 .po-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
 .po-text { min-width: 0; }
-.po-text .a-list-title, .po-text .a-list-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-text .a-list-title, .po-text .a-list-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-exp { font-size: 13px; color: var(--ink2); }
 .po-pay { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.po-pay-inline { display: none; margin-top: 3px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
-.po-fam { color: var(--muted); font-size: 11.5px; }
-.po-date { text-align: right; font-size: 13px; color: var(--ink); }
+.po-meta-inline { display: none; margin-top: 3px; font-size: 12.5px; color: var(--ink); }
+.po-date { text-align: right; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.po-date.is-muted { color: var(--muted); }
+.po-row.is-closed .a-list-title { color: var(--muted); }
 .po-empty-list { padding: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
 /* /postings filters */
-.po-top { display: flex; gap: 10px; }
-.po-top .a-input { height: 46px; font-size: 16px; }
-.po-filter-toggle { display: none; }
-.po-filters { display: grid; gap: 12px; margin-top: 12px; }
-.po-filters .po-controls { margin: 0; }
-.po-filters .a-chip { height: 32px; padding: 0 11px; font-size: 13px; }
-.po-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.po-sep { width: 1px; height: 20px; background: var(--line2); margin: 0 4px; }
-.po-select { appearance: none; cursor: pointer; }
-.po-select, .fc:not(.is-set) .fc-input { padding-right: 30px; text-overflow: ellipsis;
+.po-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.po-filters > * { min-width: 0; }
+.po-filters > .po-search { grid-column: 1 / -1; height: 46px; font-size: 16px; }
+.po-filters > .po-role, .po-filters > .fc, .po-filters > .po-extra-btn { grid-column: span 2; }
+.po-filters > .po-slider { grid-column: span 3; }
+.po-filters > .po-years { margin-right: 12px; }
+.po-filters > .po-pay-slider { margin-left: 12px; }
+.po-filters > .po-extra { grid-column: 1 / -1; }
+.po-select { appearance: none; cursor: pointer; min-width: 0; overflow: hidden; }
+.po-select, .fc:not(.is-set) .fc-input { width: 100%; padding-right: 30px; text-overflow: ellipsis; white-space: nowrap;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
   background-size: 5px 5px; background-position: right 17px center, right 12px center; background-repeat: no-repeat; }
 .po-select.is-set, .fc.is-set .fc-input { background-color: var(--panel); border-color: var(--ink); }
-.po-bar { display: flex; align-items: center; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.po-extra-btn { display: flex; align-items: center; width: 100%; overflow: hidden; text-align: left; cursor: pointer; }
+.po-more-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-extra-hint { font-size: 11.5px; color: var(--muted); }
+.po-extra { padding: 14px; background: var(--bg); border-radius: 12px; }
+.po-extra[hidden] { display: none; }
+.po-extra-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.po-extra-grid > * { min-width: 0; }
+.po-field { min-width: 0; }
+.po-field-label { display: block; margin-bottom: 4px; font-size: 12px; line-height: 1.3; color: var(--ink2); }
+.po-card .po-extra .a-input { background-color: var(--panel); }
+.po-slider { min-width: 0; margin-top: 8px; }
+.po-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.po-slider-label, .po-slider-value { white-space: nowrap; }
+.po-slider-label { font-size: 13px; color: var(--ink2); }
+.po-slider-value { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.po-range { --po-range-fill: 0%; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; margin: 0; padding: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.po-range:focus-visible { outline: none; }
+.po-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+.po-range:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+.po-range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--ink) 0, var(--ink) var(--po-range-fill), var(--line2) var(--po-range-fill), var(--line2) 100%); }
+.po-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 22px; height: 22px; margin-top: -9px; border: 2px solid var(--ink); border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+.po-range::-moz-range-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--ink) 0, var(--ink) var(--po-range-fill), var(--line2) var(--po-range-fill), var(--line2) 100%); }
+.po-range::-moz-range-progress { height: 4px; border-radius: 999px; background: transparent; }
+.po-range::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+.po-slider-hint { min-height: 18px; margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+/* A pay thumb takes a finger on 36 x 40 px; the circle in it is drawn as large as the one of the other slider. */
+.po-pay-track { position: relative; height: 40px; margin: 0 -7px; cursor: pointer; touch-action: pan-y; }
+.po-pay-rail { position: absolute; left: 7px; right: 7px; top: 18px; padding: 0 11px; height: 4px; border-radius: 999px; background: var(--line2); pointer-events: none; }
+.po-pay-rail::before { content: ""; display: block; height: 4px; margin-left: var(--po-pay-lo); width: calc(var(--po-pay-hi) - var(--po-pay-lo)); background: var(--ink); }
+.po-pay-input { --thumb: radial-gradient(circle at center, var(--panel) 8.5px, var(--ink) 9px 10.8px, transparent 11.2px); position: absolute; inset: 0; pointer-events: none; }
+.po-pay-input::-webkit-slider-runnable-track { background: transparent; }
+.po-pay-input::-moz-range-track { background: transparent; }
+.po-pay-input::-webkit-slider-thumb { width: 36px; height: 40px; margin-top: -18px; border: 0; border-radius: 0; background: var(--thumb); box-shadow: none; pointer-events: auto; }
+.po-pay-input::-moz-range-thumb { width: 36px; height: 40px; border: 0; border-radius: 0; background: var(--thumb); box-shadow: none; pointer-events: auto; }
+.po-pay-input:focus-visible { --thumb: radial-gradient(circle at center, var(--panel) 8.5px, var(--ink) 9px 10.5px, var(--panel) 11px 12.5px, var(--ink) 13px 14.5px, transparent 15px); }
+.po-pay-input:focus-visible::-webkit-slider-thumb { outline: none; }
+.po-pay-input:focus-visible::-moz-range-thumb { outline: none; }
+.po-remove { height: 28px; padding: 0 10px; gap: 5px; font-size: 12.5px; max-width: 100%; min-width: 0; }
+.po-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-unstated:empty { display: none; }
+.po-unstated { margin-top: 10px; font-size: 13.5px; color: var(--ink2); }
+.po-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.po-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
 .po-count { font-size: 14px; color: var(--ink2); }
 .po-count .a-num { font-size: 26px; color: var(--ink); margin-right: 3px; }
 .po-reset { background: none; border: 0; cursor: pointer; color: var(--ink2); }
@@ -45,7 +82,7 @@
 .po-read { margin-top: 12px; padding: 9px 14px; background: var(--bg2); border-radius: 10px; font-size: 13.5px; color: var(--ink2); }
 
 .fc { position: relative; min-width: 0; }
-.fc-input { padding-right: 32px; text-overflow: ellipsis; }
+.fc-input { padding-right: 32px; overflow: hidden; text-overflow: ellipsis; }
 .fc-input::placeholder { color: var(--ink); opacity: 1; }
 .fc-input:focus::placeholder { color: var(--muted); }
 .fc-clear { position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--ink2); cursor: pointer; }
@@ -58,14 +95,6 @@
 .fc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-count { color: var(--muted); }
 
-/* a row with the link to the original posting */
-.po-item { display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 14px; }
-.po-item + .po-item { border-top: 1px solid var(--line); }
-.po-item .po-row { grid-template-columns: 30px minmax(0, 1fr) 176px 132px 92px; }
-.po-row.is-closed .a-list-title { color: var(--muted); }
-.po-src { text-align: right; color: var(--muted); white-space: nowrap; padding: 8px 0; }
-.po-src:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-
 /* pagination */
 .po-pager { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
 .po-pages { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -73,16 +102,12 @@
 .po-page { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink); cursor: pointer; padding: 0; }
 .po-page:hover { border-color: var(--line2); }
 .po-page[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.po-next { height: 32px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink); cursor: pointer; }
-.po-next:disabled { opacity: .4; cursor: default; }
-.po-showing { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
 .po-more { display: flex; justify-content: center; margin-top: 18px; }
 .po-sentinel { height: 1px; }
 
 /* /postings page */
 .po-page-head { padding: 56px 0 28px; }
 .po-page-head .a-lede { margin-top: 14px; }
-.po-total { margin-top: 14px; }
 
 /* job page */
 .po-job { padding-top: 28px; }
@@ -104,30 +129,34 @@
 .po-cta { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 @media (max-width: 900px) {
-  .po-row { grid-template-columns: 30px minmax(0, 1fr) 64px; }
-  .po-row .po-fam, .po-row .po-pay { display: none; }
-  .po-pay-inline { display: block; }
-  .po-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .po-item .po-row { grid-template-columns: 30px minmax(0, 1fr) 92px; }
+  .po-row { grid-template-columns: 30px minmax(0, 1fr) auto; align-items: start; }
+  .po-row .po-exp, .po-row .po-pay { display: none; }
+  .po-meta-inline { display: block; }
+  .po-text .a-list-title, .po-text .a-list-sub { white-space: normal; }
+  .po-stage { display: none; }
+  .po-date { text-align: right; }
+  .po-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-filters > .po-search { order: 1; grid-column: 1 / -1; }
+  .po-filters > .po-role, .po-filters > .fc { order: 2; grid-column: span 1; }
+  .po-filters > .po-years { order: 3; grid-column: 1 / -1; margin-right: 0; }
+  .po-filters > .po-pay-slider { order: 4; grid-column: 1 / -1; margin-left: 0; }
+  .po-filters > .po-extra-btn { order: 5; grid-column: 1 / -1; }
+  .po-filters > .po-extra { order: 6; grid-column: 1 / -1; }
+  .po-extra-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .po-card { padding: 18px; }
-  .po-text .a-list-sub { white-space: normal; }
-  .po-search { width: 100%; }
   .po-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .po-cta .a-btn { height: auto; min-height: 38px; padding: 9px 16px; }
-  .po-note { min-width: 0; flex-basis: 100%; }
   .po-page-head { padding: 36px 0 20px; }
   .po-job-title { font-size: 34px; }
   .po-job-status { margin-left: 0; }
   .po-job-top { flex-wrap: wrap; }
-  .po-filter-toggle { display: inline-flex; height: 46px; border-radius: 10px; flex: none; }
-  .po-filters { display: none; }
-  .po-filters.is-open { display: grid; }
-  .po-sep { display: none; }
-  .po-bar { flex-wrap: wrap; gap: 10px 14px; }
-  .po-item { position: relative; display: block; }
-  .po-item .po-row { grid-template-columns: 30px minmax(0, 1fr) auto; align-items: start; padding-bottom: 40px; }
-  .po-item .a-list-title { white-space: normal; }
-  .po-item .po-src { position: absolute; left: 44px; bottom: 4px; padding: 8px 0; }
+  .po-bar { gap: 10px 14px; }
+}
+
+/* On a phone the first jobs must come soon, so an empty hint takes no room. */
+@media (max-width: 760px) {
+  .po-slider-hint { min-height: 0; margin-top: 0; }
+  .po-slider-hint:empty { display: none; }
 }

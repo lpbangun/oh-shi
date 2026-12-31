@@ -53,7 +53,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     ["Work", job.remoteStatus || "See posting"],
     ["Type", jobType(job.employmentType) || "See posting"],
     ["Compensation", job.compensation || "Not stated"],
-    ["Experience", job.minYearsExperience ? `${job.minYearsExperience}+ years` : "Not stated"],
+    ["Experience", job.minYearsExperience === 0 ? "0 years is enough" : typeof job.minYearsExperience === "number" ? `${job.minYearsExperience}+ years` : "Not stated"],
     ["Visa sponsorship", sentence(rules.visa_sponsorship)],
     ["Who can apply", sentence(rules.citizenship_rule)],
     ["Source", <a key="s" href={job.canonicalUrl} target="_blank" rel="noreferrer">Read on the company&apos;s careers page</a>],

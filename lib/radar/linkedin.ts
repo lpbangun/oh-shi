@@ -8,6 +8,7 @@
  */
 import { completeJson, type LlmDeps } from "./llm";
 import { normalizeCompanyName } from "./raises";
+import { repostKey } from "./reposts";
 
 export type LinkedInPosting = {
   jobId: string;
@@ -40,6 +41,29 @@ export function parseLinkedInJobs(payload: unknown): LinkedInPosting[] {
     });
   }
   return out;
+}
+
+export type RepeatTarget = { company: string; domain: string; title: string; query: string };
+
+/** Roles for the weekly repeated-post search: one per company and role, rotating by week. */
+export function repeatTargets(rows: Array<{ company: string; domain: string; title: string }>, limit: number, turn: number): RepeatTarget[] {
+  const take = Math.floor(limit);
+  if (!(take > 0)) return [];
+  const seen = new Set<string>();
+  const targets: RepeatTarget[] = [];
+  for (const row of rows) {
+    const key = repostKey(row.title);
+    if (!key || !row.company.trim() || !row.domain.trim()) continue;
+    const id = `${row.domain}\u0000${key}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const company = row.company.replace(/"/g, "");
+    const title = row.title.replace(/"/g, "");
+    targets.push({ company: row.company, domain: row.domain, title: row.title, query: `"${company}" ${title.slice(0, 80)}` });
+  }
+  if (targets.length <= take) return targets;
+  const start = ((turn * take) % targets.length + targets.length) % targets.length;
+  return Array.from({ length: take }, (_, index) => targets[(start + index) % targets.length]);
 }
 
 /** Keep only cards whose employer name is the company we searched for. */

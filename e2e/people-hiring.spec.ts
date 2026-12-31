@@ -50,18 +50,22 @@ test("search leads the home page; the people who said they are hiring and the ne
   await view.getByRole("button", { name: "Close" }).click();
   await expect(view).toBeHidden();
   // The picture shows an arrow to the post, and a click on the picture opens it.
+  // A phone shows the signals as short rows without a picture.
   const picture = cards.first().locator(".sg-pic");
-  await picture.hover({ force: true });
-  await expect(picture.locator(".sg-go")).toHaveCSS("opacity", "1");
-  await picture.click({ force: true });
-  await expect(view).toBeVisible();
-  await view.getByRole("button", { name: "Close" }).click();
-  await expect(view).toBeHidden();
+  if (await picture.isVisible()) {
+    await picture.hover({ force: true });
+    await expect(picture.locator(".sg-go")).toHaveCSS("opacity", "1");
+    await picture.click({ force: true });
+    await expect(view).toBeVisible();
+    await view.getByRole("button", { name: "Close" }).click();
+    await expect(view).toBeHidden();
+  }
   const pia = cards.filter({ hasText: "Pia Posted" });
   await expect(pia).toHaveCount(1);
   await expect(pia).not.toContainText("Not on the job board");
   await expect(pia).toContainText("Runs the team. Asks for messages");
-  await expect(pia.getByRole("link", { name: "Also listed: see the posting of Pia Posted Labs" })).toHaveAttribute("href", "https://jobs.ashbyhq.com/example");
+  await expect(pia).not.toContainText(/Also listed|Not checked/);
+  await expect(pia.getByRole("link", { name: "See the job posting of Pia Posted Labs" })).toHaveAttribute("href", "https://jobs.ashbyhq.com/example");
   await expect(signals).not.toContainText("Otto Old");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

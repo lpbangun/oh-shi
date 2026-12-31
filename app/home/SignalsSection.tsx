@@ -47,6 +47,7 @@ export async function SignalsSection() {
   return (
     <section className="sn" id="signals" data-screen="Early signals" aria-label="Early signals">
       <SignalsDeck items={items}
+        short={`${items.length} ${items.length === 1 ? "company" : "companies"} where a person wrote that they are hiring.${hidden ? ` ${hidden} ${hidden === 1 ? "role is" : "roles are"} not on the job board.` : ""}`}
         summary={`${items.length} ${items.length === 1 ? "company" : "companies"} where a person wrote on ${networks} that they are hiring.${hidden ? ` ${hidden} of them ${hidden === 1 ? "has a role that is" : "have roles that are"} not on the company job board.` : ""}`} />
     </section>
   );

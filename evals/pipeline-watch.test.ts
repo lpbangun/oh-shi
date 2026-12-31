@@ -16,11 +16,16 @@ test("a scheduled job that never ran turns red after its limit", async () => {
   assert.equal(lateHours(undefined, "2026-12-24T12:00:00Z", now) > 30, false);
   assert.equal(lateHours("2026-12-25T12:30:00Z", "2026-12-24T00:31:09Z", now), 0.5);
   assert.equal(lateHours(undefined, undefined, now), Infinity);
+  const sunday = (at: Date) => at.getUTCDay() === 0;
   // A job that rests on Sunday (UTC): Saturday 04:00 to Monday 04:00 is 24 hours, not 48.
-  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-28T04:00:00Z"), [0]), 24);
-  assert.equal(lateHours("2026-12-25T04:00:00Z", undefined, Date.parse("2026-12-27T12:00:00Z"), [0]), 44, "a missed Friday scan stays red on Sunday");
+  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-28T04:00:00Z"), sunday), 24);
+  assert.equal(lateHours("2026-12-25T04:00:00Z", undefined, Date.parse("2026-12-27T12:00:00Z"), sunday), 44, "a missed Friday scan stays red on Sunday");
   // The post scan rests on Sunday and Monday (UTC).
-  assert.equal(lateHours("2026-12-26T04:00:00Z", undefined, Date.parse("2026-12-29T04:00:00Z"), [0, 1]), 24);
+  const { scanRests } = await import("../lib/people/season");
+  assert.equal(lateHours("2027-01-09T04:00:00Z", undefined, Date.parse("2027-01-12T04:00:00Z"), scanRests), 24);
+  // Friday 1 January is a holiday: the scan of Thursday evening is followed by that of Monday evening.
+  assert.equal(lateHours("2027-01-01T04:00:00Z", undefined, Date.parse("2027-01-05T00:10:00Z"), scanRests) < 30, true, "no alarm for a holiday next to a weekend");
+  assert.equal(lateHours("2027-01-01T04:00:00Z", undefined, Date.parse("2027-01-05T12:00:00Z"), scanRests) > 30, true, "a missed Monday scan is late");
 });
 
 test("the deploy job runs each new SQL file once: schema first, then data fixes", async () => {
@@ -170,4 +175,14 @@ test("the weekly check says when the money will not last", async () => {
   assert.equal(isDue(Date.parse("2027-01-11T13:00:00Z"), undefined, []), true, "Monday");
   assert.equal(isDue(Date.parse("2027-01-11T18:40:00Z"), { created_at: "2027-01-04T13:00:00Z" }, [{}]), false, "one report a week");
   assert.equal(isDue(Date.parse("2027-01-12T13:00:00Z"), undefined, []), false);
+});
+
+test("three failed post scans in a row are an alarm at once, two are not", async () => {
+  const { failedInRowProblems, WATCHED_WORKFLOWS } = await import("../scripts/health/pipeline-watch.mjs");
+  const scan = WATCHED_WORKFLOWS.find((job) => job.file === "people-hiring.yml")!;
+  const runs = (...results: string[]) => results.map((conclusion) => ({ conclusion }));
+  assert.equal(failedInRowProblems(scan, runs("failure", "failure", "failure", "success")).length, 1);
+  assert.deepEqual(failedInRowProblems(scan, runs("failure", "failure", "success")), []);
+  assert.deepEqual(failedInRowProblems(scan, runs("success", "failure", "failure", "failure")), []);
+  assert.deepEqual(failedInRowProblems({ name: "Board list" }, runs("failure", "failure", "failure")), []);
 });

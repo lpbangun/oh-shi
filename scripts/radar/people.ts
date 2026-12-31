@@ -29,7 +29,7 @@ import path from "node:path";
 import { checkBoard, findCompanySite, nameKey, wrongCompany } from "../../lib/people/board";
 import { followQueries, hasNextPage, LINKEDIN_QUERIES, LINKEDIN_SEARCH, linkedInSearchError, mayBeHiringOnLinkedIn, parseLinkedInSearch, type LinkedInPost, type LinkedInQuery } from "../../lib/people/linkedin";
 import { checkBeforePublish, isOpenAnywhere, labelStatements, limitUnposted, mayBeHiring, onlyWayIsPerson, openXQueries, poolQueries, saysUsOrCanada, toStatement, whyLeftOut } from "../../lib/people/scan";
-import { isSlowDay, quietDays } from "../../lib/people/season";
+import { daysSinceScan, isSlowDay, quietDays } from "../../lib/people/season";
 import { validateStatement, type HiringStatement, type PoolPerson } from "../../lib/people/store";
 import { NOT_READ_CHROME_ARGS, withoutNotReadHosts } from "../../lib/not-read-hosts";
 import { pacedFetcher } from "../../lib/radar/domain-resolve";
@@ -200,7 +200,8 @@ function searchLinkedIn(treg: Parameters<typeof tregCall>[2], since: string, pla
   const pagesLeft = new Map<Record<string, string>, number>();
   const queries = plan.slice(0, limit || plan.length).map(({ pages, ...words }) => {
     const query = { ...words, postedLimit: "week", sortBy: "date", page: "1" };
-    pagesLeft.set(query, limit ? 1 : pages);
+    // After days off there are more new posts. LinkedIn gives 5 pages at most.
+    pagesLeft.set(query, limit ? 1 : pages > 1 && daysSinceScan(now) > 1 ? 5 : pages);
     return query;
   });
   return searchAll({
@@ -224,10 +225,11 @@ async function scan() {
   let seen: string[] = [];
   try { seen = JSON.parse(await readFile(cacheFile, "utf8")); } catch { /* first run */ }
   const known = new Set(seen);
-  // The time of the last complete LinkedIn scan. With none, three days back.
+  // The time of the last complete LinkedIn scan. With none, three days back or more after days off.
   const lastScanFile = path.join(path.dirname(cacheFile), "people-linkedin-until.txt");
-  const threeDaysAgo = new Date(now.getTime() - 3 * 86_400_000).toISOString();
-  const since = await readFile(lastScanFile, "utf8").then((text) => (Number.isFinite(Date.parse(text)) ? text.trim() : threeDaysAgo), () => threeDaysAgo);
+  const daysOff = daysSinceScan(now);
+  const fewDaysAgo = new Date(now.getTime() - Math.max(3, daysOff) * 86_400_000).toISOString();
+  const since = await readFile(lastScanFile, "utf8").then((text) => (Number.isFinite(Date.parse(text)) ? text.trim() : fewDaysAgo), () => fewDaysAgo);
   let linkedInRead = false;
   const { pool, statements, held } = await api<Stored>("/api/internal/people");
   const stored = [...statements, ...held];
@@ -245,7 +247,7 @@ async function scan() {
     onUsage: ({ task, costUsd }) => { const row = byTask[task] ||= { calls: 0, usd: 0 }; row.calls += 1; row.usd += costUsd; },
   };
   if (!llm.config) throw new Error("LLM_API_KEY is required: rules alone cannot tell a hiring statement from a joke");
-  // A known pause, not a fault: the run stays green, and the next scan with money reads the last week again.
+  // Posts that wait for an answer after a scan that did read some: a pause with a warning. The next scan with money reads the last week again.
   const pause = async (what: string) => {
     if (!await aiMoneyUsed(llm.config!, ledger)) return false;
     console.log(`::warning title=AI money used up::The AI money that this run may use this month ($${llm.config!.monthlyBudgetUsd.toFixed(2)}) is used up. ${what}`);
@@ -258,6 +260,12 @@ async function scan() {
       const { posts, report } = await searchLinkedIn(treg, since, LINKEDIN_QUERIES);
       console.log(JSON.stringify({ linkedin: { ...report, for_the_ai: posts.filter(mayBeHiringOnLinkedIn).length } }, null, 2));
       if (!posts.length) process.exitCode = 1;
+    }
+    // A daily scan that searched nothing is red (30 Dec 2026: such a scan was green, and the site got no new post that day
+    // with no sign of it). A red run is started again by the clock, so a limit that goes up the same day still gives a scan.
+    if (!dryRun) {
+      console.error("::error title=No scan::This scan searched nothing, because the AI money of this month is used up. The site gets no new hiring posts until there is money again.");
+      process.exitCode = 1;
     }
     return;
   }
@@ -279,7 +287,7 @@ async function scan() {
       const all = poolQueries(handles, since);
       const part = Math.floor(now.getTime() / 86_400_000) % X_PARTS;
       const ofPool = all.filter((_, index) => index % X_PARTS === part);
-      const open = openXQueries(new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10));
+      const open = openXQueries(new Date(now.getTime() - (daysOff + 1) * 86_400_000).toISOString().slice(0, 10));
       const limit = flag("max-calls");
       const paid = env.PEOPLE_X_SEARCH === "paid";
       const queries = (limit ? [...ofPool.slice(0, Math.floor(limit / 2)), ...open.slice(0, Math.ceil(limit / 2))] : [...ofPool, ...open]).map((q) => ({ q, ...(paid && { product: "Latest" }) }) as Record<string, string>);

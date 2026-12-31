@@ -11,10 +11,6 @@
 .hero-chips { margin-top: 18px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 
 .hero-agent { margin-top: 26px; text-align: left; }
-.hero-agent-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding: 0 4px; font-size: 13.5px; }
-.hero-agent-title { margin: 0; font-size: inherit; font-weight: 500; }
-.hero-agent-head a { color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; }
-.hero-agent-head a:hover { color: var(--ink); }
 .hero-agent a:focus-visible, .hero-agent button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ── overview ─────────────────────────────────────────── */

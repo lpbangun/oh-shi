@@ -19,6 +19,8 @@ export type PostingRow = {
   family: string;
   /** Pay as the posting states it; empty when it states none. */
   pay: string;
+  /** Lowest number of years that the posting asks for; null when it states none. */
+  years?: number | null;
   firstSeenAt: string;
   companySlug: string;
   /** Date the employer posted the job; null when the board gives none. */
@@ -44,6 +46,8 @@ export type PostingsPage = {
   noMatch?: string | null;
   /** Jobs that fit but state no pay, so the pay filter hides them. */
   withoutPay?: number | null;
+  /** Jobs that fit all else but are hidden because they state no pay or no years; null when nothing asks for that. */
+  unstated?: number | null;
   rows: PostingRow[];
   total: number;
   page: number;
@@ -52,8 +56,42 @@ export type PostingsPage = {
 };
 
 export const COUNTRY_OPTIONS = [
-  ["", "All countries"], ["us", "US"], ["ca", "Canada"], ["not_stated", "Country not stated"],
+  ["", "Any"], ["us", "US"], ["ca", "Canada"], ["not_stated", "Country not stated"],
 ] as const;
+
+/** The years the posting asks for, or "" when it states none. */
+export function yearsNeeded(years: number | null | undefined) {
+  if (typeof years !== "number" || !Number.isFinite(years) || years < 0) return "";
+  if (years === 0) return "0 years is enough";
+  return `${Math.floor(years)}+ years`;
+}
+
+/** The country names a place text already gives, without counting "Campus" as "US". */
+const namesUS = (text: string) => /\b(?:united states(?: of america)?|u s a|u s|usa|us)\b/i.test(text.replace(/\./g, " "));
+const namesCanada = (text: string) => /\b(?:canada|canadian)\b/i.test(text.replace(/\./g, " "));
+
+/** The place line with the country added only when the place text does not already name it. */
+export function placeLine(location: string | null | undefined, country: string | null | undefined) {
+  const place = (location || "").trim();
+  const mark = (country || "").trim();
+  if (!mark) return place;
+  const parts = mark === "US + Canada" ? ["US", "Canada"] : [mark];
+  const named = (part: string) => (part === "US" ? namesUS(place) : part === "Canada" ? namesCanada(place) : false);
+  if (parts.every(named)) return place;
+  return place ? `${place}, ${mark}` : mark;
+}
+
+/** The words for the pay range, in thousands of dollars. */
+export function payWords(minPay: string, maxPay: string, pay: boolean) {
+  if (minPay && maxPay) return minPay === maxPay ? `$${minPay}K` : `$${minPay}K to $${maxPay}K`;
+  if (minPay) return `$${minPay}K or more`;
+  if (maxPay) return `Up to $${maxPay}K`;
+  if (pay) return "States pay";
+  return "Any";
+}
+
+/** "up to 4 years" becomes "Up to 4 years." */
+export const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 
 /** "12 Dec" in Eastern time, matching how the site reports freshness. */
 export function formatListed(iso: string) {
@@ -71,7 +109,7 @@ export function windowStartIso(days: number, now = new Date()) {
 }
 
 export const POSTED_OPTIONS = [
-  ["", "Any date"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"],
+  ["", "Any"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"],
 ] as const;
 export const STATUS_OPTIONS = [["", "Open jobs"], ["closed", "Closed jobs"], ["all", "Open and closed"]] as const;
 export const SORT_OPTIONS = [
@@ -88,12 +126,9 @@ export const isPostingsSort = (value: string): value is PostingsSort =>
 export const sectorLabel = (sector: string) => (sector === "Other" ? "Not classified" : sector);
 
 export const STAGE_OPTIONS = [
-  ["", "Any stage"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
+  ["", "Any"], ["Bootstrapped", "Bootstrapped"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
   ["Series B", "Series B"], ["Series C", "Series C"], ["Series D", "Series D"],
 ] as const;
-/** Yearly pay in thousands: the top of the stated range must reach it. */
-export const MIN_PAY_OPTIONS = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"], ["250", "$250K or more"]] as const;
-
 export type PostingsQuery = {
   q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
   /** A place from lib/places.ts, or any text that the location must contain. */
@@ -106,6 +141,12 @@ export type PostingsQuery = {
   stage?: string;
   /** Lowest yearly pay in thousands, as text. */
   minPay?: string;
+  /** Highest yearly pay in thousands, as text. */
+  maxPay?: string;
+  /** Years of experience that the reader has: "0" to "10", empty for any. See lib/my-years.ts. */
+  myYears?: string;
+  /** Also jobs that state no pay or no years, when a filter asks for them. */
+  unstated?: boolean;
   status?: string;
   /** Open applications and role pools ("Create your own role"), which the normal list leaves out. */
   pitch?: boolean;
@@ -134,6 +175,9 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
   const sector = get("sector").toLowerCase();
   const sort = get("sort");
   const status = get("status").replace("verified_", "");
+  const thousands = (name: string) => (/^[1-9]\d{1,2}$/.test(get(name)) ? get(name) : "");
+  let minPay = thousands("min_pay"), maxPay = thousands("max_pay");
+  if (minPay && maxPay && Number(minPay) > Number(maxPay)) [minPay, maxPay] = [maxPay, minPay];
   return {
     q: get("q").slice(0, 500),
     family: FAMILY_LABELS.find((label) => label.toLowerCase() === family) || "",
@@ -143,7 +187,10 @@ export function readPostingsFilters(params: URLSearchParams): PostingsFilters {
     country: option(COUNTRY_OPTIONS, get("country")),
     posted: option(POSTED_OPTIONS, get("posted")) || (get("new") === "1" ? "1" : ""),
     stage: STAGE_OPTIONS.find(([id]) => id.toLowerCase() === get("stage").toLowerCase())?.[0] || "",
-    minPay: /^[1-9]\d{1,2}$/.test(get("min_pay")) ? get("min_pay") : "",
+    minPay,
+    maxPay,
+    myYears: /^(?:\d|10)$/.test(get("my_years")) ? get("my_years") : "",
+    unstated: get("unstated") === "1",
     status: option(STATUS_OPTIONS, status),
     remote: get("remote") === "1",
     pay: get("pay") === "1",
@@ -161,6 +208,9 @@ export function postingsHref(filters: Partial<PostingsFilters>) {
     if (value) p.set(name, value);
   }
   if (filters.minPay) p.set("min_pay", filters.minPay);
+  if (filters.maxPay) p.set("max_pay", filters.maxPay);
+  if (filters.myYears) p.set("my_years", filters.myYears);
+  if (filters.unstated) p.set("unstated", "1");
   if (filters.remote) p.set("remote", "1");
   if (filters.pay) p.set("pay", "1");
   if (filters.pitch) p.set("kind", "pitch");
@@ -175,6 +225,9 @@ export function postingsSearchParams(query: PostingsQuery, extra: Record<string,
   if (query.family) p.set("role_family", query.family);
   if (query.country) p.set("country", query.country);
   if (query.minPay) p.set("min_pay", query.minPay);
+  if (query.maxPay) p.set("max_pay", query.maxPay);
+  if (query.myYears) p.set("my_years", query.myYears);
+  if (query.unstated) p.set("unstated", "1");
   if (query.remote) p.set("remote", "1");
   if (query.pay) p.set("pay", "1");
   if (query.pitch) p.set("kind", "pitch");
@@ -193,5 +246,6 @@ export type PostingsApiBody = {
   read?: PostingsPage["read"];
   no_match?: string | null;
   without_pay?: number | null;
+  unstated?: number | null;
   page: { number: number; limit: number; total: number; next_page: number | null };
 };

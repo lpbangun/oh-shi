@@ -8,6 +8,7 @@
 | Listing age | Days since the publish date on the board. Without a date, days since we first saw the job |
 | Long-open job | Listed for more than 90 days |
 | Stated pay | Pay that the posting states. We never estimate pay |
+| Bootstrapped | The company says in its own words that it has no investors. A company with no raise that we know of is not "bootstrapped": its stage is empty |
 | On-site (inferred) | The posting names a place and says nothing about remote work. This is our guess |
 
 A long-open job can have a good reason: a hard search, several openings, or a job that a company always hires for. The age is a fact. The reason is not known to us.
@@ -69,6 +70,16 @@ Each score is a sum of parts, from 0 to 100. A score is our calculation, not a f
 Posting health needs at least 3 open jobs. Team size comes from outside data services. It can be late or wrong, and we often have none; then that part counts as zero. In this score, low is good. A high number does not prove that a job is fake, or that the company did something wrong.
 
 Code: `lib/hiring-score.ts`, `lib/radar/trackers.ts`
+
+## The home page on a phone
+
+On a phone, the home page is shorter. Its parts come in this order: search, early signals, new jobs, What to Look Out For, figures, companies. The order comes from the styles, not from the order in the code.
+
+The bar at the top has no running line of latest updates. Its stop button stays. The search, the agent bar and the two rows of company cards fit on the first screen. The agent bar comes before the company rows, and the company cards show no picture.
+
+What to Look Out For stands its four blocks in two columns. It leaves out each block's picture and example job.
+
+The figures stand side by side and scroll sideways, one place at a time. Lists with a row of choices scroll that row sideways instead of wrapping it.
 
 ## Forecasts
 

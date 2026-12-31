@@ -111,15 +111,16 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
       <header className="ph ph-companies">
         <h1 className="a-h1">Companies</h1>
         <p className="a-lede">
-          {nf.format(all.length)} startups in the US and Canada. {nf.format(all.filter((row) => row.open > 0).length)} have open jobs now.
-          Select a column name to sort the table, or a number to see the jobs.
+          {nf.format(all.length)} startups in the US and Canada. {nf.format(all.filter((row) => row.open > 0).length)} have open jobs now.{" "}
+          <span className="ct-lede-wide">Select a column name to sort the table, or a number to see the jobs.</span>
+          <span className="ct-lede-phone">Touch a company to open it, or a number to see its jobs.</span>
         </p>
       </header>
 
       <form action="/companies" method="get" role="search" aria-label="Filter companies" className="ct-form">
         <input className="a-input" type="search" name="q" defaultValue={query.q} key={`q-${query.q}`} placeholder="Company name or website" aria-label="Search companies by name or website" />
-        <AutoSubmitSelect name="sector" defaultValue={query.sector} key={`c-${query.sector}`} aria-label="Company category" className={query.sector ? "a-input po-select is-set" : "a-input po-select"}>
-          <option value="">Any category</option>
+        <AutoSubmitSelect name="sector" defaultValue={query.sector} key={`c-${query.sector}`} aria-label="Industry" className={query.sector ? "a-input po-select is-set" : "a-input po-select"}>
+          <option value="">Any industry</option>
           {sectors.map((sector) => <option key={sector} value={sector}>{sectorLabel(sector)}</option>)}
         </AutoSubmitSelect>
         <AutoSubmitSelect name="stage" defaultValue={query.stage} key={`s-${query.stage}`} aria-label="Company stage" className={query.stage ? "a-input po-select is-set" : "a-input po-select"}>

@@ -4,6 +4,7 @@ import test from "node:test";
 import { decideStage, readStage, homepageProfile, moneyLabel, parseSearchResults, rankEvidence, raiseEvidence, raisesToAdd, stageName, stageTargets, textNamesCompany, textStatesAmount, textStatesRound, validateCompanyFunding, type StageCompany, type StageEvidence } from "../lib/radar/funding-stage";
 import { stageWithYear } from "../lib/stage-label";
 import { persistCompanyFunding } from "../lib/funding-store";
+import { BOOTSTRAPPED, isBootstrapped } from "../lib/bootstrapped";
 import { memoryLlmCache } from "../lib/radar/llm";
 import { memorySpendLedger } from "../lib/radar/spend";
 
@@ -89,6 +90,27 @@ test("funding stage: storing never replaces a newer round", async () => {
   assert.deepEqual(sqlite.prepare("SELECT stage FROM companies ORDER BY id").all().map((row) => row.stage), ["Seed", "Series D"]);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM changes").get()?.n, 1);
   assert.equal(validateCompanyFunding({ ...base, companyId: "a", stage: "Series Z", label: "x", announcedOn: null }), "stage");
+});
+
+test("bootstrapped: the live fix marks only the listed companies without a known raise, and a raise ends it", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("CREATE TABLE companies (id TEXT PRIMARY KEY, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT, funding_mode TEXT)");
+  const add = sqlite.prepare("INSERT INTO companies VALUES (?1, ?1, ?2, '', ?3, 'Not published')");
+  for (const [domain] of BOOTSTRAPPED) add.run(domain, "Not published", null);
+  add.run("unknown.example", "Not published", null);
+  const { readFile } = await import("node:fs/promises");
+  const fix = await readFile("scripts/sql/once/2026-12-30-bootstrapped.sql", "utf8");
+  sqlite.exec("UPDATE companies SET stage='Series A', latest_funding_date='2026-01-01' WHERE domain='close.com'");
+  sqlite.exec(fix);
+  const marked = sqlite.prepare("SELECT domain FROM companies WHERE stage='Bootstrapped' AND funding_mode='Bootstrapped' ORDER BY domain").all().map((row) => row.domain);
+  assert.deepEqual(marked, BOOTSTRAPPED.map(([domain]) => domain).filter((domain) => domain !== "close.com").sort());
+  assert.ok(isBootstrapped("Ahrefs.com") && !isBootstrapped("unknown.example"));
+  const db = {
+    prepare: (sql: string) => ({ bind: (...values: Array<string | number | null>) => ({ run: () => ({ meta: { changes: /^UPDATE/.test(sql) ? Number(sqlite.prepare(sql).run(...values).changes) : 0 } }) }) }),
+    batch: async (statements: Array<{ run(): unknown }>) => statements.map((statement) => statement.run()),
+  } as unknown as D1Database;
+  await persistCompanyFunding(db, [{ companyId: "ahrefs.com", stage: null, label: "$9M funding round", announcedOn: "2027-01-05", amountUsd: 9e6, sourceUrl: "https://x.test", title: "t" }]);
+  assert.equal(sqlite.prepare("SELECT stage FROM companies WHERE id='ahrefs.com'").get()?.stage, "Not published");
 });
 
 test("funding stage: homepage text says what the company does", () => {

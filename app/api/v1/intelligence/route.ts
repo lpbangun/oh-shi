@@ -24,7 +24,7 @@ import {
   validateParameters,
   type IntelligenceView,
 } from "@/lib/intelligence-query";
-import { getCoverageMetrics, listChanges, listCompanies, listJobsWithoutText, searchJobs } from "@/lib/data";
+import { countJobs, getCoverageMetrics, listChanges, listCompanies, listJobsWithoutText, searchJobs } from "@/lib/data";
 import { answerJobSearch } from "@/lib/agent-answer";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
 import { JobSearchError, parseJobSearch, VISA_FILTERS } from "@/lib/job-search";
@@ -71,7 +71,10 @@ const capabilities = {
         "hide_no_sponsorship",
         "hide_us_persons_only",
         "max_years",
+        "my_years",
+        "include_unstated",
         "min_pay",
+        "max_pay",
         "entry_level",
         "exclude_companies",
         "sort",
@@ -85,6 +88,11 @@ const capabilities = {
         country: { canonical: COUNTRY_FILTERS },
         visa: { canonical: VISA_FILTERS },
         format: { canonical: ["full", "short"] },
+        stage: { description: "Bootstrapped (only companies that say so themselves); early means Seed and Series A; unknown means the company stage is not known." },
+        min_pay: { description: "Lowest yearly pay in thousands of dollars (120), or in dollars (120000): the top of the stated range must reach it. Jobs that state no pay do not match unless include_unstated=true." },
+        max_pay: { description: "Highest yearly pay in thousands of dollars (160), or in dollars (160000): the bottom of the stated range must be at most this. Jobs that state no pay do not match unless include_unstated=true." },
+        my_years: { description: "Years of experience the person has, 0 to 10 (10 = 10 or more). Gives jobs that ask for this many years or up to 2 fewer. 0 = jobs that ask for at most 1 year, those that ask for none first. Leaves out postings that state no years (about 4 in 10); the answer counts them; include_unstated=true adds them." },
+        include_unstated: { description: "true = also keep jobs that state no pay or no years when min_pay, max_pay or my_years asks for them. A job with a stated value outside the range never matches." },
         role_family: {
           canonical: ROLE_FAMILIES,
           aliases: ROLE_FAMILY_ALIASES,
@@ -305,7 +313,12 @@ export async function GET(request: Request) {
       }
       const changeFeedStart = new Date().toISOString();
       const query = parseJobSearch(url.searchParams, { defaultLimit: 25, allowOffset: true });
-      const [result, coverage] = await Promise.all([searchJobs(query), getCoverageMetrics()]);
+      const asksUnstated = !query.includeUnstated && (query.myYears !== null || Boolean(query.minPay || query.maxPay));
+      const [result, coverage, unstated] = await Promise.all([
+        searchJobs(query),
+        getCoverageMetrics(),
+        asksUnstated ? countJobs({ ...query, unstatedOnly: "any" }) : Promise.resolve(null),
+      ]);
       const dataAsOf = coverage.lastCanonicalRefresh || latestTimestamp([], result.jobs, []);
       const payload = {
         ...responseEnvelope("jobs", dataAsOf, {
@@ -327,7 +340,10 @@ export async function GET(request: Request) {
           hide_no_sponsorship: query.hideNoSponsorship ? "true" : null,
           hide_us_persons_only: query.hideUsPersonsOnly ? "true" : null,
           max_years: query.maxYears === null ? null : String(query.maxYears),
+          my_years: query.myYears === null ? null : String(query.myYears),
+          include_unstated: query.includeUnstated ? "true" : null,
           min_pay: query.minPay ? String(query.minPay) : null,
+          max_pay: query.maxPay ? String(query.maxPay) : null,
           entry_level: query.entryLevel ? "true" : null,
           exclude_companies: query.excludeCompanies.join(",") || null,
           stage: query.stage,
@@ -339,6 +355,7 @@ export async function GET(request: Request) {
           next_cursor: result.nextOffset === null ? null : `v2.jobs.${result.nextOffset}`,
           total: result.total,
         }),
+        unstated,
         ...(query.warnings.length ? { warnings: query.warnings } : {}),
         ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
         coverage,
@@ -350,7 +367,7 @@ export async function GET(request: Request) {
       };
       return conditionalJsonResponse(request, payload, {
         cacheControl: "public, max-age=180, s-maxage=600",
-        validator: JSON.stringify({ query, result, coverage, dataAsOf }),
+        validator: JSON.stringify({ query, result, coverage, dataAsOf, unstated }),
       });
     }
 

@@ -88,7 +88,23 @@ Jobs carry a market label: us, remote_us, canada, remote_canada, us_and_canada,
 remote (no country given), or other. Filter with country=us, country=ca, or
 country=not_stated; a job open in both countries matches us and ca.
 Add has_pay=true to keep only jobs whose posting states pay (compensation is quoted,
-never estimated; "See posting" means the posting states none). Each job has postingKind: role (one
+never estimated; "See posting" means the posting states none). min_pay=120 and max_pay=160
+are in thousands of dollars a year (or dollars from 1000 up): min_pay keeps jobs whose
+stated range reaches it, max_pay keeps jobs whose stated range starts at or below it, and
+both keep jobs whose stated range overlaps both limits. Jobs that state no pay do not match
+unless include_unstated=true. my_years=3 (0 to 10) gives jobs that ask for 3 years of experience
+or up to 2 fewer; 0 = jobs that ask for at most 1 year, those that ask for none first; 10 = 8 or
+more years. Jobs that state no years do not match unless include_unstated=true; with my_years 0 to 2
+and include_unstated=true, a senior title still leaves out a job that states no years. max_years=3
+alone drops jobs that ask for more years and keeps jobs that state no years. Do not send my_years
+and max_years together.
+include_unstated=true also keeps jobs that state no pay or no years when min_pay, max_pay or
+my_years asks for them; a job with a stated value outside the range never matches. The answer has
+unstated: how many jobs fit all else but are hidden because they state no pay or no years; it is
+null when no such filter is set or include_unstated is on.
+stage filters by company stage: Bootstrapped (only companies that say so themselves),
+Pre-seed, Seed, Series A, Series B and later rounds; early means Seed and Series A, and
+unknown means no known stage. Each job has postingKind: role (one
 real opening), open_application ("General application", "Create your own role": no role named, the
 person pitches what they want to do), role_pool (a standing pool for one role or team, such as
 "Software Engineer - Future Openings") or on_call (freelance, 1099, per diem, PRN). Open jobs show
@@ -100,10 +116,11 @@ board_active, board_failing, board_quarantined, board_pending, or no_board.
 ## Visa, citizenship and experience
 Simple rules read these facts from the posting text. Each job has visaSponsorship (offered,
 limited, not_offered, not_stated), workEligibility (us_citizens_only, us_persons_only,
-us_persons_or_licence, not_stated) and minYearsExperience (null = not stated). not_checked
+us_persons_or_licence, not_stated) and minYearsExperience (null = not stated; 0 = 0 years is enough). not_checked
 means the text was not read yet. Most postings say nothing about visas: not_stated is not
 a "no". These filters keep not-stated jobs: hide_no_sponsorship=true, hide_us_persons_only=true
-and max_years=3. visa=offered keeps only postings that promise sponsorship. Send
+and max_years=3. my_years and pay filters need include_unstated=true to keep not-stated jobs.
+visa=offered keeps only postings that promise sponsorship. Send
 exclude_companies=acme,example.com with each request to leave companies out; the list is not
 stored, and names that match no company come back in unknown_excluded_companies.
 Read the posting before you apply: the rules can miss an unusual sentence.

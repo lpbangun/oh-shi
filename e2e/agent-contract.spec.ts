@@ -297,6 +297,93 @@ test.describe("unified agent contract", () => {
     expect((await invalid.json()).error).toBe("invalid_request");
   });
 
+  test("max_pay and stage=Bootstrapped filters are documented and applied", async ({ request }) => {
+    const capabilities = await (await request.get("/api/v1/intelligence")).json();
+    expect(capabilities.data.views.jobs.filters).toContain("max_pay");
+    expect(JSON.stringify(capabilities.data.views.jobs.filter_values)).toContain(
+      "Bootstrapped (only companies that say so themselves)"
+    );
+
+    const response = await request.get(
+      "/api/v1/intelligence?view=jobs&min_pay=100&max_pay=160&posted_within_days=0&limit=100"
+    );
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload.applied_filters.min_pay).toBe("100");
+    expect(payload.applied_filters.max_pay).toBe("160");
+
+    const invalid = await request.get(
+      "/api/v1/intelligence?view=jobs&min_pay=200&max_pay=100"
+    );
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).message).toContain("min_pay");
+
+    const bootstrapped = await request.get(
+      "/api/v1/intelligence?view=jobs&stage=Bootstrapped&posted_within_days=0&limit=100"
+    );
+    expect(bootstrapped.status()).toBe(200);
+    const bootPayload = await bootstrapped.json();
+    expect(bootPayload.applied_filters.stage).toBe("Bootstrapped");
+    expect(
+      bootPayload.data.every(
+        (job: { company?: { stage?: string } }) =>
+          job.company?.stage?.toLowerCase() === "bootstrapped"
+      )
+    ).toBe(true);
+  });
+
+  test("my_years and include_unstated filters are documented and applied", async ({ request }) => {
+    const capabilities = await (await request.get("/api/v1/intelligence")).json();
+    expect(capabilities.data.views.jobs.filters).toContain("my_years");
+    expect(capabilities.data.views.jobs.filters).toContain("include_unstated");
+    expect(capabilities.data.views.jobs.filters).not.toContain("min_years");
+    expect(JSON.stringify(capabilities.data.views.jobs.filter_values.my_years)).toContain("0 to 10");
+    expect(JSON.stringify(capabilities.data.views.jobs.filter_values.my_years)).toContain("those that ask for none first");
+
+    const response = await request.get(
+      "/api/v1/intelligence?view=jobs&my_years=3&include_unstated=true&posted_within_days=0&limit=100"
+    );
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload.applied_filters.my_years).toBe("3");
+    expect(payload.applied_filters.include_unstated).toBe("true");
+    expect(payload.unstated).toBeNull();
+    expect(
+      payload.data.every(
+        (job: { minYearsExperience?: number | null }) =>
+          job.minYearsExperience === null ||
+          job.minYearsExperience === undefined ||
+          (job.minYearsExperience >= 1 && job.minYearsExperience <= 3)
+      )
+    ).toBe(true);
+
+    const invalid = await request.get("/api/v1/intelligence?view=jobs&my_years=11");
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).message).toContain("my_years");
+    const both = await request.get("/api/v1/intelligence?view=jobs&my_years=3&max_years=5");
+    expect(both.status()).toBe(400);
+    expect((await both.json()).message).toBe("Use my_years or max_years, not both.");
+
+    const short = await request.get(
+      "/api/v1/intelligence?view=jobs&format=short&my_years=10&posted_within_days=0&limit=5"
+    );
+    expect(short.status()).toBe(200);
+    expect(await short.json()).toHaveProperty("unstated");
+
+    const tools = await (await request.post("/api/mcp", { data: {
+      jsonrpc: "2.0", id: 1, method: "tools/list",
+    } })).json();
+    const searchTool = tools.result.tools.find((tool: { name: string }) => tool.name === "search_jobs");
+    expect(searchTool.inputSchema.properties.my_years.minimum).toBe(0);
+    expect(searchTool.inputSchema.properties.my_years.maximum).toBe(10);
+    expect(searchTool.inputSchema.properties.my_years.description).toContain("0 to 10");
+    expect(searchTool.inputSchema.properties.my_years.description).toContain("those that ask for none first");
+
+    const skill = await (await request.get("/skill.md")).text();
+    expect(skill).toContain("my_years");
+    expect(skill).toContain("read it yourself");
+  });
+
   test("natural-language job requests resolve into documented filters", async ({
     request,
   }) => {
