@@ -105,7 +105,7 @@ The signals column of the home page, beside today's jobs, names people who said 
 
 ## From a raise to open roles
 
-`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, daily at 10:20 UTC) checks raises in the US and Canada, or with no stated country. It checks a raise every day in the first week after it, whatever the round, then every week up to 30 days, and then older raises (Seed and Series A first, no pre-seed). A website that an earlier run proved needs no new search. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
+`scripts/radar/raise-lookup.ts` (workflow `raise-lookup.yml`, twice a day at 10:20 and 15:30 UTC) checks raises in the US and Canada, or with no stated country. It checks a raise every day in the first week after it, whatever the round, then every week up to 30 days, and then older raises (Seed and Series A first, no pre-seed). A website that an earlier run proved needs no new search. It is free: SEC filings, TinyFish search with our own key, the companies' own pages and public job feeds. It uses no AI.
 
 1. **Website** (`lib/radar/company-site.ts`). A name match is not proof. The site must name the company, and a fact from the raise must agree with it: the funding story links the site, the Form D phone or a named person is on it, the site reports the round, or two weaker facts agree (place, business, unusual name). Two equal candidates give no answer.
 2. **Job board or careers page.** The free finders in `lib/sources` look for a known job system. If there is none, `lib/careers-page-roles.ts` reads the roles on the plain careers page. A role needs a title and its own apply link.
@@ -143,7 +143,7 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 
 ## Interfaces
 
-- `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
+- `GET /api/v1/raises?days=30` — US and Canada raises, newest first. `round_from` and `round_to` take a stop key (`pre_seed`, `seed`, `series_a`, `series_b`, `series_c`, `series_d_plus`); the last key also holds `growth` and `ipo`. `named=1` keeps only rounds that a source named; a range includes estimated rounds unless `named=1`.
 - `GET /api/v1/trackers?view=expected|posting_age` and `?company=<domain>`.
 - `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
   `search_jobs`, `get_job`, `get_company`, `list_raises`, `get_trackers`,

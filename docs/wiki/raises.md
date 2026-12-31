@@ -25,6 +25,7 @@ An SEC filing here is a Form D: a notice that a US company sends to the Securiti
 | --- | --- |
 | Funding news and SEC filings | Every day |
 | News search | Twice a day |
+| Website of a raise that we did not check yet | Twice a day |
 | Job board of a company that raised in the last 7 days | Every day |
 | Job board of a company that raised 8 to 30 days ago | Every week |
 | Older raises | Every 14 days, five times at most |
@@ -40,6 +41,10 @@ When we find the board, the company's jobs go on the site and the normal board c
 | Round, from a filing | **Estimate.** A filing gives an amount but no round name. We show no estimate when we know the stage of the company |
 | Country | From the source, or "not stated" |
 | Confirmed | A second source agrees |
+
+## Round range
+
+On the raises page, a slider with two handles picks a range of rounds. Its stops are Pre-seed, Seed, Series A, Series B, Series C and Series D or later. The last stop also holds growth rounds and IPOs. A raise whose round is unknown is in no range. A range includes estimated rounds, unless you turn on "Named rounds only", which keeps only rounds that a source named.
 
 ## Quiet raises
 

@@ -3,12 +3,13 @@ import test from "node:test";
 import { handleMcpHttp, radarTools, type McpHandlers } from "../lib/radar/mcp";
 import { validateRaise } from "../lib/radar/import";
 import { computeTrackers, latestRaises } from "../lib/radar/compute-trackers";
+import { LAST_STOP, ROUND_STOPS } from "../lib/raise-rounds";
 
 const calls: Array<[string, unknown]> = [];
 const handlers: McpHandlers = {
   async searchJobs(params) { calls.push(["searchJobs", params.toString()]); return { total: 0, jobs: [] }; },
   async getCompany(key) { calls.push(["getCompany", key]); return { found: false }; },
-  async listRaises(days, limit, quiet) { calls.push(["listRaises", [days, limit, quiet]]); return []; },
+  async listRaises(days, limit, quiet, filter) { calls.push(["listRaises", [days, limit, quiet, filter]]); return []; },
   async getTrackers(input) { calls.push(["getTrackers", input]); return []; },
   async listXSignals(input) { calls.push(["listXSignals", input]); return []; },
 };
@@ -28,9 +29,19 @@ test("MCP server initializes, lists tools and clamps tool arguments", async () =
   const list = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 2, method: "tools/list" }), tools));
   assert.deepEqual(list.result.tools.map((tool) => tool.name),
     ["search_jobs", "get_company", "list_raises", "get_trackers", "list_x_signals"]);
+  const raises = tools.find((tool) => tool.name === "list_raises")!;
+  const properties = raises.inputSchema.properties as Record<string, { type?: string; enum?: string[]; description?: string }>;
+  for (const key of ["round_from", "round_to"]) {
+    assert.equal(properties[key].type, "string");
+    assert.deepEqual(properties[key].enum, ROUND_STOPS.map((stop) => stop.key));
+  }
+  assert.equal(properties.named.type, "boolean");
+  assert.equal(properties.named.description, "Only rounds that a source named; no estimate from the amount of an SEC filing");
   const call = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_raises", arguments: { days: 9999, limit: -4 } } }), tools));
   assert.equal(call.result.isError, false);
-  assert.deepEqual(calls.at(-1), ["listRaises", [365, 25, false]]);
+  assert.deepEqual(calls.at(-1), ["listRaises", [365, 25, false, { rounds: null, named: false }]]);
+  await handleMcpHttp(post({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "list_raises", arguments: { round_from: "series_b", round_to: "series_d_plus", named: true } } }), tools);
+  assert.deepEqual(calls.at(-1), ["listRaises", [30, 25, false, { rounds: { from: 3, to: LAST_STOP }, named: true }]]);
   await handleMcpHttp(post({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_jobs", arguments: { q: "founding engineer", evil: "x" } } }), tools);
   assert.deepEqual(calls.at(-1), ["searchJobs", "q=founding+engineer&limit=30"]);
   const unknown = await rpc(handleMcpHttp(post({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "drop_tables" } }), tools));

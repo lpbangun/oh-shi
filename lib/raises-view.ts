@@ -9,15 +9,13 @@ import { isPublicSource } from "./people/links";
 import { commonRolesFit, likelyRoles, type LikelyRoles } from "./likely-roles";
 import { QUIET_RAISE } from "./quiet-raise";
 import { addOpenJobs, HAS_JOBS, WRONG_GUESS, type OpenJobs } from "./raise-jobs";
+import { LAST_STOP, roundsOf, type RoundRange } from "./raise-rounds";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
 
-/** Early means Seed and Series A. A pre-seed round is only in the list of all rounds. */
-export const EARLY_ROUNDS = ["seed", "series_a"] as const;
-export const LATE_ROUNDS = ["series_b", "series_c", "series_d_plus", "growth", "ipo"] as const;
 export const PAGE_SIZE = 25;
 
-export type RaiseStage = "all" | "early" | "late";
+const ALL_ROUNDS = roundsOf({ from: 0, to: LAST_STOP });
 
 export type HiringStatus =
   | { kind: "hiring"; openRoles: number | null }
@@ -99,7 +97,7 @@ function toView(row: Row, now: Date): RaiseView {
 }
 
 export async function listRaisesView(db: D1Database, options: {
-  days: number; stage: RaiseStage; q: string; offset: number; limit?: number; now?: Date; withJobs?: boolean; quiet?: boolean;
+  days: number; rounds: RoundRange | null; q: string; offset: number; limit?: number; now?: Date; withJobs?: boolean; quiet?: boolean; named?: boolean;
 }) {
   await ensureDatabase();
   await ensureRadarSchema(db);
@@ -108,12 +106,6 @@ export async function listRaisesView(db: D1Database, options: {
   const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
   const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))"];
   const binds: Array<string | number> = [since];
-  if (options.stage !== "all") {
-    const rounds = options.stage === "early" ? EARLY_ROUNDS : LATE_ROUNDS;
-    where.push(`r.round_type IN (${rounds.map(() => "?").join(",")})`);
-    binds.push(...rounds);
-    where.push(`NOT ${WRONG_GUESS}`);
-  }
   const q = options.q.trim().slice(0, 80).replace(/[\\%_]/g, (char) => `\\${char}`);
   if (q) {
     where.push("(r.company_name LIKE ? ESCAPE '\\' OR r.company_domain LIKE ? ESCAPE '\\')");
@@ -121,25 +113,40 @@ export async function listRaisesView(db: D1Database, options: {
   }
   if (options.quiet) where.push(QUIET_RAISE);
   else if (options.withJobs) where.push(HAS_JOBS);
-  const filter = `WHERE ${where.join(" AND ")}`;
-  const [rows, counts] = await Promise.all([
+  if (options.named) where.push("r.round_inferred = 0");
+  const otherFilter = `WHERE ${where.join(" AND ")}`;
+  const rangeWhere = [...where];
+  const rangeBinds = [...binds];
+  if (options.rounds) {
+    const rounds = roundsOf(options.rounds);
+    rangeWhere.push(`r.round_type IN (${rounds.map(() => "?").join(",")})`);
+    rangeBinds.push(...rounds);
+    rangeWhere.push(`NOT ${WRONG_GUESS}`);
+  }
+  const filter = `WHERE ${rangeWhere.join(" AND ")}`;
+  const [rows, counts, noRoundCount] = await Promise.all([
     db.prepare(`${SQL_BASE} ${filter}
     ORDER BY r.announced_on DESC, r.company_name, r.id LIMIT ? OFFSET ?`)
-    .bind(...binds, limit + 1, options.offset).all<Row>(),
-    db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...binds).first<{ total: number; with_jobs: number }>(),
+    .bind(...rangeBinds, limit + 1, options.offset).all<Row>(),
+    db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${HAS_JOBS} THEN 1 ELSE 0 END) AS with_jobs FROM raises r ${filter}`).bind(...rangeBinds).first<{ total: number; with_jobs: number }>(),
+    options.rounds
+      ? db.prepare(`SELECT COUNT(*) AS total FROM raises r ${otherFilter} AND (r.round_type NOT IN (${ALL_ROUNDS.map(() => "?").join(",")}) OR ${WRONG_GUESS})`)
+        .bind(...binds, ...ALL_ROUNDS).first<{ total: number }>()
+      : Promise.resolve(null),
   ]);
   return {
     raises: (await addOpenJobs(db, rows.results.slice(0, limit).map((row) => toView(row, now)).filter((raise) => raise.receiptUrl)))
       .map((raise) => (raise.likely?.kind === "common" && !commonRolesFit(raise.likely.roles, raise) ? { ...raise, likely: null } : raise)),
     hasMore: rows.results.length > limit,
     total: Number(counts?.total || 0), withJobs: Number(counts?.with_jobs || 0),
+    noRound: options.rounds ? Number(noRoundCount?.total || 0) : 0,
   };
 }
 
 /** Latest raises for the home strip; empty when the radar has no data or tables. */
 export async function recentRaisesStrip(db: D1Database, limit = 8) {
   try {
-    return (await listRaisesView(db, { days: 30, stage: "all", q: "", offset: 0, limit })).raises;
+    return (await listRaisesView(db, { days: 30, rounds: null, q: "", offset: 0, limit })).raises;
   } catch {
     return [];
   }

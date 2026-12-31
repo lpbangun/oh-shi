@@ -43,7 +43,7 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 | 05:45 | **Difficult job boards.** Opens career pages in a browser when the simple check found no board | `headless-detect.yml` |
 | 08:00 | **Board list.** Finds new startup roles on public job boards | `board-list.yml` |
 | 09:00 | **Board import.** Adds startups from that list | `board-import.yml` |
-| 10:20 | **Raise lookup.** Goes from a raise to the company's website and job board | `raise-lookup.yml` |
+| 10:20 and 15:30 | **Raise lookup.** Goes from a raise to the company's website and job board | `raise-lookup.yml` |
 | 12:15 | **Raises.** Reads SEC filings and funding news, and updates the forecasts | `radar.yml` |
 | 14:30 | **Raise check.** Looks for a second source for a raise | `radar.yml` |
 | 14:40 | **Funding stage.** Finds the stage and the last raise of a company | `funding-stage.yml` |

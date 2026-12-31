@@ -288,7 +288,9 @@ export function siteQueries(raise: RaiseFacts) {
   return queries;
 }
 
-const ABOUT = /(?:^|\/)(?:about(?:-us)?|team|company|our-team|leadership)\/?$/i;
+const ABOUT = /(?:^|\/)(?:about(?:-us)?|team|company|our-team|leadership|our-story|story|who-we-are|people|our-people|founders|management|meet-the-team|contact|contact-us)\/?$/i;
+const PEOPLE_PAGE = /(?:^|\/)(?:team|our-team|leadership|people|our-people|founders|management|meet-the-team)\/?$/i;
+const CONTACT_PAGE = /(?:^|\/)(?:contact|contact-us)\/?$/i;
 
 export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promise<SiteOutcome> {
   const hits: SearchHit[] = [];
@@ -369,13 +371,16 @@ export async function findCompanySite(raise: RaiseFacts, deps: SiteDeps): Promis
       let html = page.html;
       candidate.proofs = prove(finalDomain, html, text, source);
       if (raise.contact && !candidate.proofs.some((proof) => STRONG.has(proof))) {
-        // People and addresses are mostly on the about or team page.
+        // People pages first, then contact pages: they hold a person, the phone and the city.
         const about = [...page.html.matchAll(/href\s*=\s*["']([^"'#]+)["']/gi)].map((match) => { try { return new URL(match[1], page.finalUrl); } catch { return null; } })
-          .filter((url): url is URL => Boolean(url && ABOUT.test(url.pathname) && registrableDomain(url.hostname) === finalDomain)).map((url) => url.href);
-        for (const url of [...new Set(about)].slice(0, 2)) {
+          .filter((url): url is URL => Boolean(url && ABOUT.test(url.pathname) && registrableDomain(url.hostname) === finalDomain))
+          .map((url) => ({ url: url.href, rank: PEOPLE_PAGE.test(url.pathname) ? 0 : CONTACT_PAGE.test(url.pathname) ? 1 : 2 }))
+          .sort((a, b) => a.rank - b.rank);
+        for (const url of [...new Set(about.map((item) => item.url))].slice(0, 4)) {
           try { const extra = await read(url); html += extra.html; text += ` ${htmlToText(extra.html)}`; } catch { /* optional page */ }
+          candidate.proofs = prove(finalDomain, html, text, source);
+          if (candidate.proofs.some((proof) => STRONG.has(proof))) break;
         }
-        candidate.proofs = prove(finalDomain, html, text, source);
       }
       // A guessed address with only the name and the business in common can be anyone's ("Loop Data"
       // sells web security at loopdata.com). A filing gives people, a phone and a city: one must agree.

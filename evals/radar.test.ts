@@ -13,6 +13,7 @@ import { TregBudgetExceeded, tregCall, tregConfigFromEnv, freeCallsAgainAt, Treg
 import { buildTimingModel, expectedTracker, ghostTracker } from "../lib/radar/trackers";
 import { RADAR_SCHEMA_STATEMENTS } from "../lib/radar/schema-sql";
 import { listRecentRaises, monthSpend, persistRaises, persistTrackers, readTracker, recordSpend, listTrackers } from "../lib/radar/store";
+import { LAST_STOP } from "../lib/raise-rounds";
 
 const raise = (overrides: Partial<RaiseRecord>): RaiseRecord => ({
   companyName: "Acme Robotics, Inc.", companyDomain: null, roundType: "seed", roundInferred: true,
@@ -366,6 +367,41 @@ test("radar migration matches the bootstrap schema and the D1 store round-trips"
   const spend = await monthSpend(db, new Date("2026-12-10T00:00:00Z"));
   assert.equal(spend.totals.treg, 0.0033, "replaying a run does not double count");
   assert.deepEqual([spend.recent.length, spend.recent[0].usd, spend.recent[0].at], [1, 0.0033, "2026-12-10T00:00:00.000Z"]);
+});
+
+test("listRecentRaises filters by round range, named rounds and wrong guesses", async (t) => {
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('ok') } }", compatibilityDate: "2026-05-22", d1Databases: { DB: "raise-rounds" } });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS companies (id TEXT, domain TEXT, stage TEXT, latest_funding_label TEXT, latest_funding_date TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT, company_id TEXT, title TEXT, status TEXT, posting_kind TEXT)"),
+    db.prepare("INSERT INTO companies (id, domain, stage) VALUES ('late', 'late.example', 'Series D')"),
+  ]);
+  const item = (id: string, companyName: string, roundType: RaiseRecord["roundType"], roundInferred: boolean, domain: string) =>
+    raise({ id, companyName, companyDomain: domain, roundType, roundInferred, announcedOn: "2026-12-01", sourceKind: "news", sourceUrl: `https://news.example/${id}`, evidenceUrl: `https://news.example/${id}` });
+  await persistRaises(db, [
+    item("pre", "Pre Co", "pre_seed", false, "pre.example"),
+    item("seed", "Seed Co", "seed", false, "seed.example"),
+    item("a", "A Co", "series_a", false, "a.example"),
+    item("best", "B Est Co", "series_b", true, "best.example"),
+    item("c", "C Co", "series_c", false, "c.example"),
+    item("d", "D Co", "series_d_plus", false, "d.example"),
+    item("growth", "Growth Co", "growth", false, "growth.example"),
+    item("ipo", "IPO Co", "ipo", false, "ipo.example"),
+    item("unknown", "Unknown Co", "unknown", false, "unknown.example"),
+    item("wrong", "Wrong Guess Co", "series_a", true, "late.example"),
+  ], "2026-12-01T00:00:00Z");
+  const now = new Date("2026-12-10T00:00:00Z");
+  const names = async (options: Partial<Parameters<typeof listRecentRaises>[1]> = {}) =>
+    (await listRecentRaises(db, { days: 30, limit: 50, offset: 0, now, ...options })).map((row) => row.company_name).sort();
+  assert.deepEqual(await names({ rounds: { from: 1, to: 2 } }), ["A Co", "Seed Co"]);
+  assert.deepEqual(await names({ rounds: { from: LAST_STOP, to: LAST_STOP } }), ["D Co", "Growth Co", "IPO Co"]);
+  assert.equal((await names({ rounds: { from: 0, to: LAST_STOP } })).includes("Unknown Co"), false, "an unknown round is in no range");
+  assert.deepEqual(await names({ rounds: { from: 3, to: 3 } }), ["B Est Co"], "a range includes an estimated round");
+  assert.deepEqual(await names({ rounds: { from: 3, to: 3 }, named: true }), [], "named drops an estimated round");
+  assert.equal((await names({ named: true })).includes("B Est Co"), false);
+  assert.deepEqual(await names({ rounds: { from: 2, to: 2 } }), ["A Co"], "a wrong guess is in no range");
 });
 
 test("news headlines: funds and descriptors are dropped, LLM verdict wins when present", async () => {

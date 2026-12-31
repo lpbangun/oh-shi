@@ -44,8 +44,10 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| Website of an Early signals company (second free look) | `lib/radar/signal-site.ts`; runner: `scripts/radar/signal-sites.ts`; test: `evals/signal-site.test.ts` |
 | Stage "Bootstrapped" | `lib/bootstrapped.ts`: companies that say it themselves. Never from "no known raise" |
 | Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
+| Round range of raises (page, API and MCP) | One list of stops: `lib/raise-rounds.ts` |
 | Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
 | Field of a company (sector) | Rules: `normalizeSector` in `lib/types.ts`; the model's choice for the rest: `lib/company-fields.ts`, filled once by `.github/workflows/company-fields.yml` |
@@ -110,7 +112,7 @@ The jobs have no cron line of their own. `DAILY_JOBS` in `scripts/health/start-m
 | `daily-refresh.yml` | Finds companies, checks the boards that are due, starts late or failed daily jobs. It starts itself again every 4 hours | `OH_SHI_REFRESH_CHAIN=off` stops the chain |
 | `radar.yml` | Raises from SEC filings and news, forecasts, a free check of raises, LinkedIn dates on Monday. The headcount job runs only by hand | `PAID_STEPS_OFF` stops paid steps |
 | `funding-stage.yml` | Stage and latest raise of each company | `PAID_STEPS_OFF=funding-stage` |
-| `raise-lookup.yml` | From a raise to the website and the job board (every day in the first week after the raise, then every week); then the own boards of companies that have only a Y Combinator page | writes only with `RAISE_LOOKUP_WRITE=on` |
+| `raise-lookup.yml` | From a raise to the website and the job board (every day in the first week after the raise, then every week); then the own boards of companies that have only a Y Combinator page; and twice a day a free second look for the websites of Early signals companies | writes only with `RAISE_LOOKUP_WRITE=on` |
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |

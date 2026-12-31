@@ -24,7 +24,8 @@ const HOUR = 3_600_000;
 export const DAILY_JOBS = [
   { file: "headless-detect.yml", slot: "05:45", inputs: {} },
   { file: "board-list.yml", slot: "08:00", inputs: {} },
-  { file: "raise-lookup.yml", slot: "10:20", inputs: {} },
+  // A second slot after all-free (12:15) and free-check (14:30) looks up the day's new raises before the site pictures (17:40).
+  ...["10:20", "15:30"].map((slot) => ({ file: "raise-lookup.yml", slot, inputs: {} })),
   { file: "board-import.yml", slot: "09:00", inputs: { write: "on" }, switchVar: "BOARD_IMPORT_DAILY" },
   { file: "radar.yml", slot: "12:15", inputs: { job: "all-free" }, title: /^Radar all-free$/ },
   // The second news search of the day; the first is part of all-free.

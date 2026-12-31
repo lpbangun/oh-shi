@@ -1,5 +1,6 @@
 "use client";
 
+import { markLetters, markTone } from "@/lib/home/company-mark";
 import { logoUrl } from "@/lib/site-icon";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,7 +15,7 @@ export function HeroLogo({ domain, name, size = 30 }: { domain: string; name: st
   }, []);
   const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
   if (!domain || failed) {
-    return <span className="a-logo" style={style} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>;
+    return <span className="a-logo a-mark" data-tone={markTone(name)} style={style} aria-hidden="true">{[...markLetters(name)][0]}</span>;
   }
   return (
     <span className="a-logo" style={style} aria-hidden="true">
