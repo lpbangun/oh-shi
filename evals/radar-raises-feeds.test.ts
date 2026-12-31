@@ -9,7 +9,7 @@ import { headcountProviderFromEnv, parseBlitzCompany, parseLinkedInJobs, parseSc
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { dedupeItems, headlineToRaise, NEWS_FEEDS, newsFeedsFromEnv, passesRaisePrefilter, rssItems } from "../lib/radar/news";
 import type { RaiseRecord } from "../lib/radar/raises";
-import { findLinkedInReposts, repostReport, type LinkedInRepostRow } from "../lib/radar/reposts";
+import { findLinkedInReposts, type LinkedInRepostRow } from "../lib/radar/reposts";
 import { memorySpendLedger } from "../lib/radar/spend";
 import { listRecentRaises, persistLinkedInPostings, persistRaises } from "../lib/radar/store";
 import { ghostTracker, type GhostJob } from "../lib/radar/trackers";
@@ -299,26 +299,6 @@ test("LinkedIn reposts feed the ghost tracker's repost component with receipts",
   assert.deepEqual(receipt.examples, ["https://www.linkedin.com/jobs/view/2"]);
   assert.equal(receipt.items![0].previous_job_id, "1");
   assert.equal(baseline.receipts.some((item) => item.metric === "linkedin_reposts_180_days"), false);
-});
-
-test("repost check adds LinkedIn reposts with receipts and counts them toward the verdict", () => {
-  const jobs = ["a", "b", "c"].map((id) => ({ id, companyDomain: "acme.example", title: `Role ${id}`, status: "verified_open", firstSeenAt: "2026-09-01T00:00:00Z", closedAt: null, url: `https://boards.example/${id}` }));
-  const headcount = [{ companyDomain: "acme.example", observedOn: "2026-09-01", employeeCount: 50 }, { companyDomain: "acme.example", observedOn: "2026-12-01", employeeCount: 50 }];
-  const linkedin = [
-    li("1", "Founding Engineer", "2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z"),
-    li("2", "Founding Engineer", "2026-10-20T00:00:00Z", "2026-12-10T00:00:00Z", { reposted: true }),
-    li("3", "Product Manager", "2026-11-20T00:00:00Z", "2026-12-10T00:00:00Z", { reposted: true }),
-  ];
-  const without = repostReport(jobs, [], headcount, now);
-  assert.equal(without.companies[0].verdict, "consistent");
-  const report = repostReport(jobs, [], headcount, now, { linkedin });
-  const company = report.companies[0];
-  assert.equal(company.reposts, 0);
-  assert.equal(company.linkedinReposts, 2);
-  assert.equal(company.verdict, "reposting_while_flat");
-  assert.ok(company.receipts.some((line) => /2 LinkedIn reposts.*2 labelled "Reposted"/.test(line)));
-  assert.ok(company.receipts.some((line) => /job 2 first seen 2026-10-20.*same role as job 1.*https:\/\/www\.linkedin\.com\/jobs\/view\/2/.test(line)));
-  assert.equal(report.totals.linkedinReposts, 2);
 });
 
 test("a story that the AI could not judge is kept for the next run, not counted as a no", async () => {

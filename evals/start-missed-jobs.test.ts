@@ -8,7 +8,6 @@ type Run = { id: number; created_at: string; updated_at?: string; status: string
 const load = async () => await import("../scripts/health/start-missed-jobs.mjs") as unknown as {
   DAILY_JOBS: Job[]; MAX_ATTEMPTS: number;
   isMissed(job: Job, runs: Run[], now: number, vars?: Record<string, string | undefined>): { missed: boolean; reason: string };
-  slotRuns(job: Job, runs: Run[], now: number, ignore?: number): Run[];
 };
 const at = (time: string) => Date.parse(`2026-12-${time}:00Z`);
 let next = 0;
@@ -17,7 +16,7 @@ const run = (time: string, conclusion: string | null = "success", title?: string
 });
 
 test("the clock starts a daily job that did not start, and starts a failed one again", async () => {
-  const { DAILY_JOBS, isMissed, slotRuns, MAX_ATTEMPTS } = await load();
+  const { DAILY_JOBS, isMissed, MAX_ATTEMPTS } = await load();
   const job = (file: string, name?: string) => DAILY_JOBS.find((item) => item.file === file && (!name || item.inputs.job === name))!;
   const list = job("board-list.yml"), imp = job("board-import.yml"), free = job("radar.yml", "all-free");
   const now = at("24T16:30"), on = { BOARD_IMPORT_DAILY: "on" };
@@ -25,12 +24,12 @@ test("the clock starts a daily job that did not start, and starts a failed one a
 
   assert.ok(missed(list, []) && missed(imp, []));
   assert.equal(isMissed(imp, [], now, {}).missed, false, "the job's own switch is respected");
-  assert.equal(missed(imp, [], at("24T09:10")), false, "GitHub gets 15 minutes");
+  assert.equal(missed(imp, [], at("24T09:10")), false, "a job starts 15 minutes after its slot");
   assert.equal(missed(imp, [], at("24T09:20")), true);
   assert.equal(missed(imp, [run("24T16:00", null)]), false, "a queued or running one counts");
   assert.equal(missed(imp, [run("23T12:31")]), true, "yesterday's run does not count");
   assert.equal(missed(list, [run("24T09:20")], at("25T07:50")), false, "a run counts until the next slot, 24 hours later");
-  assert.equal(missed(free, [run("24T15:50", "success", "Radar 50 */3 * * 1-5")]), true, "news search is another job");
+  assert.equal(missed(free, [run("24T15:50", "success", "Radar news-search")]), true, "news search is another job");
   assert.equal(missed(free, [run("24T14:00", "success", "Radar all-free")]), false);
   assert.equal(missed(list, [run("24T10:00", "cancelled")]), true, "a run that the queue cancelled did nothing");
 
@@ -41,7 +40,7 @@ test("the clock starts a daily job that did not start, and starts a failed one a
   assert.equal(missed(job("pipeline-watch.yml"), [run("24T12:41", "failure")]), false, "a red watch is an answer");
 
   const weekly = job("radar.yml", "linkedin");
-  const monday = run("21T19:00", "success", "Radar 30 13 * * 1");
+  const monday = run("21T19:00", "success", "Radar linkedin");
   assert.equal(missed(weekly, [monday], at("24T16:30")), false, "a weekly job runs once a week");
   assert.equal(missed(weekly, [monday], at("28T13:20")), false);
   assert.equal(missed(weekly, [monday], at("28T13:50")), true);
@@ -52,28 +51,21 @@ test("the clock starts a daily job that did not start, and starts a failed one a
   assert.equal(isMissed(posts, [run("26T00:20")], at("28T12:00"), scan).missed, false, "no post scan on Sunday");
   assert.equal(isMissed(posts, [run("26T00:20")], at("29T00:30"), scan).missed, true, "the Monday scan covers the weekend");
   assert.equal(isMissed(posts, [], at("27T12:00"), scan).missed, true, "a Friday scan that is missing is still made up");
-  const xPosts = job("radar.yml", "x"), friday = run("25T13:10", "success", "Radar x");
-  assert.equal(missed(xPosts, [friday], at("26T20:00")), false);
-  assert.equal(missed(xPosts, [friday], at("27T20:00")), false);
-  assert.equal(missed(xPosts, [friday], at("28T13:20")), true);
 
   const shots = DAILY_JOBS.filter((item) => item.file === "site-shots.yml");
-  assert.deepEqual(shots.map((item) => item.slot), ["05:40", "11:40", "17:40", "23:40"]);
+  assert.deepEqual(shots.map((item) => item.slot), ["05:40", "17:40"]);
   assert.equal(missed(shots[0], [run("24T23:41")], at("25T10:40")), true, "each slot is checked on its own");
-  assert.equal(missed(shots[3], [run("24T23:41")], at("25T10:40")), false);
-
-  const own = run("24T16:29", null);
-  assert.equal(slotRuns(imp, [own], now, own.id).length, 0, "a run does not see itself");
+  assert.equal(missed(shots[1], [run("24T23:41")], at("25T10:40")), false);
 });
 
-test("every scheduled workflow is started by the clock, with inputs that exist and make a real run", async () => {
+test("one clock: GitHub's own cron stays on three workflows, and the clock's inputs exist and make a real run", async () => {
   const { DAILY_JOBS } = await load();
-  // The refresh starts itself. The news search has a slot every three hours, and headcount runs once a month.
-  const clocked = new Set([...DAILY_JOBS.map((job) => job.file), "daily-refresh.yml", "sources.yml"]);
+  const cron: string[] = [];
   for (const file of await readdir(".github/workflows")) {
-    const text = await readFile(`.github/workflows/${file}`, "utf8");
-    if (/^ {2}schedule:/m.test(text)) assert.ok(clocked.has(file), `${file} has a schedule, but the clock does not know it`);
+    if (/^ {2}schedule:/m.test(await readFile(`.github/workflows/${file}`, "utf8"))) cron.push(file);
   }
+  // The refresh starts the chain again, the watch must not need the chain, and sources.yml is a weekly test.
+  assert.deepEqual(cron.sort(), ["daily-refresh.yml", "pipeline-watch.yml", "sources.yml"]);
   for (const job of DAILY_JOBS) {
     const text = await readFile(`.github/workflows/${job.file}`, "utf8");
     assert.match(text, /^ {2}workflow_dispatch:/m, job.file);

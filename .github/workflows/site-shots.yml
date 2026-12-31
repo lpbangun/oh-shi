@@ -4,9 +4,7 @@ name: Site pictures
 # that the site shows. No paid service and no AI model. After the pictures, it
 # checks that the home page really shows them.
 on:
-  schedule:
-    # Four times a day, because GitHub sometimes skips a scheduled run. A run with nothing to do takes a minute.
-    - cron: "40 5,11,17,23 * * *"
+  # The clock starts it: DAILY_JOBS in scripts/health/start-missed-jobs.mjs.
   # Starts by itself when a new version of the job reaches main.
   push:
     branches: [main]
