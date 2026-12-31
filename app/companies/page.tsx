@@ -112,7 +112,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         <h1 className="a-h1">Companies</h1>
         <p className="a-lede">
           {nf.format(all.length)} startups in the US and Canada. {nf.format(all.filter((row) => row.open > 0).length)} have open jobs now.
-          Select a column name to sort the table, or a number to see the jobs.
+          <span className="ct-lede-wide">Select a column name to sort the table, or a number to see the jobs.</span>
+          <span className="ct-lede-phone">Touch a company to open it, or a number to see its jobs.</span>
         </p>
       </header>
 
