@@ -77,7 +77,7 @@ test.describe("likely next roles by round", () => {
     const seedCard = cards.filter({ hasText: SEED.name });
     await expect(seedCard).toHaveCount(1);
     await expect(seedCard.locator(".rb-next-co b")).toHaveText(SEED.name);
-    await expect(seedCard.locator("p.rb-next-why")).toHaveText(/^Why:/);
+    await expect(seedCard.locator("p.rb-next-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
 
     const laterCard = cards.filter({ hasText: SERIES_B.name });
     await expect(async () => {
@@ -91,7 +91,7 @@ test.describe("likely next roles by round", () => {
     const roles = laterCard.locator("ul.rb-next-roles li");
     await expect(roles.first().locator("b")).toHaveText("Sales");
     await expect(roles.first().locator("span")).toHaveText(/about \d+%|under 5%|50% or more/);
-    await expect(laterCard.locator("p.rb-next-why")).toHaveText(/^Why:/);
+    await expect(laterCard.locator("p.rb-next-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
     await expect(cards.filter({ hasText: SEED.name })).toBeHidden();
 
     await page.goto("/raises?q=something");
@@ -114,22 +114,22 @@ test.describe("likely next roles by round", () => {
     }
 
     const seriesB = group.getByRole("button", { name: "Series B", exact: true });
+    const item = face.locator(".nx-item").filter({ hasText: SERIES_B.name });
     await expect(async () => {
       await seriesB.click();
       await expect(seriesB).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-      await expect(face.locator("a.nx-co b")).toHaveText(SERIES_B.name, { timeout: 1000 });
+      await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name, { timeout: 1000 });
     }).toPass();
-    const company = face.locator("a.nx-co");
-    await expect(company.locator("b")).toHaveText(SERIES_B.name);
-    const roles = face.locator("ul.nx-roles li");
+    await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name);
+    const roles = item.locator("ul.nx-roles li");
     await expect(roles.first().locator("b")).toHaveText("Sales");
     await expect(roles.first().locator("span")).toHaveText(/about \d+%|under 5%|50% or more/);
-    await expect(face.locator("p.nx-why")).toHaveText(/^Why:/);
+    await expect(item.locator("p.nx-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
 
     await page.waitForTimeout(8_000);
     await expect(seriesB).toHaveAttribute("aria-pressed", "true");
     await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);
-    await expect(face.locator("a.nx-co b")).toHaveText(SERIES_B.name);
+    await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name);
   });
 
   test.describe("at phone width", () => {

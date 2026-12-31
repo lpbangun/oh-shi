@@ -30,7 +30,7 @@ const ashby = (title: string, publishedAt: string): NextRoleJob =>
   ({ id: `job_ashby_test_${++jobId}`, title, publishedAt, closedAt: null });
 const forecast = (jobs: NextRoleJob[], at = now) => forecastNextRoles(jobs, "", at);
 
-test("whyLine gives the real input of the first likely role in one sentence", () => {
+test("whyLine gives the real input of the first likely role as a short phrase", () => {
   const recent = forecast([
     ashby("Account Executive", "2026-12-01T00:00:00Z"),
     ashby("Senior Account Executive", "2026-11-20T00:00:00Z"),
@@ -38,21 +38,22 @@ test("whyLine gives the real input of the first likely role in one sentence", ()
     ashby("Software Engineer", "2026-02-01T00:00:00Z"),
   ]);
   assert.equal(recent.roles[0].role, "Sales");
-  assert.equal(whyLine(recent), "It posted 3 job titles in Sales in the last 90 days.");
+  assert.equal(whyLine(recent), "3 new sales jobs in the last 90 days");
 
   const open = forecast([ashby("Account Executive", "2026-06-01T00:00:00Z")]);
   assert.equal(open.roles[0].role, "Sales");
-  assert.equal(whyLine(open), "It has 1 older job title in Sales open.");
+  assert.equal(whyLine(open), "1 older sales job still open");
 
   const none = forecast([ashby("Recruiter", "2026-12-01T00:00:00Z")]);
   assert.equal(none.roles[0].role, "Software engineering");
-  assert.equal(whyLine(none), "It has no job in Software engineering now.");
+  assert.equal(whyLine(none), "no software engineering job open now; startups often post this type");
 
   assert.equal(whyLine(null), null);
   const low = forecast([ashby("Customer Success Manager", "2026-06-01T00:00:00Z")]);
   assert.ok(low.roles.every((role) => role.probability < 0.075));
   assert.equal(whyLine(low), null);
   assert.equal(whyLine({ ...recent, roles: recent.roles.map((role) => ({ ...role, reason: "" })) }), null);
+  assert.equal(whyLine({ ...recent, roles: recent.roles.map((role) => ({ ...role, reason: "It posted other words." })) }), null);
 });
 
 const raise = (id: string, name: string, domain: string, roundType: RaiseRecord["roundType"], announcedOn: string, over: Partial<RaiseRecord> = {}): RaiseRecord => ({

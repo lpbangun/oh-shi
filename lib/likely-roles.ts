@@ -19,14 +19,24 @@ export function commonRolesFit(roles: string[], company: { industry: string | nu
   return !company.industry || TECH_FILING.test(company.industry);
 }
 
-/** The real input of the first likely role, in one sentence. Not written by a model. */
+/** The real input of the first likely role, as a short phrase. Not written by a model. */
 export function whyLine(forecast: NextRolesForecast | null): string | null {
   const item = forecast?.roles.find((role) => role.probability >= 0.075);
   const reason = item?.reason.trim();
   if (!item || !reason) return null;
-  const end = reason.indexOf(".");
-  const first = end < 0 ? reason : reason.slice(0, end + 1);
-  return first.replaceAll(" of this type", ` in ${item.role}`);
+  const role = item.role.toLowerCase().replace(/\bai\b/g, "AI");
+  const recent = reason.match(/^It posted (\d+) job titles? of this type in the last 90 days\./);
+  if (recent) {
+    const count = Number(recent[1]);
+    return `${count} new ${role} ${count === 1 ? "job" : "jobs"} in the last 90 days`;
+  }
+  const older = reason.match(/^It has (\d+) older job titles? of this type open\./);
+  if (older) {
+    const count = Number(older[1]);
+    return `${count} older ${role} ${count === 1 ? "job" : "jobs"} still open`;
+  }
+  if (/^It has no job of this type now\./.test(reason)) return `no ${role} job open now; startups often post this type`;
+  return null;
 }
 
 export function likelyRoles(
