@@ -5,7 +5,7 @@ import { dayText } from "@/lib/home/day-month";
 import type { Example, ListName, LookOutRow } from "@/lib/home/look-out-lists";
 import { HeroLogo } from "./HeroLogo";
 
-type Block = { name: ListName; says: string; count: number; examples: Example[] };
+type Block = { name: ListName; says: string; short: string; count: number; examples: Example[] };
 /** One block changes at a time, so each example stays for 6 seconds. */
 const STEP = 2000;
 const DAYS = 91;
@@ -88,7 +88,7 @@ export function LookOutBlocks({ blocks, today }: { blocks: Block[]; today: strin
           return (
             <div key={block.name} className={`lo-block lo-${block.name}`}>
               <button type="button" className="lo-all" onClick={() => show(block)} aria-haspopup="dialog">
-                <b>{n(count)}</b><span>{block.says}</span><u>See all {n(count)}</u>
+                <b>{n(count)}</b><span className="t-wide">{block.says}</span><span className="t-phone">{block.short}</span><u>See all<span className="t-wide"> {n(count)}</span></u>
               </button>
               <div className="lo-pic" key={block.name === "again" ? "days" : item.id} aria-hidden="true"><Picture name={block.name} item={item} today={today} /></div>
               <div className="lo-item">

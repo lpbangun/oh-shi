@@ -24,7 +24,8 @@
 
 /* The height of the bar, with its gap: every page starts below it. In a narrow window the running line has its own row. */
 @media (max-width: 1160px) { :root[data-look] { --bar-h: 102px; } :root[data-look="pop"] { --bar-h: 118px; } }
-@media (max-width: 700px) { :root[data-look] { --bar-h: 92px; } :root[data-look="pop"] { --bar-h: 100px; } }
+/* A phone: the bar has one row, without the running line. */
+@media (max-width: 700px) { :root[data-look] { --bar-h: 92px; } :root[data-look="pop"] { --bar-h: 64px; } }
 [data-look] :is([id], .nj-list) { scroll-margin-top: calc(var(--bar-h) + 22px); }
 
 /* A band across the window at the top of each page. */

@@ -2,7 +2,7 @@
 
 import { Logo } from "@/app/components/Logo";
 import Link from "@/app/components/SiteLink";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TickerItem } from "@/lib/home/signal-feed";
 import { dayWord } from "@/lib/home/when";
 import { HeroLogo } from "./HeroLogo";
@@ -10,6 +10,7 @@ import { useNow } from "./useNow";
 import "./homebar.css";
 
 const LINKS = [["/postings", "Jobs"], ["/#signals", "Signals"], ["/companies", "Companies"], ["/raises", "Raises"]];
+const MENU_LINKS = [["/#postings", "New jobs today"], ...LINKS, ["/#old-jobs", "What to Look Out For"], ["/connect", "Connect your agent"]];
 
 function Items({ items, served, copy }: { items: TickerItem[]; served: number; copy?: boolean }) {
   const now = useNow(served);
@@ -46,11 +47,36 @@ function RunningLine({ items, served }: { items: TickerItem[]; served: number })
 /** One bar on every page: clear at the top of the page, glass when the page moves. */
 export function HomeBar({ items, served }: { items: TickerItem[]; served: number }) {
   const [moved, setMoved] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const check = () => setMoved(window.scrollY > 24);
     check();
     window.addEventListener("scroll", check, { passive: true });
     return () => window.removeEventListener("scroll", check);
+  }, []);
+  // The phone menu closes when the person leaves it: a tap outside, Escape, one of its links, or a scroll of the page.
+  useEffect(() => {
+    const box = menu.current;
+    if (!box) return;
+    let start = window.scrollY;
+    const close = () => { box.open = false; };
+    const opened = () => { start = window.scrollY; };
+    const outside = (event: Event) => { if (box.open && !box.contains(event.target as Node)) close(); };
+    const key = (event: KeyboardEvent) => { if (box.open && event.key === "Escape") { close(); box.querySelector("summary")?.focus(); } };
+    const link = (event: Event) => { if ((event.target as Element).closest("a")) close(); };
+    const scroll = () => { if (box.open && Math.abs(window.scrollY - start) > 40) close(); };
+    box.addEventListener("toggle", opened);
+    box.addEventListener("click", link);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      box.removeEventListener("toggle", opened);
+      box.removeEventListener("click", link);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", scroll);
+    };
   }, []);
   return (
     <header className={moved ? "hb is-moved" : "hb"}>
@@ -59,9 +85,9 @@ export function HomeBar({ items, served }: { items: TickerItem[]; served: number
         {items.length ? <RunningLine served={served} items={items} /> : <span className="tk" />}
         <nav className="hb-nav" aria-label="Primary navigation">{LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
         <Link href="/connect" className="a-btn hb-cta">Connect your agent</Link>
-        <details className="hb-menu">
+        <details ref={menu} className="hb-menu">
           <summary>Menu</summary>
-          <nav aria-label="Menu">{[...LINKS, ["/connect", "Connect your agent"]].map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
+          <nav aria-label="Menu">{MENU_LINKS.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav>
         </details>
       </div>
     </header>
