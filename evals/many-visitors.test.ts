@@ -142,6 +142,8 @@ test("words that change nothing leave the address before the store sees it", () 
     ["/exports/jobs.jsonl?x=1", "/exports/jobs.jsonl"], ["/?x=1", "/"], ["/?q=nurse", "/?q=nurse"], ["/company/a?x=1&y=2", "/company/a"], ["/api/v1/pipeline/selftest?x=1", "/api/v1/pipeline/selftest"],
     ["/job/1.rsc?_rsc=ab&x=1", "/job/1.rsc?_rsc=ab"], ["/postings?q=a+b&utm_source=news&ref=x", "/postings?q=a+b"], ["/postings?q=a%20b", "/postings?q=a%20b"],
     ["/postings?_rsc=ab&x=1&q=a", "/postings?q=a"], ["/postings.rsc?q=a&x=1&_rsc=ab", "/postings.rsc?q=a&_rsc=ab"], ["/raises?x=1&days=90", "/raises?days=90"],
+    ["/raises?x=1&days=90&round_from=series_b&round_to=series_c&named=1", "/raises?days=90&round_from=series_b&round_to=series_c&named=1"],
+    ["/api/v1/raises?x=1&days=90&round_from=series_b&round_to=series_c&named=1&stage=early", "/api/v1/raises?days=90&round_from=series_b&round_to=series_c&named=1&stage=early"],
     ["/api/v1/companies?x=1", "/api/v1/companies"], ["/sitemap.xml?x=1", "/sitemap.xml"], ["/exports/daily-changes.json?x=1", "/exports/daily-changes.json"],
     ["/site-shots/a?small=1", "/site-shots/a?small=1"], ["/api/v1/jobs?limit=1&x=1", "/api/v1/jobs?limit=1&x=1"], ["/removal?result=hidden", "/removal?result=hidden"],
   ]) assert.equal(clean(path), wanted, path);
