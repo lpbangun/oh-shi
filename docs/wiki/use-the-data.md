@@ -30,7 +30,18 @@ Keep your resume with your own agent. OH SHI needs only the search.
 curl "https://ohshi.work/api/v1/intelligence?view=jobs&q=sales+jobs+in+New+York&limit=25"
 ```
 
-`https://ohshi.work/api/v1/intelligence` lists the views and filters. An unknown filter gives an error, not a wrong answer. A sentence can also hold a pay range ("between $120K and $160K"), an industry from our list ("sales jobs in Financial Technology") or "bootstrapped startups". For pay, use `min_pay` and `max_pay`. For experience, send `my_years` (0 to 10) for the years the person has: it gives jobs that ask for that many years or up to 2 fewer (0 gives jobs that ask for 0 to 1 year, those that ask for none first), and `max_years` gives a ceiling. Jobs that state no years do not match `my_years` unless you add `include_unstated=true`; with `my_years` 0 to 2 a senior title still leaves them out. `max_years` alone keeps them. The same flag also keeps jobs that state no pay when a pay filter asks for pay. The answer field `unstated` says how many jobs fit all else but are hidden because they state no pay or no years. For more jobs, send `page.next_cursor` back unchanged.
+`https://ohshi.work/api/v1/intelligence` lists the views and filters. An unknown filter gives an error, not a wrong answer.
+
+The words in `q` can be a plain sentence. It can hold a pay range ("between $120K and $160K"), an industry from our list ("sales jobs in Financial Technology") or "bootstrapped startups". You can also use filters:
+
+| Filter | What it does | Jobs that do not state it |
+| --- | --- | --- |
+| `min_pay=120`, `max_pay=160` | Pay range, in thousands of dollars a year | Hidden |
+| `my_years=3` | The years that you have (0 to 10): jobs that ask for 1 to 3 years. `0` gives jobs that ask for at most 1 year | Hidden |
+| `max_years=3` | Jobs that ask for at most 3 years | Shown |
+| `include_unstated=true` | Also shows the hidden jobs. With `my_years` 0 to 2, senior titles stay out | |
+
+Use `my_years` or `max_years`, not both. The field `unstated` in the answer says how many jobs are hidden because they state no pay or no years. For more jobs, send `page.next_cursor` back unchanged.
 
 ## As files
 

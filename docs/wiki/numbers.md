@@ -24,17 +24,18 @@ This part of the home page has four numbers. Each number opens the list of its j
 | More than a year old | Open now, first posted more than 365 days ago |
 | Older than the date they show | Open now, with a shown date at least 30 days after the first date |
 
+**When does a job count?**
+
 ```mermaid
-flowchart LR
-  accTitle: How a job gets into What to Look Out For
-  accDescr: A job counts when its board was read in the last two days, it fits one of four rules, and the board belongs to the company.
-  A[Open jobs] --> B{Board read in the last 2 days?}
-  B -- no --> X[Not counted]
-  B -- yes --> C{Fits one of the four rules?}
-  C -- no --> X
-  C -- yes --> D{Company's own board, and no recruiter?}
-  D -- no --> Y[Not shown, but in the total on How it works]
-  D -- yes --> E[In the number and in the list]
+flowchart TB
+  accTitle: When a job counts in What to Look Out For
+  accDescr: A job counts when we read its board in the last two days, it fits one of the four rules, and the board is the company's own. If the board is not the company's own, the job is only in the total on the How it works page.
+  read{"Did we read the board in the last 2 days?"} -->|"yes"| rule{"Does it fit one of the four rules?"}
+  rule -->|"yes"| own{"Is it the company's own board, not a recruiter's?"}
+  own -->|"yes"| shown["In the number and in the list"]
+  own -->|"no"| total["Only in the total on How it works"]
+  read -->|"no"| out["Not counted"]
+  rule -->|"no"| out
 ```
 
 So the real numbers can be higher. [How it works](https://ohshi.work/how-it-works#counts) gives how many jobs we checked, found and show. A count is not a complaint: it does not tell why a company posted a job again.
@@ -70,16 +71,6 @@ Each score is a sum of parts, from 0 to 100. A score is our calculation, not a f
 Posting health needs at least 3 open jobs. Team size comes from outside data services. It can be late or wrong, and we often have none; then that part counts as zero. In this score, low is good. A high number does not prove that a job is fake, or that the company did something wrong.
 
 Code: `lib/hiring-score.ts`, `lib/radar/trackers.ts`
-
-## The home page on a phone
-
-On a phone, the home page is shorter. Its parts come in this order: search, early signals, new jobs, What to Look Out For, figures, companies. The order comes from the styles, not from the order in the code.
-
-The bar at the top has no running line of latest updates. Its stop button stays. The search, the agent bar and the two rows of company cards fit on the first screen. The agent bar comes before the company rows, and the company cards show no picture.
-
-What to Look Out For stands its four blocks in two columns. It leaves out each block's picture and example job.
-
-The figures stand side by side and scroll sideways, one place at a time. Lists with a row of choices scroll that row sideways instead of wrapping it.
 
 ## Forecasts
 
