@@ -7,7 +7,9 @@ import {
 } from "@/lib/raises-view";
 import { LAST_STOP, parseRoundRange, roundRangeParams, type RoundRange } from "@/lib/raise-rounds";
 import { lastGood } from "@/lib/home/last-good";
+import { getNextByRound } from "@/lib/home/next-by-round";
 import { HeroLogo } from "../home/HeroLogo";
+import { NextTop } from "./NextTop";
 import { RoundSlider } from "./RoundSlider";
 import "../home/raises.css";
 
@@ -157,6 +159,7 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
     return null;
   });
   const { raises, hasMore } = found ?? { raises: [], hasMore: false };
+  const next = !q && offset === 0 ? await getNextByRound(env.DB).catch(() => null) : null;
   // The first page starts with the companies that a job seeker can apply to today.
   const hiringNow = firstPage && found?.withJobs
     ? await listRaisesView(env.DB, { ...state, withJobs: true, limit: 6 }).then((page) => page.raises, () => [])
@@ -173,6 +176,8 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
         found on the company&rsquo;s own careers page. {jobsNote} Also available as <Link href="/api/v1/raises">JSON</Link>.
       </p>
       </header>
+
+      {next ? <NextTop rounds={next.rounds} days={next.days} /> : null}
 
       <div className="rb-controls">
         <form action="/raises" method="get" className="rb-search" role="search" aria-label="Filter raises">
