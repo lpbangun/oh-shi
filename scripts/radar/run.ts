@@ -4,7 +4,7 @@
  * and writes batches to the app's protected /api/internal/radar routes.
  *
  * Usage: tsx scripts/radar/run.ts <job> [--max-calls=N] [--dry-run]
- * Jobs: profiles | form-d | news | news-search | resolve-domains | x | linkedin | headcount | trackers | free-check | fundable-audit | backfill | all-free
+ * Jobs: profiles | form-d | news | news-search | resolve-domains | linkedin | headcount | trackers | free-check | fundable-audit | backfill | all-free
  *
  * backfill: Form D (EDGAR search, one day at a time) + news search over the last
  *   --backfill-days (default 90). Finished days are kept in RADAR_CACHE_DIR, so a
@@ -15,7 +15,7 @@
  *
  * Env: OH_SHI_BASE_URL, OH_SHI_INGEST_TOKEN (required; OHSHI_BASE_URL / INGEST_TOKEN also accepted)
  *      PAID_MONTHLY_CAP_USD (default 5, shared by all paid calls, 0 = none), PAID_STEPS_OFF (see AGENTS.md)
- *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (x, linkedin, headcount)
+ *      TREG_TOKEN, TREG_MONTHLY_CAP_USD (linkedin, headcount)
  *      AVIATO_CONFIRM=on (optional, off by default), AVIATO_MAX_PER_RUN (default 10): free-check only: raises the free sources could not answer, aviato.companies.funding_rounds, $0.01 each
  *      HEADCOUNT_PROVIDER=blitz (optional, default scrapecreators): blitzapi.companies.enrich, $0.001 per hit
  *      RADAR_NEWS_FEEDS (comma-separated RSS URLs, replaces the default list), RADAR_NEWS_MAX_LLM (LLM headline calls per run, default 120)
@@ -32,16 +32,15 @@ import { aiMoneyUsed, llmConfigFromEnv, type LlmCache, type LlmDeps } from "../.
 import { readablePage } from "../../lib/page-text";
 import { isPersonLink, isPublicSource } from "../../lib/people/links";
 import { summarizeSpend } from "../../lib/radar/spend";
-import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps, waitForFreeCalls } from "../../lib/radar/treg";
+import { tregCall, tregConfigFromEnv, TregBudgetExceeded, type TregDeps } from "../../lib/radar/treg";
 import { normalizeCompanyName, type RaiseRecord } from "../../lib/radar/raises";
 import { eftsFormDUrl, formDToRaise, likelyStartupName, parseDailyFormIndex, parseEftsFormD, parseFormD, primaryDocUrl, type FormDIndexEntry } from "../../lib/radar/form-d";
-import { X_KEYWORD_QUERIES, classifyPosts, domainFromUrl, domainMatchesCompany, handleBatchQueries, outsideUsCanada, jobLinks, parseXSearch, raiseFromPost, type XPost } from "../../lib/radar/x-signals";
 import { confirmEmployer, headcountProviderFromEnv, isUsCanadaLocation, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../../lib/radar/linkedin";
 import { freezeForecast, scoreByModel, type FrozenForecast } from "../../lib/radar/next-roles";
 import { checkHealth, renderReport, type AuditLine, type RunCounters } from "../../lib/radar/health";
 import { newCompanyFlags, verifyRaises, type RaiseCandidate } from "../../lib/radar/verify";
 import { articleText, extractRoundupDeals, isRoundup, roundupCoverage } from "../../lib/radar/coverage";
-import { homepageNamesCompany, oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
+import { oldPostingSample, postingStillLive, providerFailureRates, raisedWithoutBoard, staleRaiseProblem } from "../../lib/radar/blindspots";
 import type { LinkedInRepostRow } from "../../lib/radar/reposts";
 import { computeTrackers, type ContextCompany, type ContextJob, type ContextRaise } from "../../lib/radar/compute-trackers";
 import { dedupeItems, headlineToRaise, newsFeedsFromEnv, rssItems, type RssItem } from "../../lib/radar/news";
@@ -83,7 +82,7 @@ const audit: AuditLine[] = [];
 const note = (task: AuditLine["task"], positive: boolean, line: string) => {
   if (audit.length < 5_000) audit.push({ task, positive, text: line.replace(/\s+/g, " ").slice(0, 300) });
 };
-const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], weakLeads: [], strongLeads: [], newCompanies: [], domainsRejected: [], located: [] };
+const counters: RunCounters = { llmConfigured: false, llmCalls: 0, llmErrors: {}, sources: {}, raisesShown: [], raisesRejected: [], newCompanies: [] };
 const keptRaises: RaiseRecord[] = [];
 
 /** Raises that the second check gave no answer for: not shown, and not a no. */
@@ -339,8 +338,6 @@ type RunState = {
   formDDays: string[]; searches: string[]; seen: string[];
   /** News stories that the AI has not judged yet. The next run asks again. Missing in files from before 28 Dec 2026. */
   waiting?: Array<{ hit: NewsHit; since: string }>;
-  /** The last day on which the AI answered for every X post. The next X scan looks back to it. */
-  xJudgedOn?: string;
 };
 
 /** Cursors live next to the LLM cache (RADAR_CACHE_DIR), restored and saved by the workflow. */
@@ -348,7 +345,7 @@ async function loadState(name: string): Promise<RunState> {
   const file = path.join(env.RADAR_CACHE_DIR || ".radar-cache", `${name}.json`);
   try {
     const value = JSON.parse(await readFile(file, "utf8")) as Partial<RunState>;
-    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [], waiting: value.waiting, xJudgedOn: value.xJudgedOn };
+    return { formDDays: value.formDDays || [], searches: value.searches || [], seen: value.seen || [], waiting: value.waiting };
   } catch {
     return { formDDays: [], searches: [], seen: [] };
   }
@@ -642,126 +639,6 @@ async function runNews(companies: Company[], llm: LlmDeps) {
   for (const [raise, item] of newsItems) if (unjudged.has(raise)) unansweredNews.push(feedHit(item));
   counters.sources.news = { seen: headlines, kept: verified.length, ...(allFailed ? { error: `all ${feeds.length} news feeds failed` } : {}) };
   return { feeds: feedReports, headlines, llm_headline_calls: llmUsed, llm_capped: llmCapped, raises: verified.length, rejected: raises.length - verified.length, decided_by: via, stored: await write("raises", verified) };
-}
-
-async function runX(companies: Company[], llm: LlmDeps, treg: TregDeps) {
-  // Two days back, or back to the last day on which the AI answered for every post (a week at most).
-  const state = await loadState(STATE);
-  const dayBack = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
-  const since = [dayBack(7), [dayBack(2), state.xJudgedOn || dayBack(2)].sort()[0]].sort()[1];
-  const handleToDomain = new Map(companies.filter((company) => company.xHandle).map((company) => [company.xHandle!.toLowerCase(), company.domain]));
-  const queries = [...X_KEYWORD_QUERIES.map((query) => `${query} since:${since}`), ...handleBatchQueries([...handleToDomain.keys()], since)];
-  const budget = maxCalls || 120;
-  const posts = new Map<string, XPost>();
-  let calls = 0;
-  let failures = 0;
-  // Treg's free searches first. The 200 a day are one pool for all free Treg tools, and
-  // the people scan uses about 86 of them at 00:10 UTC, so this job takes 90 at most. When
-  // they are used up or refused, getxapi ($0.00033) with spacing and backoff:
-  // every Dec 14-19 run died on HTTP 429 from firing queries back to back.
-  let useFree = true;
-  const xCalls: Record<string, number> = { free: 0, getxapi: 0 };
-  for (const query of queries) {
-    if (calls >= budget || failures >= 5) break;
-    calls += 1;
-    let done = false;
-    for (let attempt = 0; attempt < 3 && !done; attempt += 1) {
-      if (xCalls.free >= 90) useFree = false;
-      const endpoint = useFree ? "treg.x.search.posts:free" : "getxapi.x.search.posts";
-      try {
-        const request = useFree ? { method: "GET" as const, query: { q: query } } : { method: "GET" as const, query: { q: query, product: "Latest" } };
-        const { data } = await tregCall(endpoint, request, treg);
-        xCalls[useFree ? "free" : "getxapi"] += 1;
-        failures = 0;
-        done = true;
-        for (const post of parseXSearch(data).posts) posts.set(post.id, post);
-      } catch (error) {
-        if (refused(error)) { calls -= 1; failures = 5; break; } // a cap or switch, not an empty source
-        const message = (error as Error).message;
-        if (useFree && await waitForFreeCalls(error, now.getTime() + 180 * 60_000, sleep)) { attempt -= 1; continue; }
-        if (useFree) {
-          console.warn(`x free search refused (${message}); switching to getxapi`);
-          useFree = false;
-          continue;
-        }
-        if (/429/.test(message) && attempt < 2) { await sleep(5_000 * 2 ** attempt); continue; }
-        failures += 1;
-        console.warn(`x query failed: ${message}`);
-        break;
-      }
-    }
-    await sleep(useFree ? 500 : 3_000);
-  }
-  console.log(`x searches: ${xCalls.free} free, ${xCalls.getxapi} getxapi`);
-  const labels = await classifyPosts([...posts.values()], llm, { recallSample: 20 });
-  const rows = [...posts.values()].map((post) => {
-    const label = labels.get(post.id)!;
-    const known = handleToDomain.get(post.authorHandle.toLowerCase());
-    const guessed = known ? null : domainMatchesCompany(domainFromUrl(post.authorWebsite), label.companyName);
-    return { post, label, companyDomain: known || guessed, guessedDomain: Boolean(guessed), jobLinks: jobLinks(post) };
-  });
-  // A guessed domain must name the company on its homepage (free fetch).
-  for (const row of rows.filter((item) => item.guessedDomain && item.label.kind !== "other")) {
-    try {
-      if (!homepageNamesCompany(await getText(`https://${row.companyDomain}/`), row.label.companyName || row.post.authorName)) {
-        counters.domainsRejected!.push(`${row.companyDomain} for post ${row.post.id}`);
-        row.companyDomain = null;
-      }
-    } catch {
-      counters.domainsRejected!.push(`${row.companyDomain} for post ${row.post.id}: homepage unreachable`);
-      row.companyDomain = null;
-    }
-  }
-  for (const row of rows) {
-    if (!row.post.isReply) note("x", row.label.kind !== "other" && !outsideUsCanada(row.label.country), `X ${row.label.kind.padEnd(6)} [${row.label.classifier}${row.label.country ? ` ${row.label.country}` : ""}] post ${row.post.id}`);
-  }
-  // US/Canada focus: drop signals the model places elsewhere. Weak hiring
-  // leads (mistake #2: operators or recruiters posting for others, vague
-  // "DM me" posts) are held back and listed for review instead of shown.
-  const located = rows.filter((row) => row.label.kind !== "other" && !outsideUsCanada(row.label.country));
-  for (const row of located.filter((item) => item.label.kind === "hiring")) {
-    // This list goes in the public log, where a person who asks to be deleted cannot be deleted. The post id is enough to find it.
-    const line = `post ${row.post.id} :: ${row.label.lead || "?"}`;
-    (row.label.lead === "strong" ? counters.strongLeads! : counters.weakLeads!).push(line);
-  }
-  const signals = located.filter((row) => row.label.kind !== "hiring" || row.label.lead === "strong");
-  if (calls > 0) {
-    counters.sources.x = { seen: posts.size, kept: signals.length, ...(failures >= 5 && !posts.size ? { error: "every X search failed" } : {}) };
-    counters.xFailedBatches = labels.llmFallbackBatches;
-    counters.xUnknownCountry = signals.filter((row) => !row.label.country).length;
-    counters.xRulesMissed = labels.rulesMissed;
-    counters.xRecallChecked = labels.recallChecked;
-  }
-  const raiseRows = signals.map((row) => ({ row, raise: raiseFromPost(row.post, row.label) })).filter((item): item is { row: typeof signals[number]; raise: RaiseRecord } => Boolean(item.raise));
-  for (const { row, raise } of raiseRows) raise.companyDomain = row.companyDomain;
-  // New companies the post didn't place: look up LinkedIn HQ (~$0.002 each, 15 a run).
-  const knownDomains = new Set(companies.map((company) => company.domain));
-  const unplaced = raiseRows.filter(({ raise }) => !raise.country && raise.companyDomain && !knownDomains.has(raise.companyDomain)).slice(0, 15);
-  for (const item of unplaced) {
-    try {
-      const linkedinUrl = socialProfilesFromHtml(await getText(`https://${item.raise.companyDomain}/`)).linkedinUrl;
-      if (!linkedinUrl) continue;
-      const { data } = await tregCall("scrapecreators.x.v1-linkedin-company", { method: "GET", query: { url: linkedinUrl } }, treg);
-      const country = parseScrapeCreatorsCompany(data)?.country;
-      if (!country) continue;
-      item.raise.country = country === "US" || country === "CA" ? country : "other";
-      counters.located!.push(`${item.raise.companyName} (${item.raise.companyDomain}): ${country}${item.raise.country === "other" ? ", dropped (outside US/Canada)" : ""}`);
-    } catch (error) {
-      if (refused(error)) break;
-    }
-  }
-  const placed = raiseRows.filter(({ raise }) => raise.country !== "other");
-  const raises = await checkedRaises(placed.map(({ row, raise }) => ({ raise, evidence: `X post by ${row.post.authorName} (@${row.post.authorHandle}): ${row.post.text}` })), llm);
-  // A raise that did not pass the checks is not stored as a post about a raise either.
-  const shown = new Set(placed.filter(({ raise }) => raises.includes(raise)).map(({ row }) => row));
-  const answered = calls > 0 && failures < 5 && !labels.llmFallbackBatches && !placed.some(({ raise }) => unjudged.has(raise));
-  state.xJudgedOn = answered ? dayBack(0) : since;
-  if (!dryRun) await saveState(STATE, state);
-  return {
-    llm_fallback_batches: labels.llmFallbackBatches,
-    calls, posts: posts.size, hiring: signals.filter((row) => row.label.kind === "hiring").length, raises: raises.length,
-    stored_posts: await write("x_posts", signals.filter((row) => row.label.kind !== "raise" || shown.has(row))), stored_raises: await write("raises", raises),
-  };
 }
 
 // Weekly Treg LinkedIn job search (~$0.00045/call). Runs as before; set
@@ -1063,7 +940,7 @@ async function probeSec() {
 }
 
 async function main() {
-  const jobs = ["profiles", "form-d", "news", "news-search", "resolve-domains", "x", "linkedin", "headcount", "trackers", "free-check", "fundable-audit", "backfill", "all-free", "probe"];
+  const jobs = ["profiles", "form-d", "news", "news-search", "resolve-domains", "linkedin", "headcount", "trackers", "free-check", "fundable-audit", "backfill", "all-free", "probe"];
   if (!jobs.includes(job)) throw new Error(`Unknown job "${job}". Use one of: ${jobs.join(", ")}`);
   // Probes and dry runs write no data, but their paid calls count too.
   const ledger = await openRunLedger({ runKey, env });
@@ -1123,8 +1000,8 @@ async function main() {
     await run("news", () => runNews(companies, llm));
   }
   // After raises are written, so stored ids exist; before trackers, so new domains count.
-  if (["form-d", "news", "news-search", "backfill", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
-  if (job === "x" || job === "probe") await run("x", () => runX(companies, llm, treg()));
+  // Not after the second news search of the day: once a day is enough, and the raise lookup finds websites too.
+  if (["form-d", "news", "backfill", "resolve-domains", "all-free", "probe"].includes(job)) await run("domains", () => runResolveDomains());
   if (job === "linkedin" || job === "probe") await run("linkedin", () => runLinkedIn(companies, treg(), llm));
   if (job === "headcount" || job === "probe") await run("headcount", () => runHeadcount(companies, treg()));
   if (job === "free-check") await run("free-check", () => runFreeCheckJob());

@@ -4,14 +4,6 @@ name: Raise lookup measure
 # finds the website, the careers page or job board, and the open roles, then
 # prints each result with its proof. Writes nothing to the site.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - "lib/radar/company-site.ts"
-      - "lib/careers-page-roles.ts"
-      - "scripts/radar/raise-lookup.ts"
-      - "data/raise-lookup/**"
-      - ".github/workflows/raise-lookup-measure.yml"
   workflow_dispatch:
 
 permissions:

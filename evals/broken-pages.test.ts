@@ -4,7 +4,6 @@ import { atsEvidenceUrlsFromHtml } from "../lib/ats-adapters";
 import { websiteFromJobText } from "../lib/board-website";
 import { browserEnv } from "../lib/browser-env.mjs";
 import { rolesFromCareersPage } from "../lib/careers-page-roles";
-import { fundingLinksFromHtml } from "../lib/funding-discovery";
 import { locationCountries } from "../lib/job-normalization";
 import { readJobRequirements } from "../lib/job-requirements";
 import { readablePage } from "../lib/page-text";
@@ -26,7 +25,7 @@ const url = "https://acme.com/careers";
 const READERS: Array<[string, (html: string) => unknown]> = [
   ["links", (html) => linksFromHtml(html, url)], ["boards", (html) => atsEvidenceUrlsFromHtml(html, url)],
   ["job data", (html) => parseStructuredCareerPage(html, url)], ["roles", (html) => rolesFromCareersPage(html, url)],
-  ["funding", (html) => fundingLinksFromHtml(html, url)], ["text", htmlToText], ["profile", homepageProfile],
+  ["text", htmlToText], ["profile", homepageProfile],
   ["news", rssItems], ["sitemap", urlsFromSitemap],
 ];
 
