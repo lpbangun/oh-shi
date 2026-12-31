@@ -125,12 +125,12 @@ test.describe("raise radar pages", () => {
     expect(api.data.raises.length).toBeGreaterThan(0);
     expect(api.data.raises.every((row: { round_type: string }) =>
       ["series_c", "series_d_plus", "growth", "ipo"].includes(row.round_type))).toBe(true);
-    expect(api.data.raises.some((row: { company_domain: string }) => row.company_domain === "latestage.example.com")).toBe(true);
+    expect(api.data.raises.some((row: { company_name: string }) => row.company_name === "Late Stage Labs")).toBe(true);
 
     const named = await (await page.request.get("/api/v1/raises?days=90&named=1")).json();
     expect(named.data.raises.length).toBeGreaterThan(0);
     expect(named.data.raises.every((row: { round_inferred: boolean }) => row.round_inferred === false)).toBe(true);
-    expect(named.data.raises.some((row: { company_domain: string }) => row.company_domain === "hotplate.com")).toBe(false);
+    expect(named.data.raises.some((row: { company_name: string }) => row.company_name === "Hotplate")).toBe(false);
 
     const mcp = await page.request.post("/api/mcp", {
       data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_raises", arguments: { days: 90, round_from: "series_c" } } },
