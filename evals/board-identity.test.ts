@@ -19,6 +19,8 @@ test("a short common name needs more proof than the same word in the address", a
   assert.equal(distinctiveSlug("surge", "surge.app"), false);
   assert.equal(distinctiveSlug("surge", "surge.com"), true);
   assert.equal(distinctiveSlug("impossiblemetals", "impossiblemetals.io"), true);
+  assert.equal(distinctiveSlug("figureai", "figure.ai"), true);
+  assert.equal(distinctiveSlug("figure", "figure.ai"), false);
   const board = (text: string) => (async (input: string | URL | Request) => {
     const url = String(input);
     if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });

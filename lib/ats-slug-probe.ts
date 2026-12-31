@@ -82,7 +82,9 @@ export function slugCandidates(domain: string, extraSlugs: string[] = []) {
  */
 export function distinctiveSlug(slug: string, domain: string) {
   const flat = slug.replace(/[^a-z0-9]+/g, "");
-  return flat.length >= 9 || domain.toLowerCase().replace(/^www\.|-/g, "") === `${flat}.com`;
+  const site = domain.toLowerCase().replace(/^www\.|-/g, "");
+  // "figureai" spells all of figure.ai, so a short slug is enough there too.
+  return flat.length >= 9 || site === `${flat}.com` || site.replaceAll(".", "") === flat;
 }
 
 /**
