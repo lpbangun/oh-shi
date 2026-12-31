@@ -8,6 +8,7 @@
 | Listing age | Days since the publish date on the board. Without a date, days since we first saw the job |
 | Long-open job | Listed for more than 90 days |
 | Stated pay | Pay that the posting states. We never estimate pay |
+| Bootstrapped | The company says in its own words that it has no investors. A company with no raise that we know of is not "bootstrapped": its stage is empty |
 | On-site (inferred) | The posting names a place and says nothing about remote work. This is our guess |
 
 A long-open job can have a good reason: a hard search, several openings, or a job that a company always hires for. The age is a fact. The reason is not known to us.

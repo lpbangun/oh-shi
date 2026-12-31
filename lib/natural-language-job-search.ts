@@ -6,6 +6,7 @@ import {
 } from "./job-normalization";
 import { parseQueryMatch } from "./job-query-match";
 import { takePlaces } from "./places";
+import { SECTOR_TAXONOMY } from "./types";
 
 export const EMPLOYMENT_TYPES = [
   "Full time",
@@ -67,6 +68,10 @@ export type NaturalLanguageJobFilters = {
   stage: string | null;
   /** Lowest yearly pay, in thousands. */
   min_pay: number | null;
+  /** Highest yearly pay, in thousands. */
+  max_pay: number | null;
+  /** The person's years of experience, when the sentence says that none are needed. */
+  my_years: number | null;
   max_years: number | null;
   /** The person starts their career: leave out senior titles. */
   entry_level: boolean;
@@ -181,7 +186,8 @@ const LOCATION =
 /** "at stripe" and "from Stripe" name a company; "with my hands" and "at the client site" do not. */
 function namesCompany(match: RegExpExecArray | null) {
   if (!match) return false;
-  if (/^[A-Z0-9]/.test(match[1])) return true;
+  // "1Password", "10x Genomics" and "7-Eleven" are names; "2024 to 2026" is not.
+  if (/^(?:[A-Z]|\d+-?[A-Za-z])/.test(match[1])) return true;
   return /^at\b/i.test(match[0]) && !/^(?:an?|the|my|our|your|their|least|all|any)\b/i.test(match[1]) && match[1].trim().split(/\s+/).length <= 3;
 }
 
@@ -207,15 +213,25 @@ function splitDescriptions(text: string) {
   };
 }
 
-const AMOUNT = "\\$?\\s*(\\d{1,3}(?:,\\d{3})+|\\d{2,3}(?=\\s*k\\b)|\\d{5,6})(?:\\s*k\\b)?";
-const PER = "(?:\\s*(?:usd|dollars))?(?:\\s*(?:(?:a|an|per)\\s+|\\/\\s*)(year|yr|annum|hour|hr)\\b|\\s+(?:salary|pay|base)\\b)?";
-const PAY = new RegExp("(?:\\b(?:that|which|and|with|for)\\s+)*(?:\\b(?:an?|the)\\s+)?(?:\\b(?:pays?|paying|salary|earning|making)\\s+(?:of\\s+|is\\s+)?)?" +
-  "(?:\\b(over|above|more than|at least|minimum(?: of)?|min|from|starting at|under|below|less than|up to)\\s+)?" +
-  "(?:" + AMOUNT + "|\\$\\s*(\\d{2,3})(?!\\d))\\s*(?:\\+|or more|and up)?" + PER, "i");
+const PAY_PREFIX = "(?:\\b(?:that|which|and|with|for|but)\\s+)*(?:\\b(?:an?|the)\\s+)?(?:\\b(?:pays?|paying|salary|earning|making)\\s+(?:of\\s+|is\\s+)?)?";
+const AMOUNT_NUMBER = "(?:\\d{1,3}(?:,\\d{3})+|\\d{5,6}|\\d{2,3})(?:\\.\\d+)?(?!\\d)";
+const MONEY_TOKEN = "(?<![\\d.])(?:\\$\\s*" + AMOUNT_NUMBER + "(?:\\s*k\\b)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?(?:\\s*k\\b)?|(?!401(?:\\.0+)?\\s*k\\b)" + AMOUNT_NUMBER + "\\s*k\\b|\\d{5,6}(?:\\.\\d+)?(?!\\d))";
+const RANGE_TOKEN = "(?:" + MONEY_TOKEN + "|\\b\\d{2,3}(?:\\.\\d+)?\\b)";
+const NOT_A_MEASURE = "(?!\\s*%)(?!\\s+(?:users?|customers?|people|employees?|members?|downloads?|followers?|subscribers?|clients?|years?|months?|weeks?|days?|hours?|minutes?|seconds?|applicants?|candidates?)(?!\\w))";
+const PER = "(?:\\s*(?:usd|dollars))?(?:\\s*(?:(?:a|an|per)\\s+|\\/\\s*)(?:year|yr|annum|hour|hr)\\b|\\s+(?:salary|pay|base)\\b)?";
+const RANGE_SEP = "\\s*(?:[-–—]|\\bto\\b|\\bthrough\\b)\\s*";
+const RANGE_PAY = new RegExp(PAY_PREFIX +
+  "(?:\\bbetween\\s+(?<betweenLow>" + RANGE_TOKEN + ")" + PER + "\\s+and\\s+(?<betweenHigh>" + RANGE_TOKEN + ")" +
+  "|(?:(?:\\bfrom|\\bbetween)\\s+)?(?<low>" + RANGE_TOKEN + ")" + PER + RANGE_SEP + "(?<high>" + RANGE_TOKEN + "))" +
+  NOT_A_MEASURE + "\\s*(?:\\+|or more|and up(?!\\s+to\\b))?" + PER, "i");
+const SINGLE_PAY = new RegExp(PAY_PREFIX +
+  "(?:\\b(?<comparison>no more than|not more than|over|above|more than|at least|minimum(?: of)?|min|from|starting at|under|below|less than|up to|at most|max(?:imum)?)\\s+)?" +
+  "(?<amount>" + MONEY_TOKEN + ")" + NOT_A_MEASURE + "\\s*(?:\\+|or more|and up(?!\\s+to\\b))?" + PER, "i");
 /** "3 years in customer success": the number is the experience, the rest stays. */
 const YEARS_IN = /\b(?:i have\s+|with\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s+(?=(?:in|as|of|doing|working)\b)/i;
-const YEARS = /\b(?:with\s+|i have\s+)?(?:about\s+|only\s+|under\s+|less than\s+|up to\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)(?:'|’)?(?:\s+of)?(?:\s+\w+)?\s+(?:experience|exp)\b/i;
-const ENTRY_LEVEL = /\b(?:entry[- ]level|junior|jr|new[- ]grads?|(?:recent|new|fresh)\s+(?:(?!graduate)\w+\s+){0,3}graduates?|(?:my\s+|a\s+)?first (?:real\s+)?job(?:\s+(?:after|out of|from)\s+(?:college|university|school))?|(?:right|straight|fresh)?\s*(?:after|out of) (?:college|university|school)|(?:with\s+)?no experience(?:\s+(?:needed|required|necessary))?)\b/gi;
+const YEARS = /\b(?:with\s+|i have\s+)?(?:about\s+|only\s+|under\s+|less than\s+|up to\s+)?(\d{1,2})(?:\s*(?:-|–|—|to)\s*(\d{1,2}))?\s*\+?\s*(?:years?|yrs?)(?:'|’)?(?:\s+of)?(?:\s+\w+)?\s+(?:experience|exp)\b/i;
+const NO_EXPERIENCE_NEEDED = /\b(?:where\s+)?no\s+(?:[\w'-]+\s+){0,2}experience(?:\s+is)?\s+(?:needed|required|necessary)\b(?!\s+to\s+(?:use|operate|run|set\s+up|install|access|attend|participate|get\s+started|buy|purchase|play|watch|read|understand)\b)/i;
+const ENTRY_LEVEL = /\b(?:entry[- ]level|junior|jr|new[- ]grads?|(?:recent|new|fresh)\s+(?:(?!graduate)\w+\s+){0,3}graduates?|(?:my\s+|a\s+)?first (?:real\s+)?job(?:\s+(?:after|out of|from)\s+(?:college|university|school))?|(?:right|straight|fresh)?\s*(?:after|out of) (?:college|university|school)|(?:with\s+)?no experience(?:\s+(?:needed|required|necessary))?|without experience)\b/gi;
 /** "I just graduated with a CS degree and": the sentence is about the person, not the work. */
 const GRADUATED = /\b(?:i\s+)?(?:have\s+|am\s+)?(?:just\s+|recently\s+)?(?:graduated|(?:finished|completed|left|got|finishing|leaving)(?=\s+(?:(?!and\b)[\w.]+\s+){0,4}(?:degree|college|university|school|studies|bachelor|master)))(?:\s+(?!(?:and|want|need|looking)\b)[\w.']+){0,6}(?:\s*,|\s+and\b)?/i;
 /** "my first software job" keeps "software". */
@@ -243,17 +259,49 @@ function takeCountry(text: string) {
   return { country: null, text };
 }
 
-/** "over $120K" gives 120; "$30 an hour" gives 62, a full year of 2,080 hours. */
-function takePay(text: string) {
-  const match = PAY.exec(text);
-  const figure = match?.[2] || match?.[3];
-  if (!match || !figure) return { minPay: null, text, capped: false };
-  const amount = Number(figure.replace(/,/g, ""));
-  const minPay = /^h/i.test(match[4] || "") ? Math.round(amount * 2.08) : amount >= 1000 ? Math.round(amount / 1000) : amount;
-  const capped = /under|below|less|up to/i.test(match[1] || "");
-  return { minPay: capped ? null : minPay, capped, text: `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}` };
+/** "over $120K" gives 120; "$120K-$160K" gives 120 to 160; "$30 an hour" gives 62, a full year of 2,080 hours. */
+function payAmount(raw: string, hourly: boolean) {
+  const cleaned = raw.replace(/[$,\s]/g, "").toLowerCase();
+  const hasK = cleaned.endsWith("k");
+  const value = Number(hasK ? cleaned.slice(0, -1) : cleaned);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (hourly) return Math.round(value * 2.08);
+  return Math.round(hasK || value < 1000 ? value : value / 1000);
 }
 
+function takePay(text: string) {
+  const hasMoney = (raw: string) => /[$,]/i.test(raw) || /k\b/i.test(raw) || raw.replace(/\D/g, "").length >= 5;
+  const hourly = (raw: string) => /(?:\/|per\s+|an?\s+)(?:hr|hour)\b/i.test(raw);
+  let rest = text;
+  let minPay: number | null = null;
+  let maxPay: number | null = null;
+  // The first figure of each kind counts: "$120K base, $200K OTE" is 120, and "over $150K, up to $20K bonus" has no highest pay.
+  const lowest = (amount: number) => { if (minPay === null && !(maxPay !== null && amount > maxPay)) minPay = amount; };
+  const highest = (amount: number) => { if (maxPay === null && !(minPay !== null && amount < minPay)) maxPay = amount; };
+  for (;;) {
+    const single = SINGLE_PAY.exec(rest);
+    const range = RANGE_PAY.exec(rest);
+    const ends = range ? [range.groups?.betweenLow ?? range.groups?.low ?? "", range.groups?.betweenHigh ?? range.groups?.high ?? ""] : [];
+    const isRange = range !== null && ends.some(hasMoney) && (!single || range.index <= single.index);
+    const found = isRange ? range : single;
+    if (!found) break;
+    const amounts = (isRange ? ends : [found.groups?.amount || ""]).flatMap((raw) => payAmount(raw, hourly(found[0])) ?? []);
+    if (isRange && amounts.length === 2) {
+      lowest(Math.min(...amounts));
+      highest(Math.max(...amounts));
+    } else if (amounts.length) {
+      (/no(?:t)? more than|under|below|less|up to|at most|max/i.test(found.groups?.comparison || "") ? highest : lowest)(amounts[0]);
+    }
+    rest = `${rest.slice(0, found.index)} ${rest.slice(found.index + found[0].length)}`;
+  }
+  return { minPay, maxPay, text: rest };
+}
+
+const COMPANY_WORDS = "(?:startups?|compan(?:y|ies)|business(?:es)?|firms?|teams?|saas)";
+const BOOTSTRAPPED = new RegExp(
+  `\\b(?:bootstrapped|self[- ]funded)\\b(?=\\s*(?:$|[,.;!?]|(?:[\\w-]+\\s+){0,2}${COMPANY_WORDS}\\b|\\b(?:in|at|with|that|which|and|or|near|but|for|who|as|to|paying|hiring|remote|hybrid|jobs?|roles?|positions?|startups?|compan(?:y|ies)|posted|added|since|this|last|today|week|month)\\b))`,
+  "i"
+);
 const SEASON = /\b(?:(?:in|for|during)\s+)?(?:the\s+)?(?:(?:summer|fall|autumn|winter|spring)(?:\s+of)?\s+20\d\d|(?:this|next)\s+(?:summer|fall|autumn|winter|spring))\b/i;
 const EARLY = /\b((?:an?|the|any|some)\s+)?(?:very\s+)?early(?:[- ]stage)?\s+((?:[\w-]+\s+){0,2})(startups?|compan(?:y|ies)|teams?)\b/i;
 const EARLY_ALONE = /\bearly[- ]stage\b/i;
@@ -274,10 +322,25 @@ const FIELD_WORDS = "(?:sales|marketing|finance|product|design|engineering|opera
 /** "fintech sales" and "healthcare operations": a company field in front of the work. Fields that are also part of titles ("security engineer") stay out. */
 const INDUSTRY_THEN_ROLE = new RegExp(`\\b(?:(fin-?tech|insur-?tech|ed-?tech|legal ?tech|health ?tech|bio-?tech|clean ?tech|climate tech|ag-?tech|prop-?tech|gov-?tech|crypto|web3|blockchain)\\s+(?!(?:and|or|in|at|with|near|for|jobs?|roles?|positions?|work|opportunities|remote|hybrid)\\b)(?=[a-z])|(health ?care|gaming|aerospace|defen[sc]e|e-?commerce)\\s+(?=${FIELD_WORDS}\\b))`, "i");
 
+const sectorPhrase = (name: string) => name.split(/\s*&\s*/).map(escapeRegExp).join("\\s*(?:&|and)\\s*");
+const SECTOR_PHRASE = SECTOR_TAXONOMY.filter((name) => name !== "Other").map(sectorPhrase)
+  .sort((left, right) => right.length - left.length).join("|");
+const TOPIC_END = "(?=\\s*(?:$|[,.;!?]|\\b(?:in|at|with|that|which|near|for|who|paying|hiring|jobs?|roles?|positions?|startups?|compan(?:y|ies)|hybrid|remote|as|to|but)\\b))";
+const SECTOR_JOBS = new RegExp(`\\b(${SECTOR_PHRASE})\\s+(?:jobs?|roles?|positions?)\\b`, "i");
+const SECTOR_IN_JOBS = new RegExp(`\\b(?:jobs?|roles?|positions?)\\s+in\\s+(${SECTOR_PHRASE})\\b${TOPIC_END}`, "i");
+
 /** Takes the words about the company's field out: "at a robotics company", "startups that help farmers", "in healthcare". */
 function takeTopic(input: string) {
   let text = input;
   const without = (match: RegExpExecArray) => `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`;
+  const sectorIn = SECTOR_IN_JOBS.exec(text);
+  if (sectorIn && (!/^human resources$/i.test(sectorIn[1]) || Boolean(cleanResidual(text.slice(0, sectorIn.index))))) {
+    return { topic: sectorIn[1].trim(), text: without(sectorIn) };
+  }
+  const sectorJobs = SECTOR_JOBS.exec(text);
+  if (sectorJobs && !/^human resources$/i.test(sectorJobs[1]) && !cleanResidual(text.slice(0, sectorJobs.index))) {
+    return { topic: sectorJobs[1].trim(), text: without(sectorJobs) };
+  }
   const doing = THAT_DO.exec(text) || WORKING_ON.exec(text);
   if (doing) {
     const before = (doing[1] || "").replace(COMPANY_FILLER, " ").trim();
@@ -344,7 +407,9 @@ function interpretationFor(filters: NaturalLanguageJobFilters, input: string, to
     filters.company ? `at ${filters.company}` : null,
     filters.stage === "early" ? "Seed and Series A companies" : filters.stage ? `${filters.stage} companies` : null,
     filters.min_pay ? `pay of $${filters.min_pay}K or more a year` : null,
+    filters.max_pay ? `pay of up to $${filters.max_pay}K a year` : null,
     filters.entry_level ? "for the start of a career" : null,
+    filters.my_years === 0 ? "no experience needed" : null,
     filters.max_years !== null ? `at most ${filters.max_years} years of experience` : null,
     filters.posted_since ? `posted since ${filters.posted_since.slice(0, 10)}` : null,
     filters.new_since ? `added since ${filters.new_since.slice(0, 10)}` : null,
@@ -379,23 +444,32 @@ export function parseNaturalLanguageJobSearch(
     posted_since: null,
     stage: null,
     min_pay: null,
+    max_pay: null,
+    my_years: null,
     max_years: null,
     entry_level: false,
   };
 
   const pay = takePay(remaining);
   filters.min_pay = pay.minPay;
-  remaining = pay.text;
-  if (pay.capped) warnings.push("A highest pay is not a filter here, so it was not used.");
+  filters.max_pay = pay.maxPay;
+  remaining = pay.text
+    .replace(/\bwith\s+401\s*k(?:\s+(?:and|or)\s+dental)?\b/gi, " ")
+    .replace(/\bwith\s+\d+(?:\.\d+)?\s*k\s+users?\b/gi, " ");
   const years = YEARS.exec(remaining);
   if (years) {
-    filters.max_years = Number(years[1]);
+    filters.max_years = Number(years[2] || years[1]);
     remaining = `${remaining.slice(0, years.index)} ${remaining.slice(years.index + years[0].length)}`;
   }
   const yearsIn = years ? null : YEARS_IN.exec(remaining);
   if (yearsIn) {
     filters.max_years = Number(yearsIn[1]);
     remaining = `${remaining.slice(0, yearsIn.index)} ${remaining.slice(yearsIn.index + yearsIn[0].length)}`;
+  }
+  const noExperience = NO_EXPERIENCE_NEEDED.exec(remaining);
+  if (noExperience) {
+    filters.my_years = 0;
+    remaining = `${remaining.slice(0, noExperience.index)} ${remaining.slice(noExperience.index + noExperience[0].length)}`;
   }
   const computerScience = /\b(?:cs|computer science)\b/i.test(remaining);
   const withoutLevel = remaining.replace(ENTRY_LEVEL, " ").replace(GRADUATED, " ").replace(FIRST_JOB, " $1 job ");
@@ -478,8 +552,15 @@ export function parseNaturalLanguageJobSearch(
     warnings.push("The season is not a filter here, so check the start date in each posting.");
   }
 
-  const stage = STAGE.exec(remaining);
-  if (stage) {
+  const bootstrapped = BOOTSTRAPPED.exec(remaining);
+  const stage = bootstrapped ? null : STAGE.exec(remaining);
+  if (bootstrapped) {
+    filters.stage = "Bootstrapped";
+    const before = remaining.slice(0, bootstrapped.index);
+    const prefix = /(?:\b(?:that|which|who)\s+(?:are|is)\s+)$/i.exec(before);
+    const start = prefix ? bootstrapped.index - prefix[0].length : bootstrapped.index;
+    remaining = remaining.slice(0, start) + " " + remaining.slice(bootstrapped.index + bootstrapped[0].length);
+  } else if (stage) {
     filters.stage = stage[2] ? `Series ${stage[2].toUpperCase()}` : /^pre/i.test(stage[1]) ? "Pre-seed" : "Seed";
     remaining = remaining.slice(0, stage.index) + " " + remaining.slice(stage.index + stage[0].length);
   } else {

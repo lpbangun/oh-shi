@@ -43,6 +43,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | The daily stop: how many database rows visitors may read in a day | `lib/daily-stop.ts`; a new main page needs its path there |
 | A new job-board provider | `lib/ats-extra.ts` or `lib/ats-adapters.ts`, `lib/types.ts`; read `docs/discovery-sources.md` |
 | Raises and funding | `lib/radar/`, started by `scripts/radar/run.ts`; read `docs/radar.md` |
+| Stage "Bootstrapped" | `lib/bootstrapped.ts`: companies that say it themselves. Never from "no known raise" |
 | Quiet raises (label, filter, API and MCP) | One SQL rule: `lib/quiet-raise.ts` |
 | Likely roles beside a raise | `lib/likely-roles.ts`; it reuses `lib/radar/next-roles.ts` and `lib/radar/after-raise.ts` |
 | A paid call | `lib/radar/treg.ts` or `lib/radar/llm.ts`; the cost rules in `AGENTS.md` come first |
@@ -65,6 +66,8 @@ One rule must work everywhere. Do all of these:
 5. Descriptions: `app/api/v1/intelligence/route.ts`, `app/llms.txt/route.ts`, `lib/agent-pages.ts`.
 6. Tests: `evals/job-requirements.test.ts`, `evals/find-jobs.test.ts`, `e2e/agent-contract.spec.ts`.
 7. Check that the live data has the field. A filter on an empty field finds nothing.
+
+Year filters are `my_years` and `max_years` (`lib/job-search.ts`). `my_years` is what the person has (0 to 10) and fits jobs that ask for 2 fewer to that many years, with `my_years=0` giving 0 to 1 year and jobs that ask for 0 years first in signal, newest_match and posted. Jobs that state no years are hidden unless `include_unstated=true`; with `my_years` 0 to 2 a senior title still stays out. `max_years` alone keeps jobs that state no years. The two cannot be sent together. The hidden count is `unstated` in `lib/find-jobs.ts`.
 
 ### Add a stored field
 

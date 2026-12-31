@@ -105,6 +105,9 @@ export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summ
   const swiped = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const all = useRef<HTMLDialogElement>(null);
+  const prev = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<"prev" | "next" | null>(null);
   const idle = useRef(0);
   const pages = Math.ceil(items.length / size), more = pages > 1;
 
@@ -132,7 +135,20 @@ export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summ
     setActive((now) => (on ? slot : now === slot ? null : now));
     if (on) idle.current = window.setTimeout(() => setActive(null), 15_000);
   }
-  const go = (step: number) => { setPage((page + step + pages) % pages); setTurns(turns + 1); };
+  const go = (step: number, keepFocus = false) => {
+    const target = (page + step + pages) % pages;
+    if (keepFocus) {
+      if (target === 0) focusAfter.current = "next";
+      else if (target === pages - 1) focusAfter.current = "prev";
+    }
+    setPage(target); setTurns(turns + 1);
+  };
+  useEffect(() => {
+    const which = focusAfter.current;
+    if (!which) return;
+    focusAfter.current = null;
+    (which === "next" ? next : prev).current?.focus();
+  }, [page]);
   const still = paused || !seen || active !== null || view !== null;
   const first = page * size + 1, last = Math.min(items.length, first + size - 1);
 
@@ -143,9 +159,9 @@ export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summ
         <p><span className="t-wide">{summary}</span><span className="t-phone">{short}</span></p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
-            <button type="button" onClick={() => go(-1)} aria-label={`Previous ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <button ref={prev} type="button" onClick={() => go(-1, true)} disabled={page === 0} aria-label={`Previous ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             <span>{first === last ? first : `${first}–${last}`} of {items.length}</span>
-            <button type="button" onClick={() => go(1)} aria-label={`Next ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            <button ref={next} type="button" onClick={() => go(1, true)} disabled={page === pages - 1} aria-label={`Next ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
             <button type="button" className="sg-pause" onClick={() => setPaused(!paused)} aria-pressed={paused} aria-label={paused ? "Start the changes" : "Stop the changes"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={paused ? "M8 5l11 7-11 7z" : "M8 5v14M16 5v14"} /></svg></button>
             <button type="button" className="sg-all" onClick={() => all.current?.showModal()}>See all {items.length}</button>
           </div>

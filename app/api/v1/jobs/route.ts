@@ -1,5 +1,5 @@
 import { findFullJobs } from "@/lib/agent-answer";
-import { apiEnvelope, searchJobs } from "@/lib/data";
+import { apiEnvelope, countJobs, searchJobs } from "@/lib/data";
 import { JOB_SEARCH_PARAMETERS, JobSearchError, parseJobSearch } from "@/lib/job-search";
 import { conditionalJsonResponse } from "@/lib/conditional-cache";
 
@@ -18,7 +18,17 @@ export async function GET(request: Request) {
     const sentence = params.get("q")?.trim();
     const query = parseJobSearch(params, { defaultLimit: 100, allowOffset: true, ...(sentence ? { defaultSort: "newest_match" as const } : {}) });
     const found = sentence ? await findFullJobs(query, { sentence, addCloseMeaning: false }) : null;
-    const all = found ? null : await searchJobs(query);
+    let all = null;
+    let unstated: number | null = found?.unstated ?? null;
+    if (!found) {
+      const asksUnstated = !query.includeUnstated && (query.myYears !== null || Boolean(query.minPay || query.maxPay));
+      const [result, hidden] = await Promise.all([
+        searchJobs(query),
+        asksUnstated ? countJobs({ ...query, unstatedOnly: "any" }) : Promise.resolve(null),
+      ]);
+      all = result;
+      unstated = hidden;
+    }
     const jobs = found ? found.jobs.map(({ job, whyClose }) => (whyClose ? { ...job, why_not_a_full_match: whyClose } : job)) : all!.jobs;
     const next = query.offset + jobs.length;
     const result = all || {
@@ -30,6 +40,7 @@ export async function GET(request: Request) {
       ...apiEnvelope(result.jobs),
       applied_filters: query,
       ...(found ? { no_match: found.noMatch, understood_as: found.read.map(({ label }) => label).join(" · ") || null } : {}),
+      unstated: unstated ?? null,
       ...(result.unknownExcludedCompanies.length ? { unknown_excluded_companies: result.unknownExcludedCompanies } : {}),
       page: {
         limit: result.limit,
@@ -46,7 +57,7 @@ export async function GET(request: Request) {
     };
     return conditionalJsonResponse(request, payload, {
       cacheControl: "public, max-age=180, s-maxage=600",
-      validator: JSON.stringify({ query, jobs: result.jobs, total: result.total, noMatch: found?.noMatch }),
+      validator: JSON.stringify({ query, jobs: result.jobs, total: result.total, noMatch: found?.noMatch, unstated }),
     });
   } catch (error) {
     if (error instanceof JobSearchError) {

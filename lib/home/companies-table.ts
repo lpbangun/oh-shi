@@ -22,13 +22,13 @@ export const COMPANIES_PAGE_SIZE = 50;
 
 /** [id, column name, first direction] */
 export const COMPANY_SORTS = [
-  ["name", "Company", "asc"], ["sector", "Category", "asc"], ["stage", "Stage", "asc"], ["amount", "Latest raise", "desc"],
+  ["name", "Company", "asc"], ["sector", "Industry", "asc"], ["stage", "Stage", "asc"], ["amount", "Latest raise", "desc"],
   ["raised", "Raise date", "desc"], ["open", "Open jobs", "desc"], ["fresh", "New in 30 days", "desc"],
 ] as const;
 export type CompanySort = (typeof COMPANY_SORTS)[number][0];
 export type SortDirection = "asc" | "desc";
 
-const STAGE_ORDER = ["Accelerator", "Pre-seed", "Seed", "Early stage", "Series A", "Series B", "Series C", "Series D", "Series E",
+const STAGE_ORDER = ["Bootstrapped", "Accelerator", "Pre-seed", "Seed", "Early stage", "Series A", "Series B", "Series C", "Series D", "Series E",
   "Series F", "Series G", "Series H", "Growth"];
 
 export type CompaniesQuery = {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { describeRequirements, readJobRequirements } from "../lib/job-requirements";
+import { describeRequirements, readJobRequirements, REQUIREMENTS_VERSION } from "../lib/job-requirements";
 import { buildJobSearchSql, JobSearchError, parseJobSearch, resolveExcludedCompanies } from "../lib/job-search";
 import { compactJob, radarTools, type McpHandlers } from "../lib/radar/mcp";
 import { backfillJobRequirements } from "../lib/requirements-backfill";
@@ -47,6 +47,50 @@ test("years of experience: the highest floor that is required", () => {
   }
 });
 
+test("a posting that says no experience is needed reads 0", () => {
+  for (const text of [
+    "No experience required.",
+    "No experience necessary.",
+    "No experience needed.",
+    "No prior experience required.",
+    "No previous sales experience necessary.",
+    "Experience is not required.",
+    "Prior experience not required.",
+    "No previous work experience required.",
+    "No professional experience required.",
+    "No work experience necessary.",
+    "No sales experience required.",
+    "No relevant experience required.",
+    "No formal experience required.",
+    "No direct experience required.",
+    "No experience is needed.",
+    "Sales experience is not required.",
+    "We train you: no experience needed!",
+    "A role where experience is not required, we train you.",
+    "Entry level. Degree or previous experience not required.",
+  ]) assert.equal(years(text), 0, text);
+  for (const text of [
+    "No crypto experience needed.",
+    "No Kubernetes experience required.",
+    "Experience with Salesforce is not required.",
+    "No management experience necessary.",
+    "No experience required to use our product.",
+    "No experience required to install the app.",
+    "No experience required to operate the machine.",
+    "No experience needed with Kubernetes.",
+    "Enterprise sales experience is not required.",
+    "Nice to have\nNo experience required.",
+    "Preferred qualifications: no management experience necessary.",
+    "Options vest over 4 years.",
+    "We are at least 2 years ahead of anyone else.",
+    "Founded 10 years ago.",
+    "Strong communication.",
+    "Previous management experience is not required.",
+    "Experience with Salesforce is not required for this role.",
+  ]) assert.equal(years(text), null, text);
+  assert.equal(years("No experience required. 2+ years of sales experience."), 2);
+});
+
 test("a missing rule reads 'not stated', and an unread posting says so", () => {
   assert.deepEqual(describeRequirements({ visaSponsorship: "not_stated", workEligibility: "not_stated", minYearsExperience: null }),
     { visa_sponsorship: "not stated", citizenship_rule: "not stated", min_years_experience: "not stated" });
@@ -89,6 +133,20 @@ test("filters keep 'not stated' jobs, and the backfill writes each row once", as
   assert.deepEqual((await find({ max_years: "3" })).sort(), ["licence", "no", "silent", "yes"]);
   assert.deepEqual((await find({}, ["Acme"])).sort(), ["citizen", "licence", "silent"]);
   assert.deepEqual(await find({ sort: "posted" }), ["licence", "no", "citizen", "yes", "silent"]);
+});
+
+test("rules version 2 reads old jobs again and stores a stated 0", async (t) => {
+  const miniflare = new Miniflare({ modules: true, script: "export default { fetch() { return new Response() } }", d1Databases: { DB: "requirements-version" } });
+  t.after(() => miniflare.dispose());
+  const db = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await db.batch([
+    db.prepare("CREATE TABLE jobs (id TEXT, description TEXT, visa_sponsorship TEXT, work_eligibility TEXT, min_years REAL, requirements_version INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("INSERT INTO jobs (id, description, requirements_version) VALUES ('old', 'No experience required.', 1)"),
+  ]);
+  assert.equal(REQUIREMENTS_VERSION, 2);
+  assert.deepEqual(await backfillJobRequirements(db, "", 10), { read: 1, stated: 1, next_after: null });
+  assert.deepEqual(await db.prepare("SELECT min_years, requirements_version FROM jobs WHERE id='old'").first(),
+    { min_years: 0, requirements_version: 2 });
 });
 
 test("the caller's rules are read from the request, and bad values are refused", async () => {

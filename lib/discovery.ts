@@ -1,3 +1,4 @@
+import { BOOTSTRAPPED_STAGE, isBootstrapped } from "./bootstrapped";
 import { env } from "cloudflare:workers";
 import { type AtsDetection } from "./ats-adapters";
 import {
@@ -292,6 +293,7 @@ export async function activateDiscoveredCandidate(
     name: candidate.companyName,
     domain: candidate.normalizedDomain,
   }, await choiceFor(env.DB, companyId));
+  const funding = isBootstrapped(candidate.normalizedDomain) ? BOOTSTRAPPED_STAGE : "Not published";
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO companies (
       id, slug, name, domain, description, founded_year, headquarters, employee_range,
@@ -299,10 +301,10 @@ export async function activateDiscoveredCandidate(
       evidence_confidence, latest_funding_label, latest_funding_date, careers_url,
       source_url, open_job_count, last_verified_at
     ) VALUES (?, ?, ?, ?, 'Profile discovered from an official investor portfolio; industry not published.',
-      NULL, 'Not published', 'Not published', ?, ?, 'Not published',
-      'Not published', 'active', 0, 0, 'Not published', NULL, ?, ?, 0, ?)`)
+      NULL, 'Not published', 'Not published', ?, ?, ?,
+      ?, 'active', 0, 0, 'Not published', NULL, ?, ?, 0, ?)`)
       .bind(companyId, slug, candidate.companyName, candidate.normalizedDomain,
-        discoveredIndustry, discoveredSector,
+        discoveredIndustry, discoveredSector, funding, funding,
         detection.careersUrl, candidate.evidenceUrl || candidate.websiteUrl, now),
     env.DB.prepare(`UPDATE companies SET sector=? WHERE id=?
       AND lower(trim(industry)) IN ('', 'other', 'unknown', 'not published',

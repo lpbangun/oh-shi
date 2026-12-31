@@ -118,8 +118,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
 
       <form action="/companies" method="get" role="search" aria-label="Filter companies" className="ct-form">
         <input className="a-input" type="search" name="q" defaultValue={query.q} key={`q-${query.q}`} placeholder="Company name or website" aria-label="Search companies by name or website" />
-        <AutoSubmitSelect name="sector" defaultValue={query.sector} key={`c-${query.sector}`} aria-label="Company category" className={query.sector ? "a-input po-select is-set" : "a-input po-select"}>
-          <option value="">Any category</option>
+        <AutoSubmitSelect name="sector" defaultValue={query.sector} key={`c-${query.sector}`} aria-label="Industry" className={query.sector ? "a-input po-select is-set" : "a-input po-select"}>
+          <option value="">Any industry</option>
           {sectors.map((sector) => <option key={sector} value={sector}>{sectorLabel(sector)}</option>)}
         </AutoSubmitSelect>
         <AutoSubmitSelect name="stage" defaultValue={query.stage} key={`s-${query.stage}`} aria-label="Company stage" className={query.stage ? "a-input po-select is-set" : "a-input po-select"}>
