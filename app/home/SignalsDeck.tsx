@@ -91,7 +91,7 @@ function Slot({ item, lead, active, onActive, onSee }: { item: DeckItem; lead: b
 /** The signals of one page. The last page starts again with the first signals, so all cards always turn. */
 const pageOf = (page: number, count: number, size: number) => Array.from({ length: Math.min(size, count) }, (_, place) => (page * size + place) % count);
 
-export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: string }) {
+export function SignalsDeck({ items, summary, short }: { items: DeckItem[]; summary: string; short: string }) {
   const [page, setPage] = useState(0);
   const [turns, setTurns] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -140,7 +140,7 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
     <div className="sg" ref={box}>
       <header className="a-wrap sg-head">
         <h2 className="a-h2">Early signals <Hint label="What is an early signal?">A founder or an employee wrote in public that they are hiring. Each card says if the role is not on the job board of the company, is also listed there, or was not checked. You can write to the person before you apply. Most posts do not state the pay.</Hint></h2>
-        <p>{summary}</p>
+        <p><span className="t-wide">{summary}</span><span className="t-phone">{short}</span></p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
             <button type="button" onClick={() => go(-1)} aria-label={`Previous ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>

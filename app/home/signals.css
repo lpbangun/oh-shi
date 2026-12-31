@@ -148,7 +148,7 @@ a.sg-quiet:hover { background: #fff; color: #141313; }
   .sg { height: 100svh; min-height: 610px; padding: calc(var(--bar-h) + 12px) 0 62px; }
   .sg-head { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; }
   .sg-head h2 { font-size: 30px; }
-  .sg-head > p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; grid-column: 1 / -1; order: 3; padding: 0; font-size: 14.5px; line-height: 1.35; }
+  .sg-head > p { grid-column: 1 / -1; order: 3; padding: 0; font-size: 14.5px; line-height: 1.35; }
   .sg-ctl { display: contents; }
   .sg-ctl .sg-all { height: 44px; padding: 0 12px; }
   /* A page of four needs more time to read than a page on a wide screen. */

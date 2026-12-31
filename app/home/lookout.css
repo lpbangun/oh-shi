@@ -70,7 +70,9 @@
   .a-home > #old-jobs { order: 4; }
   .a-home > #companies { order: 5; }
   /* Four figures on one screen. The picture and the example of each block are for wider windows. */
-  .sec-before .lo-text p:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  /* No sentence is cut: the short text shows, and the "i" at the title has the long one. */
+  .sec-before h2 { position: relative; }
+  .sec-before .lo-text a { text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .sec-head .lo-when { font-size: 14px; }
   .lo-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lo-block { gap: 0; padding: 16px 14px 14px 18px; }
