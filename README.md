@@ -4,58 +4,88 @@
 [![License: MIT](https://img.shields.io/badge/Code-MIT-111111.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-ohshi.work-ff6b5b.svg)](https://ohshi.work)
 
-**OH SHI** — the **Operational Headquarters for Startup Hiring Intelligence** —
-is an open, evidence-first view of startup companies, verified job openings,
-hiring momentum, funding signals, and recent changes.
+**Startup jobs in the US and Canada, read from each company's own job board.**
 
-- **People** get a searchable hiring board with company context, source links,
-  score explanations, and change history.
-- **Agents and analysts** get stable JSON APIs, JSONL exports, deterministic
-  pagination, explicit job state, and [`llms.txt`](https://ohshi.work/llms.txt).
+Describe the job you want in a plain sentence. OH SHI shows the open jobs that
+fit, with pay, experience and dates when the company states them, and a link to
+the original posting. You apply on the company's own page.
 
-**[Open the live app](https://ohshi.work)** ·
-**[Explore the API](https://ohshi.work/api/v1/intelligence)** ·
-**[Read the wiki](docs/wiki/README.md)** ·
-**[Read the architecture](docs/architecture.md)**
+**[Open the site](https://ohshi.work)** ·
+**[Connect your AI agent](https://ohshi.work/connect)** ·
+**[See how it works](docs/wiki/README.md)**
 
-![OH SHI app preview](docs/assets/app-preview.png)
+![A search for "GTM engineer in New York" on ohshi.work: the results open, then one job with its pay, location and first listed date](docs/assets/search-demo.gif)
 
-> The preview comes from the checked-in app. Live data and counts change as
-> sources are refreshed.
+> Recorded on the live site on 31 December 2026. Jobs and counts change each day.
 
-## Why it exists
+## What you get
 
-Most job boards copy listings and silently remove them later. OH SHI treats an
-employer's canonical careers source as the authority and retains the evidence
-needed to explain when a role opened, changed, or closed.
+- **Open jobs.** Search by role, place, pay, experience, company stage and industry.
+- **Early signals.** Public posts from people who say that they are hiring.
+- **Raises.** Startups that raised money recently, with the source and their open jobs.
+- **What to Look Out For.** Jobs posted again and again, or open for more than a year.
+- **The same data for software.** An MCP server for AI agents, a JSON API and files.
 
-The project follows a few strict rules:
+## The rules
 
-- Only an employer-controlled ATS or permitted first-party structured careers
-  page can verify an opening.
-- A missing role closes only after a complete, validated source response.
-- Source URLs, verification times, parser versions, and job state are durable
-  data rather than client-side guesses.
-- Closed history remains available with explicit `verified_open` and
-  `verified_closed` states.
-- Directory, investor, and news pages can suggest candidates, but cannot prove
-  an opening.
-- For employer job boards and company websites, we follow robots rules and rate
-  limits, and we do not log in.
-- Posts and listings from social networks come through outside data services with
-  their own terms. They are hints, not proof of an opening.
+1. **Only the employer's own page proves that a job is open.** News, posts and
+   lists are hints.
+2. **One bad read never closes a job.**
+3. **What we do not know stays empty.** We do not guess pay or dates.
+4. **An estimate is called an estimate.**
 
-See [Discovery source policy](docs/discovery-sources.md) for the complete source
-and rights model.
+The [wiki](docs/wiki/README.md) explains each rule with a graph and names the
+code that does it. The [source policy](docs/discovery-sources.md) lists what we
+read and what we do not.
 
-## Quick start
+## Use it with your AI agent
 
-### Requirements
+Paste this line into your agent:
 
-- Node.js 22.13 or newer ([`.nvmrc`](.nvmrc) matches the CI runtime)
-- pnpm 11.17.0 or newer (Corepack is recommended)
+```text
+Read https://ohshi.work/skill.md and find me startup jobs that fit me.
+```
 
-### Run locally
+Or add the MCP server `https://ohshi.work/api/mcp`. It only reads, and it needs
+no account. The [connect page](https://ohshi.work/connect) has the steps for each app.
+
+## Use the API
+
+```bash
+curl "https://ohshi.work/api/v1/intelligence?view=jobs&q=sales+jobs+in+New+York&limit=25"
+```
+
+| Address | What it gives |
+| --- | --- |
+| [`/api/v1/intelligence`](https://ohshi.work/api/v1/intelligence) | Jobs, companies, movements and sectors, with all filters |
+| [`/api/v1/changes`](https://ohshi.work/api/v1/changes) | What changed since your last read |
+| [`/api/v1/coverage`](https://ohshi.work/api/v1/coverage) | How much we cover, and how fresh it is |
+| [`jobs.jsonl`](https://ohshi.work/exports/jobs.jsonl), [`companies.jsonl`](https://ohshi.work/exports/companies.jsonl) | All jobs and all companies as files |
+| [`llms.txt`](https://ohshi.work/llms.txt) | The full guide to the API, for software and agents |
+
+More: [Use the data](docs/wiki/use-the-data.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  accTitle: How OH SHI works
+  accDescr: Scheduled jobs read company job boards, funding news and hiring posts. They write to one database. The website and AI agents read the same data.
+  SOURCES["Company job boards, funding news, hiring posts"] --> JOBS["Scheduled jobs check and compare"]
+  JOBS --> DB[("One database")]
+  DB --> UI["Website"]
+  DB --> API["AI agents, API and files"]
+```
+
+The site is one Cloudflare Worker with a D1 database. GitHub Actions run the
+scheduled jobs. The refresh of the job boards runs all day. A new round starts at
+minute 30 every four hours, and each board gets a check about every 8 hours to 3 days. See
+[what runs each day](docs/wiki/daily-jobs.md) and the
+[architecture](docs/architecture.md).
+
+## Run it on your computer
+
+You need Node.js 22.13 or newer and pnpm 11.17.0 or newer.
 
 ```bash
 git clone https://github.com/lpbangun/oh-shi.git
@@ -65,159 +95,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The local Cloudflare-compatible runtime creates
-the D1 schema and seeds an immediately inspectable board. No production
-credentials are required to browse or develop the public app.
-
-Protected ingestion routes are optional during local development. To exercise
-one, start the app with a throwaway token:
-
-```bash
-INGEST_TOKEN=local-only-token pnpm dev
-```
-
-Never commit deployment tokens or local environment files.
-
-## Public interfaces
-
-The intelligence endpoint is the recommended entry point:
-
-```bash
-curl -fsSL "https://ohshi.work/api/v1/intelligence?view=jobs&status=verified_open&limit=25"
-```
-
-Supported views are `jobs`, `companies`, `movements`, and `sectors`. Filters are
-validated, unknown parameters return HTTP 400, and collection responses expose
-a deterministic next-page cursor. Job search defaults to verified-open roles,
-executes filtering/counting/sorting/pagination in D1, and reports the complete
-matching total in `page.total`.
-
-| Interface | Purpose |
-| --- | --- |
-| [`/api/v1/intelligence`](https://ohshi.work/api/v1/intelligence) | Preferred filtered API and capability discovery |
-| [`/api/v1/companies`](https://ohshi.work/api/v1/companies) | Company collection and compatibility API |
-| [`/api/v1/jobs`](https://ohshi.work/api/v1/jobs) | Job collection; pass `include_closed=true` for history |
-| [`/api/v1/changes`](https://ohshi.work/api/v1/changes) | Incremental change feed |
-| [`/api/v1/coverage`](https://ohshi.work/api/v1/coverage) | Freshness and source coverage |
-| [`/api/v1/boards`](https://ohshi.work/api/v1/boards) | Every job board with last/next check time, tier and failures |
-| [`/api/v1/pipeline`](https://ohshi.work/api/v1/pipeline) | Last refresh run, alarms, canaries, test canary and closure rules |
-| [`/api/v1/signals`](https://ohshi.work/api/v1/signals) | Active off-board hiring signals |
-| [`companies.jsonl`](https://ohshi.work/exports/companies.jsonl) | Stream-friendly company export |
-| [`jobs.jsonl`](https://ohshi.work/exports/jobs.jsonl) | Stream-friendly job export |
-| [`daily-changes.json`](https://ohshi.work/exports/daily-changes.json) | Daily changes export: openings, closures, funding, and company changes |
-| [`llms.txt`](https://ohshi.work/llms.txt) | Machine-readable interface guide and request recipes |
-
-The coverage response publishes a permission-aware employer-discovery funnel.
-Its registry and queue totals identify permission-excluded records separately;
-automatic probing is limited to explicit permitted evidence, transient failures
-use durable exponential backoff, and normalized outcomes distinguish ambiguity,
-blocked or failed probes, canonical fetch failures, empty U.S. boards, verified
-boards awaiting activation, and activated companies.
-
-Individual company and job records are available at
-`/api/v1/companies/:id` and `/api/v1/jobs/:id`.
-
-### Jobsss and other incremental consumers
-
-Use the initial jobs response and its `incremental` receipt as one workflow:
-
-1. Query `/api/v1/intelligence?view=jobs...` and store the filters plus
-   `incremental.after`.
-2. Read `incremental.changes_url`, then follow `page.next_cursor` on
-   `/api/v1/changes?cursor=...`. Pages are bounded to 100 events and ordered by
-   the exclusive `(occurredAt, id)` tuple, so equal timestamps are safe.
-3. For every `job_opened`, `job_updated`, or `job_closed` event, refresh
-   `/api/v1/jobs/:entityId` and re-evaluate the saved filters. This is how a
-   consumer detects a job entering or leaving a filtered result.
-4. Commit a cursor only after committing its complete page. Retry the same
-   cursor after transient failures and deduplicate by event ID. On HTTP 410
-   `checkpoint_expired`, run a fresh initial query and start from its new receipt.
-
-`firstSeenAt` is Oh Shi's first observation; `lastSeenAt` is the latest complete
-source observation; `sourceUpdatedAt` is source-provided when available;
-`lastVerifiedAt` is Oh Shi's canonical verification time; `closedAt` is confirmed
-closure time; and change `occurredAt` is the event observation time. Jobsss owns
-profiles, saved searches, shortlists, application tracking, alerts, and delivery;
-Today, Oh Shi covers discovery and reading.
-
-## How it works
-
-Scheduled workflows discover candidates and refresh canonical career sources.
-Cloudflare D1 stores canonical records, observations, provenance, and safety
-receipts. One query layer then serves the website and every machine interface.
-
-```mermaid
-flowchart LR
-  SOURCES["Canonical ATS and permitted first-party sources"] --> JOBS["Scheduled discovery and refresh"]
-  JOBS --> WORKER["Cloudflare Worker"]
-  WORKER <--> DB[("Cloudflare D1")]
-  DB --> QUERY["Shared query and derivation layer"]
-  QUERY --> UI["Human job board"]
-  QUERY --> API["JSON, JSONL, change feeds, and llms.txt"]
-```
-
-Adapters currently support Ashby, Greenhouse, Lever, Workable, Recruitee,
-Personio, SmartRecruiters, and bounded first-party structured career pages.
-Incomplete responses, suspicious mass removals, and parser failures are
-quarantined instead of closing jobs.
-
-The [wiki](docs/wiki/README.md) explains each rule in plain words. For the refresh sequence, storage model, and code paths, read
-[`docs/architecture.md`](docs/architecture.md).
-
-## Scores
-
-`hiringScore` is a deterministic 0–100 measure of observed hiring momentum. Its
-components are open-role volume (0–30), net role growth over 90 days (0–30),
-funding stage and recency (0–25), and canonical-board freshness (0–15). It is
-directional, not a probability or calibrated forecast.
-
-`evidenceConfidence` is a separate 0–100 measure of verification recency,
-canonical-board coverage, record completeness, and independent-source
-corroboration. Its component weights are 40, 30, 20, and 10 respectively. It
-measures evidence quality, not company attractiveness.
-
-Source industry labels are retained and normalized into public sectors for
-filtering and aggregation. The 30-day change shown in the product is roles
-opened minus roles closed from the change feed during the last 30 days.
-
-The formulas live in [`lib/hiring-score.ts`](lib/hiring-score.ts); coverage and
-movement derivations live in [`lib/derive.ts`](lib/derive.ts).
-
-## Testing
-
-Run the fast release gate while developing:
-
-```bash
-pnpm quality
-```
-
-It runs strict TypeScript checks, deterministic evaluations, and a production
-build. Before opening a pull request, run the CI-equivalent gate:
-
-```bash
-pnpm e2e:install   # once, to install Chromium
-pnpm quality:ci
-```
-
-`pnpm check` runs lint, typecheck, evaluations and build at the same time and
-prints one line for each; `pnpm check --e2e` adds the browser tests.
-
-That adds lint and Playwright coverage for desktop, 320px mobile, keyboard
-navigation, reduced motion, accessibility, pagination, and agent contracts.
-See [`evals/CRITERIA.md`](evals/CRITERIA.md) for the evaluation inventory.
-
-## Repository guide
-
-| Path | Responsibility |
-| --- | --- |
-| `app/` | Pages, UI components, public APIs, and protected routes |
-| `db/`, `drizzle/` | D1 access, schema, and additive migrations |
-| `lib/` | Adapters, discovery, refresh, scoring, and queries |
-| `worker/` | Cloudflare Worker entry point |
-| `evals/`, `e2e/` | Deterministic and browser-level quality gates |
-| `scripts/` | Refresh, audit, discovery, and source verification tools |
-| `docs/` | Architecture, [map for coding agents](docs/agent-map.md), source policy, and release operations |
-| `.github/` | CI, scheduled operations, and contribution templates |
+Open <http://localhost:3000>. The local site has sample data and needs no secrets.
+Before you open a pull request, run `pnpm check`. The
+[map of the code](docs/agent-map.md) shows where each part is.
 
 ## Contributing
 
@@ -232,23 +112,8 @@ accessibility fixes, deterministic test coverage, and adapter hardening for an
 already approved source. Proposals for new data sources should use the source
 proposal issue template before implementation.
 
-## Operations and releases
-
-The production app is a Cloudflare Worker with a D1 database bound as `DB`. Scheduled refreshes require the repository variable `OH_SHI_BASE_URL`,
-the GitHub Actions secret `OH_SHI_INGEST_TOKEN`, and the deployment secret
-`INGEST_TOKEN`.
-
-Canonical discovery and refresh runs at minute 30 every four hours. Each run
-checks only boards that are due: every 8 hours for boards with a raise in the
-last 120 days or a change in the last 7 days, 12 hours for a change in the
-last 30 days, 24 hours for quiet boards and 3 days for dormant ones
-(`lib/refresh-schedule.ts`). A board whose content hash is unchanged costs one
-row write. Funding
-discovery runs daily at 11:20 UTC.
-
-Maintainers should follow [`docs/releasing.md`](docs/releasing.md) for the
-pre-release gate, migration checks, deployment verification, rollback rules,
-and GitHub release notes. Changes are tracked in [`CHANGELOG.md`](CHANGELOG.md).
+Maintainers follow [`docs/releasing.md`](docs/releasing.md). Changes are in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## License and data rights
 

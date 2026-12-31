@@ -106,7 +106,7 @@ import.
 ## Documentation and preview assets
 
 If a UI change materially alters the first viewport or core interaction, update
-the screenshot in `docs/assets/` and its caption in `README.md`. Keep diagrams in
+the recording in `docs/assets/` and its caption in `README.md`. Keep diagrams in
 Mermaid or another source-controlled format so contributors can review and
 update them alongside the implementation.
 
