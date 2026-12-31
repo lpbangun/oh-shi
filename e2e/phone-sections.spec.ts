@@ -31,8 +31,11 @@ test("the agent box on the first screen has its phone words and tap targets of 4
     expect(size[0]).toBeGreaterThanOrEqual(44);
     expect(size[1]).toBeGreaterThanOrEqual(44);
   }
-  await box.getByRole("button", { name: "ChatGPT" }).click();
-  await expect(box.locator(".hc-phone")).toHaveText("Let ChatGPT find jobs for you");
+  // Retried: a click before the page's script is ready does nothing.
+  await expect(async () => {
+    await box.getByRole("button", { name: "ChatGPT" }).click();
+    await expect(box.locator(".hc-phone")).toHaveText("Let ChatGPT find jobs for you", { timeout: 1000 });
+  }).toPass();
 });
 
 test("the new jobs show one choice, the way to all filters, and only rows that fit", async ({ page }) => {

@@ -56,16 +56,18 @@ test("the signal arrows stop at the first and the last page, and the automatic t
   expect(stored.status()).toBe(202);
 
   const signals = page.getByRole("region", { name: "Early signals" });
-  const prev = signals.getByRole("button", { name: "Previous five signals" });
-  const next = signals.getByRole("button", { name: "Next five signals" });
+  const prev = signals.getByRole("button", { name: /^Previous \w+ signals$/ });
+  const next = signals.getByRole("button", { name: /^Next \w+ signals$/ });
   const range = signals.locator(".sg-ctl span");
+  // Fewer signals fit on a phone (SignalsDeck.tsx).
+  const size = page.viewportSize()!.width <= 720 ? 4 : 5;
   // The home page can still show its saved copy for a moment.
   await expect(async () => {
     await openHome(page);
-    await expect(range).toHaveText(/of 1\d$/, { timeout: 1000 });
+    await expect(range).toHaveText(new RegExp(`^1–${size} of (1[1-9]|[2-9]\\d)$`), { timeout: 1000 });
   }).toPass();
   const first = (await range.textContent())!;
-  const pages = Math.ceil(Number(first.match(/of (\d+)/)![1]) / 5);
+  const pages = Math.ceil(Number(first.match(/of (\d+)/)![1]) / size);
   await expect(prev).toBeDisabled();
   await expect(next).toBeEnabled();
   // Retried: a click before the page's script is ready does nothing.
