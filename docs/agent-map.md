@@ -26,6 +26,7 @@ The scripts never write to D1. They send results to `app/api/internal/**` with t
 | Change | Files |
 | --- | --- |
 | Home page | `app/page.tsx` lists the sections; each one is a file in `app/home/`, with its data in `lib/home/` |
+| Home page on a phone | The styles set another order of the sections and hide some parts (`app/looks.css`); tests: `e2e/phone-home.spec.ts`, `e2e/phone-sections.spec.ts` |
 | Job row on `/postings` | `app/home/PostingsRows.tsx`, `app/home/postings.css`; data in `lib/home/postings.ts` and `lib/home/postings-shared.ts` |
 | New-jobs card on the home page | `app/home/NewJobsPager.tsx`, `app/home/newjobs.css`; data in `lib/home/new-postings.ts`. It is not the same code as `/postings` |
 | "What to Look Out For" on the home page (repeated posts and old jobs) | `app/home/LookOut.tsx`, `app/home/LookOutBlocks.tsx`; rules, SQL and notes in `lib/home/look-out-lists.ts`; loader `lib/home/look-out.ts`; who we name, and **the list to take a company out**: `TAKEN_OUT` in `lib/home/own-board.ts`; counting rules in words: `app/how-it-works/page.tsx` |
@@ -91,7 +92,7 @@ The reader is a person who looks for a job, or an auditor who does not know the 
 3. The big picture first (`docs/wiki/README.md`), then the details on the other pages.
 4. Plain words in the boxes. No file names, table names or tools. Explain each short form in the text.
 5. Words on an arrow when it is not clear why it goes there. Each way out of a question has its answer.
-6. No own colours: GitHub then draws it for light and dark mode.
+6. No own colours: GitHub then draws it for light and dark mode. Words in quotes in each box (`name["Words"]`), so that the test can count the boxes.
 7. `accTitle` and `accDescr` in each graph, for people who use a screen reader. The text must also make sense without the graph.
 
 `evals/agent-map.test.ts` checks rules 2, 6 and 7, and that each AI step and each MCP tool is in the wiki.

@@ -28,6 +28,20 @@ flowchart LR
 
 The website and the agents read the same data.
 
+**Which part does the work?**
+
+```mermaid
+flowchart LR
+  accTitle: The three parts of OH SHI
+  accDescr: The daily jobs run on GitHub and send what they find to our server on Cloudflare. The server also checks the job boards by itself every 10 minutes. It keeps all facts in one database, and the website and AI agents read from it.
+  jobs["Daily jobs, on GitHub"] -->|"send raises, posts and new companies"| server["Our server, on Cloudflare"]
+  boards["Company job boards"] -->|"read by the server every 10 minutes"| server
+  server <-->|"keeps the facts"| data[("One database")]
+  server -->|"shows the facts"| people["Website and AI agents"]
+```
+
+Each time, the server reads only the boards that are due. If GitHub stops, the website and the checks of the job boards go on: see [What runs each day](daily-jobs.md#what-happens-when-a-part-stops).
+
 ## Four rules
 
 1. **Only the employer's own page proves that a job is open.** News, posts and lists are hints.

@@ -53,6 +53,7 @@ test("each graph in the wiki is small, has no own colours, and has words for a s
       assert.match(graph, /accTitle: \S/, `${page}: a graph has no accTitle`);
       assert.match(graph, /accDescr: \S/, `${page}: a graph has no accDescr`);
       assert.doesNotMatch(graph, /classDef|style |%%\{|linkStyle/, `${page}: own colours can be unreadable in dark mode`);
+      assert.doesNotMatch(graph, /\b\w+(?:\[|\{|\()[^"[({]/, `${page}: put the words of each box in quotes`);
       const boxes = new Set([...graph.matchAll(/\b(\w+)(?:\["|\{"|\("|\[\()/g)].map((match) => match[1]));
       assert.ok(boxes.size <= 8, `${page}: a graph has ${boxes.size} boxes; make two graphs`);
     }
