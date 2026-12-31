@@ -35,7 +35,7 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 | When | What the job does | File |
 | --- | --- | --- |
 | All day | **Refresh.** Finds companies and checks the job boards that are due | `daily-refresh.yml` |
-| 00:10, Tuesday to Saturday | **Hiring posts.** Finds people who say that they are hiring. This is Monday to Friday evening in the US | `people-hiring.yml` |
+| 00:10, Tuesday to Saturday | **Hiring posts.** Finds people who say that they are hiring. This is Monday to Friday evening in the US. It rests on US federal holidays, and the next scan reads the days in between | `people-hiring.yml` |
 | 00:50 | **News search.** Looks for new raises a second time | `radar.yml` |
 | 05:40 and 17:40 | **Site pictures.** Takes pictures of company websites | `site-shots.yml` |
 | 05:45 | **Difficult job boards.** Opens career pages in a browser when the simple check found no board | `headless-detect.yml` |

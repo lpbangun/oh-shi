@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { BOARD_CRON, DISCOVERY_CRON, runWorkerCron } from "../lib/worker-clock";
 
-type Job = { file: string; slot: string; weekday?: number; skipWeekdays?: number[]; inputs: Record<string, string>; switchVar?: string; retry?: boolean };
+type Job = { file: string; slot: string; weekday?: number; rests?: (at: Date) => boolean; inputs: Record<string, string>; switchVar?: string; retry?: boolean };
 type Run = { id: number; created_at: string; updated_at?: string; status: string; conclusion: string | null; display_title?: string };
 const load = async () => await import("../scripts/health/start-missed-jobs.mjs") as unknown as {
   DAILY_JOBS: Job[]; MAX_ATTEMPTS: number;
@@ -50,7 +50,8 @@ test("the clock starts a daily job that did not start, and starts a failed one a
   assert.equal(isMissed(posts, [run("26T00:20")], at("27T12:00"), scan).missed, false, "no post scan on Saturday");
   assert.equal(isMissed(posts, [run("26T00:20")], at("28T12:00"), scan).missed, false, "no post scan on Sunday");
   assert.equal(isMissed(posts, [run("26T00:20")], at("29T00:30"), scan).missed, true, "the Monday scan covers the weekend");
-  assert.equal(isMissed(posts, [], at("27T12:00"), scan).missed, true, "a Friday scan that is missing is still made up");
+  assert.equal(isMissed(posts, [run("24T00:20")], at("26T12:00"), scan).missed, true, "25 December: the scan of Thursday evening is still made up");
+  assert.equal(isMissed(posts, [run("25T00:20")], at("26T12:00"), scan).missed, false, "no post scan on Christmas Day");
 
   const shots = DAILY_JOBS.filter((item) => item.file === "site-shots.yml");
   assert.deepEqual(shots.map((item) => item.slot), ["05:40", "17:40"]);
