@@ -78,12 +78,14 @@ test("the figures move to the next card by themselves, and a touch stops them", 
 test("the agent box has the same margin on each side, and its words are on one line", async ({ page }) => {
   await page.goto("/");
   const box = page.locator(".hero-agent .hc");
-  for (const name of ["Claude", "ChatGPT", "Gemini"]) {
+  await expect(box.locator(".hc-say")).toHaveText("Opens Claude, ready to add.");
+  for (const width of [320, 390]) for (const name of ["Claude", "ChatGPT", "Gemini"]) {
+    await page.setViewportSize({ width, height: 700 });
     await box.getByRole("button", { name, exact: true }).click();
     const size = await box.evaluate((item) => {
       const bar = item.querySelector(".hc-bar")!.getBoundingClientRect(), go = item.querySelector(".hc-go")!.getBoundingClientRect(), say = item.querySelector<HTMLElement>(".hc-say")!;
       return { left: go.left - bar.left, right: bar.right - go.right, bottom: bar.bottom - go.bottom, sayLeft: say.getBoundingClientRect().left - bar.left, lines: Math.round(say.getBoundingClientRect().height / parseFloat(getComputedStyle(say).lineHeight)) };
     });
-    expect(size, name).toEqual({ left: 12, right: 12, bottom: 12, sayLeft: 12, lines: 1 });
+    expect(size, `${name} at ${width} px`).toEqual({ left: 12, right: 12, bottom: 12, sayLeft: 12, lines: 1 });
   }
 });
