@@ -97,8 +97,7 @@
 .nx { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .nx-tabs { display: flex; gap: 4px; margin-top: 8px; }
 .nx-tabs button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 1.5px solid #141313; background: transparent; color: #141313; font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
-.nx-tabs button[aria-pressed="true"] { border-color: #141313; background: #141313; color: #ff9a2b; }
-.nx-tabs button[aria-pressed="true"] span { background: var(--pop-warm); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nx-tabs button[aria-pressed="true"] { border-color: #141313; background: #141313; color: var(--pop-warm); }
 .nx-tabs button:focus-visible { outline: 2px solid #141313; outline-offset: 2px; }
 .nx-tabs i { position: absolute; z-index: 1; left: 0; bottom: 0; width: 0; height: 3px; background: currentColor; }
 .nx-tabs button[aria-pressed="true"] i { width: 100%; animation: nx-fill 7s linear; }

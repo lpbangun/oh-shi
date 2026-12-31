@@ -40,7 +40,7 @@ export async function MosaicSection() {
         {next ? (
           <div className="mo-raised mo-next">
             <h2>Just raised. Likely to hire next.</h2>
-            <NextRoles rounds={next.rounds} />
+            <NextRoles rounds={next.rounds} days={next.days} />
             <p className="mo-note">Guesses for the next 30 days, from each company&apos;s own job board. Types of role, not open jobs.</p>
             <Link className="mo-all" href="/raises">See every raise{fresh?.count ? `: ${n(fresh.count)} companies, ${formatAmount(fresh.totalUsd)} in 14 days` : ""}</Link>
           </div>

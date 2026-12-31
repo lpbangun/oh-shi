@@ -10,8 +10,6 @@ import { ensureRadarSchema } from "../radar/store";
 import { ROUND_LABELS } from "../raises-view";
 import { homeCopy } from "./home-copy";
 
-export type { NextByRound } from "./next-by-round";
-
 export type BandRaise = {
   id: string;
   name: string;

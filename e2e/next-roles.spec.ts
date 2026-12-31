@@ -6,8 +6,8 @@ const auth = { Authorization: `Bearer ${token}` };
 const today = new Date().toISOString().slice(0, 10);
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-const SEED = { name: "Alder Next Seed", domain: "alder-next-seed.example.com", round: "seed" };
-const SERIES_B = { name: "Birch Next Series B", domain: "birch-next-series-b.example.com", round: "series_b" };
+const SEED = { name: "Alder Next Seed", domain: "alder-next-seed.dev", round: "seed" };
+const SERIES_B = { name: "Birch Next Series B", domain: "birch-next-series-b.dev", round: "series_b" };
 
 const raise = (company: typeof SEED, overrides: Record<string, unknown> = {}) => ({
   companyName: company.name, companyDomain: company.domain, roundType: company.round, roundInferred: false,
@@ -52,6 +52,10 @@ test.describe("likely next roles by round", () => {
     ])).status()).toBe(202);
     expect((await post(request, "trackers", [tracker(SEED), tracker(SERIES_B)])).status()).toBe(202);
     await clearNextCopy(request);
+    const api = await (await request.get("/api/v1/raises?days=30&limit=100")).json();
+    const alder = api.data.raises.find((row: { company_name: string }) => row.company_name === SEED.name);
+    expect(alder, "Alder's raise must be in the API list").toBeDefined();
+    expect(alder.likely_next_roles, "Alder's raise must keep its domain and join its tracker forecast").not.toBeNull();
   });
 
   test("/raises shows the block for the first round with a company, switches round, and hides it during a search", async ({ page, request }) => {

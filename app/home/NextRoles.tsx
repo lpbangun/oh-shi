@@ -8,14 +8,13 @@ import { useEffect, useRef, useState } from "react";
 import { HeroLogo } from "./HeroLogo";
 
 const EVERY = 7000;
-const DAYS = 30;
 
 /**
  * One likely next role list for a raised round at a time. It shows the next round
  * with a company every 7 seconds, waits while a person points at it, uses the
  * keyboard in it or stops the page, and stops for good after a person picks one.
  */
-export function NextRoles({ rounds }: { rounds: NextRound[] }) {
+export function NextRoles({ rounds, days }: { rounds: NextRound[]; days: number }) {
   const first = Math.max(0, rounds.findIndex((round) => round.companies.length > 0));
   const [at, setAt] = useState(first);
   const [picked, setPicked] = useState(false);
@@ -78,7 +77,7 @@ export function NextRoles({ rounds }: { rounds: NextRound[] }) {
                 </>
               ) : (
                 <p className="nx-empty">
-                  No guess yet for a {round.key === "series_d_plus" ? "Series D or later" : round.label} raise in the last {DAYS} days.
+                  No guess yet for a {round.key === "series_d_plus" ? "Series D or later" : round.label} raise in the last {days} days.
                   {round.without > 0 ? ` ${round.without} ${round.without === 1 ? "company" : "companies"} raised. We know too little about their job boards.` : ""}
                 </p>
               )}
