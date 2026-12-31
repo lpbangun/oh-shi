@@ -171,3 +171,13 @@ test("the weekly check says when the money will not last", async () => {
   assert.equal(isDue(Date.parse("2027-01-11T18:40:00Z"), { created_at: "2027-01-04T13:00:00Z" }, [{}]), false, "one report a week");
   assert.equal(isDue(Date.parse("2027-01-12T13:00:00Z"), undefined, []), false);
 });
+
+test("three failed post scans in a row are an alarm at once, two are not", async () => {
+  const { failedInRowProblems, WATCHED_WORKFLOWS } = await import("../scripts/health/pipeline-watch.mjs");
+  const scan = WATCHED_WORKFLOWS.find((job) => job.file === "people-hiring.yml")!;
+  const runs = (...results: string[]) => results.map((conclusion) => ({ conclusion }));
+  assert.equal(failedInRowProblems(scan, runs("failure", "failure", "failure", "success")).length, 1);
+  assert.deepEqual(failedInRowProblems(scan, runs("failure", "failure", "success")), []);
+  assert.deepEqual(failedInRowProblems(scan, runs("success", "failure", "failure", "failure")), []);
+  assert.deepEqual(failedInRowProblems({ name: "Board list" }, runs("failure", "failure", "failure")), []);
+});

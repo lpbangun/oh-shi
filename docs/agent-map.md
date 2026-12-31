@@ -113,7 +113,7 @@ The jobs have no cron line of their own. `DAILY_JOBS` in `scripts/health/start-m
 | `headless-detect.yml` | Finds hard job boards with a browser | paid finders only with `SOURCE_PAID=1` |
 | `board-list.yml` | The morning check: our list of public job boards, and the startup roles that are new since the day before (`new-jobs.csv`), on branch `board-list-data` | none |
 | `board-import.yml` | Adds startups from that list; companies with a new startup role this morning first | runs only with `BOARD_IMPORT_DAILY=on` |
-| `people-hiring.yml` | People who say that they are hiring | runs only with `PEOPLE_SCAN=on` |
+| `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again; after 3 failed runs in a row the alarm fires at once | runs only with `PEOPLE_SCAN=on` |
 | `site-shots.yml` | Pictures of company websites, twice a day | none |
 | `sources.yml` | Weekly test of the board finders | none |
 | `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |

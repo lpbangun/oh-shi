@@ -29,7 +29,8 @@ export const WATCHED_WORKFLOWS = [
   { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
   { file: "board-import.yml", name: "Board import", maxHours: 30 },
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
-  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1] },
+  // The clock starts a red scan again, three times in all. After the third the scan of that day is lost, so the alarm does not wait for the 30 h.
+  { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, skipWeekdays: [0, 1], failsInRow: 3 },
   { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
   { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
 ];
@@ -175,6 +176,13 @@ async function lastTimer() {
   if (response.status === 400) return null; // the Worker does not have this part yet
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
+}
+
+/** A job whose newest runs all failed, as many as the clock tries (failsInRow): its work of that day is lost. Runs are newest first. */
+export function failedInRowProblems(workflow, done) {
+  const count = workflow.failsInRow;
+  if (!count || done.length < count || !done.slice(0, count).every((run) => run.conclusion === "failure")) return [];
+  return [`${workflow.name}: the last ${count} runs failed, so the clock does not start it again today. Read the error line of the newest run.`];
 }
 
 /** Raises are announced on most working days. Holidays, slow seasons and weekends do not count, so silence over them is no alarm. */
@@ -358,7 +366,10 @@ async function main() {
     const success = done.find((run) => run.conclusion === "success");
     const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.skipWeekdays);
     lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
-    if (gap > workflow.maxHours) {
+    // A run that the queue cancelled is no try.
+    const failed = failedInRowProblems(workflow, done.filter((run) => run.conclusion !== "cancelled"));
+    problems.push(...failed);
+    if (!failed.length && gap > workflow.maxHours) {
       problems.push(success
         ? `${workflow.name}: no successful run for more than ${workflow.maxHours} h.`
         : `${workflow.name}: on main for more than ${workflow.maxHours} h and never succeeded (${runs.length} runs; 0 means the clock never started it).`);
