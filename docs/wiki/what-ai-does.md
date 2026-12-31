@@ -26,7 +26,6 @@ flowchart LR
 | --- | --- | --- |
 | Does this headline report a startup's own funding round? | Raises | `news_raise` |
 | Which rounds does this weekly overview list? | Raises | `roundup_extract` |
-| Is this post about hiring or about a raise? | Raises, posts for AI agents | `x_classify` |
 | Is this raise real, new and from this company? | Raises | `raise_verify` |
 | Which funding rounds does this company have? | Company stage | `funding_stage` |
 | Does the evidence show this stage? | Company stage | `funding_stage_verify` |

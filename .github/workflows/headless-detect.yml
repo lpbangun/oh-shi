@@ -7,8 +7,7 @@ name: Headless board detection
 # SOURCE_BUDGET_USD). The Worker re-derives and verifies every detection before
 # anything publishes.
 on:
-  schedule:
-    - cron: "45 5 * * *"
+  # The clock starts it: DAILY_JOBS in scripts/health/start-missed-jobs.mjs.
   workflow_dispatch:
     inputs:
       limit:
