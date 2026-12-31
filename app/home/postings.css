@@ -147,3 +147,8 @@
   .po-item .a-list-title { white-space: normal; }
   .po-item .po-src { position: absolute; left: 44px; bottom: 4px; padding: 8px 0; }
 }
+
+@media (min-width: 761px) {
+  .po-years-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .po-years-row > :first-child { flex: 1; }
+}

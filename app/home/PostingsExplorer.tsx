@@ -202,12 +202,14 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
         <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
         <PayFilter minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay} onChange={change} />
       </div>
-      <YearsSlider myYears={filters.myYears} onChange={(myYears) => change({ myYears })}
-        onSlideStart={() => { typing.current = false; }} onSlideEnd={() => { typing.current = false; }} />
-      <div className="po-extra-toggle">
-        <button type="button" className="a-chip po-extra-btn" aria-expanded={showMore} aria-controls="po-more-filters" onClick={() => setShowMore(!showMore)}>
-          More filters{moreCount ? ` (${moreCount})` : ""} <span className="po-extra-hint">stage, industry, date</span>
-        </button>
+      <div className="po-years-row">
+        <YearsSlider myYears={filters.myYears} onChange={(myYears) => change({ myYears })}
+          onSlideStart={() => { typing.current = false; }} onSlideEnd={() => { typing.current = false; }} />
+        <div className="po-extra-toggle">
+          <button type="button" className="a-chip po-extra-btn" aria-expanded={showMore} aria-controls="po-more-filters" onClick={() => setShowMore(!showMore)}>
+            More filters{moreCount ? ` (${moreCount})` : ""} <span className="po-extra-hint">stage, industry, date</span>
+          </button>
+        </div>
       </div>
       <div id="po-more-filters" className="po-extra" hidden={!showMore}>
         <div className="po-extra-grid">
