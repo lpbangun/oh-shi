@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { promisify } from "node:util";
-import { WATCHED_WORKFLOWS } from "./pipeline-watch.mjs";
+import { WATCHED_WORKFLOWS, jobRuns } from "./pipeline-watch.mjs";
 import { DAILY_JOBS } from "./start-missed-jobs.mjs";
 
 const call = promisify(execFile);
@@ -63,11 +63,19 @@ async function settle(run) {
 async function main() {
   const now = Date.now();
   const watched = new Set(WATCHED_WORKFLOWS.map((workflow) => workflow.file));
+  const watchByFile = new Map(WATCHED_WORKFLOWS.map((workflow) => [workflow.file, workflow]));
   const ago = (iso) => `${((now - Date.parse(iso)) / 3_600_000).toFixed(1)} h ago`;
   const workflows = scheduledWorkflows();
   const lists = await Promise.all(workflows.map(async ({ file }) => {
     try {
       const { workflow_runs: runs } = await get(`repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`);
+      const watch = watchByFile.get(file);
+      if (watch?.job) {
+        // daily-refresh.yml: the refresh job finishes in a minute while its chain keeps the run open for hours.
+        const lastRecent = runs.findLastIndex((run) => now - Date.parse(run.created_at) < hours * 3_600_000);
+        return await jobRuns(watch, runs, async (run) => (await get(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)).jobs || [],
+          (results, index) => index >= lastRecent && results.some((result) => result.status === "completed" && result.conclusion === "success"));
+      }
       return await Promise.all(runs.map(settle));
     } catch (error) {
       return String(error.message).trim();

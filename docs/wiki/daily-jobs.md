@@ -14,7 +14,7 @@ flowchart LR
   again -->|"no good run for too long"| alarm["The alarm opens a public issue"]
 ```
 
-The clock is part of the refresh, the job that checks the job boards all day. A job starts about 15 minutes after its time in the table. The alarm also has its own timer, so it works when the clock stops.
+The clock is part of the refresh, the job that checks the job boards all day. A job starts about 15 minutes after its time in the table. The alarm also has its own timer, so it works when the clock stops. For the refresh, the alarm reads the refresh job itself, so the four-hour chain around it does not hide a good run or a failed one.
 
 **How do new companies get on the site?**
 
@@ -53,5 +53,6 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 
 - A job can run late, or fail for a day. Then the data on the site is older, and nothing closes because of it: see [Jobs](jobs.md).
 - The alarm sees most jobs, not each one.
+- A company picture that the database cannot answer for gives a temporary error, not "no picture". Only a missing picture is not found.
 
 Code: `scripts/health/start-missed-jobs.mjs` (the clock and its times), `scripts/health/pipeline-watch.mjs` (the alarm). More detail: [map for coding agents](../agent-map.md).
