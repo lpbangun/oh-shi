@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, type CSSProperties } from "react";
-import { payWords } from "@/lib/home/postings-shared";
+import { payWords, sentence } from "@/lib/home/postings-shared";
 import { useSlide } from "./useSlide";
 
 const MAX = 300;
@@ -46,10 +46,12 @@ function moveUpper(state: PayState, value: number): PayState {
   return { ...state, hi, max: hi === MAX ? "" : String(hi) };
 }
 
-export function PaySlider({ minPay, maxPay, pay, onChange, onSlideStart, onSlideEnd }: {
+export function PaySlider({ minPay, maxPay, pay, fromWords, onChange, onSlideStart, onSlideEnd }: {
   minPay: string;
   maxPay: string;
   pay: boolean;
+  /** What the search words say about pay; it counts until a handle is moved. */
+  fromWords?: string;
   onChange: (patch: PayPatch) => void;
   onSlideStart?: () => void;
   onSlideEnd?: () => void;
@@ -82,8 +84,9 @@ export function PaySlider({ minPay, maxPay, pay, onChange, onSlideStart, onSlide
     onSlideEnd,
   });
   const state = slide.state;
-  const words = payWords(state.min, state.max, pay);
-  const hint = state.min || state.max ? "Jobs that state pay in this range." : pay ? "Jobs that state pay." : "";
+  const typed = !state.min && !state.max && !pay ? fromWords : undefined;
+  const words = typed ? "From your search" : payWords(state.min, state.max, pay);
+  const hint = state.min || state.max ? "Jobs that state pay in this range." : pay ? "Jobs that state pay." : typed ? sentence(typed) : "";
   const lowText = state.min ? `$${state.min}K` : "No lowest pay";
   const highText = state.max ? `$${state.max}K` : "No highest pay";
   const lowZ = state.lo === state.hi && state.lo > MAX / 2 ? 2 : 1;

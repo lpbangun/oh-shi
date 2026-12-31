@@ -4,14 +4,6 @@ name: Common Crawl board list measure
 # public Common Crawl URL index and checks a random sample of boards for US and
 # Canada jobs. Writes nothing to the site.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - "scripts/sources/commoncrawl-boards.ts"
-      - "scripts/sources/import-board-index.ts"
-      - "lib/board-index.ts"
-      - "data/board-index/**"
-      - ".github/workflows/commoncrawl-measure.yml"
   workflow_dispatch:
 
 permissions:

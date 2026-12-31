@@ -2,6 +2,7 @@
 
 import { useId, useRef, type CSSProperties } from "react";
 import { MOST_YEARS, yearsThatFit } from "@/lib/my-years";
+import { sentence } from "@/lib/home/postings-shared";
 import { useSlide } from "./useSlide";
 
 const MAX_STOP = MOST_YEARS + 1;
@@ -34,8 +35,10 @@ function yearsHint(myYears: string) {
   return years === 0 ? `${line} Jobs where 0 years is enough come first.` : line;
 }
 
-export function YearsSlider({ myYears, onChange, onSlideStart, onSlideEnd }: {
+export function YearsSlider({ myYears, fromWords, onChange, onSlideStart, onSlideEnd }: {
   myYears: string;
+  /** What the search words say about experience; it counts until the slider is moved. */
+  fromWords?: string;
   onChange: (myYears: string) => void;
   onSlideStart?: () => void;
   onSlideEnd?: () => void;
@@ -59,8 +62,8 @@ export function YearsSlider({ myYears, onChange, onSlideStart, onSlideEnd }: {
   const move = (next: number) => slide.move(Math.min(MAX_STOP, Math.max(0, next)));
 
   const value = yearsFromPosition(position);
-  const words = yearsWords(position);
-  const hint = yearsHint(value);
+  const words = !value && fromWords ? "From your search" : yearsWords(position);
+  const hint = value ? yearsHint(value) : fromWords ? sentence(fromWords) : "";
   const fill = `${(position / MAX_STOP) * 100}%`;
 
   return (

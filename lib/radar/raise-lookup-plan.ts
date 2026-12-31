@@ -15,16 +15,19 @@ export type LookupState = Record<string, LookupMark>;
  */
 export const EARLY_ROUNDS = new Set(["seed", "series_a"]);
 const priority = (raise: LookupRaise) => EARLY_ROUNDS.has(raise.round_type) ? 0 : raise.round_type === "pre_seed" ? 2 : 1;
-/** A company that raised in this time is checked every day, whatever the round. */
-export const RECENT_DAYS = 30;
-/** Less than 24 hours, because a daily run does not start at the same minute. */
-const DAILY_HOURS = 18, FAILED_HOURS = 1;
+/** A company that raised in this time is checked again and again, whatever the round: every day in the first week, then every week. */
+export const RECENT_DAYS = 30, FIRST_DAYS = 7;
+/** Less than 24 hours and 7 days, because a daily run does not start at the same minute. */
+const DAILY_HOURS = 18, WEEKLY_HOURS = 6.5 * 24, FAILED_HOURS = 1;
 /** An older raise: a company often publishes its first roles some weeks later, so look again. */
 export const RETRY_DAYS = 14;
 export const MAX_TRIES = 5;
 
 const HOUR = 3_600_000;
-export const isRecent = (raise: LookupRaise, now = new Date()) => raise.announced_on >= new Date(now.getTime() - RECENT_DAYS * 24 * HOUR).toISOString().slice(0, 10);
+const raisedWithin = (raise: LookupRaise, days: number, now: Date) => raise.announced_on >= new Date(now.getTime() - days * 24 * HOUR).toISOString().slice(0, 10);
+export const isRecent = (raise: LookupRaise, now = new Date()) => raisedWithin(raise, RECENT_DAYS, now);
+/** A new raise, a check that failed and a company that waits for room on the site: every day. */
+const isDaily = (raise: LookupRaise, mark: LookupMark, now: Date) => raisedWithin(raise, FIRST_DAYS, now) || mark.outcome === "check_failed" || mark.outcome === "over_job_limit";
 /** Two reports of one raise, or two rounds of one company, are one check. */
 export const raiseKey = (raise: LookupRaise) => (raise.company_domain ? registrableDomain(raise.company_domain) : "") || raise.company_name.toLowerCase().replace(/[^a-z0-9]+/g, "");
 // The public list holds US and Canada raises, and some with no stated country (Earendil).
@@ -39,8 +42,8 @@ export function raisesToLookUp(raises: LookupRaise[], liveDomains: Set<string>, 
   const isDue = (raise: LookupRaise) => {
     const mark = state[raise.id];
     if (!mark) return isRecent(raise, now) || raise.round_type !== "pre_seed";
-    if (isRecent(raise, now)) return age(raise) >= (mark.outcome === "check_failed" ? FAILED_HOURS : DAILY_HOURS) * HOUR;
-    return mark.tries < MAX_TRIES + RECENT_DAYS && raise.round_type !== "pre_seed" && age(raise) >= RETRY_DAYS * 24 * HOUR;
+    if (isRecent(raise, now)) return age(raise) >= (mark.outcome === "check_failed" ? FAILED_HOURS : isDaily(raise, mark, now) ? DAILY_HOURS : WEEKLY_HOURS) * HOUR;
+    return (mark.tries < MAX_TRIES || raisedWithin(raise, RECENT_DAYS + MAX_TRIES * RETRY_DAYS, now)) && raise.round_type !== "pre_seed" && age(raise) >= RETRY_DAYS * 24 * HOUR;
   };
   return raises
     .filter((raise) => inScope(raise) && !isOnSite(raise, liveDomains))
@@ -61,10 +64,13 @@ export function knownSite(raise: LookupRaise, mark: LookupMark | undefined) {
   return { domain: mark.domain, websiteUrl: mark.websiteUrl || `https://${mark.domain}/` };
 }
 
-/** How many of the raises of the last 30 days were checked in the last 24 hours. The site reads the boards of its own companies all day. */
-export function checkedToday(raises: LookupRaise[], liveDomains: Set<string>, state: LookupState, now = new Date()) {
+/** How many of the raises of the last 30 days have a check that is not late: from the last 24 hours, or from the last 7 days for a raise that is checked weekly. The site reads the boards of its own companies all day. */
+export function checkedInTime(raises: LookupRaise[], liveDomains: Set<string>, state: LookupState, now = new Date()) {
   const recent = raises.filter((raise) => inScope(raise) && isRecent(raise, now));
-  const checked = recent.filter((raise) => isOnSite(raise, liveDomains) || state[raise.id] && now.getTime() - Date.parse(state[raise.id].at) < 24 * HOUR);
+  const checked = recent.filter((raise) => {
+    const mark = state[raise.id];
+    return isOnSite(raise, liveDomains) || mark && now.getTime() - Date.parse(mark.at) < (isDaily(raise, mark, now) ? 1 : 7) * 24 * HOUR;
+  });
   return { recent: recent.length, checked: checked.length };
 }
 

@@ -90,6 +90,9 @@ export function payWords(minPay: string, maxPay: string, pay: boolean) {
   return "Any";
 }
 
+/** "up to 4 years" becomes "Up to 4 years." */
+export const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+
 /** "12 Dec" in Eastern time, matching how the site reports freshness. */
 export function formatListed(iso: string) {
   const d = new Date(iso);

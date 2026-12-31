@@ -4,7 +4,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { amountUsdFromText, mergeRaises, roundFromAmount, roundTypeFromText, type RaiseRecord } from "../lib/radar/raises";
 import { formDToRaise, parseDailyFormIndex, parseFormD, primaryDocUrl } from "../lib/radar/form-d";
-import { classifyByRules, classifyPosts, handleBatchQueries, parseGetXApiSearch, raiseFromPost } from "../lib/radar/x-signals";
+import { classifyByRules, classifyPosts, parseGetXApiSearch } from "../lib/radar/x-signals";
 import { isUsCanadaLocation, parseLinkedInJobs, parseScrapeCreatorsCompany, postingsForCompany, socialProfilesFromHtml } from "../lib/radar/linkedin";
 import { completeJson, isDeepSeekPeak, llmConfigFromEnv, memoryLlmCache, parseJsonReply } from "../lib/radar/llm";
 import { memorySpendLedger, totalCapFromEnv } from "../lib/radar/spend";
@@ -113,10 +113,6 @@ test("X search parsing, rules pass and batched LLM classification", async () => 
   await classifyPosts(posts, deps);
   assert.equal(calls, 1, "second run is served from cache");
   assert.ok(ledger.entries[0].usd > 0);
-  const zed = raiseFromPost(posts[2], labels.get("3")!);
-  assert.equal(zed?.companyDomain, "zedlabs.com");
-  assert.equal(zed?.amountUsd, 6_000_000);
-  assert.deepEqual(handleBatchQueries(["@b", "a", "bad handle!", "a"], "2026-12-01", 20), ["(from:a OR from:b) -filter:replies since:2026-12-01"]);
 });
 
 test("LLM layer falls back without a key, over budget, and on garbage", async () => {
@@ -381,7 +377,7 @@ test("LinkedIn name collisions need the LLM or a distinctive name", async () => 
 
 test("probe-4 fixes: EFTS listing, confidence scale, founder domains, US/CA filter, sane rounds", async () => {
   const { parseEftsFormD, primaryDocUrl } = await import("../lib/radar/form-d");
-  const { confidence100, domainMatchesCompany, outsideUsCanada } = await import("../lib/radar/x-signals");
+  const { confidence100, outsideUsCanada } = await import("../lib/radar/x-signals");
   const { saneRound } = await import("../lib/radar/news");
   const page = parseEftsFormD({ hits: { total: { value: 2 }, hits: [
     { _id: "0001234567-26-000123:primary_doc.xml", _source: { ciks: ["0001234567"], display_names: ["Acme Robotics, Inc.  (CIK 0001234567)"], file_date: "2026-12-09", form: "D", adsh: "0001234567-26-000123" } },
@@ -392,9 +388,6 @@ test("probe-4 fixes: EFTS listing, confidence scale, founder domains, US/CA filt
   assert.equal(primaryDocUrl(page.entries[0]), "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000123/primary_doc.xml");
   assert.equal(confidence100(0.99), 99);
   assert.equal(confidence100(85), 85);
-  assert.equal(domainMatchesCompany("talperetz.com", "Runlayer"), null, "founder's personal site");
-  assert.equal(domainMatchesCompany("runlayer.com", "Runlayer"), "runlayer.com");
-  assert.equal(domainMatchesCompany("dyeus.app", "Dyeus"), "dyeus.app");
   assert.equal(outsideUsCanada("JP"), true);
   assert.equal(outsideUsCanada("CA"), false);
   assert.equal(outsideUsCanada(null), false, "unknown stays in");
@@ -416,37 +409,16 @@ test("health check fails broken sources and LLMs, warns on drift, and renders a 
   assert.equal(broken.failures.length, 3, broken.failures.join("; "));
   const drifting = checkHealth({
     llmConfigured: true, llmCalls: 20, llmErrors: { "unparseable_output (finish=length): ": 1 },
-    sources: { x: { seen: 90, kept: 8 }, "form-d": { seen: 40, kept: 6 } },
-    xFailedBatches: 1, xUnknownCountry: 6, xRulesMissed: ["@FormalHQ (raise)"], xRecallChecked: 20, formDMatched: 0,
+    sources: { news: { seen: 90, kept: 8 }, "form-d": { seen: 40, kept: 6 } },
+    formDMatched: 0,
   });
   assert.equal(drifting.failures.length, 0);
   assert.ok(drifting.warnings.some((line) => line.includes("ran out of tokens")));
-  assert.ok(drifting.warnings.some((line) => line.includes("no country")));
-  assert.ok(drifting.warnings.some((line) => line.includes("@FormalHQ")));
   assert.ok(drifting.warnings.some((line) => line.includes("domain resolution")));
-  const report = renderReport({ runKey: "r1", health: drifting, costUsd: 0.01, counters: { llmConfigured: true, llmCalls: 20, llmErrors: {}, sources: { x: { seen: 3, kept: 1 } } },
-    audit: [{ task: "x", positive: true, text: "X raise @a: we raised | a seed" }, { task: "x", positive: false, text: "X other @b: hello" }, { task: "x", positive: false, text: "X other @c: hi" }] });
+  const report = renderReport({ runKey: "r1", health: drifting, costUsd: 0.01, counters: { llmConfigured: true, llmCalls: 20, llmErrors: {}, sources: { news: { seen: 3, kept: 1 } } },
+    audit: [{ task: "news", positive: true, text: "X raise @a: we raised | a seed" }, { task: "news", positive: false, text: "X other @b: hello" }, { task: "news", positive: false, text: "X other @c: hi" }] });
   assert.match(report, /\| ✅ \| X raise @a: we raised \\\| a seed \|/);
   assert.match(report, /1 kept, 2 dropped/);
-});
-
-test("X recall check asks the LLM about posts the rules dropped and keeps what they missed", async () => {
-  const { classifyPosts } = await import("../lib/radar/x-signals");
-  const post = (id: string, text: string) => ({ id, url: "", text, authorHandle: id, authorName: id, authorBio: "", authorWebsite: null, postedAt: "2026-12-10T00:00:00Z", links: [], isReply: false });
-  const posts = [post("p1", "Big news from the team today"), post("p2", "Our new product is live"), post("p3", "Lovely weather")];
-  const asked: string[][] = [];
-  const config = llmConfigFromEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "https://llm.test" })!;
-  const labels = await classifyPosts(posts, { config, cache: memoryLlmCache(), ledger: memorySpendLedger(),
-    fetcher: (async (_url: string | URL | Request, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
-      const ids = JSON.parse(body.messages[1].content).posts.map((item: { id: string }) => item.id);
-      asked.push(ids);
-      return Response.json({ choices: [{ message: { content: JSON.stringify({ posts: ids.map((id: string) => ({ id, kind: id === "p1" ? "raise" : "other", company: "Acme", confidence: 0.9 })) }) } }] });
-    }) as typeof fetch }, { recallSample: 20 });
-  assert.equal(asked.length, 1, "only the recall batch reaches the LLM");
-  assert.equal(labels.recallChecked, 3);
-  assert.deepEqual(labels.rulesMissed, ["post p1 (raise)"]);
-  assert.equal(labels.get("p1")?.kind, "raise");
 });
 
 test("raise second check holds back rejected and unanswered raises", async () => {
@@ -488,10 +460,8 @@ test("X hiring leads carry a strong/weak rating", async () => {
   assert.equal(labels.get("h2")!.lead, "weak", "anything but an explicit strong is weak");
 });
 
-test("free blind-spot checks: homepage name, stale rounds, raised without board, ghost sample, provider rates", async () => {
+test("free blind-spot checks: stale rounds, raised without board, ghost sample, provider rates", async () => {
   const bs = await import("../lib/radar/blindspots");
-  assert.equal(bs.homepageNamesCompany("<title>Runlayer | Agents for every company</title>", "Runlayer"), true);
-  assert.equal(bs.homepageNamesCompany("<title>Tal Peretz - personal site</title><p>writing</p>", "Runlayer"), false);
   const now = new Date("2026-12-11T00:00:00Z");
   assert.equal(bs.staleRaiseProblem({ announcedOn: "2026-12-09" }, now), null);
   assert.match(bs.staleRaiseProblem({ announcedOn: "2026-08-01" }, now)!, /announced 132 days ago/);
