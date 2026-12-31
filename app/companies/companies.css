@@ -33,7 +33,7 @@
 .ct-bar { display: block; height: 5px; margin: 5px 0 0 auto; border-radius: 3px; background: var(--line2); overflow: hidden; }
 .ct-bar i { display: block; height: 100%; background: var(--up); }
 .ct-fresh a { color: #17713f; font-weight: 600; }
-.ct-lbl, .ct-raise { display: none; }
+.ct-lbl, .ct-raise, .ct-lede-phone { display: none; }
 .ct-note { margin-top: 20px; max-width: 80ch; }
 .ct-note .a-link { font-size: inherit; }
 
@@ -56,4 +56,39 @@
 @media (max-width: 760px) {
   .ct-row { padding: 14px 16px; }
   .ct-form .a-btn { justify-content: center; }
+}
+
+/* A phone: one low row for each company. A touch on the row opens the company, a touch on the number opens its jobs. */
+@media (max-width: 720px) {
+  .ct-lede-wide { display: none; }
+  .ct-lede-phone { display: inline; }
+  .ct-form { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+  .ct-form > input[type="search"] { grid-column: 1 / 9; grid-row: 1; }
+  .ct-form > .a-btn { grid-column: 9 / 13; grid-row: 1; }
+  .ct-form > select { grid-column: span 4; min-width: 0; }
+  .ct-form > select + select { grid-column: span 3; }
+  .ct-form > .ct-form-sort { grid-column: span 5; min-width: 0; }
+  .ct-form :is(.a-input, .a-btn) { height: 44px; }
+  .ct-form .po-select { width: 100%; padding-left: 9px; padding-right: 20px; font-size: 13.5px; text-overflow: ellipsis; background-position: right 7px center; }
+  .ct-meta { gap: 10px; margin: 10px 0; }
+  .ct-meta :is(.a-chip, .a-link) { display: inline-flex; align-items: center; height: 44px; }
+  .ct-key { display: none; }
+  .ct-row { position: relative; column-gap: 12px; row-gap: 1px; align-content: center; min-height: 62px; padding: 9px 14px; }
+  .ct-row > .ct-co { display: block; padding-left: 48px; }
+  .ct-co .a-logo { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+  .ct-name { line-height: 1.35; }
+  .ct-name::after { content: ""; position: absolute; inset: 0; }
+  .ct-domain, .ct-bar { display: none; }
+  .ct-row > .ct-sector { padding-left: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .ct-raise { display: inline; margin: 0; color: var(--ink2); }
+  .ct-raise::before { content: "\00a0\00b7\00a0"; }
+  .ct-wide + .ct-raise::before { content: none; }
+  .ct-row > .ct-open { min-width: 0; }
+  .ct-open a { font-size: 18px; }
+  .ct-open a::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 92px; }
+  .ct-row > .ct-fresh { font-size: 12.5px; position: relative; pointer-events: none; }
+  .ct-table ~ .po-pager { gap: 8px; }
+  .ct-table ~ .po-pager .po-pages { gap: 6px; }
+  .ct-table ~ .po-pager .po-page { width: 44px; height: 44px; }
+  .ct-table ~ .po-pager .a-btn { height: 44px; }
 }

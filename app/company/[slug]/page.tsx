@@ -116,8 +116,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
 
         <section aria-labelledby="co-roles-title" className="a-card co-roles">
           <div className="a-card-head"><h2 className="a-h3" id="co-roles-title">Open roles</h2><span className="a-mono a-muted">{openJobs.length} tracked</span></div>
-          <div className="co-list">
-            {openJobs.slice(0, 20).map((job) => <CompanyJobRow key={job.id} job={job} />)}
+          <div className="co-list co-fold">
+            {openJobs.slice(0, 20).map((job, index) => <CompanyJobRow key={job.id} job={job} late={index >= PHONE_ROLES} />)}
+            {openJobs.length > PHONE_ROLES ? <PhoneMore label={`Show ${Math.min(openJobs.length, 20) - PHONE_ROLES} more open roles`} /> : null}
             {openJobs.length > 20 ? (
               <details className="co-more">
                 <summary className="a-btn a-btn-ghost">Show the other {openJobs.length - 20} open roles</summary>
@@ -153,13 +154,13 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
 
         {outlook ? <HiringOutlook outlook={outlook} /> : null}
 
-        <aside className="evidence-card co-evidence">
+        <aside className="evidence-card co-evidence co-fold">
           <span className="eyebrow">EVIDENCE RECEIPT</span>
           <h2>Why these scores?</h2>
           <p>Every point is derived from the records below. Hiring signal measures momentum; confidence measures the evidence behind it.</p>
           <dl>
             {receipts.hiring.components.map((component) => (
-              <div key={component.name}>
+              <div key={component.name} className="co-late">
                 <dt>{component.name}</dt>
                 <dd>{component.points}/{component.max}</dd>
               </div>
@@ -168,7 +169,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
           </dl>
           <dl style={{ marginTop: 18 }}>
             {receipts.evidence.components.map((component) => (
-              <div key={component.name}>
+              <div key={component.name} className="co-late">
                 <dt>{component.name}</dt>
                 <dd>{component.points}/{component.max}</dd>
               </div>
@@ -178,27 +179,36 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
             <div><dt>Funding mode</dt><dd>{company.fundingMode}</dd></div>
             <div><dt>Source</dt><dd><a href={company.sourceUrl} target="_blank" rel="noreferrer">{company.domain}</a></dd></div>
           </dl>
+          <PhoneMore label="Show how the points add up" />
         </aside>
 
-        <section className="company-timeline" aria-labelledby="evidence-trail-heading">
+        <section className="company-timeline co-fold" aria-labelledby="evidence-trail-heading">
           <div className="section-heading compact"><h2 id="evidence-trail-heading">Evidence trail</h2></div>
-          {changes.length ? changes.map((change) => <article key={change.id}><time>{new Date(change.occurredAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</time><div><strong>{change.title}</strong><p>{change.description}</p></div><a href={change.sourceUrl} target="_blank" rel="noreferrer">Source</a></article>) : <p className="empty-state">No recorded changes for this company yet.</p>}
+          {changes.length ? changes.map((change, index) => <article key={change.id} className={index >= PHONE_RECORDS ? "co-late" : undefined}><time>{new Date(change.occurredAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</time><div><strong>{change.title}</strong><p>{change.description}</p></div><a href={change.sourceUrl} target="_blank" rel="noreferrer">Source</a></article>) : <p className="empty-state">No recorded changes for this company yet.</p>}
+          {changes.length > PHONE_RECORDS ? <PhoneMore label={`Show ${changes.length - PHONE_RECORDS} more records`} /> : null}
         </section>
       </div>
     </main>
   );
 }
 
-function CompanyJobRow({ job }: { job: Job }) {
+// A phone shows the first rows of a long list. This button, which only a phone shows, opens the rest.
+const PHONE_ROLES = 8;
+const PHONE_RECORDS = 5;
+const PhoneMore = ({ label }: { label: string }) => (
+  <details className="co-more co-phone-more"><summary className="a-btn a-btn-ghost">{label}</summary></details>
+);
+
+function CompanyJobRow({ job, late = false }: { job: Job; late?: boolean }) {
   const listed = job.publishedAt || job.firstSeenAt;
   return (
-    <Link href={`/job/${job.id}`} className="co-row">
+    <Link href={`/job/${job.id}`} className={late ? "co-row co-late" : "co-row"}>
       <div className="co-row-main">
         <span className="co-row-title">{job.title}</span>
         <span className="co-row-sub">{countryMark(job.location) ? <span className="a-country">{countryMark(job.location)}</span> : null}{job.location}</span>
       </div>
       <span className="a-pill co-row-fam">{job.roleFamily}</span>
-      <span className="a-mono co-row-date">first listed {shortDate(listed)}</span>
+      <span className="a-mono co-row-date"><span className="co-row-first">first listed </span>{shortDate(listed)}</span>
     </Link>
   );
 }

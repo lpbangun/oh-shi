@@ -97,3 +97,55 @@
 .co-more summary { list-style: none; width: fit-content; }
 .co-more summary::-webkit-details-marker { display: none; }
 .co-more[open] summary { margin-bottom: 8px; }
+
+/* A phone: the company page. Late rows are folded behind one button, and small links get a tap target of 44px. */
+.co-phone-more { display: none; }
+@media (max-width: 720px) {
+  [data-look] .a-company .co-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; margin-bottom: 24px; }
+  [data-look] .a-company .co-tile { padding: 12px 14px; gap: 4px; }
+  .a-company .co-tile .a-num-m { font-size: 28px; line-height: 1.1; }
+  .a-company .co-v { font-size: 17px; }
+  .a-company .co-tile .a-small { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  [data-look] .a-company :is(.co-age, .co-roles, .co-evidence) { margin-bottom: 24px; }
+  .a-company .co-age .a-h3 { font-size: 20px; }
+  .a-company :is(.co-back, .co-domain, .company-timeline article > a, .rb-receipt-links a) { position: relative; }
+  .a-company :is(.co-back, .co-domain, .company-timeline article > a, .rb-receipt-links a)::after { content: ""; position: absolute; inset: -13px -6px; }
+
+  .a-company .co-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: start; padding: 11px 0; }
+  .a-company .co-row-main { display: contents; }
+  [data-look] .a-company .co-row-title { grid-column: 1; grid-row: 1; font-size: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .a-company .co-row-fam { grid-column: 2; grid-row: 1; }
+  .a-company .co-row-sub { grid-column: 1; grid-row: 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a-company .co-row-date { grid-column: 2; grid-row: 2; text-align: right; }
+  .a-company .co-row-first { display: none; }
+  .co-phone-more { display: block; }
+  .co-phone-more[open] { display: none; }
+  .co-fold:has(.co-phone-more:not([open])) :is(.co-late, .co-more:not(.co-phone-more)) { display: none; }
+  .a-company .co-more summary { width: 100%; height: 44px; justify-content: center; }
+
+  [data-look] .a-company .rb-outlook { margin-top: 28px; }
+  .a-company .rb-outlook-grid { gap: 12px; }
+  .a-company .nr-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: baseline; padding: 12px 0; }
+  .a-company .nr-row > div { display: contents; }
+  .a-company .nr-role { grid-column: 1; grid-row: 1; }
+  .a-company .nr-pct { grid-column: 2; grid-row: 1; font-size: 18px; text-align: right; }
+  .a-company .nr-row .a-small { display: none; }
+  .a-company .nr-row p { grid-column: 1 / -1; font-size: 14px; line-height: 1.45; }
+  .a-company .nr-typical { grid-column: 1 / -1; font-size: 13px; }
+  .a-company .nr-early { padding: 12px; gap: 8px; }
+  .a-company .nr-early p { font-size: 14px; line-height: 1.45; }
+  .a-company .rb-receipts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .a-company .rb-receipt { padding: 12px; }
+  .a-company .rb-receipt b { font-size: 22px; }
+  .a-company .rb-receipt p { display: none; }
+  .a-company .rb-receipt-links { gap: 14px 12px; }
+
+  .a-company .evidence-card { padding: 18px; }
+  .a-company .evidence-card dl { margin-top: 12px; }
+  .a-company .evidence-card dl > div { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; }
+  .a-company .evidence-card dd { text-align: right; }
+  .a-company .company-timeline { margin-top: 28px; }
+  .a-company .company-timeline article { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; }
+  .a-company .company-timeline article > div { grid-column: 1 / -1; grid-row: 2; }
+  .a-company .company-timeline p { margin-top: 2px; font-size: 13px; }
+}
