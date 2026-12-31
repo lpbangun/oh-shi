@@ -75,3 +75,33 @@
 .nj-all:hover svg { translate: 6px 0; }
 .nj-all:focus-visible { outline: 3px solid #2b49ec; outline-offset: 3px; }
 @media (max-width: 760px) { .nj-nav .nj-all { flex: 1 0 100%; justify-content: space-between; margin: 6px 0 0; } }
+/* A phone, home page only: a low title block, one row of choices that moves sideways, and rows of two lines. */
+@media (max-width: 720px) {
+  [data-look="pop"] .a-home .sec-head { padding-top: 0; }
+  [data-look="pop"] .a-home .sec-head > div { gap: 6px; padding-top: 22px; padding-bottom: 16px !important; }
+  [data-look="pop"] .a-home .sec-head h2 { font-size: 30px; }
+  [data-look="pop"] .a-home .sec-head p { padding: 0; font-size: 14.5px; line-height: 1.4; }
+  [data-look="pop"] .a-home .sec-head + .a-wrap { padding-top: 12px; padding-bottom: 26px; }
+  .a-home .ff { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 0 18px 12px; scrollbar-width: none; }
+  .a-home .ff::-webkit-scrollbar { display: none; }
+  .a-home .ff > .ff-choice, .a-home .ff-sort, .a-home .ff-sort .ff-choice { flex: none; }
+  .a-home .ff-sort { position: relative; }
+  .a-home .ff-sort > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .a-home .ff select { width: auto; height: 44px; padding: 0 34px 0 13px; font-size: 16px; }
+  .a-home .ff-choice::after { right: 14px; top: 16px; }
+  .a-home .nj-day { padding: 6px 0 2px; }
+  .a-home .nj-day b { font-size: 30px; }
+  .a-home .nj-card { position: relative; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; padding: 10px 0; }
+  .a-home .nj-card .a-logo { width: 36px !important; height: 36px !important; }
+  .a-home .nj-co { flex-wrap: nowrap; overflow: hidden; font-size: 14px; white-space: nowrap; }
+  .a-home .nj-title { overflow: hidden; margin: 0; font-size: 16.5px; text-overflow: ellipsis; white-space: nowrap; }
+  /* The whole row opens the job. */
+  .a-home .nj-title::after { content: ""; position: absolute; inset: 0; }
+  .a-home .nj-sub { display: block; overflow: hidden; grid-column: 2 / -1; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+  .a-home .nj-sub span + span::before { content: " \00b7 "; }
+  .a-home .nj-side { font-size: 14px; }
+  .a-home .nj-side a { position: relative; z-index: 1; margin: -4px 0 -12px -12px; padding: 4px 0 12px 12px; }
+  .a-home .nj-nav { gap: 8px; margin-top: 12px; }
+  .a-home .nj-nav .nj-all { min-height: 50px; margin-top: 2px; font-size: 18px; }
+  .a-home .cl-row { min-height: 54px; }
+}

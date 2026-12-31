@@ -71,5 +71,11 @@
   [data-look] .hb-bar { padding-top: 4px; }
   [data-look] .hb .tk { margin-top: 0; }
   .hb-menu nav { top: 52px; right: 8px; }
+  /* A phone has no room for the running line. Its button stays: it stops the company rows under the search. */
+  [data-look] .hb .tk { order: 0; flex: none; height: 44px; margin: 0 0 0 auto; border: 0; }
+  [data-look="pop"] .is-moved .tk:not(:focus-within) { height: 44px; opacity: 1; visibility: visible; }
+  .tk-view { display: none; }
+  .tk-pause { width: 44px; }
+  .hb .tk + .hb-nav ~ .hb-menu { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-track { animation: none; } .tk-view { overflow-x: auto; } .tk-list[aria-hidden], .tk-pause { display: none; } .hb-bar { transition: none; } }
