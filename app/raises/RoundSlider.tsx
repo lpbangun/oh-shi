@@ -8,7 +8,7 @@ import "../home/postings.css";
 
 /** Width of a thumb as the finger feels it. See .po-pay-input. */
 const THUMB = 36;
-const SHORT_NAMES = ["Pre-seed", "Seed", "A", "B", "C", "D+"];
+const SHORT_NAMES = ["Pre", "Seed", "A", "B", "C", "D+"];
 
 type RoundState = { lo: number; hi: number };
 
@@ -138,7 +138,7 @@ export function RoundSlider({ from, to, query }: { from: number; to: number; que
       </div>
       <div className="rb-round-stops" aria-hidden="true">
         {SHORT_NAMES.slice(0, ROUND_STOPS.length).map((name, index) => (
-          <span key={name} className={index >= state.lo && index <= state.hi ? "rb-round-stop rb-round-in" : "rb-round-stop"}>{name}</span>
+          <span key={name} className={index >= state.lo && index <= state.hi ? "rb-round-stop rb-round-in" : "rb-round-stop"}>{name}{index === 0 ? <span className="rb-round-long">-seed</span> : null}</span>
         ))}
       </div>
     </div>

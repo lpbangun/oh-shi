@@ -193,10 +193,8 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
           ))}
         </nav>
         <RoundSlider from={rounds?.from ?? 0} to={rounds?.to ?? LAST_STOP} query={queryWithoutRounds(state)} />
-        <div className="rb-chips">
+        <nav className="rb-chips" aria-label="More filters">
           <Link href={href({ ...state, named: !named, offset: 0 })} className={named ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={named ? "true" : undefined} title="Hide rounds that we estimated from the amount in an SEC filing">Named rounds only</Link>
-        </div>
-        <nav className="rb-chips" aria-label="Open jobs">
           <Link href={href({ ...state, withJobs: !withJobs, offset: 0 })} className={withJobs ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={withJobs ? "true" : undefined}>With open jobs</Link>
           <Link href={href({ ...state, quiet: !quiet, offset: 0 })} className={quiet ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={quiet ? "true" : undefined}>Quiet raises</Link>
         </nav>

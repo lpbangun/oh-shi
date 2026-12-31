@@ -157,8 +157,7 @@
   .rb-round-slider { max-width: none; }
 }
 @media (max-width: 400px) {
-  .rb-round-stop:nth-child(1) { left: -4px; }
-  .rb-round-stop:nth-child(6) { right: -4px; }
+  .rb-round-long { display: none; }
 }
 
 /* company page: hiring outlook */
