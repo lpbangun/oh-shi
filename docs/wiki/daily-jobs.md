@@ -14,17 +14,19 @@ flowchart LR
   again -->|"no good run for too long"| alarm["The alarm opens a public issue"]
 ```
 
-The clock is part of the refresh, the job that checks the job boards all day. A job starts about 15 minutes after its time in the table. The alarm also has its own timer, so it works when the clock stops. For the refresh, the alarm reads the refresh job itself, so the four-hour chain around it does not hide a good run or a failed one.
+- **The clock** looks every 10 minutes if a job must start. It runs on GitHub, together with the refresh. A job starts about 15 minutes after its time in the table.
+- **The alarm** looks four times a day. It also has its own timer, so it works when the clock stops. It closes its issue when all is well again.
+- **No program repairs a job that fails three times.** A person reads the issue and corrects the cause. The clock starts the job again at its next time.
 
 **How do new companies get on the site?**
 
 ```mermaid
 flowchart LR
   accTitle: How the daily jobs bring in companies
-  accDescr: The board list and the raises both give new companies. After we find a company's job board, the refresh checks it all day and its open jobs go on the site.
+  accDescr: The board list and the raises both give new companies. After we find a company's job board, we check it all day and its open jobs go on the site.
   list["Morning list of public job boards"] -->|"new startups"| queue["Companies to check"]
   raises["New raises"] -->|"website and job board found"| queue
-  queue --> refresh["The refresh reads each job board"]
+  queue -->|"company has a job board"| refresh["We read its job board all day"]
   refresh -->|"open jobs"| site["The site"]
 ```
 
@@ -34,7 +36,7 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 
 | When | What the job does | File |
 | --- | --- | --- |
-| All day | **Refresh.** Finds companies and checks the job boards that are due | `daily-refresh.yml` |
+| All day | **Refresh.** Finds companies and checks the job boards that are due. Our server does the same work every 10 minutes, so this is also the backup | `daily-refresh.yml` |
 | 00:10, Tuesday to Saturday | **Hiring posts.** Finds people who say that they are hiring. This is Monday to Friday evening in the US. It rests on US federal holidays, and the next scan reads the days in between | `people-hiring.yml` |
 | 00:50 | **News search.** Looks for new raises a second time | `radar.yml` |
 | 05:40 and 17:40 | **Site pictures.** Takes pictures of company websites | `site-shots.yml` |
@@ -46,13 +48,21 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 | 14:30 | **Raise check.** Looks for a second source for a raise | `radar.yml` |
 | 14:40 | **Funding stage.** Finds the stage and the last raise of a company | `funding-stage.yml` |
 | 00:40, 06:40, 12:40 and 18:40 | **Alarm.** Checks that the other jobs work | `pipeline-watch.yml` |
-| Monday 13:30 | **Listing dates.** Looks on a public job site for the listing dates of some jobs, and for jobs of companies with no job board that we can read | `radar.yml` |
+| Monday 13:30 | **Listing dates.** Looks on a public job site for the listing dates of some jobs, for jobs of companies with no job board that we can read, and for repeated posts of roles in [What to Look Out For](numbers.md#what-to-look-out-for) | `radar.yml` |
 | Monday, about 06:17 | **Test of the board finders.** Checks that we can still read each kind of job board | `sources.yml` |
+
+## What happens when a part stops
+
+| What stops | What still works | What waits | Who notices |
+| --- | --- | --- | --- |
+| One daily job | All other jobs and the site | The new data of that job | The alarm |
+| All of GitHub | The site, the checks of the job boards, and the search for boards of companies that wait | New raises, hiring posts, company pictures and new names of companies | After 9 hours, our server sends an email to the owner, once a day |
+| The timer of our server | The site and the daily jobs. The refresh on GitHub checks the boards, but more slowly | Nothing, it is only later | The alarm, after 2 hours |
+| Our server | Nothing. The site is down | All | The alarm |
 
 ## Limits
 
 - A job can run late, or fail for a day. Then the data on the site is older, and nothing closes because of it: see [Jobs](jobs.md).
 - The alarm sees most jobs, not each one.
-- A company picture that the database cannot answer for gives a temporary error, not "no picture". Only a missing picture is not found.
 
-Code: `scripts/health/start-missed-jobs.mjs` (the clock and its times), `scripts/health/pipeline-watch.mjs` (the alarm). More detail: [map for coding agents](../agent-map.md).
+Code: `scripts/health/start-missed-jobs.mjs` (the clock and its times), `scripts/health/pipeline-watch.mjs` (the alarm), `lib/worker-clock.ts` (the timer of our server), `lib/silence-mail.ts` (the email). More detail: [map for coding agents](../agent-map.md).
