@@ -8,6 +8,7 @@ import {
 import { LAST_STOP, parseRoundRange, roundRangeParams, type RoundRange } from "@/lib/raise-rounds";
 import { lastGood } from "@/lib/home/last-good";
 import { HeroLogo } from "../home/HeroLogo";
+import { RoundSlider } from "./RoundSlider";
 import "../home/raises.css";
 
 export const dynamic = "force-dynamic";
@@ -19,13 +20,6 @@ export const metadata = pageMeta({
 });
 
 const DAY_OPTIONS = [7, 30, 90];
-const STAGES: Array<[RoundRange | null, string]> = [
-  [null, "All rounds"],
-  [{ from: 1, to: 2 }, "Early (Seed and Series A)"],
-  [{ from: 3, to: LAST_STOP }, "Late (B and later)"],
-];
-const sameRange = (a: RoundRange | null, b: RoundRange | null) =>
-  a === b || (a !== null && b !== null && a.from === b.from && a.to === b.to);
 
 /** First page of each time window, round range and named filter; up to 5 minutes old. Searches and later pages are always read. */
 const firstPages = new Map<string, () => Promise<Awaited<ReturnType<typeof listRaisesView>>>>();
@@ -40,10 +34,11 @@ function firstPageFor(days: number, rounds: RoundRange | null, named: boolean) {
 }
 
 type Params = { days?: string; stage?: string; round_from?: string; round_to?: string; named?: string; jobs?: string; quiet?: string; q?: string; offset?: string };
+type State = { days: number; rounds: RoundRange | null; named: boolean; q: string; offset: number; withJobs: boolean; quiet: boolean };
 
-function href(state: { days: number; rounds: RoundRange | null; named: boolean; q: string; offset: number; withJobs: boolean; quiet: boolean }) {
+function hrefParams(state: State, withRounds = true, withOffset = true) {
   const params = new URLSearchParams();
-  const range = roundRangeParams(state.rounds);
+  const range = roundRangeParams(withRounds ? state.rounds : null);
   if (state.days !== 30) params.set("days", String(state.days));
   if (range.round_from) params.set("round_from", range.round_from);
   if (range.round_to) params.set("round_to", range.round_to);
@@ -51,9 +46,17 @@ function href(state: { days: number; rounds: RoundRange | null; named: boolean; 
   if (state.quiet) params.set("quiet", "1");
   if (state.withJobs) params.set("jobs", "1");
   if (state.q) params.set("q", state.q);
-  if (state.offset > 0) params.set("offset", String(state.offset));
-  const query = params.toString();
+  if (withOffset && state.offset > 0) params.set("offset", String(state.offset));
+  return params;
+}
+
+function href(state: State) {
+  const query = hrefParams(state).toString();
   return query ? `/raises?${query}` : "/raises";
+}
+
+function queryWithoutRounds(state: State) {
+  return hrefParams(state, false, false).toString();
 }
 
 function shortDate(iso: string) {
@@ -189,21 +192,23 @@ export default async function RaisesPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </nav>
-        <nav className="rb-chips" aria-label="Round type">
-          {STAGES.map(([value, label]) => {
-            const active = sameRange(value, rounds);
-            return (
-              <Link key={label} href={href({ ...state, rounds: value, offset: 0 })} className={active ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={active ? "true" : undefined}>
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
+        <RoundSlider from={rounds?.from ?? 0} to={rounds?.to ?? LAST_STOP} query={queryWithoutRounds(state)} />
+        <div className="rb-chips">
+          <Link href={href({ ...state, named: !named, offset: 0 })} className={named ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={named ? "true" : undefined} title="Hide rounds that we estimated from the amount in an SEC filing">Named rounds only</Link>
+        </div>
         <nav className="rb-chips" aria-label="Open jobs">
           <Link href={href({ ...state, withJobs: !withJobs, offset: 0 })} className={withJobs ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={withJobs ? "true" : undefined}>With open jobs</Link>
           <Link href={href({ ...state, quiet: !quiet, offset: 0 })} className={quiet ? "a-chip rb-chip is-active" : "a-chip rb-chip"} aria-current={quiet ? "true" : undefined}>Quiet raises</Link>
         </nav>
       </div>
+
+      {rounds && (found && found.noRound > 0 || !named) ? (
+        <p className="rb-note">
+          {found && found.noRound > 0 ? (found.noRound === 1 ? "1 raise has no known round. It is in no range." : `${found.noRound} raises have no known round. They are in no range.`) : null}
+          {found && found.noRound > 0 && !named ? " " : null}
+          {!named ? "Rounds marked est. are estimates from the amount in an SEC filing." : null}
+        </p>
+      ) : null}
 
       {quiet ? (
         <p className="rb-note"><b>Quiet raise:</b> the company told the SEC about new money and has open jobs, but we found no news story. A story can still exist. In a check of 20, 6 had one that we missed.</p>

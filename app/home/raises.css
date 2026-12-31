@@ -87,6 +87,16 @@
 .rb-search .a-btn { height: 40px; flex: none; }
 .rb-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .rb-chip { text-decoration: none; }
+.rb-round-slider { width: 100%; max-width: 560px; }
+.rb-round-stops { position: relative; height: 20px; margin: 2px -7px 0; font-size: 13px; line-height: 20px; color: var(--muted); }
+.rb-round-stop { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.rb-round-stop.rb-round-in { color: var(--ink); }
+.rb-round-stop:nth-child(1) { left: 18px; transform: none; }
+.rb-round-stop:nth-child(2) { left: calc(20% + 10.8px); }
+.rb-round-stop:nth-child(3) { left: calc(40% + 3.6px); }
+.rb-round-stop:nth-child(4) { left: calc(60% - 3.6px); }
+.rb-round-stop:nth-child(5) { left: calc(80% - 10.8px); }
+.rb-round-stop:nth-child(6) { left: auto; right: 18px; transform: none; }
 .rb-table { margin-top: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
 .rb-thead, .rb-tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 88px 100px 78px 104px minmax(0, 1.7fr) minmax(0, 1.6fr); column-gap: 18px; align-items: center; padding: 0 28px; }
 .rb-thead { height: 46px; background: var(--bg); border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
@@ -144,6 +154,11 @@
   .rb-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "co amount" "round date" "src src" "hiring hiring" "likely likely"; }
   .rb-tr > :nth-child(6) { text-align: left; }
   .rb-search { max-width: none; }
+  .rb-round-slider { max-width: none; }
+}
+@media (max-width: 400px) {
+  .rb-round-stop:nth-child(1) { left: -4px; }
+  .rb-round-stop:nth-child(6) { right: -4px; }
 }
 
 /* company page: hiring outlook */
