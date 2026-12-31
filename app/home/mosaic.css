@@ -132,8 +132,8 @@
 .nx-many .nx-co b { font-size: 18px; }
 .nx-many .nx-sector { display: none; }
 .mo-raised.mo-next .nx-many .nx-roles { display: block; }
-.mo-next .nx-many .nx-roles li { display: inline; padding: 0; border-top: 0; font-size: 15px; line-height: 1.2; }
-.mo-next .nx-many .nx-roles li + li::before { content: "·"; margin: 0 .35em; }
+.mo-next .nx-many .nx-roles li { display: inline-block; max-width: 100%; padding: 0; border-top: 0; font-size: 15px; line-height: 1.2; }
+.mo-next .nx-many .nx-roles li:not(:last-child)::after { content: "·"; margin: 0 .4em; }
 .mo-next .nx-many .nx-roles li span, .mo-next .nx-many .nx-roles li em { margin-left: .35em; }
 .nx-many .nx-why { font-size: 14px; line-height: 1.2; }
 @media (min-width: 721px) {
