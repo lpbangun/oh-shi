@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FilterCombo } from "@/app/components/FilterCombo";
 import {
   COUNTRY_OPTIONS, FAMILY_LABELS, POSTED_OPTIONS, SORT_OPTIONS, STAGE_OPTIONS, defaultSort, postingsHref, postingsSearchParams, readPostingsFilters, sectorLabel, worthChecking,
   type PostingRow, type PostingsApiBody, type PostingsFacets, type PostingsFilters, type PostingsPage, type PostingsSort,
 } from "@/lib/home/postings-shared";
-import { PayFilter } from "./PayFilter";
+import { PaySlider } from "./PaySlider";
 import { PostingLogo } from "./PostingLogo";
 import { PostingRows } from "./PostingsRows";
 import { YearsSlider } from "./YearsSlider";
@@ -55,7 +55,11 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   const loaded = useRef(initial.failed ? "" : postingsHref(initialFilters));
   // A page that came without its list asks once more after a short wait.
   const firstWait = useRef(initial.failed ? 3000 : 0);
-  const typing = useRef(false);
+  const typing = useRef("");
+  const chipsRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const chipFocus = useRef<number | null>(null);
+  const fieldId = useId();
   const loading = useRef(false);
   const gen = useRef(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
@@ -99,28 +103,37 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
   }, []);
 
   /** Each filter is a step for the Back button; the letters of one search and one slide are one step. */
-  const change = (patch: Partial<PostingsFilters>) => {
+  const change = (patch: Partial<PostingsFilters>, from = "") => {
     const next = { ...filters, ...patch };
     // The first letter of a search changes the default order to "Best match", unless the reader chose one.
     if ("q" in patch && filters.sort === defaultSort(filters.q)) next.sort = defaultSort(next.q);
     const nextRead = "q" in patch && !next.q.trim() ? [] : read;
     if (next.unstated && !rangeAsked(next, nextRead)) next.unstated = false;
-    const isTyping = "q" in patch || "myYears" in patch;
+    const isTyping = from === "q" || from === "years" || from === "pay";
     const target = postingsHref(next);
-    if (target !== href) window.history[isTyping && typing.current ? "replaceState" : "pushState"](null, "", target);
-    typing.current = isTyping;
+    if (target !== href) window.history[isTyping && typing.current === from ? "replaceState" : "pushState"](null, "", target);
+    typing.current = isTyping ? from : "";
     setFilters(next);
   };
 
   useEffect(() => {
     const back = () => {
       if (window.location.pathname !== "/postings") return;
-      typing.current = false;
+      typing.current = "";
       setFilters(normalizeFilters(readPostingsFilters(new URLSearchParams(window.location.search))));
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+
+  useEffect(() => {
+    const index = chipFocus.current;
+    if (index === null) return;
+    chipFocus.current = null;
+    const buttons = chipsRef.current?.querySelectorAll<HTMLButtonElement>("button");
+    const next = buttons?.[index];
+    (next ?? moreRef.current)?.focus();
+  }, [filters]);
 
   useEffect(() => {
     if (href === loaded.current && !loading.current) return;
@@ -187,58 +200,108 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
     .map(([value, label]) => [value, label] as const);
   if (!SORT_CHOICES.includes(filters.sort)) sortOptions.push([filters.sort, sortLabel(filters.sort)]);
   const closed = !filters.pitch && filters.status === "closed";
+  const countWord = filters.pitch
+    ? (total === 1 ? "open application" : "open applications")
+    : closed ? (total === 1 ? "closed job" : "closed jobs")
+    : (total === 1 ? "job" : "jobs");
+  const chips: Array<{ label: string; patch: Partial<PostingsFilters> }> = [];
+  if (oldList) chips.push({ label: oldList, patch: filters.pitch ? { pitch: false, status: "" } : { status: "" } });
+  if (!showMore) {
+    if (filters.sector) chips.push({ label: sectorLabel(filters.sector), patch: { sector: "" } });
+    if (filters.stage) chips.push({
+      label: STAGE_OPTIONS.find(([value]) => value === filters.stage)?.[1] || filters.stage, patch: { stage: "" },
+    });
+    if (filters.company) chips.push({
+      label: facets.companies.find((company) => company.slug === filters.company)?.name || filters.company, patch: { company: "" },
+    });
+    if (filters.posted) chips.push({
+      label: POSTED_OPTIONS.find(([value]) => value === filters.posted)?.[1] || filters.posted, patch: { posted: "" },
+    });
+    if (filters.country) chips.push({
+      label: COUNTRY_OPTIONS.find(([value]) => value === filters.country)?.[1] || filters.country, patch: { country: "" },
+    });
+    if (filters.remote) chips.push({ label: "Remote only", patch: { remote: false } });
+  }
+  const removeChip = (index: number, patch: Partial<PostingsFilters>) => {
+    chipFocus.current = index;
+    change(patch);
+  };
+  const stageId = `${fieldId}-stage`;
+  const postedId = `${fieldId}-posted`;
+  const countryId = `${fieldId}-country`;
+  const workId = `${fieldId}-work`;
 
   return (
     <div className="a-card po-card">
-      <div className="po-top">
-        <input className="a-input" type="search" placeholder="Role, company or city" aria-label="Search postings by role, company or city"
-          value={filters.q} onChange={(e) => change({ q: e.target.value })} />
-      </div>
-      <div className="po-fields">
-        <select className={filters.family ? "a-input po-select is-set" : "a-input po-select"} aria-label="Role" value={filters.family} onChange={(e) => change({ family: e.target.value })}>
+      <div className="po-filters">
+        <input className="a-input po-search" type="search" placeholder="Role, company or city" aria-label="Search postings by role, company or city"
+          value={filters.q} onChange={(e) => change({ q: e.target.value }, "q")} />
+        <select className={filters.family ? "a-input po-select po-role is-set" : "a-input po-select po-role"} aria-label="Role" value={filters.family} onChange={(e) => change({ family: e.target.value })}>
           <option value="">Any role</option>
           {FAMILY_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
         </select>
         <FilterCombo label="Place" placeholder="Any place" value={filters.location} options={places} allowText onChange={(location) => change({ location })} />
-        <PayFilter minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay} onChange={change} />
-      </div>
-      <div className="po-years-row">
-        <YearsSlider myYears={filters.myYears} onChange={(myYears) => change({ myYears })}
-          onSlideStart={() => { typing.current = false; }} onSlideEnd={() => { typing.current = false; }} />
-        <div className="po-extra-toggle">
-          <button type="button" className="a-chip po-extra-btn" aria-expanded={showMore} aria-controls="po-more-filters" onClick={() => setShowMore(!showMore)}>
-            More filters{moreCount ? ` (${moreCount})` : ""} <span className="po-extra-hint">stage, industry, date</span>
-          </button>
+        <button ref={moreRef} type="button" className="a-input po-select po-extra-btn" aria-expanded={showMore} aria-controls="po-more-filters"
+          onClick={() => setShowMore(!showMore)}>
+          <span className="po-more-text">More filters{moreCount ? ` (${moreCount})` : ""} <span className="po-extra-hint">stage, industry, date</span></span>
+        </button>
+        <div id="po-more-filters" className="po-extra" hidden={!showMore}>
+          <div className="po-extra-grid">
+            <div className="po-field">
+              <span className="po-field-label" aria-hidden="true">Industry</span>
+              <FilterCombo label="Industry" placeholder="Any" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
+            </div>
+            <div className="po-field">
+              <label className="po-field-label" htmlFor={stageId}>Stage</label>
+              <select id={stageId} className={filters.stage ? "a-input po-select is-set" : "a-input po-select"} value={filters.stage} onChange={(e) => change({ stage: e.target.value })}>
+                {STAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="po-field">
+              <span className="po-field-label" aria-hidden="true">Company</span>
+              <FilterCombo label="Company" placeholder="Any" value={filters.company} options={companies} onChange={(company) => change({ company })} />
+            </div>
+            <div className="po-field">
+              <label className="po-field-label" htmlFor={postedId}>Posted</label>
+              <select id={postedId} className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
+                {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="po-field">
+              <label className="po-field-label" htmlFor={countryId}>Country</label>
+              <select id={countryId} className={filters.country ? "a-input po-select is-set" : "a-input po-select"} value={filters.country} onChange={(e) => change({ country: e.target.value })}>
+                {COUNTRY_OPTIONS.map(([value, label]) => <option key={value || "all"} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="po-field">
+              <label className="po-field-label" htmlFor={workId}>Work place</label>
+              <select id={workId} className={filters.remote ? "a-input po-select is-set" : "a-input po-select"} value={filters.remote ? "1" : ""} onChange={(e) => change({ remote: e.target.value === "1" })}>
+                <option value="">Any</option>
+                <option value="1">Remote only</option>
+              </select>
+            </div>
+          </div>
         </div>
-      </div>
-      <div id="po-more-filters" className="po-extra" hidden={!showMore}>
-        <div className="po-extra-grid">
-          <FilterCombo label="Industry" placeholder="Any industry" value={filters.sector} options={sectors} onChange={(sector) => change({ sector })} />
-          <select className={filters.stage ? "a-input po-select is-set" : "a-input po-select"} aria-label="Company stage" value={filters.stage} onChange={(e) => change({ stage: e.target.value })}>
-            {STAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <FilterCombo label="Company" placeholder="Any company" value={filters.company} options={companies} onChange={(company) => change({ company })} />
-          <select className={filters.posted ? "a-input po-select is-set" : "a-input po-select"} aria-label="Date posted" value={filters.posted} onChange={(e) => change({ posted: e.target.value })}>
-            {POSTED_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <select className={filters.country ? "a-input po-select is-set" : "a-input po-select"} aria-label="Country" value={filters.country} onChange={(e) => change({ country: e.target.value })}>
-            {COUNTRY_OPTIONS.map(([value, label]) => <option key={value || "all"} value={value}>{label}</option>)}
-          </select>
-          <button type="button" className="a-chip" aria-pressed={filters.remote} onClick={() => change({ remote: !filters.remote })}>Remote only</button>
-        </div>
+        <YearsSlider myYears={filters.myYears} onChange={(myYears) => change({ myYears }, "years")}
+          onSlideStart={() => { typing.current = ""; }} onSlideEnd={() => { typing.current = ""; }} />
+        <PaySlider minPay={filters.minPay} maxPay={filters.maxPay} pay={filters.pay}
+          onChange={(patch) => change(patch, "pay")}
+          onSlideStart={() => { typing.current = ""; }} onSlideEnd={() => { typing.current = ""; }} />
       </div>
       <div className="po-bar">
         <span className="po-count" aria-live="polite" data-testid="postings-total">
-          {error ? "The number of postings did not load"
-            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {closed ? "closed " : ""}{filters.pitch
-              ? (total === 1 ? "open application" : "open applications")
-              : (total === 1 ? "posting" : "postings")}</>}
+          {error ? "The number of jobs did not load"
+            : <><b className="a-num">{total.toLocaleString("en-US")}</b> {countWord}</>}
         </span>
-        {oldList ? (
-          <button type="button" className="a-chip po-remove" aria-label={`Remove: ${oldList}`}
-            onClick={() => change(filters.pitch ? { pitch: false, status: "" } : { status: "" })}>
-            {oldList} <span aria-hidden="true">×</span>
-          </button>
+        {chips.length ? (
+          <div className="po-chips" ref={chipsRef}>
+            {chips.map((chip, index) => (
+              <button key={`${chip.label}-${index}`} type="button" className="a-chip po-remove" aria-label={`Remove: ${chip.label}`}
+                onClick={() => removeChip(index, chip.patch)}>
+                <span className="po-chip-text">{chip.label}</span> <span aria-hidden="true">×</span>
+              </button>
+            ))}
+          </div>
         ) : null}
         {hasAny ? <button type="button" className="a-link po-reset" onClick={() => change({ ...NONE, sort: filters.sort === "best" ? NONE.sort : filters.sort })}>Clear all</button> : null}
         <label className="po-sort">Sort
@@ -270,11 +333,11 @@ export function PostingsExplorer({ initial, initialFilters, facets }: { initial:
       <div className="po-list" aria-busy={busy}>
         {error && paused ? <p className="po-empty-list">{paused} <a className="a-link" href="/postings">See the newest jobs</a></p>
           : error ? (
-          <p className="po-empty-list">The postings did not load. The site is busy for a moment.{" "}
+          <p className="po-empty-list">The jobs did not load. The site is busy for a moment.{" "}
             <button type="button" className="a-link po-reset" onClick={() => void load(filters, 1)}>Try again</button></p>
         )
-          : rows.length === 0 && !busy ? <p className="po-empty-list">No postings match those filters.</p>
-          : <PostingRows rows={visible} detail myYears={filters.myYears} />}
+          : rows.length === 0 && !busy ? <p className="po-empty-list">No jobs match those filters.</p>
+          : <PostingRows rows={visible} />}
       </div>
       <div className="po-sentinel" ref={sentinel} />
       {nextPage ? (

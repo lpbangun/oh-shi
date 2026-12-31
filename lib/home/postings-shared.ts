@@ -56,8 +56,39 @@ export type PostingsPage = {
 };
 
 export const COUNTRY_OPTIONS = [
-  ["", "All countries"], ["us", "US"], ["ca", "Canada"], ["not_stated", "Country not stated"],
+  ["", "Any"], ["us", "US"], ["ca", "Canada"], ["not_stated", "Country not stated"],
 ] as const;
+
+/** The years the posting asks for, or "" when it states none. */
+export function yearsNeeded(years: number | null | undefined) {
+  if (typeof years !== "number" || !Number.isFinite(years) || years < 0) return "";
+  if (years === 0) return "0 years is enough";
+  return `${Math.floor(years)}+ years`;
+}
+
+/** The country names a place text already gives, without counting "Campus" as "US". */
+const namesUS = (text: string) => /\b(?:united states(?: of america)?|u s a|u s|usa|us)\b/i.test(text.replace(/\./g, " "));
+const namesCanada = (text: string) => /\b(?:canada|canadian)\b/i.test(text.replace(/\./g, " "));
+
+/** The place line with the country added only when the place text does not already name it. */
+export function placeLine(location: string | null | undefined, country: string | null | undefined) {
+  const place = (location || "").trim();
+  const mark = (country || "").trim();
+  if (!mark) return place;
+  const parts = mark === "US + Canada" ? ["US", "Canada"] : [mark];
+  const named = (part: string) => (part === "US" ? namesUS(place) : part === "Canada" ? namesCanada(place) : false);
+  if (parts.every(named)) return place;
+  return place ? `${place}, ${mark}` : mark;
+}
+
+/** The words for the pay range, in thousands of dollars. */
+export function payWords(minPay: string, maxPay: string, pay: boolean) {
+  if (minPay && maxPay) return minPay === maxPay ? `$${minPay}K` : `$${minPay}K to $${maxPay}K`;
+  if (minPay) return `$${minPay}K or more`;
+  if (maxPay) return `Up to $${maxPay}K`;
+  if (pay) return "States pay";
+  return "Any";
+}
 
 /** "12 Dec" in Eastern time, matching how the site reports freshness. */
 export function formatListed(iso: string) {
@@ -75,7 +106,7 @@ export function windowStartIso(days: number, now = new Date()) {
 }
 
 export const POSTED_OPTIONS = [
-  ["", "Any date"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"],
+  ["", "Any"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"],
 ] as const;
 export const STATUS_OPTIONS = [["", "Open jobs"], ["closed", "Closed jobs"], ["all", "Open and closed"]] as const;
 export const SORT_OPTIONS = [
@@ -92,11 +123,9 @@ export const isPostingsSort = (value: string): value is PostingsSort =>
 export const sectorLabel = (sector: string) => (sector === "Other" ? "Not classified" : sector);
 
 export const STAGE_OPTIONS = [
-  ["", "Any stage"], ["Bootstrapped", "Bootstrapped"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
+  ["", "Any"], ["Bootstrapped", "Bootstrapped"], ["early", "Early (Seed and Series A)"], ["Pre-seed", "Pre-seed"], ["Seed", "Seed"], ["Series A", "Series A"],
   ["Series B", "Series B"], ["Series C", "Series C"], ["Series D", "Series D"],
 ] as const;
-/** Quick choices for the lowest yearly pay, in thousands. */
-export const PAY_CHOICES = [["", "Any pay"], ["100", "$100K or more"], ["150", "$150K or more"], ["200", "$200K or more"]] as const;
 export type PostingsQuery = {
   q: string; family: string; country: string; remote: boolean; pay: boolean; sort: PostingsSort; page: number;
   /** A place from lib/places.ts, or any text that the location must contain. */
