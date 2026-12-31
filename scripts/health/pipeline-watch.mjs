@@ -20,7 +20,8 @@ const hours = (iso) => (iso ? (now - Date.parse(iso)) / 3_600_000 : Infinity);
 
 /** Each scheduled job and the longest gap since its last successful run. */
 export const WATCHED_WORKFLOWS = [
-  { file: "daily-refresh.yml", name: "Job refresh and discovery", maxHours: 9 },
+  // The refresh job takes about a minute; its chain keeps the same run open for 4 hours and can wait in the queue.
+  { file: "daily-refresh.yml", name: "Job refresh and discovery", maxHours: 9, job: "refresh" },
   // radar.yml runs several jobs, so only the runs of one job count. The old titles have the cron text (until 30 Dec 2026).
   { file: "radar.yml", name: "Raises", maxHours: 30, title: /^Radar (all-free|15 12 \* \* \*)$/ },
   { file: "headless-detect.yml", name: "Headless board detection", maxHours: 30 },
@@ -38,6 +39,32 @@ export const WATCHED_WORKFLOWS = [
 /** Runs of the watched job only (for radar.yml: one job by its run name). */
 export function runsOfJob(workflow, runs) {
   return workflow.title ? runs.filter((run) => workflow.title.test(run.display_title || run.name || "")) : runs;
+}
+
+/** Enough results for the watch: the last success and three finished results to show. */
+const enoughForWatch = (results) => results.some((run) => run.status === "completed" && run.conclusion === "success")
+  && results.filter((run) => run.status === "completed").length >= 3;
+
+/**
+ * Results of the one job that a workflow watches (daily-refresh.yml: refresh), newest
+ * first. The job's own conclusion and time replace the run's: the chain keeps a run
+ * open for 4 hours, and a queued run starts late. A queued or cancelled run without
+ * that job is no try. `enough(results, index)` can stop before the older runs.
+ */
+export async function jobRuns(workflow, runs, jobsOf, enough = enoughForWatch) {
+  if (!workflow.job) return runs;
+  const results = [];
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    const jobs = await jobsOf(run);
+    const job = jobs.find((item) => item.name === workflow.job);
+    if (job) {
+      const at = job.completed_at || job.started_at || run.run_started_at;
+      results.push({ ...run, status: job.status, conclusion: job.conclusion, created_at: at, run_started_at: at });
+    }
+    if (enough(results, index)) break;
+  }
+  return results;
 }
 
 export const ISSUE_TITLE = "OH SHI pipeline is red";
@@ -178,6 +205,27 @@ async function lastTimer() {
   return response.json();
 }
 
+/**
+ * What the alarm says about one workflow's results (newest first). `onMainAt` matters only when it never succeeded.
+ * @param {{ file: string, name: string, maxHours: number, rests?: (at: Date) => boolean, failsInRow?: number }} workflow
+ * @param {Array<{ status: string, conclusion: string | null, run_started_at?: string }>} results
+ * @param {{ now?: number, onMainAt?: string, runCount?: number }} [options]
+ */
+export function workflowProblems(workflow, results, { now: nowMs = now, onMainAt, runCount = results.length } = {}) {
+  const done = results.filter((run) => run.status === "completed");
+  const success = done.find((run) => run.conclusion === "success");
+  const gap = lateHours(success?.run_started_at, success ? undefined : onMainAt, nowMs, workflow.rests);
+  // A run that the queue cancelled is no try.
+  const failed = failedInRowProblems(workflow, done.filter((run) => run.conclusion !== "cancelled"));
+  const problems = [...failed];
+  if (!failed.length && gap > workflow.maxHours) {
+    problems.push(success
+      ? `${workflow.name}: no successful run for more than ${workflow.maxHours} h.`
+      : `${workflow.name}: on main for more than ${workflow.maxHours} h and never succeeded (${runCount} runs; 0 means the clock never started it).`);
+  }
+  return { done, success, gap, problems };
+}
+
 /** A job whose newest runs all failed, as many as the clock tries (failsInRow): its work of that day is lost. Runs are newest first. */
 export function failedInRowProblems(workflow, done) {
   const count = workflow.failsInRow;
@@ -290,6 +338,15 @@ async function lastRuns(file) {
   return (await response.json()).workflow_runs || [];
 }
 
+async function runJobs(run) {
+  const response = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`, {
+    headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`GitHub run ${run.id} jobs: HTTP ${response.status}`);
+  return (await response.json()).jobs || [];
+}
+
 // When the workflow reached main (a job that never succeeded is late once
 // it has been on main longer than its limit).
 async function onMainSince(file) {
@@ -362,18 +419,16 @@ async function main() {
     let runs;
     try { runs = await lastRuns(workflow.file); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
     if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
-    const done = runsOfJob(workflow, runs).filter((run) => run.status === "completed");
-    const success = done.find((run) => run.conclusion === "success");
-    const gap = lateHours(success?.run_started_at, success ? undefined : await onMainSince(workflow.file), now, workflow.rests);
-    lines.push(`| ${workflow.name} | ${success?.run_started_at || "never"} | ${Number.isFinite(gap) ? gap.toFixed(1) : "-"} | ${done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
-    // A run that the queue cancelled is no try.
-    const failed = failedInRowProblems(workflow, done.filter((run) => run.conclusion !== "cancelled"));
-    problems.push(...failed);
-    if (!failed.length && gap > workflow.maxHours) {
-      problems.push(success
-        ? `${workflow.name}: no successful run for more than ${workflow.maxHours} h.`
-        : `${workflow.name}: on main for more than ${workflow.maxHours} h and never succeeded (${runs.length} runs; 0 means the clock never started it).`);
-    }
+    let results;
+    try { results = await jobRuns(workflow, runsOfJob(workflow, runs), runJobs); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
+    const succeeded = results.some((run) => run.status === "completed" && run.conclusion === "success");
+    const summary = workflowProblems(workflow, results, {
+      now,
+      runCount: runs.length,
+      onMainAt: succeeded ? undefined : await onMainSince(workflow.file),
+    });
+    lines.push(`| ${workflow.name} | ${summary.success?.run_started_at || "never"} | ${Number.isFinite(summary.gap) ? summary.gap.toFixed(1) : "-"} | ${summary.done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
+    problems.push(...summary.problems);
   }
   lines.push("", problems.length ? "### Problems" : "No problems.", ...problems.map((problem) => `- ${problem}`));
   const text = lines.join("\n");

@@ -33,26 +33,59 @@ export type Shots = ReadonlySet<string>;
 
 export const shotUrl = (shots: Shots, domain: string | null | undefined) => (domain && shots.has(domain) && !SHOWS_PEOPLE.has(domain) ? `/site-shots/${domain}.webp` : null);
 
+const isMissingTable = (error: unknown) => /no such table/i.test(error instanceof Error ? error.message : String(error));
+
 /** The domains that have a picture. Without the table there are none, and the page shows panels. */
 export async function readShotDomains(db: D1Database): Promise<string[]> {
   try {
     return (await db.prepare("SELECT domain FROM site_shots WHERE image IS NOT NULL").all<{ domain: string }>()).results.map((row) => row.domain);
   } catch (error) {
-    if (/no such table/i.test(String(error))) return [];
+    if (isMissingTable(error)) return [];
     throw error;
   }
 }
 
-export const readShot = async (db: D1Database, domain: string) => SHOWS_PEOPLE.has(domain) ? null :
-  db.prepare("SELECT type, image FROM site_shots WHERE domain = ? AND image IS NOT NULL").bind(domain).first<{ type: string; image: string }>();
+export const readShot = async (db: D1Database, domain: string) => {
+  if (SHOWS_PEOPLE.has(domain)) return null;
+  try {
+    return await db.prepare("SELECT type, image FROM site_shots WHERE domain = ? AND image IS NOT NULL").bind(domain).first<{ type: string; image: string }>();
+  } catch (error) {
+    if (isMissingTable(error)) return null;
+    throw error;
+  }
+};
 
 /** The small picture, or the large one with "whole" set when the small one is not made yet. */
 export async function readSmallShot(db: D1Database, domain: string): Promise<{ type: string; image: string; whole: boolean } | null> {
   if (SHOWS_PEOPLE.has(domain)) return null;
-  const small = await db.prepare("SELECT image FROM site_shots_small WHERE domain = ?").bind(domain).first<{ image: string }>().catch(() => null);
+  let smallError: unknown;
+  let small: { image: string } | null = null;
+  try {
+    small = await db.prepare("SELECT image FROM site_shots_small WHERE domain = ?").bind(domain).first<{ image: string }>();
+  } catch (error) {
+    if (!isMissingTable(error)) smallError = error;
+  }
   if (small) return { type: "image/webp", image: small.image, whole: false };
   const large = await readShot(db, domain);
+  if (!large && smallError) throw smallError;
   return large && { ...large, whole: true };
+}
+
+/** The answer for /site-shots/<domain>.webp: the picture, no picture, or a temporary error when the database could not answer. */
+export async function shotResponse(db: D1Database, domain: string, small: boolean): Promise<Response> {
+  let shot: { type: string; image: string; whole?: boolean } | null;
+  try {
+    shot = await (small ? readSmallShot(db, domain) : readShot(db, domain));
+  } catch {
+    // A failed database is no proof that the picture does not exist. The browser and the store must not keep this.
+    return new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "10" } });
+  }
+  // The large picture stands in for a small one for a short time only.
+  const age = shot?.whole ? 3_600 : 604_800;
+  if (!shot) return new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=600" } });
+  return new Response(Uint8Array.from(atob(shot.image), (char) => char.charCodeAt(0)), {
+    headers: { "Content-Type": shot.type, "Cache-Control": `public, max-age=${age}`, "X-Content-Type-Options": "nosniff" },
+  });
 }
 
 /** Large pictures that have no small one yet. */

@@ -3,3 +3,6 @@ greenhouse:verve,part of a stock-listed advertising group
 greenhouse:indiecampers,rents camper vans
 greenhouse:coupanginternal,on a stock market (NYSE: CPNG)
 greenhouse:coupang,on a stock market (NYSE: CPNG)
+greenhouse:microsoftcorporation,part of Microsoft (NASDAQ: MSFT)
+greenhouse:zoro,its job posts name W. W. Grainger as the parent company (NYSE: GWW)
+greenhouse:capellaspace,its job posts call it an IonQ company (NYSE: IONQ)

@@ -186,3 +186,73 @@ test("three failed post scans in a row are an alarm at once, two are not", async
   assert.deepEqual(failedInRowProblems(scan, runs("success", "failure", "failure", "failure")), []);
   assert.deepEqual(failedInRowProblems({ name: "Board list" }, runs("failure", "failure", "failure")), []);
 });
+
+test("the refresh alarm judges the refresh job, not the four-hour chain around it", async () => {
+  const watch = await import("../scripts/health/pipeline-watch.mjs");
+  const refresh = watch.WATCHED_WORKFLOWS.find((workflow: { file: string }) => workflow.file === "daily-refresh.yml");
+  assert.equal(refresh?.job, "refresh", "daily-refresh.yml watches its refresh job");
+  const now = Date.parse("2026-12-31T07:18:03Z");
+  type Run = { id: number; status: string; conclusion: string | null; run_started_at: string; created_at: string; display_title: string };
+  type Job = { name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
+  const run = (id: number, status: string, conclusion: string | null, started: string): Run => ({
+    id, status, conclusion, run_started_at: started, created_at: started, display_title: "Scheduled discovery and canonical refresh",
+  });
+  const job = (name: string, status: string, conclusion: string | null, started: string | null, done: string | null): Job =>
+    ({ name, status, conclusion, started_at: started, completed_at: done });
+  const jobsOf = (runs: Run[], byId: Record<number, Job[]>) => (item: Run) => byId[item.id] ?? [];
+  const results = async (runs: Run[], byId: Record<number, Job[]>) =>
+    await watch.jobRuns(refresh, runs, jobsOf(runs, byId));
+
+  // 31 Dec 2026 07:18: the 04:37 run is still open (its chain keeps it for 4 h), but its refresh job succeeded at 04:38:50.
+  const inProgress = await results(
+    [run(1, "in_progress", null, "2026-12-31T04:37:45Z")],
+    { 1: [
+      job("refresh", "completed", "success", "2026-12-31T04:37:55Z", "2026-12-31T04:38:50Z"),
+      job("chain", "in_progress", null, "2026-12-31T04:37:54Z", null),
+    ] },
+  );
+  const healthy = watch.workflowProblems(refresh, inProgress, { now });
+  assert.equal(healthy.success?.run_started_at, "2026-12-31T04:38:50Z");
+  assert.ok(healthy.gap < 9, `${healthy.gap} h`);
+  assert.deepEqual(healthy.problems, []);
+
+  // 30 Dec: the run started at 22:18 but waited in the queue; its refresh job ran 00:37:41 to 00:39:21.
+  const queued = await results(
+    [run(2, "completed", "success", "2026-12-30T22:18:02Z")],
+    { 2: [
+      job("refresh", "completed", "success", "2026-12-31T00:37:41Z", "2026-12-31T00:39:21Z"),
+      job("chain", "completed", "success", "2026-12-31T00:37:42Z", "2026-12-31T04:37:47Z"),
+    ] },
+  );
+  const queuedHealth = watch.workflowProblems(refresh, queued, { now });
+  assert.equal(queuedHealth.success?.run_started_at, "2026-12-31T00:39:21Z");
+  assert.ok(queuedHealth.gap < 9, `${queuedHealth.gap} h`);
+  assert.deepEqual(queuedHealth.problems, []);
+
+  // A failed refresh job is no good run, even while the chain is in progress or after the run says success.
+  for (const status of ["in_progress", "completed"]) {
+    const failed = await results(
+      [run(3, status, status === "completed" ? "success" : null, "2026-12-31T04:37:45Z")],
+      { 3: [
+        job("refresh", "completed", "failure", "2026-12-31T04:37:55Z", "2026-12-31T04:38:20Z"),
+        job("chain", status === "completed" ? "completed" : "in_progress", "success", "2026-12-31T04:37:54Z", status === "completed" ? "2026-12-31T08:37:47Z" : null),
+      ] },
+    );
+    assert.equal(failed[0].conclusion, "failure");
+    const ill = watch.workflowProblems(refresh, failed, { now, onMainAt: "2026-12-24T00:00:00Z" });
+    assert.equal(ill.success, undefined);
+    assert.equal(ill.problems.length, 1);
+    assert.match(ill.problems[0], /no successful run for more than 9 h|never succeeded/);
+  }
+
+  // More than 9 h after the last good refresh still alarms when the newest refresh failed.
+  const stale = await results(
+    [run(4, "completed", "failure", "2026-12-31T04:37:45Z"), run(5, "completed", "success", "2026-12-30T19:58:00Z")],
+    {
+      4: [job("refresh", "completed", "failure", "2026-12-31T04:37:55Z", "2026-12-31T04:38:20Z")],
+      5: [job("refresh", "completed", "success", "2026-12-30T19:58:00Z", "2026-12-30T20:00:00Z")],
+    },
+  );
+  const alarm = watch.workflowProblems(refresh, stale, { now });
+  assert.match(alarm.problems[0], /Job refresh and discovery: no successful run for more than 9 h/);
+});

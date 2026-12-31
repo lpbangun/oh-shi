@@ -7,11 +7,11 @@ import "./hero-connect.css";
 
 type Agent = { id: string; name: string; say: string; code?: boolean; action: string; href?: string; copy?: string; done?: string };
 
-/** What the bar says for the three apps that open a page. */
+/** What the bar says for the three apps that open a page: what happens after the tap, in one short line. */
 const SAY: Record<string, Pick<Agent, "say" | "done">> = {
-  claude: { say: "Claude opens its form, filled in." },
-  chatgpt: { say: "A chat opens with the request in it." },
-  gemini: { say: "Copies the link for “Custom apps”.", done: "Copied. Paste it under “Custom apps”." },
+  claude: { say: "Opens Claude, ready to add." },
+  chatgpt: { say: "Opens ChatGPT, ready to ask." },
+  gemini: { say: "Copies the link, opens Gemini.", done: "Copied. Paste it under “Custom apps”." },
 };
 /** The first four always show. The others show when a person opens the row. The full list is on /connect. */
 const FIRST = 4;
@@ -20,7 +20,7 @@ const AGENTS: Agent[] = ["claude", "chatgpt", "gemini", "claude-code", "codex", 
   if (id === "other") return { id, name: app.name, say: AGENT_INSTRUCTION, code: true, action: "Copy the line", copy: AGENT_INSTRUCTION, done: "Copied. Paste it to your agent." };
   const { name } = app;
   if (app.command) return { id, name, say: app.command, code: true, action: `Copy for ${name}`, copy: app.command, done: "Copied. Paste it in your terminal." };
-  if (app.message) return { id, name, say: `A message to send to ${name}.`, action: `Copy for ${name}`, copy: `${app.message} Then find me startup jobs that fit me.`, done: `Copied. Send it to ${name}.` };
+  if (app.message) return { id, name, say: `Copies a message to send to ${name}.`, action: `Copy for ${name}`, copy: `${app.message} Then find me startup jobs that fit me.`, done: `Copied. Send it to ${name}.` };
   return { id, name, ...SAY[id], action: link!.copyFirst ? `Open ${name}` : link!.action, href: link!.href, copy: link!.copyFirst };
 });
 
