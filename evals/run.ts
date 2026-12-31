@@ -82,6 +82,7 @@ import "./headless-discovery.test";
 import "./overview-stats.test";
 import "./raise-lookup.test";
 import "./raise-checks.test";
+import "./raise-rounds.test";
 import "./raises-view.test";
 import "./not-read-hosts.test";
 import "./posting-kind.test";
