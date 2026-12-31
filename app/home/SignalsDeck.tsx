@@ -11,17 +11,19 @@ export type DeckItem = {
   person: string; title: string; handle: string; date: string; iso: string; why: string; post: string;
   network: "X" | "LinkedIn"; contact: { text: string; where: string; href: string };
 };
-const SIZE = 5, SMALL = 4;
+const SIZE = 5, SMALL = 4, LOW = 3;
+const WORD: Record<number, string> = { 3: "three", 4: "four", 5: "five" };
 
-/** Four signals on a phone, five on wider screens. The first render uses 5 for the server; the phone CSS hides the fifth card until the script knows. */
+/** Four signals on a phone (three on a low one), five on wider screens. The first render uses 5 for the server; the phone CSS hides the fifth card until the script knows. */
 function usePageSize() {
   const [size, setSize] = useState(SIZE);
   useEffect(() => {
-    const phone = window.matchMedia("(max-width: 720px)");
-    const update = () => setSize(phone.matches ? SMALL : SIZE);
+    const phone = window.matchMedia("(max-width: 720px)"), low = window.matchMedia("(max-width: 720px) and (max-height: 619px)");
+    const update = () => setSize(low.matches ? LOW : phone.matches ? SMALL : SIZE);
     update();
     phone.addEventListener("change", update);
-    return () => phone.removeEventListener("change", update);
+    low.addEventListener("change", update);
+    return () => { phone.removeEventListener("change", update); low.removeEventListener("change", update); };
   }, []);
   return size;
 }
@@ -141,9 +143,9 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
         <p>{summary}</p>
         {more ? (
           <div className="sg-ctl" role="group" aria-label="Change the signals">
-            <button type="button" onClick={() => go(-1)} aria-label={`Previous ${size === SMALL ? "four" : "five"} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <button type="button" onClick={() => go(-1)} aria-label={`Previous ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             <span>{first === last ? first : `${first}–${last}`} of {items.length}</span>
-            <button type="button" onClick={() => go(1)} aria-label={`Next ${size === SMALL ? "four" : "five"} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            <button type="button" onClick={() => go(1)} aria-label={`Next ${WORD[size]} signals`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
             <button type="button" className="sg-pause" onClick={() => setPaused(!paused)} aria-pressed={paused} aria-label={paused ? "Start the changes" : "Stop the changes"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={paused ? "M8 5l11 7-11 7z" : "M8 5v14M16 5v14"} /></svg></button>
             <button type="button" className="sg-all" onClick={() => all.current?.showModal()}>See all {items.length}</button>
           </div>
@@ -152,6 +154,8 @@ export function SignalsDeck({ items, summary }: { items: DeckItem[]; summary: st
       <ul className={`sg-grid sg-${Math.min(size, items.length)}`}
         onPointerDown={(event) => {
           if (event.pointerType !== "touch") return;
+          // A touch holds the board for 15 seconds, so that a person can read.
+          touch(-1, true);
           swiped.current = 0;
           fingers.current += 1;
           swipe.current = fingers.current === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;

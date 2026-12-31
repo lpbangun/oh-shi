@@ -60,14 +60,14 @@
   .lo-all b { font-size: 84px; }
   .lo-pic { flex: none; min-height: 150px; }
   .lo-fact { grid-column: 2; text-align: left; }
-  /* The order on a phone: search, early signals, new jobs, what to look out for, figures, companies. */
+  /* The order on a phone: search, early signals, new jobs, figures, what to look out for, companies. */
   .a-home { display: flex; flex-direction: column; }
   .a-home > * { flex: none; min-width: 0; order: 6; }
   .a-home > .hero { order: 0; }
   .a-home > #signals { order: 1; }
   .a-home > #postings { order: 2; }
-  .a-home > #old-jobs { order: 3; }
-  .a-home > #market { order: 4; }
+  .a-home > #market { order: 3; }
+  .a-home > #old-jobs { order: 4; }
   .a-home > #companies { order: 5; }
   /* Four figures on one screen. The picture and the example of each block are for wider windows. */
   .sec-before .lo-text p:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
@@ -79,5 +79,9 @@
   .lo-all span { margin-top: 8px; font-size: 15px; line-height: 1.25; text-wrap: pretty; }
   .lo-all u { margin-top: 8px; padding: 6px 0; font-size: 15px; }
   .lo-pic, .lo-item { display: none; }
-  #companies .cl-list > li:nth-child(n + 6), #companies .nj-nav > .a-btn { display: none; }
+  #companies .nj-nav > .a-btn { display: none; }
+  /* The section fills the screen: the four figures take the room under the words. */
+  .a-home .lo { display: flex; flex-direction: column; min-height: 100svh; }
+  .a-home .lo-blocks { flex: 1; grid-auto-rows: minmax(150px, 1fr); }
+  .a-home .lo-all b { font-size: clamp(50px, 9svh, 84px); }
 }

@@ -69,7 +69,7 @@ test("the page is not wider than a 320 px window", async ({ page }) => {
 
 test("the home sections are in phone order", async ({ page }) => {
   await openHome(page);
-  const selectors = ["section.hero", "#signals", "#postings", "#old-jobs", "#market", "#companies"];
+  const selectors = ["section.hero", "#signals", "#postings", "#market", "#old-jobs", "#companies"];
   const sections = await page.evaluate((list) => list.flatMap((selector) => {
     const element = document.querySelector<HTMLElement>(selector);
     if (!element || element.tagName !== "SECTION") return [];
@@ -135,7 +135,7 @@ test("the figures scroll sideways and stay shorter than the window", async ({ pa
     height: element.getBoundingClientRect().height,
   }));
   expect(scrollWidth).toBeGreaterThan(clientWidth);
-  expect(height).toBeLessThan(700);
+  expect(height).toBeLessThanOrEqual(700);
 });
 
 test("early signals fit on one phone screen", async ({ page }) => {

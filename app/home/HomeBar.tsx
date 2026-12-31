@@ -10,7 +10,7 @@ import { useNow } from "./useNow";
 import "./homebar.css";
 
 const LINKS = [["/postings", "Jobs"], ["/#signals", "Signals"], ["/companies", "Companies"], ["/raises", "Raises"]];
-const MENU_LINKS = [...LINKS, ["/#old-jobs", "What to Look Out For"], ["/connect", "Connect your agent"]];
+const MENU_LINKS = [["/#postings", "New jobs today"], ...LINKS, ["/#old-jobs", "What to Look Out For"], ["/connect", "Connect your agent"]];
 
 function Items({ items, served, copy }: { items: TickerItem[]; served: number; copy?: boolean }) {
   const now = useNow(served);

@@ -31,4 +31,16 @@
   .hc-go { height: 44px; margin-right: 6px; padding: 0 13px; }
 }
 @container (max-width: 330px) { .hc-top p { display: none; } .hc-tabs { width: 100%; justify-content: space-between; } .hc-open .hc-tabs button { width: 25px; } }
+.hc-phone { display: none; }
+/* A phone: a box of its own, with the words on top, the logos as one row of tabs, and the bar. */
+@media (max-width: 720px) {
+  .hero-agent .hc { border: 1px solid #4a4643; }
+  .hero-agent .hc-wide { display: none; }
+  .hero-agent .hc-phone { display: inline; }
+  .hero-agent .hc-top { display: block; height: auto; white-space: normal; }
+  .hero-agent .hc-top p { display: block !important; padding: 8px 12px 2px; color: #fff; font-size: 16px; font-weight: 500; }
+  .hero-agent .hc-tabs { flex-wrap: wrap; width: 100%; }
+  .hero-agent .hc-tabs button { flex: 1 0 44px; width: auto; height: 44px; }
+  .hero-agent .hc-bar { height: auto; min-height: 56px; }
+}
 @media (prefers-reduced-motion: reduce) { .hc * { animation: none !important; transition: none !important; } }

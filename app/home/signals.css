@@ -145,20 +145,20 @@ a.sg-quiet:hover { background: #fff; color: #141313; }
 }
 /* A phone: one screen. Four short rows without a picture, and the buttons to change them under the rows, near the thumb. The rows change only when a person asks. */
 @media (max-width: 720px) {
-  .sg { min-height: 0; padding: 18px 0 62px; }
-  .sg-head { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; }
+  .sg { height: 100svh; min-height: 610px; padding: calc(var(--bar-h) + 12px) 0 62px; }
+  .sg-head { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; }
   .sg-head h2 { font-size: 30px; }
   .sg-head > p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; grid-column: 1 / -1; order: 3; padding: 0; font-size: 14.5px; line-height: 1.35; }
   .sg-ctl { display: contents; }
   .sg-ctl .sg-all { height: 44px; padding: 0 12px; }
-  .sg-ctl .sg-pause, .sg-time { display: none; }
-  .sg-ctl > button:not(.sg-all), .sg-ctl > span { position: absolute; bottom: 9px; }
+  /* A page of four needs more time to read than a page on a wide screen. */
+  .sg-time { animation-duration: 8s; }
+  .sg-ctl > button:not(.sg-all, .sg-pause), .sg-ctl > span { position: absolute; bottom: 9px; }
   .sg-ctl > button:first-child { left: 18px; width: 72px; }
   .sg-ctl > span { left: 0; right: 0; width: max-content; margin: auto; line-height: 44px; }
   .sg-ctl > span + button { right: 18px; width: 72px; }
-  .sg-grid { grid-template-columns: minmax(0, 1fr); margin-top: 12px; touch-action: pan-y; }
-  .sg-grid .sg-card:nth-child(n) { height: 106px; }
-  .sg-grid .sg-card:first-child { height: 128px; }
+  .sg-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); margin-top: 12px; touch-action: pan-y; }
+  .sg-grid .sg-card:nth-child(n) { grid-column: auto; grid-row: auto; height: auto; }
   .sg-grid .sg-card:nth-child(n + 5), .sg-pic, .sg-why { display: none; }
   .sg-grid .sg-card:nth-child(n) .sg-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 44px; grid-template-rows: auto 1fr auto; gap: 0 12px; padding: 10px 18px 12px; }
   .sg-grid .sg-card:nth-child(n) .sg-co { grid-column: 1 / -1; font-size: 15px; }
@@ -173,4 +173,7 @@ a.sg-quiet:hover { background: #fff; color: #141313; }
   .sg-grid .sg-see { position: absolute; inset: 0; overflow: hidden; color: transparent; font-size: 0; }
   .sg-grid .sg-card:nth-child(n) .sg-act { grid-column: 2; grid-row: 2 / 4; align-self: center; gap: 0; width: 44px; min-height: 44px; padding: 0; font-size: 0; }
 }
+@media (max-width: 379px) { .sg-head h2 { font-size: 26px; } .sg-ctl .sg-all { padding: 0 9px; } }
+@media (max-width: 720px) and (max-height: 619px) { .sg { min-height: 500px; } .sg-grid .sg-card:nth-child(n + 4) { display: none; } }
+@media (max-width: 720px) and (min-height: 800px) { .sg-grid .sg-why { display: block; margin: 4px 0 0; } .sg-grid .sg-card:nth-child(n) .sg-role { -webkit-line-clamp: 3; } }
 @media (prefers-reduced-motion: reduce) { .sg-pic > *, .sg-go { transition: none !important; } .fl { display: none; } .sg-time { display: none; } }

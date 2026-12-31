@@ -67,7 +67,10 @@ export function HeroConnect() {
       onPointerLeave={(event) => after(event, 300, () => setOpen(false))}
       onKeyDown={(event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); }}>
       <div className="hc-top">
-        <p>{picked && agent.id !== "other" ? `Or ask ${agent.name}` : "Or ask your own agent"}</p>
+        <p>
+          <span className="hc-wide">{picked && agent.id !== "other" ? `Or ask ${agent.name}` : "Or ask your own agent"}</span>
+          <span className="hc-phone">{picked && agent.id !== "other" ? `Let ${agent.name} find jobs for you` : "Let ChatGPT or Claude find jobs for you"}</span>
+        </p>
         <div className="hc-tabs" role="group" aria-label="Your agent">
           {AGENTS.map((one, index) => (
             <button key={one.id} type="button" data-agent={one.id} aria-label={one.name} title={one.name} aria-pressed={index === at} hidden={index >= FIRST && !wide}

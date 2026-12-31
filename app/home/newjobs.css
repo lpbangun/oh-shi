@@ -69,6 +69,8 @@
 
 .nj-nav .a-btn { white-space: nowrap; }
 /* The way out of a section: the largest button of the row. */
+.ff-full { display: none; }
+.sec-go:hover { text-decoration: none !important; }
 .nj-all { display: inline-flex; align-items: center; gap: 18px; min-height: 56px; margin-left: auto; padding: 0 22px 0 24px; background: var(--ink); color: #fff; font-family: var(--font-display); font-weight: 500; font-size: clamp(19px, 1.6vw, 24px); letter-spacing: -0.02em; line-height: 1.1; }
 .nj-all svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; transition: translate .2s; }
 .nj .nj-all:hover { background: #2b49ec; text-decoration: none; }
@@ -78,7 +80,7 @@
 /* A phone, home page only: a low title block, one row of choices that moves sideways, and rows of two lines. */
 @media (max-width: 720px) {
   [data-look="pop"] .a-home .sec-head { padding-top: 0; }
-  [data-look="pop"] .a-home .sec-head > div { gap: 6px; padding-top: 22px; padding-bottom: 16px !important; }
+  [data-look="pop"] .a-home .sec-head > div { gap: 6px; padding-top: calc(var(--bar-h) + 14px); padding-bottom: 14px !important; }
   [data-look="pop"] .a-home .sec-head h2 { font-size: 30px; }
   [data-look="pop"] .a-home .sec-head p { padding: 0; font-size: 14.5px; line-height: 1.4; }
   [data-look="pop"] .a-home .sec-head + .a-wrap { padding-top: 12px; padding-bottom: 26px; }
@@ -89,10 +91,8 @@
   .a-home .ff-sort > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .a-home .ff select { width: auto; height: 44px; padding: 0 34px 0 13px; font-size: 16px; }
   .a-home .ff-choice::after { right: 14px; top: 16px; }
-  .a-home .nj-day { padding: 6px 0 2px; }
-  .a-home .nj-day b { font-size: 30px; }
-  .a-home .nj-card { position: relative; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; padding: 10px 0; }
-  .a-home #postings .nj-card:nth-child(n + 6 of .nj-card) { display: none; }
+  .a-home .nj-day { display: none; }
+  .a-home .nj-card { position: relative; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; align-content: center; padding: 9px 0; }
   .a-home .nj-card .a-logo { width: 36px !important; height: 36px !important; }
   .a-home .nj-co { flex-wrap: nowrap; overflow: hidden; font-size: 14px; white-space: nowrap; }
   .a-home .nj-title { overflow: hidden; margin: 0; font-size: 16.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -105,4 +105,22 @@
   .a-home .nj-nav { gap: 8px; margin-top: 12px; }
   .a-home .nj-nav .nj-all { min-height: 50px; margin-top: 2px; font-size: 18px; }
   .a-home .cl-row { min-height: 54px; }
+  /* The section fills the screen, and the list takes the rows that fit. useFit.ts counts with 78 and 54 px. */
+  .a-home :is(#postings, #companies) { display: flex; flex-direction: column; height: 100svh; min-height: 560px; }
+  [data-look="pop"] .a-home :is(#postings, #companies) > .a-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-bottom: 14px; }
+  .a-home :is(.nj-list, .cl-list) { flex: 1 1 0; min-height: 0; overflow: hidden; align-content: start; }
+  /* A row can grow a little, so that the rows fill the list. */
+  .a-home .nj-list { grid-auto-rows: minmax(78px, 96px); }
+  .a-home .cl-list { grid-auto-rows: minmax(54px, 64px); }
+  .a-home .cl-row { height: 100%; }
+  .a-home .nj-nav { flex: none; }
+  /* One choice for the new jobs, and the way to all filters. Two choices for the companies. */
+  .a-home :is(#postings, #companies) .ff { flex: none; flex-wrap: wrap; overflow: visible; margin-inline: 0; padding: 0 0 10px; }
+  .a-home #postings .ff > .ff-choice:not(:first-child), .a-home #companies .ff-sort { display: none; }
+  .a-home :is(#postings, #companies) .ff > .ff-choice { flex: 1 1 0; min-width: 0; }
+  .a-home :is(#postings, #companies) .ff select { width: 100%; max-width: none; }
+  .a-home .ff-full { display: inline-flex; align-items: center; flex: none; height: 44px; padding: 0 14px; border: 1.5px solid var(--ink); font: 500 16px/1 var(--font-body); }
+  .a-home .sec-go::after { content: ""; display: inline-block; width: .42em; height: .42em; margin-left: .34em; border: solid currentColor; border-width: .1em .1em 0 0; rotate: 45deg; translate: 0 -.12em; }
 }
+/* A low phone screen: the list keeps its room, and the way to all jobs stays. */
+@media (max-width: 720px) and (max-height: 619px) { .a-home #postings .nj-nav > .a-btn { display: none; } }

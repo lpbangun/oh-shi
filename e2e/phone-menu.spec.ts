@@ -36,14 +36,16 @@ test("the phone menu lists What to Look Out For and closes when the person leave
 
   await expect(async () => {
     await ensureMenuOpen(page);
-    await page.getByRole("heading", { level: 1 }).click();
+    // A point at the left edge of the first screen: the open menu covers the headline.
+    await page.mouse.click(6, 300);
     await expect(details).toHaveJSProperty("open", false, { timeout: 1000 });
   }).toPass();
 
   await expect(async () => {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await ensureMenuOpen(page);
-    await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }));
+    // The scroll stops at each section, so the scroll goes to the next one.
+    await page.evaluate(() => window.scrollTo({ top: window.innerHeight, behavior: "instant" }));
     await expect(details).toHaveJSProperty("open", false, { timeout: 1000 });
   }).toPass();
 });

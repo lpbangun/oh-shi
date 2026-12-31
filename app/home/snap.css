@@ -44,6 +44,16 @@
   [data-snap] .lo { display: flex; flex-direction: column; }
   [data-snap] .lo-blocks { flex: 1; min-height: 0; }
 }
+/* A phone: each section fills the screen and the scroll stops at each section. A section that is higher than the screen scrolls as usual to its end. */
+@media (max-width: 720px) {
+  .a-home { --sec-top: var(--bar-h); }
+  html[data-look] .a-home > [data-screen] { scroll-margin: 0 !important; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 720px) {
+  html[data-look="pop"]:has([data-snap]) { scroll-snap-type: y mandatory; }
+  html[data-look="pop"] [data-snap] [data-screen] { scroll-snap-align: start; }
+  html[data-look="pop"]:has([data-snap]) .a-footer { scroll-snap-align: end; }
+}
 /* A low window: the first two screens use less height. */
 @media (min-width: 901px) and (max-height: 800px) {
   [data-snap] .hero-pop .hero-inner { padding: calc(var(--bar-h) + 6px) clamp(20px, 2.6vw, 52px) 52px; }

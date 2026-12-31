@@ -6,6 +6,7 @@ import { formatAmount } from "@/lib/raises-view";
 import { DayWord } from "./DayWord";
 import { HeroLogo } from "./HeroLogo";
 import { OverviewWeekly } from "./OverviewWeekly";
+import { MosaicRoll } from "./MosaicRoll";
 import { RollingStats } from "./RollingStats";
 import { AgeSplit, AGE_NOTE, FamilyBars, TopCompanies } from "./StatParts";
 import "./stats.css";
@@ -43,6 +44,7 @@ export async function MosaicSection() {
         ) : null}
         <div className="mo-top"><h2>Who is hiring most</h2><TopCompanies s={s} max={6} /></div>
         <RollingStats stats={stats} />
+        <MosaicRoll />
       </section>
   );
 }

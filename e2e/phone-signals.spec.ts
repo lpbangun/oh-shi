@@ -42,6 +42,22 @@ test("on a phone the signals show four at a time", async ({ page, request }) => 
   expect(height).toBeLessThanOrEqual(700);
 });
 
+test("on a phone the signals change by themselves, and a touch holds them", async ({ page, request }) => {
+  await seed(request);
+  await page.goto("/");
+  const signals = page.locator("#signals");
+  await signals.evaluate((item) => window.scrollTo({ top: item.getBoundingClientRect().top + scrollY, behavior: "instant" }));
+  const count = signals.locator(".sg-ctl span");
+  await expect(count).toContainText("1–4 of");
+  await expect(signals.getByRole("button", { name: "Stop the changes" })).toBeVisible();
+  await expect(count).toContainText("5–8 of", { timeout: 12_000 });
+  // A touch on a card holds the page for 15 seconds.
+  await signals.locator(".sg-grid").dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7, clientX: 100, clientY: 300 });
+  await signals.locator(".sg-grid").dispatchEvent("pointercancel", { pointerType: "touch", pointerId: 7 });
+  await page.waitForTimeout(10_000);
+  await expect(count).toContainText("5–8 of");
+});
+
 test.describe("a wide window", () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
 

@@ -83,9 +83,17 @@
   .a-home .hero-pop .hero-chips::-webkit-scrollbar { display: none; }
   .a-home .hero-pop .hero-chips .a-chip { flex: none; }
   .a-home .hero-pop .hero-chips .a-chip { min-height: 40px; }
-  .a-home .hero-pop .hero-agent { order: 0; margin: 12px 18px 0; }
-  .a-home .hero-pop .hero-drift { margin-top: 14px; }
-  .a-home .hero-col { padding: 9px 0; }
+  .a-home .hero-pop .hero-agent { order: 0; margin: calc(clamp(12px, 2svh, 20px) + var(--tall) * .25) 18px 12px; }
+  .a-home .hero-pop .hero-drift { margin-top: auto; }
+  /* The search fills the first screen: the next section shows only after a scroll. */
+  /* --tall: the height that a screen has above 700px. The parts of the first screen share it. */
+  html .a-home .hero-pop { --tall: max(0px, 100svh - 700px); min-height: 100svh; padding-top: calc(var(--bar-h) + clamp(10px, 2.4svh, 20px) + var(--tall) * .2); }
+  .a-home .hero-pop .hero-h1 { font-size: clamp(32px, min(10vw, 5.6svh), 54px); }
+  .a-home .hero-pop .hero-sub { margin-top: clamp(8px, 1.6svh, 16px); }
+  .a-home .hero-pop .hero-search { margin-top: calc(clamp(12px, 2.2svh, 18px) + var(--tall) * .2); }
+  .a-home .hero-pop .hero-input { height: 62px; }
+  .a-home .hero-pop .hero-go { top: 7px; right: 7px; height: 48px; }
+  .a-home .hero-col { padding: calc(clamp(6px, 1svh, 8px) + var(--tall) * .04) 0; }
   .a-home .hero-col :is(.hero-shot, .hero-tile-when, .hero-tile-go) { display: none; }
   .a-home .hero-col .hero-track > div { gap: 9px; padding-right: 9px; }
   .a-home .hero-col .hero-tile { width: auto; }
