@@ -83,7 +83,7 @@ The home page and the top of the raises page show up to three companies for each
 
 The guess is the tested forecast of the company's own job board. It is the same forecast as in the "Likely next roles" column. The round only sorts the companies. It is not where the guess comes from.
 
-The "Why:" line states the fact from the company's own board behind the first likely role, such as how many job titles of that type it posted recently. It is not written by a model.
+The "Why:" line states the fact from the company's own board behind the first likely role, such as how many new jobs of that type it posted in the last 90 days. It is not written by a model.
 
 A company with no forecast, or with no likely role, has no guess. It is not in the list. The common roles after a raise do not count as a guess here. A round with no such company says that there is no guess yet. When no company has a guess, the home page keeps its other raise block.
 

@@ -49,13 +49,14 @@ export function NextRoles({ rounds, days }: { rounds: NextRound[]; days: number 
       </div>
       <div className="nx-stage">
         {rounds.map((round, index) => {
-          const company = round.companies[0];
+          const companies = round.companies.slice(0, 3);
+          const size = companies.length > 1 ? " nx-many" : companies.length === 1 ? " nx-one" : "";
           return (
-            <div key={round.key} className={`nx-face${index === at ? " is-on" : ""}`} inert={index !== at}>
-              {company ? (
-                <>
+            <div key={round.key} className={`nx-face${index === at ? " is-on" : ""}${size}`} inert={index !== at}>
+              {companies.length ? companies.map((company) => (
+                <div key={company.id} className="nx-item">
                   <Link className="nx-co" href={company.slug ? `/company/${company.slug}` : "/raises"}>
-                    <HeroLogo domain={company.domain || ""} name={company.name} size={32} />
+                    <HeroLogo domain={company.domain || ""} name={company.name} size={companies.length > 1 ? 28 : 32} />
                     <b>{company.name}</b>
                     <span>
                       {company.roundLabel}{company.roundInferred ? " est." : ""}
@@ -74,8 +75,8 @@ export function NextRoles({ rounds, days }: { rounds: NextRound[]; days: number 
                     ))}
                   </ul>
                   {company.why != null ? <p className="nx-why"><b>Why:</b> {company.why}</p> : null}
-                </>
-              ) : (
+                </div>
+              )) : (
                 <p className="nx-empty">
                   No guess yet for a {round.key === "series_d_plus" ? "Series D or later" : round.label} raise in the last {days} days.
                   {round.without > 0 ? ` ${round.without} ${round.without === 1 ? "company" : "companies"} raised. We know too little about their job boards.` : ""}
