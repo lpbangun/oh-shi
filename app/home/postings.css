@@ -154,3 +154,9 @@
   .po-job-top { flex-wrap: wrap; }
   .po-bar { gap: 10px 14px; }
 }
+
+/* On a phone the first jobs must come soon, so an empty hint takes no room. */
+@media (max-width: 760px) {
+  .po-slider-hint { min-height: 0; margin-top: 0; }
+  .po-slider-hint:empty { display: none; }
+}
