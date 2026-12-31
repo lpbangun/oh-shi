@@ -25,6 +25,7 @@ An SEC filing here is a Form D: a notice that a US company sends to the Securiti
 | --- | --- |
 | Funding news and SEC filings | Every day |
 | News search | Twice a day |
+| Website of a raise that we did not check yet | Twice a day |
 | Job board of a company that raised in the last 7 days | Every day |
 | Job board of a company that raised 8 to 30 days ago | Every week |
 | Older raises | Every 14 days, five times at most |

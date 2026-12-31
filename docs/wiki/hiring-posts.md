@@ -2,6 +2,8 @@
 
 Founders and managers sometimes write in a public post that they are hiring. Some of these jobs are on no job board. We call these posts early signals. We show them apart from the open jobs, and we never count them as open jobs. We find them through outside search services.
 
+Twice a day we look again for the website of a company in an early signal that has no website. A site counts only when its home page names the company, or a company with exactly that name is on our own list, and one of three facts proves it: the writer's first and last name is on the site, a role from the post equals a job title on the site's own board, or a web search result names the writer, the company and the site. A parked page, a name match alone, or two different proven sites give no website, because a wrong logo is worse than none.
+
 **Which posts do we show?**
 
 ```mermaid

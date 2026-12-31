@@ -57,6 +57,11 @@
 .a-rank-row { display: grid; grid-template-columns: 28px 30px 150px 1fr 54px; align-items: center; gap: 12px; height: 63px; font-size: 16px; }
 .a-rank-row .a-rank { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 .a-logo { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: #fff; object-fit: contain; display: inline-grid; place-items: center; overflow: hidden; font-family: var(--font-display); font-weight: 600; font-size: 13px; flex: none; }
+.a-mark { border-color: transparent; color: #141313; }
+.a-mark[data-tone="pink"] { background: #ffd9e8; }
+.a-mark[data-tone="peach"] { background: #ffe3bf; }
+.a-mark[data-tone="blue"] { background: #dfe4ff; }
+.a-mark[data-tone="green"] { background: #dcefe2; }
 .a-list-row { display: grid; grid-template-columns: 30px 1fr 140px 80px; align-items: center; gap: 14px; padding: 13px 0; }
 .a-list-row + .a-list-row { border-top: 1px solid transparent; }
 .a-list-title { font-size: 15.5px; color: var(--ink); line-height: 1.3; }

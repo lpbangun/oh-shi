@@ -59,6 +59,14 @@ test("the clock starts a daily job that did not start, and starts a failed one a
   assert.equal(missed(shots[1], [run("24T23:41")], at("25T10:40")), false);
 });
 
+test("raise lookup runs twice a day, and its second slot is later than radar all-free", async () => {
+  const { DAILY_JOBS } = await load();
+  const slots = DAILY_JOBS.filter((item) => item.file === "raise-lookup.yml").map((item) => item.slot);
+  const free = DAILY_JOBS.find((item) => item.file === "radar.yml" && item.inputs.job === "all-free")!.slot;
+  assert.deepEqual(slots, ["10:20", "15:30"]);
+  assert.ok(slots[1] > free);
+});
+
 test("one clock: GitHub's own cron stays on three workflows, and the clock's inputs exist and make a real run", async () => {
   const { DAILY_JOBS } = await load();
   const cron: string[] = [];
