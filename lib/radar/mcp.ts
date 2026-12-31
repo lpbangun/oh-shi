@@ -3,6 +3,7 @@ import { listingDates, type ListingDates } from "../listing-dates";
 import { PAUSE_TEXT } from "../daily-stop";
 import { BUSY_TEXT } from "../request-limits";
 import { isDatabaseBusy } from "../watched-db";
+import { parseRoundRange, ROUND_STOPS, type RoundRange } from "../raise-rounds";
 
 /**
  * A remote MCP server (Streamable HTTP transport, stateless, JSON responses)
@@ -89,7 +90,7 @@ export type McpHandlers = {
   /** Optional: one job with all its facts and its history. */
   getJob?(id: string): Promise<unknown>;
   getCompany(key: string): Promise<unknown>;
-  listRaises(days: number, limit: number, quiet: boolean): Promise<unknown>;
+  listRaises(days: number, limit: number, quiet: boolean, filter: { rounds: RoundRange | null; named: boolean }): Promise<unknown>;
   getTrackers(input: { company?: string; view: "expected" | "posting_age"; limit: number }): Promise<unknown>;
   listXSignals(input: { company?: string; limit: number }): Promise<unknown>;
   /** Optional: how much we cover and how fresh it is. */
@@ -155,9 +156,20 @@ export function radarTools(handlers: McpHandlers): McpTool[] {
     {
       name: "list_raises",
       title: "List startup raises",
-      description: "Lists startups in the US and Canada that raised money, newest first, from SEC Form D and news, with round, amount, date and sources. Use it when a person wants to know who raised recently and can start to hire. has_open_jobs marks a company with open jobs that OH SHI found. quiet_raise marks a raise that we know only from an SEC filing, at a company with open jobs: we found no news story, but one can exist. likely_next_roles is an estimate of the types of role that the company will post in the next 30 days.",
-      inputSchema: { type: "object", properties: { days: int("Lookback in days, default 30", 365), limit: int("Results, default 25"), quiet: { type: "boolean", description: "Only quiet raises" } } },
-      run: (args) => handlers.listRaises(clampInt(args.days, 30, 365), clampInt(args.limit, 25, 100), args.quiet === true),
+      description: "Lists startups in the US and Canada that raised money, newest first, from SEC Form D and news, with round, amount, date and sources. Use it when a person wants to know who raised recently and can start to hire. has_open_jobs marks a company with open jobs that OH SHI found. quiet_raise marks a raise that we know only from an SEC filing, at a company with open jobs: we found no news story, but one can exist. likely_next_roles is an estimate of the types of role that the company will post in the next 30 days. round_from and round_to set a range of round stops (the last stop also holds growth rounds and IPOs); a raise with an unknown round is in no range, estimated rounds are included unless named=true, and named=true keeps only rounds that a source named.",
+      inputSchema: { type: "object", properties: {
+        days: int("Lookback in days, default 30", 365), limit: int("Results, default 25"), quiet: { type: "boolean", description: "Only quiet raises" },
+        round_from: { type: "string", enum: ROUND_STOPS.map((stop) => stop.key), description: "Lowest round stop key; the last key also holds growth rounds and IPOs" },
+        round_to: { type: "string", enum: ROUND_STOPS.map((stop) => stop.key), description: "Highest round stop key; the last key also holds growth rounds and IPOs" },
+        named: { type: "boolean", description: "Only rounds that a source named; no estimate from the amount of an SEC filing" },
+      } },
+      run: (args) => handlers.listRaises(clampInt(args.days, 30, 365), clampInt(args.limit, 25, 100), args.quiet === true, {
+        rounds: parseRoundRange({
+          round_from: typeof args.round_from === "string" ? args.round_from : undefined,
+          round_to: typeof args.round_to === "string" ? args.round_to : undefined,
+        }),
+        named: args.named === true,
+      }),
     },
     {
       name: "get_trackers",

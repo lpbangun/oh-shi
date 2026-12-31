@@ -73,7 +73,7 @@ function tools() {
       ]);
       return { found: true, company: companyAnswer(company), ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 10).map(changeAnswer), raises: raises.results.map((raise) => ({ round: raise.roundType, amount_usd: raise.amountUsd, announced_on: raise.announcedOn, sources: (JSON.parse(raise.evidence || "[]") as string[]).filter(isPublicSource) })).filter((raise) => raise.sources.length), tracker: trackerAnswer(tracker) };
     },
-    listRaises: async (days, limit, quiet) => (await listRecentRaises(db, { days, limit, offset: 0, quiet })).map(raiseAnswer),
+    listRaises: async (days, limit, quiet, { rounds, named }) => (await listRecentRaises(db, { days, limit, offset: 0, quiet, rounds, named })).map(raiseAnswer),
     async getTrackers({ company, view, limit }) {
       if (company) return trackerAnswer(await readTracker(db, company.toLowerCase().replace(/^www\./, ""))) ?? { found: false, company };
       return (await listTrackers(db, { view, limit, offset: 0 })).map(trackerAnswer);

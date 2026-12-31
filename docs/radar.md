@@ -143,7 +143,7 @@ The run never replaces a website that a raise already has. It prints a `CHECK` l
 
 ## Interfaces
 
-- `GET /api/v1/raises?days=30` — US and Canada raises, newest first.
+- `GET /api/v1/raises?days=30` — US and Canada raises, newest first. `round_from` and `round_to` take a stop key (`pre_seed`, `seed`, `series_a`, `series_b`, `series_c`, `series_d_plus`); the last key also holds `growth` and `ipo`. `named=1` keeps only rounds that a source named; a range includes estimated rounds unless `named=1`.
 - `GET /api/v1/trackers?view=expected|posting_age` and `?company=<domain>`.
 - `POST /api/mcp` — remote MCP server (Streamable HTTP, stateless). Tools:
   `search_jobs`, `get_job`, `get_company`, `list_raises`, `get_trackers`,

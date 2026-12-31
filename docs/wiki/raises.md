@@ -41,6 +41,10 @@ When we find the board, the company's jobs go on the site and the normal board c
 | Country | From the source, or "not stated" |
 | Confirmed | A second source agrees |
 
+## Round range
+
+On the raises page, a slider with two handles picks a range of rounds. Its stops are Pre-seed, Seed, Series A, Series B, Series C and Series D or later. The last stop also holds growth rounds and IPOs. A raise whose round is unknown is in no range. A range includes estimated rounds, unless you turn on "Named rounds only", which keeps only rounds that a source named.
+
 ## Quiet raises
 
 A quiet raise is a raise that we know only from an SEC filing, at a company with open jobs. It is a hint that fewer people look at the company now. It does not prove that the company will hire.
