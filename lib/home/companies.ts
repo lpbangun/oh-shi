@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { ensureRadarSchema } from "@/lib/radar/store";
 import { isPublicSource } from "@/lib/people/links";
+import { ONLY_A_POST } from "@/lib/raise-jobs";
 import { roundLabel } from "@/lib/raises-view";
 import { lastGood } from "./last-good";
 import { amountFromLabel, countJobs, NEW_DAYS, type CompanyRow } from "./companies-table";
@@ -18,7 +19,7 @@ async function readCompanyRows(now = new Date()): Promise<CompanyRow[]> {
     env.DB.prepare(`SELECT company_id AS companyId, substr(NULLIF(published_at, ''), 1, 10) AS day, COUNT(*) AS n
       FROM jobs WHERE status='verified_open' AND COALESCE(posting_kind, 'role')='role' GROUP BY company_id, day`).all<{ companyId: string; day: string | null; n: number }>(),
     env.DB.prepare(`SELECT company_domain AS domain, round_type AS roundType, round_inferred AS inferred, amount_usd AS amountUsd,
-      announced_on AS announcedOn, CASE WHEN source_kind='x' THEN evidence_json END AS postLinks FROM raises WHERE company_domain IS NOT NULL ORDER BY announced_on ASC`).all<StoredRaise>(),
+      announced_on AS announcedOn, CASE WHEN source_kind='x' THEN evidence_json END AS postLinks FROM raises r WHERE company_domain IS NOT NULL AND NOT ${ONLY_A_POST} ORDER BY announced_on ASC`).all<StoredRaise>(),
   ]);
   const days = new Map<string, Array<{ day: string | null; n: number }>>();
   for (const { companyId, day, n } of jobs.results) {

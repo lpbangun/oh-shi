@@ -8,7 +8,7 @@ import { formatAmount as formatDollarAmount } from "./money";
 import { isPublicSource } from "./people/links";
 import { commonRolesFit, likelyRoles, type LikelyRoles } from "./likely-roles";
 import { QUIET_RAISE } from "./quiet-raise";
-import { addOpenJobs, HAS_JOBS, WRONG_GUESS, type OpenJobs } from "./raise-jobs";
+import { addOpenJobs, HAS_JOBS, ONLY_A_POST, WRONG_GUESS, type OpenJobs } from "./raise-jobs";
 import { LAST_STOP, roundsOf, type RoundRange } from "./raise-rounds";
 import type { NextRolesForecast } from "./radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "./radar/store";
@@ -109,7 +109,7 @@ export async function listRaisesView(db: D1Database, options: {
   const limit = options.limit ?? PAGE_SIZE;
   const now = options.now || new Date();
   const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
-  const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))"];
+  const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))", `NOT ${ONLY_A_POST}`];
   const binds: Array<string | number> = [since];
   const q = options.q.trim().slice(0, 80).replace(/[\\%_]/g, (char) => `\\${char}`);
   if (q) {

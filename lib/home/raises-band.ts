@@ -6,6 +6,7 @@
 import { cache } from "react";
 import { ensureDatabase } from "../data";
 import { singleRoleSql } from "../posting-kind";
+import { ONLY_A_POST } from "../raise-jobs";
 import { ensureRadarSchema } from "../radar/store";
 import { ROUND_LABELS } from "../raises-view";
 import { homeCopy } from "./home-copy";
@@ -46,13 +47,13 @@ type Row = {
   amount_usd: number | null; announced_on: string; c_slug: string | null; open_roles: number | null;
 };
 
-const SCOPE = "(r.country IS NULL OR r.country IN ('US','CA'))";
+const SCOPE = `(r.country IS NULL OR r.country IN ('US','CA')) AND NOT ${ONLY_A_POST}`;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** One read for each page view: the bar, the figures and the signals all use it. */
 export const getRaisesBand = cache((db: D1Database) => homeCopy(db, "raises", () => readRaisesBand(db)));
 
-async function readRaisesBand(db: D1Database, now = new Date()): Promise<RaisesBand> {
+export async function readRaisesBand(db: D1Database, now = new Date()): Promise<RaisesBand> {
   try {
     await ensureDatabase();
     await ensureRadarSchema(db);

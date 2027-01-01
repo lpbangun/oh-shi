@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/lib/data";
 import { NEXT_ROLE_PARAMS } from "@/lib/radar/next-roles-params";
 import { ensureRadarSchema, latestNextRoleScores } from "@/lib/radar/store";
+import { ONLY_A_POST } from "@/lib/raise-jobs";
 
 /**
  * Live numbers for /how-it-works. Aggregates only: nothing here reads error
@@ -113,7 +114,7 @@ async function loadRaises(): Promise<RaiseMethodsData> {
       SUM(CASE WHEN r.company_domain IN (SELECT c.domain FROM companies c
         WHERE EXISTS (SELECT 1 FROM jobs j WHERE j.company_id = c.id AND j.status = 'verified_open'))
         THEN 1 ELSE 0 END) AS withJobs90
-    FROM raises r WHERE r.announced_on >= ? AND (r.country IS NULL OR r.country IN ('US','CA'))`)
+    FROM raises r WHERE r.announced_on >= ? AND (r.country IS NULL OR r.country IN ('US','CA')) AND NOT ${ONLY_A_POST}`)
     .bind(since(30), since(90)).first<Counts<RaiseMethodsData>>();
   return {
     last30: n(row?.last30), last90: n(row?.last90), news90: n(row?.news90), filings90: n(row?.filings90),

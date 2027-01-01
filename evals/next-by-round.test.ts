@@ -4,7 +4,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { hireWords, joinWords, likelyRoles, roundPhrase, raisedOn, shortTitle, whyLine } from "../lib/likely-roles";
 import type { RaiseRecord } from "../lib/radar/raises";
-import { persistRaises, persistTrackers } from "../lib/radar/store";
+import { listRecentRaises, persistRaises, persistTrackers } from "../lib/radar/store";
 import { NEXT_ROLES, forecastNextRoles, type NextRoleJob, type NextRolesForecast } from "../lib/radar/next-roles";
 import type { NextRound } from "../lib/home/next-by-round";
 import { formatAmount } from "../lib/money";
@@ -24,6 +24,8 @@ const hooks = registerHooks({
 });
 const workers = await import("cloudflare:workers");
 const { COMPANIES_PER_ROUND, NEXT_ROUNDS, readNextByRound, turnOrder } = await import("../lib/home/next-by-round");
+const { readRaisesBand } = await import("../lib/home/raises-band");
+const { listRaisesView } = await import("../lib/raises-view");
 hooks.deregister();
 
 const now = new Date("2026-12-22T12:00:00Z");
@@ -284,5 +286,19 @@ test("next roles by round: grouping, newest companies, without, scope and foreca
   await db.batch([db.prepare("DELETE FROM raises"), db.prepare("DELETE FROM tracker_snapshots")]);
   await persistRaises(db, [raise("r-plain", "Seed No Forecast", "nofc.example", "seed", "2026-12-20")], "2026-12-22T00:00:00Z");
   assert.equal(await readNextByRound(db, now), null, "a common result is not a guess");
+
+  // A raise that only a social post states is hidden and counted nowhere, until a real source proves it.
+  const post = "https://www.instagram.com/p/abc/";
+  const billion = raise("r-post", "Seed Alpha", "alpha.example", "seed", "2026-12-20", { amountUsd: 1_200_000_000, sourceUrl: post, evidenceUrl: post });
+  await persistRaises(db, [billion], "2026-12-22T00:00:00Z");
+  await persistTrackers(db, [tracker("alpha.example", "Seed Alpha", good)], "2026-12-22T00:00:00Z");
+  const view = async () => (await listRaisesView(db, { days: 30, rounds: null, q: "alpha", offset: 0, now })).total;
+  const api = async () => (await listRecentRaises(db, { days: 30, limit: 50, offset: 0, now })).filter((item) => item.company_domain === "alpha.example").length;
+  const band = async () => (await readRaisesBand(db, now))!.fresh.totalUsd;
+  assert.equal(await readNextByRound(db, now), null);
+  assert.deepEqual([await view(), await api(), await band()], [0, 0, 0]);
+  await persistRaises(db, [{ ...billion, id: undefined, amountUsd: 12_000_000, sourceUrl: "https://news.example/alpha", evidenceUrl: "https://news.example/alpha" }], "2026-12-22T01:00:00Z");
+  assert.equal((await readNextByRound(db, now))?.rounds[0].companies[0].name, "Seed Alpha");
+  assert.deepEqual([await view(), await api(), await band()], [1, 1, 12_000_000], "the news story replaces the amount of the post");
   assert.equal(await readNextByRound({ prepare: () => { throw new Error("offline"); } } as unknown as D1Database, now), null);
 });

@@ -8,6 +8,7 @@ import { changeAnswer, companyAnswer, coverageAnswer, postAnswer, raiseAnswer, t
 import { isUsedUp, PAUSE_TEXT, ROWS_A_DAY } from "@/lib/daily-stop";
 import { BUSY_TEXT, mayCall } from "@/lib/request-limits";
 import { listRecentRaises, listTrackers, readTracker, recentXSignals } from "@/lib/radar/store";
+import { ONLY_A_POST } from "@/lib/raise-jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ function tools() {
         getChangesForCompany(company.id),
         readTracker(db, company.domain),
         pastH1b(db, [company.domain]),
-        db.prepare("SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises WHERE company_domain=? ORDER BY announced_on DESC LIMIT 3").bind(company.domain).all<{ roundType: string; amountUsd: number | null; announcedOn: string; evidence: string }>(),
+        db.prepare(`SELECT round_type AS roundType, amount_usd AS amountUsd, announced_on AS announcedOn, evidence_json AS evidence FROM raises r WHERE company_domain=? AND NOT ${ONLY_A_POST} ORDER BY announced_on DESC LIMIT 3`).bind(company.domain).all<{ roundType: string; amountUsd: number | null; announcedOn: string; evidence: string }>(),
       ]);
       return { found: true, company: companyAnswer(company), ...(h1b ? { company_past_h1b: h1b(company.domain) } : {}), open_jobs: jobs.filter((job) => job.status === "verified_open").slice(0, 50).map((job) => compactJob({ ...job, company })), recent_changes: changes.slice(0, 10).map(changeAnswer), raises: raises.results.map((raise) => ({ round: raise.roundType, amount_usd: raise.amountUsd, announced_on: raise.announcedOn, sources: (JSON.parse(raise.evidence || "[]") as string[]).filter(isPublicSource) })).filter((raise) => raise.sources.length), tracker: trackerAnswer(tracker) };
     },
