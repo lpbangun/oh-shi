@@ -112,6 +112,14 @@ export const NEXT_ROLE_SCHEMA_STATEMENT = `CREATE TABLE IF NOT EXISTS next_role_
   PRIMARY KEY (company_domain, frozen_week, model_version)
 )`;
 
+/** Each posted date that we saw for one LinkedIn job number. drizzle/0042_linkedin_posting_dates.sql has the same statement. */
+export const LINKEDIN_DATES_STATEMENT = `CREATE TABLE IF NOT EXISTS linkedin_posting_dates (
+  job_id TEXT NOT NULL,
+  posted_on TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  PRIMARY KEY (job_id, posted_on)
+)`;
+
 /**
  * Columns added after 0015 shipped. CREATE TABLE above stays as released, so
  * these run as ALTERs (guarded by a column check) and live in

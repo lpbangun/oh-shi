@@ -85,7 +85,8 @@ export async function contextLinkedInDomains(db: D1Database) {
 export async function contextLinkedInPostings(db: D1Database, offset: number, limit: number) {
   await ensureRadarSchema(db);
   const rows = await db.prepare(`SELECT job_id AS jobId, company_domain AS companyDomain, title, location, posted_on AS postedOn,
-      url, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, reposted
+      url, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt, reposted,
+      (SELECT COUNT(*) FROM linkedin_posting_dates d WHERE d.job_id = linkedin_postings.job_id) AS datesSeen
     FROM linkedin_postings ORDER BY job_id LIMIT ? OFFSET ?`).bind(limit, offset).all();
   return rows.results;
 }

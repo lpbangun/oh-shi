@@ -189,6 +189,8 @@ Short or common one-word names ("Moss", "Mercury") need more: Form D needs a mat
 
 For companies with no public job board, the ghost score counts LinkedIn reposts (`lib/radar/reposts.ts`). A repost is a card that LinkedIn labels "Reposted", or the same title and place under a new LinkedIn job id within 45 days after the earlier one was last seen. A title keeps its seniority and team, so a Staff role after a Senior role is not a repost. A repost can be a second hire or a failed hire: it is a signal, not proof.
 
+LinkedIn can also give an old job a new date and keep its job id. In a three-day test (30 December to 1 January), 14 of 295 jobs got a newer date, each 21 or 22 days after the old one. This can be automatic, so it does not count as a repost. `linkedin_posting_dates` (`drizzle/0042_linkedin_posting_dates.sql`) keeps every date that we see for an id, so that we can measure it.
+
 ## Catching mistakes early
 
 Every run checks its own health and writes a report to the GitHub run page (the run's Summary tab):
