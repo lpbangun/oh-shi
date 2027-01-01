@@ -95,3 +95,15 @@ ashby:plaid,plaid.com
 ashby:Crusoe,crusoe.ai
 # Startup with investors, read by hand on 1 Jan 2027: the company page of netic.ai links to this board.
 ashby:netic,netic.ai
+# Passed the check on 31 Dec 2026, read by hand, and found no room that day.
+greenhouse:sigmacomputing,sigmacomputing.com
+greenhouse:6sense,6sense.com
+greenhouse:bluefishai,bluefishai.com
+greenhouse:doppel,doppel.com
+greenhouse:muonspace,muonspace.com
+greenhouse:huntress,huntress.com
+lever:floqast,floqast.com
+ashby:mudflap,mudflapinc.com
+ashby:updoc,updoc.ai
+ashby:turbolaw,turbolaw.ai
+ashby:hapticarobotics,hapticarobotics.com

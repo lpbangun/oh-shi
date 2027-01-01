@@ -124,3 +124,14 @@ export function discoveryRetryAt(
 export function discoveryActivationDueAt(verifiedAt: string) {
   return new Date(Date.parse(verifiedAt) + DISCOVERY_ACTIVATION_DEFER_MS).toISOString();
 }
+
+/**
+ * The daily board import named a board for a company that discovery refused before. Without this the old
+ * refusal stays for ever: Figure and Kaseya were sent every day and never read again. Binds: domain, then
+ * the time 20 hours ago. Rejected companies and boards that another company owns stay out.
+ */
+export const REQUEUE_IMPORTED_SQL = `UPDATE discovery_queue SET status='discovered', attempt_count=0,
+  next_attempt_at=NULL, review_notes='The board import named a board; checked again.'
+  WHERE normalized_domain=? AND status IN ('needs_review','unsupported')
+    AND COALESCE(last_outcome, '') <> 'board_owned_elsewhere'
+    AND COALESCE(last_attempted_at, '') < ?`;

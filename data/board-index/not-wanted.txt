@@ -6,3 +6,7 @@ greenhouse:coupang,on a stock market (NYSE: CPNG)
 greenhouse:microsoftcorporation,part of Microsoft (NASDAQ: MSFT)
 greenhouse:zoro,its job posts name W. W. Grainger as the parent company (NYSE: GWW)
 greenhouse:capellaspace,its job posts call it an IonQ company (NYSE: IONQ)
+greenhouse:nebius,on a stock market (NASDAQ: NBIS)
+greenhouse:recordedfuture,part of Mastercard (NYSE: MA)
+greenhouse:rvohealth,joint venture of Red Ventures and UnitedHealth's Optum (NYSE: UNH)
+ashby:spotlight,services firm; discovery would also take the Greenhouse board of another Spotlight

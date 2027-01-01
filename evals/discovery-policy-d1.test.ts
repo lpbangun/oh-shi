@@ -10,6 +10,7 @@ import {
   discoveryRetryAt,
   discoveryRunnableSql,
   isTransientDiscoveryError,
+  REQUEUE_IMPORTED_SQL,
 } from "../lib/discovery-policy";
 
 async function applyStatements(database: D1Database, sql: string) {
@@ -299,4 +300,28 @@ test("discovery retry policy backs off exponentially and classifies transient fa
   assert.equal(isTransientDiscoveryError(new Error(
     "Too many subrequests by single Worker invocation. To configure this limit, refer to https://developers.cloudflare.com/workers/wrangler/configuration/#limits"
   )), true);
+});
+
+test("the board import opens an old refusal again, but not a rejected or foreign one", async (t) => {
+  const miniflare = new Miniflare({
+    modules: true,
+    script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22",
+    d1Databases: { DB: "discovery-requeue" },
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await database.prepare(`CREATE TABLE discovery_queue (normalized_domain TEXT, status TEXT, last_outcome TEXT,
+    last_attempted_at TEXT, attempt_count INTEGER, next_attempt_at TEXT, review_notes TEXT)`).run();
+  const old = "2026-12-30T09:00:00.000Z";
+  const rows = [
+    ["figure.ai", "needs_review", "no_ats_detected", old], ["refused.example", "rejected", null, old],
+    ["owned.example", "needs_review", "board_owned_elsewhere", old], ["today.example", "needs_review", null, "2027-01-01T08:00:00.000Z"],
+  ];
+  for (const row of rows) {
+    await database.prepare("INSERT INTO discovery_queue VALUES (?, ?, ?, ?, 2, NULL, '')").bind(...row).run();
+    await database.prepare(REQUEUE_IMPORTED_SQL).bind(row[0], "2026-12-31T13:00:00.000Z").run();
+  }
+  const opened = await database.prepare("SELECT normalized_domain as domain FROM discovery_queue WHERE status='discovered' AND attempt_count=0").all<{ domain: string }>();
+  assert.deepEqual(opened.results.map((row) => row.domain), ["figure.ai"]);
 });
