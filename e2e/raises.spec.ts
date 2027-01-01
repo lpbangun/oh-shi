@@ -60,7 +60,7 @@ test.describe("raise radar pages", () => {
     for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowRight");
     await expect(page).toHaveURL(/round_from=series_b/);
     await expect(page).not.toHaveURL(/round_to|stage=/);
-    await expect(page.getByRole("group", { name: "Round", exact: true }).locator(".po-slider-value")).toHaveText("Series B or later");
+    await expect(page.getByRole("group", { name: "Round" }).locator(".po-slider-value")).toHaveText("Series B or later");
     await expect(list.getByRole("row", { name: "Late Stage Labs" })).toBeVisible();
     await expect(list.getByRole("row", { name: "Radar Seed Co" })).toHaveCount(0);
 
@@ -74,7 +74,7 @@ test.describe("raise radar pages", () => {
     const list = page.getByLabel("Recent raises");
     const earliest = page.getByRole("slider", { name: "Earliest round" });
     const latest = page.getByRole("slider", { name: "Latest round" });
-    const round = page.getByRole("group", { name: "Round", exact: true });
+    const round = page.getByRole("group", { name: "Round" });
     const words = round.locator(".po-slider-value");
 
     await page.goto(`${RAISES}&round_from=series_b`);

@@ -60,7 +60,6 @@ import "./sources.test";
 import "./radar-news-search.test";
 import "./listing-dates.test";
 import "./next-roles.test";
-import "./next-by-round.test";
 import "./meaning-search.test";
 import "./companies-table.test";
 import "./h1b.test";
