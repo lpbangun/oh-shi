@@ -1,18 +1,10 @@
 "use client";
 
-import Link from "@/app/components/SiteLink";
 import type { NextRound } from "@/lib/home/next-by-round";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { HeroLogo } from "./HeroLogo";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { NextOpen, NextSentence } from "./NextSentence";
 
 const EVERY = 8000;
-
-const sentenceText = (company: NextRound["companies"][number]) =>
-  company.sentence.reduce((sum, part) => sum + part.text.length, 0);
-const sentenceKind = (company: NextRound["companies"][number]) => {
-  const length = sentenceText(company);
-  return length < 95 ? "short" : length < 125 ? "mid" : "long";
-};
 
 /**
  * One likely next company at a time, as one sentence. It moves through the newest
@@ -95,14 +87,8 @@ export function NextRoles({ rounds, order, days, children }: {
           const on = faceIndex === Math.min(at, count - 1);
           return (
             <div key={`${rounds[r].key}-${item.id}`} className={`nx-face${on ? " is-on" : ""}`} inert={!on}>
-              <p className="nx-say" data-len={sentenceKind(item)}>
-                {item.sentence.map((part, index) => part.name ? (
-                  <Link key={index} className="nx-co" href={item.href}>
-                    <HeroLogo domain={item.domain || ""} name={part.text} size={44} />
-                    {part.text}
-                  </Link>
-                ) : part.dim ? <span key={index} className="nx-dim">{part.text}</span> : <Fragment key={index}>{part.text}</Fragment>)}
-              </p>
+              <NextSentence company={item} />
+              <NextOpen open={item.open} />
             </div>
           );
         })}

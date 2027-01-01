@@ -142,16 +142,19 @@
 .nx.is-open .nx-tabs button[aria-pressed="true"] i::after,
 .nx.is-hidden .nx-tabs button[aria-pressed="true"] i::after { animation-play-state: paused; }
 .nx-stage { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: center; container-type: size; }
-.nx-face { grid-area: 1 / 1; display: grid; align-items: center; min-width: 0; min-height: 0; visibility: hidden; opacity: 0; transition: opacity .6s, visibility 0s .6s; }
+.nx-face { grid-area: 1 / 1; display: grid; align-content: center; align-items: center; min-width: 0; min-height: 0; visibility: hidden; opacity: 0; transition: opacity .6s, visibility 0s .6s; }
 .nx-face.is-on { visibility: visible; opacity: 1; transition: opacity .6s; }
 .nx-say { font-family: var(--font-display); font-weight: 500; letter-spacing: -.035em; line-height: 1.1; font-size: clamp(34px, 3.5vw, 52px); overflow-wrap: anywhere; }
-.nx-say[data-len="short"] { font-size: clamp(28px, min(7.5cqw, 22cqh), 52px); }
-.nx-say[data-len="mid"] { font-size: clamp(24px, min(6.4cqw, 18cqh), 44px); }
-.nx-say[data-len="long"] { font-size: clamp(22px, min(5.55cqw, 15.5cqh), 38px); }
+.nx-say[data-len="short"] { font-size: clamp(28px, min(7.5cqw, 16cqh), 52px); }
+.nx-say[data-len="mid"] { font-size: clamp(24px, min(6.4cqw, 13cqh), 44px); }
+.nx-say[data-len="long"] { font-size: clamp(22px, min(5.55cqw, 11cqh), 38px); }
 .nx-say .a-logo { display: inline-grid; vertical-align: -.12em; margin-right: .18em; }
 .nx-co { color: inherit; overflow-wrap: anywhere; }
 .nx-co:hover { text-decoration: underline; text-underline-offset: .08em; }
 .nx-dim { opacity: .62; }
+.nx-open { margin-top: 14px; font-family: var(--font-body); font-size: 15px; font-weight: 400; line-height: 1.45; letter-spacing: normal; overflow-wrap: anywhere; }
+.nx-open-label { opacity: .62; }
+.nx-open-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: inline-block; min-height: 24px; padding: 1px 0; line-height: 1.4; vertical-align: baseline; }
 .nx-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; }
 .nx-guess { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
 .nx-i { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1.5px solid #141313; border-radius: 50%; background: none; color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -163,25 +166,26 @@
 .nx-pop[hidden] { display: none; }
 .nx-pop p + p { margin-top: 8px; }
 @media (min-width: 1000px) and (max-height: 760px) {
-  .nx-say[data-len="short"] { font-size: clamp(26px, min(6cqw, 19cqh), 40px); }
-  .nx-say[data-len="mid"] { font-size: clamp(22px, min(5.2cqw, 16cqh), 34px); }
-  .nx-say[data-len="long"] { font-size: clamp(20px, min(4.6cqw, 14cqh), 30px); }
+  .nx-say[data-len="short"] { font-size: clamp(26px, min(6cqw, 13.5cqh), 40px); }
+  .nx-say[data-len="mid"] { font-size: clamp(22px, min(5.2cqw, 10.5cqh), 34px); }
+  .nx-say[data-len="long"] { font-size: clamp(20px, min(4.6cqw, 8.5cqh), 30px); }
 }
 @media (max-width: 720px) {
   .nx-head { flex-direction: column; align-items: flex-start; gap: 2px; }
   .nx-tabs { margin-left: -8px; }
   .nx-tabs button { min-width: 44px; min-height: 44px; padding: 10px 8px; font-size: 15px; }
-  .nx-say[data-len="short"] { font-size: clamp(20px, min(11.2cqw, 9cqh), 34px); }
-  .nx-say[data-len="mid"] { font-size: clamp(18px, min(9.9cqw, 8cqh), 30px); }
-  .nx-say[data-len="long"] { font-size: clamp(16px, min(8.6cqw, 7cqh), 26px); }
+  .nx-say[data-len="short"] { font-size: clamp(20px, min(11.2cqw, 7.5cqh), 34px); }
+  .nx-say[data-len="mid"] { font-size: clamp(18px, min(9.9cqw, 6.5cqh), 30px); }
+  .nx-say[data-len="long"] { font-size: clamp(16px, min(8.6cqw, 5.5cqh), 26px); }
+  .mo-next .nx-open .nx-open-extra { display: none; }
   .nx-say .a-logo { width: 36px !important; height: 36px !important; font-size: 15px !important; }
   .nx-foot { flex-direction: column; align-items: flex-start; gap: 12px; }
   .nx-foot .mo-all { align-self: flex-start; }
 }
 @container (max-width: 270px) {
-  .nx-say[data-len="short"] { font-size: min(26px, 10.75cqw); }
-  .nx-say[data-len="mid"] { font-size: min(24px, 9.9cqw); }
-  .nx-say[data-len="long"] { font-size: min(22px, 9.1cqw); }
+  .nx-say[data-len="short"] { font-size: min(26px, 10.75cqw, 7.5cqh); }
+  .nx-say[data-len="mid"] { font-size: min(24px, 9.9cqw, 6.5cqh); }
+  .nx-say[data-len="long"] { font-size: min(22px, 9.1cqw, 5.5cqh); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ro-face, .nx-face { transition: none; }

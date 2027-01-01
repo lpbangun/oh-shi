@@ -2,7 +2,9 @@
 import { cache } from "react";
 import { ensureDatabase } from "../data";
 import { likelyRoles, sentenceParts, whyLine, type SentencePart } from "../likely-roles";
+import { nextRoleOf } from "../radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "../radar/store";
+import { singleRoleSql } from "../posting-kind";
 import { LAST_STOP, ROUND_STOPS, roundsOf } from "../raise-rounds";
 import { ROUND_LABELS, roundRangeSql } from "../raises-view";
 import { homeCopy } from "./home-copy";
@@ -18,6 +20,8 @@ export type NextCompany = {
   why: string | null;
   href: string;
   sentence: SentencePart[];
+  /** Real open jobs of this company, up to three: guessed types first, then newest. */
+  open: Array<{ title: string; href: string }>;
 };
 export type NextRound = { key: string; label: string; short: string; companies: NextCompany[]; /** Companies of this round in the window that have no guess. */ without: number };
 export type NextByRound = { days: number; rounds: NextRound[] } | null;
@@ -95,6 +99,7 @@ export async function readNextByRound(db: D1Database, now = new Date()): Promise
           name: row.company_name, amountUsd: row.amount_usd, roundLabel, roundInferred,
           announcedOn: row.announced_on, roles: likely.roles.map((role) => role.role),
         }),
+        open: [],
       });
     }
 
@@ -109,6 +114,30 @@ export async function readNextByRound(db: D1Database, now = new Date()): Promise
         companies: bucket.found.sort(byNewest).slice(0, COMPANIES_PER_ROUND), without: bucket.without,
       };
     });
+    const shown = rounds.flatMap((round) => round.companies);
+    const domains = [...new Set(shown.map((company) => company.domain).filter((domain): domain is string => Boolean(domain)))];
+    // One query for all companies in the read model (at most 25).
+    if (domains.length) {
+      const jobs = await db.prepare(`SELECT c.domain, j.id, j.title, j.published_at, j.first_seen_at
+        FROM companies c CROSS JOIN jobs j ON j.company_id = c.id
+        WHERE c.domain IN (${domains.map(() => "?").join(",")})
+          AND +j.status = 'verified_open' AND ${singleRoleSql("j")}
+        ORDER BY COALESCE(j.published_at, j.first_seen_at) DESC, j.id`)
+        .bind(...domains).all<{ domain: string; id: string; title: string; published_at: string | null; first_seen_at: string }>();
+      const byDomain = Map.groupBy(jobs.results, (row) => row.domain);
+      for (const company of shown) {
+        if (!company.domain) continue;
+        const guessed = new Set(company.roles.map((role) => role.role));
+        company.open = (byDomain.get(company.domain) || [])
+          .map((job) => ({ ...job, guessed: guessed.has(nextRoleOf(job.title) || "") }))
+          .sort((a, b) =>
+            Number(b.guessed) - Number(a.guessed)
+            || (b.published_at || b.first_seen_at).localeCompare(a.published_at || a.first_seen_at)
+            || a.id.localeCompare(b.id))
+          .slice(0, 3)
+          .map((job) => ({ title: job.title, href: `/job/${job.id}` }));
+      }
+    }
     return rounds.some((round) => round.companies.length) ? { days: 30, rounds } : null;
   } catch {
     return null;

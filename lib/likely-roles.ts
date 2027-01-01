@@ -56,6 +56,45 @@ export function sentenceParts(company: {
   return parts;
 }
 
+/** Common short job titles that may stand alone before a separator ("SDR, Enterprise"). */
+const SHORT_FORMS = new Set([
+  "SDR", "BDR", "AE", "AM", "CSM", "PM", "EM", "CTO", "CEO", "CFO", "COO", "CMO", "CIO", "CISO",
+  "VP", "SVP", "EVP", "GM", "HR", "IT", "PR", "QA", "UI", "UX", "RN", "NP", "PA", "EA", "GC",
+  "ML", "AI", "SWE", "SRE",
+]);
+
+/** A short title for the "Open now" line: drop brackets and trailing parts, then cut at 32 characters. */
+export function shortTitle(title: string): string {
+  let text = String(title || "").replace(/\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\}/g, " ");
+  // Nested brackets are rare; one more pass keeps them out.
+  text = text.replace(/\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\}/g, " ").replace(/\s+/g, " ").trim();
+  let removed = true;
+  while (removed) {
+    removed = false;
+    const separators = /\s+(?:-|–|—|\|)\s+|,\s+/g;
+    let match: RegExpExecArray | null;
+    while ((match = separators.exec(text))) {
+      const before = text.slice(0, match.index).trim();
+      const words = before.split(/\s+/).filter(Boolean);
+      if (words.length >= 2 || SHORT_FORMS.has(before.replace(/[^\w&]/g, "").toUpperCase())) {
+        text = before.replace(/[\s,;:|–—-]+$/, "").trim();
+        removed = true;
+        break;
+      }
+    }
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length <= 32) return text;
+  let kept = "";
+  for (const word of text.split(" ")) {
+    const next = kept ? `${kept} ${word}` : word;
+    if (next.length > 32) break;
+    kept = next;
+  }
+  if (!kept) kept = text.slice(0, 32);
+  return `${kept.replace(/[\s,;:|–—-]+$/, "").trim()}…`;
+}
+
 /** The real input of the first likely role, as a short phrase. Not written by a model. */
 export function whyLine(forecast: NextRolesForecast | null): string | null {
   const item = forecast?.roles.find((role) => role.probability >= 0.075);

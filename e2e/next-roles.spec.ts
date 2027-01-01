@@ -58,7 +58,7 @@ test.describe("likely next roles by round", () => {
     expect(alder.likely_next_roles, "Alder's raise must keep its domain and join its tracker forecast").not.toBeNull();
   });
 
-  test("/raises shows the block for the first round with a company, switches round, and hides it during a search", async ({ page, request }) => {
+  test("/raises shows the block, switches round, opens the guess panel, and hides during a search", async ({ page, request }) => {
     await clearNextCopy(request);
     await page.goto("/raises");
     const section = page.locator("section.rb-next");
@@ -73,32 +73,46 @@ test.describe("likely next roles by round", () => {
     await expect(seriesB).toHaveAttribute("aria-pressed", "false");
     await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);
 
-    const cards = section.locator("ul.rb-next-cards > li");
-    const seedCard = cards.filter({ hasText: SEED.name });
-    await expect(seedCard).toHaveCount(1);
-    await expect(seedCard.locator(".rb-next-co b")).toHaveText(SEED.name);
-    await expect(seedCard.locator("p.rb-next-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
+    const companies = section.locator(".rb-next-company");
+    const seedCompany = companies.filter({ hasText: SEED.name });
+    await expect(seedCompany).toHaveCount(1);
+    await expect(seedCompany.locator(".nx-say")).toContainText(SEED.name);
+    await expect(seedCompany.locator(".nx-say")).toContainText("raised");
 
-    const laterCard = cards.filter({ hasText: SERIES_B.name });
     await expect(async () => {
       await seriesB.click();
       await expect(seriesB).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-      await expect(laterCard).toBeVisible({ timeout: 1000 });
+      await expect(companies.filter({ hasText: SERIES_B.name }).locator(".nx-say")).toContainText(SERIES_B.name, { timeout: 1000 });
     }).toPass();
     await expect(seed).toHaveAttribute("aria-pressed", "false");
-    await expect(laterCard).toHaveCount(1);
-    await expect(laterCard.locator(".rb-next-co b")).toHaveText(SERIES_B.name);
-    const roles = laterCard.locator("ul.rb-next-roles li");
-    await expect(roles.first().locator("b")).toHaveText("Sales");
-    await expect(roles.first().locator("span")).toHaveText(/about \d+%|under 5%|50% or more/);
-    await expect(laterCard.locator("p.rb-next-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
-    await expect(cards.filter({ hasText: SEED.name })).toBeHidden();
+    const seriesBCompany = companies.filter({ hasText: SERIES_B.name });
+    await expect(seriesBCompany).toHaveCount(1);
+    const say = seriesBCompany.locator(".nx-say");
+    await expect(say).toContainText(SERIES_B.name);
+    await expect(say).toContainText("raised");
+    await expect(say).toContainText("It may hire across");
+    await expect(say).toContainText("sales");
+    await expect(companies.filter({ hasText: SEED.name })).toBeHidden();
+
+    await expect(section.locator(".rb-next-foot")).toContainText("Our guess");
+    const info = section.getByRole("button", { name: "How we made this guess" });
+    const panel = section.locator("#rb-next-pop");
+    await expect(panel).toBeHidden();
+    await expect(async () => {
+      await info.click();
+      await expect(panel).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(panel).toContainText(`${SERIES_B.name}:`);
+    await expect(panel).toContainText("These are types of role for the next 30 days, from each company's own job board. They are not open jobs.");
+    await expect(panel.getByRole("link", { name: "How we test this" })).toHaveAttribute("href", "/how-it-works#next-roles");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
 
     await page.goto("/raises?q=something");
     await expect(page.locator("section.rb-next")).toHaveCount(0);
   });
 
-  test("home block shows the heading, puts the picked company first when a round is chosen, and stops changing", async ({ page, request }) => {
+  test("home block shows one company as a sentence, opens the guess panel, and stops changing after a round is picked", async ({ page, request }) => {
     await clearNextCopy(request);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(/Search .*open roles at/);
@@ -114,35 +128,56 @@ test.describe("likely next roles by round", () => {
     }
 
     const seriesB = group.getByRole("button", { name: "Series B", exact: true });
-    const item = face.locator(".nx-item").filter({ hasText: SERIES_B.name });
     await expect(async () => {
       await seriesB.click();
       await expect(seriesB).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-      await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name, { timeout: 1000 });
+      await expect(face.locator(".nx-say")).toContainText(SERIES_B.name, { timeout: 1000 });
     }).toPass();
-    await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name);
-    const roles = item.locator("ul.nx-roles li");
-    await expect(roles.first().locator("b")).toHaveText("Sales");
-    await expect(roles.first().locator("span")).toHaveText(/about \d+%|under 5%|50% or more/);
-    await expect(item.locator("p.nx-why")).toHaveText("Why: 2 new sales jobs in the last 90 days");
+    const say = face.locator(".nx-say");
+    await expect(say).toContainText(SERIES_B.name);
+    await expect(say).toContainText("raised");
+    await expect(say).toContainText("It may hire across");
+    await expect(say).toContainText("sales");
+    await expect(face.locator("a.nx-co")).toHaveAttribute("href", `/raises?q=${encodeURIComponent(SERIES_B.name)}`);
+    await expect(block.locator(".nx-guess")).toBeVisible();
+    await expect(block.locator(".nx-guess")).toContainText("Our guess");
 
-    await page.waitForTimeout(8_000);
+    const info = block.getByRole("button", { name: "How we made this guess" });
+    const panel = block.locator("#nx-pop");
+    await expect(panel).toBeHidden();
+    await expect(async () => {
+      await info.click();
+      await expect(panel).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(panel).toContainText("Why this guess:");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    await page.waitForTimeout(9_000);
     await expect(seriesB).toHaveAttribute("aria-pressed", "true");
     await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1);
-    await expect(item.locator("a.nx-co b")).toHaveText(SERIES_B.name);
+    await expect(face.locator(".nx-say")).toContainText(SERIES_B.name);
   });
 
   test.describe("at phone width", () => {
     test.use({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
 
-    test("home and raises fit the phone width", async ({ page, request }) => {
+    test("home and raises fit the phone width and keep the sentence inside the block", async ({ page, request }) => {
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 700 });
         await clearNextCopy(request);
         await page.goto("/");
-        await expect(page.locator(".mo-raised.mo-next")).toBeVisible();
+        const block = page.locator(".mo-raised.mo-next");
+        await expect(block).toBeVisible();
         const home = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
         expect(home.scrollWidth, `home at ${width}px`).toBeLessThanOrEqual(home.innerWidth);
+        const say = page.locator(".nx-face.is-on .nx-say");
+        await expect(say).toBeVisible();
+        const sayBox = await say.boundingBox();
+        const blockBox = await block.boundingBox();
+        expect(sayBox, `home sentence at ${width}px`).not.toBeNull();
+        expect(blockBox, `home block at ${width}px`).not.toBeNull();
+        expect(sayBox!.y + sayBox!.height, `sentence bottom at ${width}px`).toBeLessThanOrEqual(blockBox!.y + blockBox!.height + 1);
 
         await clearNextCopy(request);
         await page.goto("/raises");

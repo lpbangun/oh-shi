@@ -14,7 +14,7 @@ export const OLD_MS = 3 * 60 * 60_000;
 /** One request makes the new copy. After this time another one may try. */
 const CLAIM_MS = 60_000;
 /** Raise it when the shape of a saved value changes, so a new release never reads an old shape. */
-const SHAPE = 4;
+const SHAPE = 5;
 
 type Copy<T> = { at: number; value: T };
 const memory = new Map<string, Copy<unknown>>();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { hireWords, joinWords, likelyRoles, roundPhrase, raisedOn, whyLine } from "../lib/likely-roles";
+import { hireWords, joinWords, likelyRoles, roundPhrase, raisedOn, shortTitle, whyLine } from "../lib/likely-roles";
 import type { RaiseRecord } from "../lib/radar/raises";
 import { persistRaises, persistTrackers } from "../lib/radar/store";
 import { forecastNextRoles, type NextRoleJob, type NextRolesForecast } from "../lib/radar/next-roles";
@@ -31,6 +31,18 @@ let jobId = 0;
 const ashby = (title: string, publishedAt: string): NextRoleJob =>
   ({ id: `job_ashby_test_${++jobId}`, title, publishedAt, closedAt: null });
 const forecast = (jobs: NextRoleJob[], at = now) => forecastNextRoles(jobs, "", at);
+
+test("shortTitle drops brackets and trailing parts, and cuts a long title at a whole word", () => {
+  assert.equal(shortTitle("Senior Backend Engineer, Payments (Remote - US)"), "Senior Backend Engineer");
+  assert.equal(shortTitle("Account Executive - Enterprise, East"), "Account Executive");
+  assert.equal(shortTitle("Head of Design | Remote"), "Head of Design");
+  assert.equal(shortTitle("Product Manager – Platform"), "Product Manager");
+  assert.equal(shortTitle("SDR"), "SDR");
+  assert.equal(shortTitle("SDR, Enterprise"), "SDR");
+  assert.equal(shortTitle("VP, Engineering"), "VP");
+  assert.equal(shortTitle("Engineer, Platform"), "Engineer, Platform");
+  assert.equal(shortTitle("Senior Staff Software Engineer Platform Infrastructure"), "Senior Staff Software Engineer…");
+});
 
 test("whyLine gives the real input of the first likely role as a short phrase", () => {
   const recent = forecast([
@@ -101,6 +113,27 @@ const company = (db: D1Database, id: string, name: string, domain: string, slug:
   ) VALUES (?, ?, ?, ?, '', NULL, '', '', '', ?, '', '', '', 0, 0, '', NULL, '', '', 0, '')`)
     .bind(id, slug, name, domain, sector);
 
+const testJob = (db: D1Database, job: {
+  id: string; companyId: string; title: string; status?: string; publishedAt: string; kind?: string;
+}) => db.prepare(`INSERT INTO jobs (
+    id, company_id, external_id, provider, source_id, title, role_family, location,
+    remote_status, employment_type, compensation, canonical_url, source, status,
+    first_seen_at, last_seen_at, source_updated_at, published_at, last_verified_at,
+    closed_at, raw_url, discovery_channel, evidence_url, parser_version,
+    snapshot_run_id, linkedin_presence_state, linkedin_evidence_url,
+    linkedin_checked_at, description, summary, posting_kind, posting_kind_version
+  ) VALUES (
+    ?, ?, ?, 'ashby', 'test', ?, 'Other', 'Remote', 'Remote', 'Full time', 'See posting',
+    ?, 'Ashby', ?, ?, ?, ?, ?, ?, NULL, ?, 'public_ats', ?, 'test',
+    'test', 'unknown', NULL, NULL, NULL, ?, ?, 3
+  )`).bind(
+    job.id, job.companyId, job.id, job.title,
+    `https://jobs.example/${job.id}`, job.status || "verified_open",
+    job.publishedAt, job.publishedAt, job.publishedAt, job.publishedAt, job.publishedAt,
+    `https://jobs.example/${job.id}`, `https://jobs.example/${job.id}`,
+    `Summary for ${job.title}`, job.kind || "role",
+  );
+
 test("next roles by round: grouping, newest companies, without, scope and forecasts only", async (t) => {
   const miniflare = new Miniflare({
     modules: true, script: "export default { fetch() { return new Response('ok') } }",
@@ -149,6 +182,15 @@ test("next roles by round: grouping, newest companies, without, scope and foreca
     tracker("gco.example", "Growth Co", good), tracker("common.example", "Seed Common", expired),
   ], "2026-12-22T00:00:00Z");
 
+  await db.batch([
+    testJob(db, { id: "job-pre-sales", companyId: "pre", title: "Account Executive", publishedAt: "2026-12-18T00:00:00Z" }),
+    testJob(db, { id: "job-pre-swe", companyId: "pre", title: "Software Engineer", publishedAt: "2026-12-20T00:00:00Z" }),
+    testJob(db, { id: "job-pre-ea", companyId: "pre", title: "Executive Assistant", publishedAt: "2026-12-22T00:00:00Z" }),
+    testJob(db, { id: "job-pre-office", companyId: "pre", title: "Office Manager", publishedAt: "2026-12-21T00:00:00Z" }),
+    testJob(db, { id: "job-pre-closed", companyId: "pre", title: "Marketing Manager", status: "verified_closed", publishedAt: "2026-12-23T00:00:00Z" }),
+    testJob(db, { id: "job-pre-pool", companyId: "pre", title: "Account Executive", kind: "open_application", publishedAt: "2026-12-24T00:00:00Z" }),
+  ]);
+
   const result = await readNextByRound(db, now);
   assert.ok(result);
   assert.equal(result.days, 30);
@@ -176,6 +218,12 @@ test("next roles by round: grouping, newest companies, without, scope and foreca
   assert.equal(seed.companies.find((item) => item.name === "Seed Beta")!.roundInferred, true);
   assert.equal(seed.companies.find((item) => item.name === "Seed Beta")!.sector, null);
   assert.equal(seed.companies.find((item) => item.name === "Seed Alpha")!.sector, null);
+  assert.deepEqual(pre.open, [
+    { title: "Software Engineer", href: "/job/job-pre-swe" },
+    { title: "Account Executive", href: "/job/job-pre-sales" },
+    { title: "Executive Assistant", href: "/job/job-pre-ea" },
+  ]);
+  assert.deepEqual(seed.companies.find((item) => item.name === "Seed Beta")!.open, []);
 
   const late = result.rounds.find((round) => round.key === "series_d_plus")!;
   assert.deepEqual(late.companies.map((item) => [item.name, item.roundLabel]), [["D Co", "Series D+"], ["Growth Co", "Growth"]]);
