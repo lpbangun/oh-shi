@@ -60,17 +60,22 @@
 .ro-age .st-age i:nth-child(4) { background: #141313; }
 /* When the next-roles block is shown on a computer, the two places trade the large and small slots. */
 @media (min-width: 1000px) and (min-height: 720px), (min-width: 1161px) {
+  .mo.mo-swap { grid-template-rows: minmax(0, 1fr) minmax(0, 1.12fr); }
   .mo-swap .mo-week { order: 0; grid-column: span 7; }
   .mo-swap .ro { order: 1; grid-column: span 5; }
   .mo-swap .mo-top { order: 2; grid-column: span 5; }
   .mo-swap .mo-raised { order: 3; grid-column: span 7; }
+  .mo-swap .mo-week .ov-chart { min-height: 60px; }
   .mo-swap .ro-tabs { top: 12px; gap: 8px; }
   .mo-swap .ro-tabs button { padding: 0 4px; font-size: 13px; }
-  .mo-swap .ro-face { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 18px; align-items: start; }
-  .mo-swap .ro-family { grid-template-rows: auto minmax(0, 1fr); }
+  .mo-swap .ro-face { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; align-items: start; }
+  .mo-swap .ro-face > .mo-big { align-self: end; }
+  .mo-swap .ro-family { grid-template-rows: auto minmax(0, 1fr); row-gap: 18px; }
   .mo-swap .ro-face h2 { padding-right: 270px; font-size: 19px; line-height: 1.08; }
-  .mo-swap .ro-now .mo-big, .mo-swap .ro-age .mo-big { font-size: clamp(90px, 10.5vw, 170px); }
-  .mo-swap .ro-side { max-width: none; }
+  .mo-swap .ro-now { --mo-big: clamp(90px, 10.5vw, 170px); }
+  .mo-swap .ro-age { --mo-big: clamp(72px, 8.5vw, 140px); }
+  .mo-swap .ro-now .mo-big, .mo-swap .ro-age .mo-big { font-size: var(--mo-big); }
+  .mo-swap .ro-side { max-width: none; margin-top: calc(10px + var(--mo-big, 0px) * .08); }
   .mo-swap .ro-side > p { font-size: 14.5px; line-height: 1.38; }
   .mo-swap .ro-now .ro-side > p { display: inline; }
   .mo-swap .ro-now .ro-side a { display: inline; margin: 0 0 0 .25em; text-underline-offset: 4px; }
@@ -81,6 +86,7 @@
   .mo-swap .ro-family .st-family { gap: 6px 24px; }
   .mo-swap .ro-family .st-family a { gap: 4px 8px; font-size: 15px; }
   .mo-swap .ro-family .st-family i { height: 8px; }
+  .mo-swap .mo-top ol { grid-auto-rows: minmax(0, 1fr); }
 }
 /* Not one screen: the four places stand below each other. The same windows as in snap.css. */
 @media (max-width: 999px), (max-width: 1160px) and (max-height: 719px) {
