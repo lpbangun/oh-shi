@@ -77,6 +77,18 @@ Beside a raise we show up to three types of role. They are estimates, not open j
 - **"Common after a Seed raise", without a percentage:** we have too little job history of that company. These are the types that other startups posted in the 30 days after such a round. "Seed-size" means that we estimated the round from the amount.
 - **Nothing:** we have neither, or the common types do not fit. They fit when one of the company's newest open jobs is of such a type. Without open jobs, the field in the SEC filing must be technology.
 
+## Likely next roles by round
+
+The home page and the top of the raises page use up to five companies for each round: Seed, Series A, Series B, Series C, and D or later. These are the newest companies that raised in the last 30 days and have a guess. Each company is one sentence with its name, the amount, the round and the date.
+
+On the home page one company is shown at a time. The block changes by itself every 8 seconds: Seed, Series A, Series B, Series C, D or later, then the next newest company of each round. It stops when a person picks a round. On the raises page a person picks the round from tabs and sees up to three companies of that round, one below the other.
+
+The guess is the types of role (departments) from the tested forecast of the company's own job board. It is the same forecast as in the "Likely next roles" column. The round only sorts the companies. It is not where the guess comes from. The percentages and the "Why:" line (the fact from the company's own board behind the first likely role, such as how many new jobs of that type it posted in the last 90 days) are behind the "i" button. They are not written by a model.
+
+"Open now" under the sentence shows real open jobs of the same company, up to three, as facts. Jobs of the guessed types come first, then the newest. On a phone the home block shows the first two. A company with no open job has no line.
+
+A company with no forecast, or with no likely role, has no guess. It is not in the list. The common roles after a raise do not count as a guess here. A round with no such company says that there is no guess yet, and the same "i" panel says how many more companies raised that round in the last 30 days without a guess. When no company has a guess, the home page keeps its other raise block. On a computer the block has the large place on the home page and "Open roles right now" has the small one.
+
 ## The right website
 
 Two companies can have the same name. So a name match is not proof. A fact from the raise must also be on the website, for example the phone number in the filing, a named person, or the round itself. Two equal candidates give no answer.
@@ -86,4 +98,4 @@ Two companies can have the same name. So a name match is not proof. A fact from 
 - We miss rounds. In an early check in December 2026, we missed most of the large US rounds. We added sources after that, and we have not measured the result yet.
 - An AI model reads the headlines. Open the source before you rely on a number.
 
-Code: `lib/radar/raises.ts`, `lib/radar/verify.ts`, `lib/radar/company-site.ts`, `lib/radar/raise-lookup-plan.ts`. More detail: [raise radar](../radar.md).
+Code: `lib/radar/raises.ts`, `lib/radar/verify.ts`, `lib/radar/company-site.ts`, `lib/radar/raise-lookup-plan.ts`. The block by round: `lib/home/next-by-round.ts`, `lib/likely-roles.ts`, `app/home/NextRoles.tsx`, `app/home/NextSentence.tsx`, `app/raises/NextTop.tsx`. More detail: [raise radar](../radar.md).
