@@ -15,7 +15,9 @@ flowchart LR
 ```
 
 - **The clock** looks every 10 minutes if a job must start. It runs on GitHub, together with the refresh. A job starts about 15 minutes after its time in the table.
-- **The alarm** looks four times a day. It also has its own timer, so it works when the clock stops. It closes its issue when all is well again.
+- **The alarm** looks four times a day. It also has its own timer, so it works when the clock stops. It opens an issue only when the site is down or when data stops, and GitHub then sends one email. It closes its issue when all is well again.
+- **Small faults** go in one summary a day, for example a backup AI model that does the work of the first one. A day without a small fault sends nothing.
+- **A job board that closes is normal.** The refresh closes its jobs after 7 days. It is a small fault only when that step does not work.
 - **No program repairs a job that fails three times.** A person reads the issue and corrects the cause. The clock starts the job again at its next time.
 
 **How do new companies get on the site?**
@@ -57,7 +59,7 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 | --- | --- | --- | --- |
 | One daily job | All other jobs and the site | The new data of that job | The alarm |
 | All of GitHub | The site, the checks of the job boards, and the search for boards of companies that wait | New raises, hiring posts, company pictures and new names of companies | After 9 hours, our server sends an email to the owner, once a day |
-| The timer of our server | The site and the daily jobs. The refresh on GitHub checks the boards, but more slowly | Nothing, it is only later | The alarm, after 2 hours |
+| The timer of our server | The site and the daily jobs. The refresh on GitHub checks the boards, but more slowly | Nothing, it is only later | The daily summary |
 | Our server | Nothing. The site is down | All | The alarm |
 
 ## Limits
@@ -65,4 +67,4 @@ Times are UTC. New York is 5 hours earlier in winter and 4 hours earlier in summ
 - A job can run late, or fail for a day. Then the data on the site is older, and nothing closes because of it: see [Jobs](jobs.md).
 - The alarm sees most jobs, not each one.
 
-Code: `scripts/health/start-missed-jobs.mjs` (the clock and its times), `scripts/health/pipeline-watch.mjs` (the alarm), `lib/worker-clock.ts` (the timer of our server), `lib/silence-mail.ts` (the email). More detail: [map for coding agents](../agent-map.md).
+Code: `scripts/health/start-missed-jobs.mjs` (the clock and its times), `scripts/health/pipeline-watch.mjs` (the alarm), `scripts/health/daily-summary.mjs` (small faults), `lib/worker-clock.ts` (the timer of our server), `lib/silence-mail.ts` (the email). More detail: [map for coding agents](../agent-map.md).

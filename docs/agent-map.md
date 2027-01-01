@@ -120,12 +120,12 @@ The jobs have no cron line of their own. `DAILY_JOBS` in `scripts/health/start-m
 | `people-hiring.yml` | People who say that they are hiring. A scan that searched nothing (AI money used up) is red, so the clock starts it again; after 3 failed runs in a row the alarm fires at once | runs only with `PEOPLE_SCAN=on` |
 | `site-shots.yml` | Pictures of company websites, twice a day | none |
 | `sources.yml` | Weekly test of the board finders | none |
-| `pipeline-watch.yml` | The alarm: red when a job has no good run for too long. It opens one GitHub issue and closes it when all is well. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |
+| `pipeline-watch.yml` | The alarm. Site down or data stopped: one GitHub issue, closed when all is well. Small faults (`small: true` in `WATCHED_WORKFLOWS`, and the list `small`): once a day on the issue "OH SHI daily summary". The run is red only when it could not write these issues. On Monday it also writes the week's money, AI models and early signals on the issue "OH SHI weekly check" | none |
 
 When something looks wrong:
 
 - The site: `/api/v1/pipeline` (last refresh, alarms), `/api/v1/boards` (each board), `/api/v1/coverage` (totals, `deployed_sha`).
-- A red `pipeline-watch` is an alarm about another job. Read its summary.
+- An open issue "OH SHI pipeline is red" is an alarm. A green `pipeline-watch` run can still have one: read its summary.
 - A red refresh can still have saved data. Look at its alarms before you say that it did not run.
 - The watch reads results, not only run status: it names a provider that gives nothing for 24 h, a board with no good read for 7 days, a stopped Worker timer and a full site.
 - If GitHub itself is silent for 9 hours, the Worker's timer sends one email a day (`lib/silence-mail.ts`). The address is the Worker secret `ALARM_MAIL_TO`, set in the Cloudflare dashboard; without it, no email goes out. One test email goes out after the set-up.

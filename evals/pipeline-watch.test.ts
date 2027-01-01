@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 test("pipeline watch reports a stale refresh, no new jobs and a stuck queue", async () => {
-  const { coverageProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const { coverageProblems, growthProblems } = await import("../scripts/health/pipeline-watch.mjs");
   const now = Date.parse("2026-12-24T12:00:00Z");
   assert.deepEqual(coverageProblems({ lastCanonicalRefresh: "2026-12-24T08:00:00Z", lastDiscoveryRun: "2026-12-24T08:00:00Z", jobsAddedLast24Hours: 50, consecutiveDaysWithoutCompanyGrowth: 0, discoveryFunnel: { queue: { readyToProcess: 100 } } }, now), []);
-  const problems = coverageProblems({ lastCanonicalRefresh: "2026-12-23T20:00:00Z", lastDiscoveryRun: null, jobsAddedLast24Hours: 0, consecutiveDaysWithoutCompanyGrowth: 3, discoveryFunnel: { queue: { readyToProcess: 4000 } } }, now);
-  assert.equal(problems.length, 5);
+  const bad = { lastCanonicalRefresh: "2026-12-23T20:00:00Z", lastDiscoveryRun: null, jobsAddedLast24Hours: 0, consecutiveDaysWithoutCompanyGrowth: 3, discoveryFunnel: { queue: { readyToProcess: 4000 } } };
+  assert.equal(coverageProblems(bad, now).length, 3, "data stops: an alarm");
+  assert.equal(growthProblems(bad).length, 2, "small faults");
 });
 
 test("a scheduled job that never ran turns red after its limit", async () => {
@@ -146,14 +147,15 @@ test("a gone board with no open jobs leaves the alarm; one with open jobs stays"
 });
 
 test("the alarm sees a dead provider, an old board, a full site and a stopped timer", async () => {
-  const { boardProblems, roomProblems, timerProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const { boardProblems, providerProblems, roomProblems, timerProblems } = await import("../scripts/health/pipeline-watch.mjs");
   const now = Date.parse("2026-12-28T12:00:00Z");
   const board = (provider: string, id: number, good: string | null, failures = 0) => ({ sourceId: `${provider}:${id}`, provider, enabled: true, scheduled: true, lastSuccessfulAt: good, consecutiveFailures: failures });
   const five = (provider: string, good: string | null) => [1, 2, 3, 4, 5].map((id) => board(provider, id, good, 5));
   const today = "2026-12-28T08:00:00Z", old = "2026-12-20T08:00:00Z";
-  assert.match(boardProblems(five("gem", null), now)[0], /No gem board/);
-  assert.deepEqual(boardProblems([...five("gem", null), board("gem", 6, today)], now), [], "the provider answers again");
-  assert.deepEqual(boardProblems(five("gem", null).slice(1), now), [], "too few boards to tell");
+  assert.match(providerProblems(five("gem", null), now)[0], /No gem board/);
+  assert.deepEqual(boardProblems(five("gem", old), now), [], "the alarm names the provider, not each board");
+  assert.deepEqual(providerProblems([...five("gem", null), board("gem", 6, today)], now), [], "the provider answers again");
+  assert.deepEqual(providerProblems(five("gem", null).slice(1), now), [], "too few boards to tell");
   assert.match(boardProblems([board("ashby", 1, old, 6), board("ashby", 2, today)], now)[0], /7 days.*ashby:1\.$/);
   assert.deepEqual(boardProblems([board("ashby", 1, "2026-12-24T08:00:00Z", 6)], now), []);
   const waits = { ...board("ashby", 1, old, 6), lastCheckedAt: "2026-12-26T08:00:00Z" };
@@ -273,4 +275,31 @@ test("the refresh alarm judges the refresh job, not the four-hour chain around i
   );
   const alarm = watch.workflowProblems(refresh, stale, { now });
   assert.match(alarm.problems[0], /Job refresh and discovery: no successful run for more than 9 h/);
+});
+
+test("small faults come once a day, not at all when there are none, and the same list only once a week", async () => {
+  const { sendSummary, summaryDue } = await import("../scripts/health/daily-summary.mjs");
+  const morning = Date.parse("2027-01-02T13:00:00Z"), day = 86_400_000;
+  const post = (list: string[], at: number) => ({ created_at: new Date(at).toISOString(), body: `Text\n<!-- small\n${list.join("\n")}\n-->` });
+  assert.equal(summaryDue([], [], morning), false, "no fault, no email");
+  assert.equal(summaryDue(["A"], [], Date.parse("2027-01-02T07:00:00Z")), false, "not at night");
+  assert.equal(summaryDue(["A"], [], morning), true);
+  assert.equal(summaryDue(["A", "B"], [post(["A"], morning)], morning + 6 * 3_600_000), false, "one a day");
+  assert.equal(summaryDue(["A"], [post(["A"], morning - day)], morning), false, "the same list");
+  assert.equal(summaryDue(["A", "B"], [post(["A"], morning - day)], morning), true);
+  assert.equal(summaryDue(["A"], [post(["A"], morning - 7 * day)], morning), true);
+  const calls: Array<{ path: string; body?: string }> = [];
+  const github = async (path: string, init?: { body?: string }) => { calls.push({ path, body: init?.body }); return []; };
+  await sendSummary(github, [], "owner", morning);
+  assert.equal(calls.length, 0);
+  await sendSummary(github, ["A"], "owner", morning);
+  assert.deepEqual(calls.map((call) => call.path), ["/issues?state=open&per_page=100", "/issues"]);
+  assert.deepEqual(JSON.parse(calls[1].body!).assignees, ["owner"]);
+});
+
+test("one bad answer of the site is no alarm, three are", async () => {
+  const { threeTries } = await import("../scripts/health/pipeline-watch.mjs");
+  let asked = 0;
+  assert.equal(await threeTries(async () => { asked += 1; if (asked < 3) throw new Error("HTTP 503"); return "ok"; }, 0), "ok");
+  await assert.rejects(threeTries(async () => { throw new Error("HTTP 503"); }, 0), /503/);
 });

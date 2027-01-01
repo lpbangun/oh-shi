@@ -1,9 +1,9 @@
 name: Pipeline watch
 
-# Fails (red) when a scheduled job has not run, has not succeeded, or has
-# added nothing for too long. Free. Read the run summary for the table.
-# When red, it opens (or updates) the issue "OH SHI pipeline is red" and assigns
-# it to the owner; when green again, it closes that issue.
+# Looks if the site is up and if each scheduled job brings its data. Free. Read the run summary for the table.
+# Site down or data stopped: it opens (or updates) the issue "OH SHI pipeline is red" and assigns it to the
+# owner; when all is well again, it closes that issue. Small faults go once a day on "OH SHI daily summary".
+# The run is red only when it could not write these issues.
 on:
   schedule:
     - cron: "40 */6 * * *"
@@ -22,7 +22,7 @@ permissions:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

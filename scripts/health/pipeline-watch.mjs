@@ -2,8 +2,12 @@
 /**
  * Pipeline watch: finds a silent failure before a person does.
  * It reads the live coverage API and the GitHub runs of each scheduled job,
- * and fails (red run) when a job has not run, has not succeeded, or has
- * added nothing for too long. Free: a few public reads and a few GitHub API calls.
+ * and sorts what it finds (owner, 1 Jan 2027):
+ *  - an alarm: the site is down, or data stops. It opens an issue at once, and GitHub sends an email.
+ *  - a small fault: the work goes on. It waits for the daily summary (daily-summary.mjs).
+ *  - a job board that closes is normal: the refresh closes its jobs by itself.
+ * The run itself is red only when it could not write the alarm, so that one fault is not one email for each run.
+ * Free: a few public reads and a few GitHub API calls.
  *
  * Env: OH_SHI_BASE_URL (default the workers.dev site), GITHUB_TOKEN, GITHUB_REPOSITORY.
  */
@@ -19,13 +23,13 @@ const token = process.env.GITHUB_TOKEN || "";
 const now = Date.now();
 const hours = (iso) => (iso ? (now - Date.parse(iso)) / 3_600_000 : Infinity);
 
-/** Each scheduled job and the longest gap since its last successful run. */
+/** Each scheduled job and the longest gap since its last successful run. `small`: no data of the site stops without it. */
 export const WATCHED_WORKFLOWS = [
   // The refresh job takes about a minute; its chain keeps the same run open for 4 hours and can wait in the queue.
   { file: "daily-refresh.yml", name: "Job refresh and discovery", maxHours: 9, job: "refresh" },
   // radar.yml runs several jobs, so only the runs of one job count. The old titles have the cron text (until 30 Dec 2026).
   { file: "radar.yml", name: "Raises", maxHours: 30, title: /^Radar (all-free|15 12 \* \* \*)$/ },
-  { file: "headless-detect.yml", name: "Headless board detection", maxHours: 30 },
+  { file: "headless-detect.yml", name: "Headless board detection", maxHours: 30, small: true },
   { file: "funding-stage.yml", name: "Funding stage", maxHours: 30 },
   { file: "board-list.yml", name: "Board list", maxHours: 30 },
   { file: "raise-lookup.yml", name: "Raise lookup", maxHours: 30 },
@@ -33,8 +37,8 @@ export const WATCHED_WORKFLOWS = [
   { file: "radar.yml", name: "LinkedIn dates (weekly)", maxHours: 8 * 24, title: /^Radar (linkedin|30 13 \* \* 1)$/ },
   // The clock starts a red scan again, three times in all. After the third the scan of that day is lost, so the alarm does not wait for the 30 h.
   { file: "people-hiring.yml", name: "LinkedIn and X hiring posts", maxHours: 30, rests: scanRests, failsInRow: 3 },
-  { file: "site-shots.yml", name: "Site pictures", maxHours: 30 },
-  { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24 },
+  { file: "site-shots.yml", name: "Site pictures", maxHours: 30, small: true },
+  { file: "sources.yml", name: "Test of the board finders (weekly)", maxHours: 8 * 24, small: true },
 ];
 
 /** Runs of the watched job only (for radar.yml: one job by its run name). */
@@ -151,9 +155,15 @@ export function coverageProblems(coverage, nowMs = now) {
   if (age(coverage.lastCanonicalRefresh) > 9) problems.push(`Last job refresh ${coverage.lastCanonicalRefresh || "never"} (more than 9 h ago).`);
   if (age(coverage.lastDiscoveryRun) > 9) problems.push(`Last discovery run ${coverage.lastDiscoveryRun || "never"} (more than 9 h ago).`);
   if (!(coverage.jobsAddedLast24Hours > 0)) problems.push("No new jobs in 24 h.");
-  if ((coverage.consecutiveDaysWithoutCompanyGrowth || 0) >= 2) problems.push(`No new companies for ${coverage.consecutiveDaysWithoutCompanyGrowth} days.`);
+  return problems;
+}
+
+/** Growth that is slow, while the import and the refresh still run. No numbers that change each day, or the summary repeats. */
+export function growthProblems(coverage) {
+  const problems = [];
+  if ((coverage.consecutiveDaysWithoutCompanyGrowth || 0) >= 2) problems.push("No new companies for 2 days or more.");
   const queue = coverage.discoveryFunnel?.queue;
-  if (queue && queue.readyToProcess > 3000) problems.push(`Discovery queue has ${queue.readyToProcess} companies waiting (more than 3,000).`);
+  if (queue && queue.readyToProcess > 3000) problems.push("More than 3,000 companies wait in the discovery queue.");
   return problems;
 }
 
@@ -171,31 +181,50 @@ export function timerProblems(last, nowMs = now) {
 
 // A failing board is checked at least every 3.5 days, so 4 more days always hold one check.
 const FEWEST_BOARDS = 5, BOARD_DAYS = 7, NEXT_CHECK_DAYS = 4;
+const readBoards = (boards) => boards.filter((board) => board.enabled && board.scheduled);
+const sinceAt = (nowMs) => (iso) => (iso ? (nowMs - Date.parse(iso)) / 3_600_000 : Infinity);
+
+/** Job board systems that gave nothing for a day: the jobs of many companies are not read. An alarm. */
+function silentProviders(boards, nowMs) {
+  const since = sinceAt(nowMs), read = readBoards(boards);
+  return [...new Set(read.map((board) => board.provider))].sort().filter((provider) => {
+    const own = read.filter((board) => board.provider === provider);
+    return own.length >= FEWEST_BOARDS && !own.some((board) => since(board.lastSuccessfulAt) < 24);
+  });
+}
+export const providerProblems = (boards, nowMs = now) => silentProviders(boards, nowMs).map((provider) => `No ${provider} board could be read for 24 h.`);
+
 /**
- * Boards that we can't read. One bad board is normal and is tried again; a provider that
- * gives nothing for a day, or a board with old jobs for a week, is not.
- * The text has names and no counts, so the alarm does not repeat.
+ * Boards that still show jobs although we could not read them for a week. A board that closes is normal, and
+ * the first check after the week closes its jobs. So this says only where that step did not work: a small fault.
+ * The text has names and no counts, so it does not repeat.
  */
 export function boardProblems(boards, nowMs = now) {
-  const problems = [], read = boards.filter((board) => board.enabled && board.scheduled);
-  const since = (iso) => (iso ? (nowMs - Date.parse(iso)) / 3_600_000 : Infinity);
-  const outage = new Set();
-  for (const provider of [...new Set(read.map((board) => board.provider))].sort()) {
-    const own = read.filter((board) => board.provider === provider);
-    if (own.length < FEWEST_BOARDS || own.some((board) => since(board.lastSuccessfulAt) < 24)) continue;
-    outage.add(provider);
-    problems.push(`No ${provider} board could be read for 24 h.`);
-  }
-  // A board whose provider says it is gone and that has no open jobs left has no stale jobs to report.
-  // A missing openJobCount (an older Worker) keeps the board, so the alarm never gets weaker.
-  // The first check after the week closes the jobs of a gone board: until then there is nothing to repair.
+  const since = sinceAt(nowMs), outage = new Set(silentProviders(boards, nowMs));
   const checkedSince = (board) => !board.lastCheckedAt || since(board.lastSuccessfulAt) - since(board.lastCheckedAt) > BOARD_DAYS * 24
     || since(board.lastSuccessfulAt) > (BOARD_DAYS + NEXT_CHECK_DAYS) * 24;
-  const old = read.filter((board) => !outage.has(board.provider) && board.consecutiveFailures > 0
+  // A gone board with no open jobs left has nothing to report. A missing openJobCount (an older Worker) keeps it.
+  const old = readBoards(boards).filter((board) => !outage.has(board.provider) && board.consecutiveFailures > 0
     && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24 && checkedSince(board)
     && !(board.openJobCount === 0 && isGoneBoardError(board.lastError)));
-  if (old.length) problems.push(`Boards with no good read for more than ${BOARD_DAYS} days, which still show jobs or wait for a check: ${old.map((board) => board.sourceId).sort().join(", ")}.`);
-  return problems;
+  return old.length ? [`Boards with no good read for more than ${BOARD_DAYS} days, which still show jobs or wait for a check: ${old.map((board) => board.sourceId).sort().join(", ")}.`] : [];
+}
+
+/** One bad answer of our site is no alarm (one 503 on 1 January 2027): three tries, 20 seconds apart. */
+export async function threeTries(read, waitMs = ADDRESS_WAIT_MS) {
+  for (let attempt = 1; ; attempt += 1) {
+    try { return await read(); } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
+
+async function readCoverage() {
+  const response = await fetch(`${base}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  return body.data || body;
 }
 
 async function publicBoards() {
@@ -384,51 +413,61 @@ export function lateHours(lastSuccessAt, onMainAt, now = Date.now(), rests = () 
 
 async function main() {
   const lines = ["## Pipeline watch", ""];
-  const problems = [];
+  const problems = [], small = [];
+  const testRun = process.env.WATCH_REPORT_ONLY === "1";
   let spend;
-  const coverageResponse = await fetch(`${base}/api/v1/coverage`, { headers: ownJob(), signal: AbortSignal.timeout(60_000) });
-  if (!coverageResponse.ok) problems.push(`Coverage API HTTP ${coverageResponse.status}.`);
-  else {
-    const body = await coverageResponse.json();
-    const coverage = body.data || body;
-    problems.push(...coverageProblems(coverage), ...roomProblems(coverage.verifiedOpenJobs));
+  /** Reads one part of our site. The text of an alarm must not change from run to run, so the error is only in the log. */
+  const part = async (name, read, then) => {
+    let found;
+    try { found = await threeTries(read); } catch (error) {
+      console.error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      problems.push(`${name} can't be read.`);
+      return false;
+    }
+    then(found);
+    return true;
+  };
+  const up = await part("The live site (its coverage page)", readCoverage, (coverage) => {
+    problems.push(...coverageProblems(coverage));
+    small.push(...growthProblems(coverage), ...roomProblems(coverage.verifiedOpenJobs));
     lines.push(`Open jobs ${coverage.verifiedOpenJobs}; jobs added in 24 h ${coverage.jobsAddedLast24Hours}; companies added in 1 day ${coverage.companiesAddedLast1Day}; queue waiting ${coverage.discoveryFunnel?.queue?.readyToProcess ?? "?"}; registry pending ${coverage.discoveryFunnel?.registry?.pending ?? "?"}.`, "");
-  }
+  });
   problems.push(...await addressProblems());
-  try {
-    const newest = await newestRaise();
-    lines.push(`Newest raise: ${newest || "none"}.`, "");
-    problems.push(...raiseProblems(newest));
-  } catch (error) { problems.push(`The list of raises can't be read (${error.message}).`); }
-  try {
-    const boards = await publicBoards();
-    const failing = boards.filter((board) => board.enabled && board.consecutiveFailures >= 3);
-    lines.push(`Boards that failed 3 times or more: ${failing.length} of ${boards.length}${failing.length ? ` (${failing.slice(0, 40).map((board) => board.sourceId).join(", ")})` : ""}.`, "");
-    problems.push(...boardProblems(boards));
-  } catch (error) { problems.push(`The list of boards can't be read (${error.message}).`); }
-  if (process.env.OH_SHI_INGEST_TOKEN) {
-    try {
-      const last = await lastTimer();
-      if (last) problems.push(...timerProblems(last));
-    } catch (error) { problems.push(`The time of the Worker's timer can't be read (${error.message}).`); }
-    try {
-      spend = await monthSpend();
-      const { totals, recent } = spend;
-      problems.push(...modelProblems(recent));
+  // When the site is down, one line says it. The other reads would only repeat it.
+  if (up) {
+    await part("The list of raises", newestRaise, (newest) => {
+      lines.push(`Newest raise: ${newest || "none"}.`, "");
+      problems.push(...raiseProblems(newest));
+    });
+    await part("The list of boards", publicBoards, (boards) => {
+      const failing = boards.filter((board) => board.enabled && board.consecutiveFailures >= 3);
+      lines.push(`Boards that failed 3 times or more: ${failing.length} of ${boards.length}${failing.length ? ` (${failing.slice(0, 40).map((board) => board.sourceId).join(", ")})` : ""}.`, "");
+      problems.push(...providerProblems(boards));
+      small.push(...boardProblems(boards));
+    });
+  }
+  if (up && process.env.OH_SHI_INGEST_TOKEN) {
+    await part("The time of the Worker's timer", lastTimer, (last) => { if (last) small.push(...timerProblems(last)); });
+    await part("The spend of this month (paid calls stop without it)", monthSpend, (found) => {
+      spend = found;
+      const { totals, recent } = found;
+      small.push(...modelProblems(recent));
       lines.push(`Spent this month: AI $${totals.llm.toFixed(2)}, paid data $${totals.treg.toFixed(2)}.`, "");
       const reached = moneyProblems(totals);
       if (isKnownPause()) lines.push(...reached.flatMap((line) => [`Known pause: ${line}`, ""]));
       else problems.push(...reached);
-    } catch (error) { problems.push(`The spend of this month can't be read (${error.message}), so paid calls stop.`); }
-    try { problems.push(...await removalProblems()); } catch (error) { problems.push(`The removal requests can't be read (${error.message}).`); }
+    });
+    await part("The list of removal requests", removalProblems, (found) => { small.push(...found); });
   }
   lines.push("| Job | Last success (UTC) | Hours ago | Last 3 results |", "|---|---|---|---|");
+  const unread = new Set();
   for (const workflow of WATCHED_WORKFLOWS) {
+    const say = (...found) => (workflow.small ? small : problems).push(...found);
     let runs;
-    try { runs = await lastRuns(workflow.file); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
-    if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); problems.push(`${workflow.name}: not on main, so it never runs.`); continue; }
+    try { runs = await lastRuns(workflow.file); } catch (error) { console.error(String(error)); unread.add(workflow.name); continue; }
+    if (runs === null) { lines.push(`| ${workflow.name} | not on main | - | - |`); say(`${workflow.name}: not on main, so it never runs.`); continue; }
     let results;
-    try { results = await jobRuns(workflow, runsOfJob(workflow, runs), runJobs); } catch (error) { problems.push(`${workflow.name}: ${String(error)}`); continue; }
+    try { results = await jobRuns(workflow, runsOfJob(workflow, runs), runJobs); } catch (error) { console.error(String(error)); unread.add(workflow.name); continue; }
     const succeeded = results.some((run) => run.status === "completed" && run.conclusion === "success");
     const summary = workflowProblems(workflow, results, {
       now,
@@ -436,25 +475,33 @@ async function main() {
       onMainAt: succeeded ? undefined : await onMainSince(workflow.file),
     });
     lines.push(`| ${workflow.name} | ${summary.success?.run_started_at || "never"} | ${Number.isFinite(summary.gap) ? summary.gap.toFixed(1) : "-"} | ${summary.done.slice(0, 3).map((run) => run.conclusion).join(", ")} |`);
-    problems.push(...summary.problems);
+    say(...summary.problems);
   }
-  lines.push("", problems.length ? "### Problems" : "No problems.", ...problems.map((problem) => `- ${problem}`));
+  if (unread.size) small.push(`GitHub did not give the runs of: ${[...unread].join(", ")}.`);
+  const list = (title, found) => (found.length ? ["", `### ${title}`, ...found.map((problem) => `- ${problem}`)] : []);
+  lines.push(...list("Problems", problems), ...list("Small faults (daily summary)", small), ...(problems.length + small.length ? [] : ["", "No problems."]));
   const text = lines.join("\n");
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  const testRun = process.env.WATCH_REPORT_ONLY === "1";
+  // Writing the alarm is the one step that must not fail in silence: then the run is red.
+  const write = async (name, work) => {
+    try { await work(); } catch (error) { console.error(`${name} failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
+  };
   if (spend) {
-    try {
+    await write("Weekly check", async () => {
       const { sendWeekly, weeklyReport } = await import("./weekly-check.mjs");
-      const weekly = weeklyReport({ spend, signals: await signalCounts() }, moneyLimits(process.env), now);
+      const weekly = weeklyReport({ spend, signals: await threeTries(signalCounts) }, moneyLimits(process.env), now);
       if (testRun) console.log(weekly);
       else await sendWeekly(github, weekly, repo.split("/")[0], now);
-    } catch (error) { console.error(`Weekly check failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
+    });
   }
-  // On a pull request this is a test of the script: report, do not fail, no alarm.
+  // On a pull request this is a test of the script: report, no alarm.
   if (testRun) return;
-  try { await syncIssue(problems, text); } catch (error) { console.error(`Alarm issue failed: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; }
-  if (problems.length) process.exit(1);
+  await write("Alarm issue", () => syncIssue(problems, text));
+  await write("Daily summary", async () => {
+    const { sendSummary } = await import("./daily-summary.mjs");
+    await sendSummary(github, small, process.env.WATCH_ASSIGNEE || repo.split("/")[0], now);
+  });
 }
 
 // No top-level await: weekly-check.mjs imports this file, and would wait for it forever.
