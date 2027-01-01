@@ -6,6 +6,7 @@ import {
   type StartupDomainEvidenceInput,
 } from "@/lib/domain-registry";
 import { ensureDatabase, persistStartupDomainPilot } from "@/lib/data";
+import { REQUEUE_IMPORTED_SQL } from "@/lib/discovery-policy";
 import { YC_SOURCE_KIND } from "@/lib/startup-directory";
 
 export const dynamic = "force-dynamic";
@@ -174,6 +175,11 @@ export async function POST(request: Request) {
     );
   }
   const persisted = await persistStartupDomainPilot(pilot.entries);
+  const fromImport = pilot.entries.filter((entry) => entry.evidence.some((item) => item.sourceKind === "board-index"));
+  if (fromImport.length) {
+    const before = new Date(Date.now() - 20 * 3_600_000).toISOString();
+    await env.DB.batch(fromImport.map((entry) => env.DB.prepare(REQUEUE_IMPORTED_SQL).bind(entry.canonicalDomain, before)));
+  }
   return Response.json({
     cohort,
     receipt: pilot.receipt,

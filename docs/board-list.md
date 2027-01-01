@@ -81,7 +81,9 @@ do not say what the company makes.
 A company without proof waits as `needs_evidence`.
 
 The site holds at most 35,000 open jobs, and the import adds at most 2,000 jobs a
-day. A startup that finds no room today is checked again in the next run. `checked-boards.txt` on the branch
+day. A startup that finds no room today waits in `waiting-boards.txt` and is
+checked again in the next run, before the random boards. A company that discovery refused before is read again when the
+import sends it again. `checked-boards.txt` on the branch
 `board-list-data` names the boards that were checked. Use a new file name in
 `board-import.yml` after a change of the rules, so that all boards are read again
 (`imported-boards.txt` is the list from before 29 December 2026).
