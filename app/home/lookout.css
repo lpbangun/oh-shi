@@ -52,7 +52,7 @@
 .lo-fact { text-wrap: balance; font-size: 15px; text-align: right; }
 .lo-list .sg-remove a + a { margin-left: 16px; }
 @media (min-width: 721px) { .lo-list li { grid-template-columns: 34px minmax(0, 1fr) 250px; } }
-@media (max-height: 760px) and (min-width: 901px) { .lo-all > span { margin-top: 8px; font-size: 18px; } .lo-all u { margin-top: 4px; } .lo-share i { aspect-ratio: 1.5; } .lo-days { height: 100px; } .lo-block { padding-bottom: 8px; } }
+@media (max-height: 760px) and (min-width: 901px) { .lo-all b { font-size: clamp(64px, min(8vw, 10svh), 132px); } .lo-all > span { margin-top: 8px; font-size: 18px; } .lo-all u { margin-top: 4px; } .lo-share i { aspect-ratio: 1.5; } .lo-days { height: 100px; } .lo-block { padding-bottom: 8px; } }
 @media (max-height: 760px) and (min-width: 901px) and (max-width: 1100px) { .lo-text p { font-size: 15px; line-height: 1.4; } .sec-head .lo-when { font-size: 14px; } }
 @media (max-width: 720px) {
   .lo-when a { margin-left: 0; display: block; width: max-content; margin-top: 4px; }
