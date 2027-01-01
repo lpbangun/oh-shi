@@ -1,7 +1,7 @@
 /** Read model for the home "likely next roles by round" block. Only the tested forecast counts. */
 import { cache } from "react";
 import { ensureDatabase } from "../data";
-import { likelyRoles, sentenceParts, whyLine, type SentencePart } from "../likely-roles";
+import { likelyRoles, sentenceParts, shortTitle, whyLine, type SentencePart } from "../likely-roles";
 import { nextRoleOf } from "../radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "../radar/store";
 import { singleRoleSql } from "../posting-kind";
@@ -128,12 +128,19 @@ export async function readNextByRound(db: D1Database, now = new Date()): Promise
       for (const company of shown) {
         if (!company.domain) continue;
         const guessed = new Set(company.roles.map((role) => role.role));
+        const seen = new Set<string>();
         company.open = (byDomain.get(company.domain) || [])
           .map((job) => ({ ...job, guessed: guessed.has(nextRoleOf(job.title) || "") }))
           .sort((a, b) =>
             Number(b.guessed) - Number(a.guessed)
             || (b.published_at || b.first_seen_at).localeCompare(a.published_at || a.first_seen_at)
             || a.id.localeCompare(b.id))
+          .filter((job) => {
+            const key = shortTitle(job.title).toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
           .slice(0, 3)
           .map((job) => ({ title: job.title, href: `/job/${job.id}` }));
       }

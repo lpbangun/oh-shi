@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { hireWords, joinWords, likelyRoles, roundPhrase, raisedOn, shortTitle, whyLine } from "../lib/likely-roles";
 import type { RaiseRecord } from "../lib/radar/raises";
 import { persistRaises, persistTrackers } from "../lib/radar/store";
-import { forecastNextRoles, type NextRoleJob, type NextRolesForecast } from "../lib/radar/next-roles";
+import { NEXT_ROLES, forecastNextRoles, type NextRoleJob, type NextRolesForecast } from "../lib/radar/next-roles";
 import type { NextRound } from "../lib/home/next-by-round";
 import { formatAmount } from "../lib/money";
 
@@ -70,6 +70,17 @@ test("whyLine gives the real input of the first likely role as a short phrase", 
   assert.equal(whyLine({ ...recent, roles: recent.roles.map((role) => ({ ...role, reason: "It posted other words." })) }), null);
 });
 
+
+test("hireWords gives a short word for every type, without ' and ' or a comma", () => {
+  const words = hireWords([...NEXT_ROLES]);
+  assert.ok(NEXT_ROLES.length >= 10);
+  for (const word of words) assert.ok(!word.includes(" and ") && !word.includes(","), word);
+  assert.deepEqual(
+    hireWords(["People and recruiting", "Customer and solutions", "Finance and legal", "Product and design", "Hardware and manufacturing", "AI, research and data"]),
+    ["recruiting", "customer teams", "finance", "product", "hardware", "AI research"],
+  );
+  assert.deepEqual(hireWords(["Research and Development"]), ["research"]);
+});
 
 test("hireWords, joinWords, roundPhrase, raisedOn", () => {
   assert.deepEqual(hireWords(["Software engineering", "Sales", "Marketing"]), ["software engineering", "sales", "marketing"]);
@@ -185,6 +196,7 @@ test("next roles by round: grouping, newest companies, without, scope and foreca
   await db.batch([
     testJob(db, { id: "job-pre-sales", companyId: "pre", title: "Account Executive", publishedAt: "2026-12-18T00:00:00Z" }),
     testJob(db, { id: "job-pre-swe", companyId: "pre", title: "Software Engineer", publishedAt: "2026-12-20T00:00:00Z" }),
+    testJob(db, { id: "job-pre-swe-dup", companyId: "pre", title: "software engineer, Platform", publishedAt: "2026-12-19T00:00:00Z" }),
     testJob(db, { id: "job-pre-ea", companyId: "pre", title: "Executive Assistant", publishedAt: "2026-12-22T00:00:00Z" }),
     testJob(db, { id: "job-pre-office", companyId: "pre", title: "Office Manager", publishedAt: "2026-12-21T00:00:00Z" }),
     testJob(db, { id: "job-pre-closed", companyId: "pre", title: "Marketing Manager", status: "verified_closed", publishedAt: "2026-12-23T00:00:00Z" }),

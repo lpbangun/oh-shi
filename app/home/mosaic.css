@@ -59,7 +59,7 @@
 .ro-age .st-age i:nth-child(3) { background: rgba(0,0,0,.42); }
 .ro-age .st-age i:nth-child(4) { background: #141313; }
 /* When the next-roles block is shown on a computer, the two places trade the large and small slots. */
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (min-height: 720px), (min-width: 1161px) {
   .mo-swap .mo-week { order: 0; grid-column: span 7; }
   .mo-swap .ro { order: 1; grid-column: span 5; }
   .mo-swap .mo-top { order: 2; grid-column: span 5; }
@@ -90,10 +90,6 @@
   .mo-raised, .mo-top { grid-column: span 6; }
   .mo-raised { order: 0; }
   .ro { min-height: 360px; order: 3; }
-  .mo.mo-swap .mo-week, .mo.mo-swap .ro { grid-column: 1 / -1; }
-  .mo.mo-swap .mo-raised, .mo.mo-swap .mo-top { grid-column: span 6; }
-  .mo.mo-swap .mo-raised { order: 0; }
-  .mo.mo-swap .ro { order: 3; }
   .mo-top a { min-height: 48px; }
 }
 @media (max-width: 760px) {

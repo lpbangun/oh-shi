@@ -21,9 +21,22 @@ export function commonRolesFit(roles: string[], company: { industry: string | nu
   return !company.industry || TECH_FILING.test(company.industry);
 }
 
+/** Short forms of the type names that have "and" or a comma, so the sentence reads cleanly. */
+const HIRE_WORD: Record<string, string> = {
+  "People and recruiting": "recruiting",
+  "Customer and solutions": "customer teams",
+  "Finance and legal": "finance",
+  "Product and design": "product",
+  "Hardware and manufacturing": "hardware",
+  "AI, research and data": "AI research",
+};
+
 /** Role names as they stand in the home sentence: lower case, with AI in capitals. */
 export function hireWords(roles: string[]): string[] {
-  return roles.map((role) => role.toLowerCase().replace(/\bai\b/g, "AI"));
+  return roles.map((role) => {
+    const word = HIRE_WORD[role] ?? role.split(/\s+and\s+|,/i)[0].trim();
+    return word.toLowerCase().replace(/\bai\b/g, "AI");
+  });
 }
 
 export function joinWords(words: string[]): string {
