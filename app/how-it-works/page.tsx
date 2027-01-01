@@ -184,7 +184,7 @@ export default async function HowItWorksPage() {
                 ["Open", "The job was on the company’s board the last time we read it successfully."],
                 ["Closed", `The job was missing from two successful checks in a row, at least ${missHours} hours apart. For careers pages on a company’s own website, the gap is ${pageMissHours} hours. One bad read never closes a job.`],
                 ["Many jobs gone at once", `If a board with ${MASS_DELETION_GUARD.minimumExistingOpen} or more jobs loses more than half of them at once, and at least ${MASS_DELETION_GUARD.minimumMissing}, we wait. We close those jobs only after ${HOLD_MIN_READS} or more checks over ${HOLD_ACCEPT_AFTER_MS / HOUR / 24} days all miss them. Until then, they stay listed as open.`],
-                ["The board is gone", `If the job board says that it no longer exists, we wait ${GONE_ACCEPT_AFTER_MS / HOUR / 24} days before we close its jobs.`],
+                ["The board is gone", `If the job board says that it no longer exists, or that the account is expired, suspended or unknown, we wait ${GONE_ACCEPT_AFTER_MS / HOUR / 24} days before we close its jobs.`],
               ]} />
               <p>
                 Open means the posting is still up. It does not prove that the company is interviewing now.

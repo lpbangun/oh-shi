@@ -82,6 +82,49 @@ test("fetchCanonicalBoard reads a Rippling board through the generic JSON path",
   assert.equal(board.jobs.length, 1);
 });
 
+test("BambooHR account pages for expired, suspended or unknown accounts count as a gone board", async () => {
+  const responseAt = (finalUrl: string, status = 200) => Object.defineProperty(
+    new Response("<!DOCTYPE html>", { status, headers: { "content-type": "text/html" } }),
+    "url", { value: finalUrl }
+  );
+  const cases: Array<[string, number, RegExp]> = [
+    ["https://fablewick.bamboohr.com/settings/account/expired.php", 200, /account expired/],
+    ["https://fablewick.bamboohr.com/settings/account/suspended", 401, /account suspended/],
+    ["https://www.bamboohr.com/", 200, /account not found/],
+  ];
+  for (const [url, status, message] of cases) {
+    await assert.rejects(
+      fetchCanonicalBoard("bamboohr", "fablewick", (async () => responseAt(url, status)) as typeof fetch),
+      message, url
+    );
+  }
+});
+
+test("BambooHR login, maintenance, plain errors, other HTML and network faults are not gone boards", async () => {
+  const responseAt = (finalUrl: string, status = 200, body = "<html>not a board</html>") => Object.defineProperty(
+    new Response(body, { status, headers: { "content-type": "text/html" } }),
+    "url", { value: finalUrl }
+  );
+  const boardUrl = "https://fablewick.bamboohr.com/careers/list";
+  const cases: Array<[string, typeof fetch, RegExp]> = [
+    ["plain 401", (async () => responseAt(boardUrl, 401, "")) as typeof fetch, /returned 401/],
+    ["plain 403", (async () => responseAt(boardUrl, 403, "")) as typeof fetch, /returned 403/],
+    ["rate limit", (async () => responseAt(boardUrl, 429, "")) as typeof fetch, /returned 429/],
+    ["login page", (async () => responseAt("https://fablewick.bamboohr.com/login.php", 200, "<html>Sign in</html>")) as typeof fetch, /JSON/],
+    ["maintenance page", (async () => responseAt("https://fablewick.bamboohr.com/maintenance", 503)) as typeof fetch, /returned 503/],
+    ["other HTML", (async () => responseAt(boardUrl, 200, "<html>Not the board</html>")) as typeof fetch, /JSON/],
+    ["network fault", (async () => { throw new TypeError("network down"); }) as typeof fetch, /network down/],
+  ];
+  for (const [name, fetcher, expected] of cases) {
+    await assert.rejects(fetchCanonicalBoard("bamboohr", "fablewick", fetcher), (error: unknown) => {
+      assert.ok(error instanceof Error, name);
+      assert.match(error.message, expected, name);
+      assert.doesNotMatch(error.message, /account (?:expired|suspended|not found)| returned (?:404|410)$/, name);
+      return true;
+    });
+  }
+});
+
 // ---------------------------------------------------------------- slug aliases
 
 test("alias slugs strip marketing prefixes and suffixes and use the company name", () => {

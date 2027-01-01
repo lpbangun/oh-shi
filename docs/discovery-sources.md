@@ -265,8 +265,12 @@ only the jobs that every held read missed close at once, and a job that came
 back in one of them waits for the normal two misses. A board whose provider
 answers only 404 or 410 for seven days (`GONE_ACCEPT_AFTER_MS`, at least four
 checks) no longer exists, so its jobs close too, except jobs that another source
-still shows. Errors such as 401, 429, 5xx or bad data never close a job; the
-alarm names such a board after seven days.
+still shows. BambooHR says that an account has ended by redirecting its careers
+list to its expired page, its suspended page, or the main BambooHR site for an
+unknown subdomain; those exact answers count the same way. Plain 401 or 403,
+429, 5xx, login or maintenance pages, other HTML and network faults never close
+a job; the alarm names such a board after seven days. Once a gone board has no
+open jobs left, it leaves the alarm.
 
 Protected `GET /api/internal/canonical/snapshots?snapshotId=...` is a DB-only,
 read-only inspection surface. Legacy snapshots without exact membership or

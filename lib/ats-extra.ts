@@ -43,6 +43,28 @@ export function extraEndpoint(provider: ExtraAtsProvider, boardId: string) {
   return `https://${boardId.toLowerCase()}.bamboohr.com/careers/list`;
 }
 
+export type BambooHrEndedAccount = "expired" | "suspended" | "not found";
+
+/**
+ * BambooHR redirects a careers list to its account pages when the account
+ * cannot serve the board: expired.php, suspended, or the main BambooHR site
+ * for an unknown subdomain. Only those exact provider pages count; login
+ * pages, maintenance pages and other HTML do not.
+ */
+export function bamboohrEndedAccount(boardId: string, finalUrl: string): BambooHrEndedAccount | null {
+  let url: URL;
+  try { url = new URL(finalUrl); } catch { return null; }
+  if (url.protocol !== "https:" || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  if (host === `${boardId.toLowerCase()}.bamboohr.com`) {
+    if (url.pathname === "/settings/account/expired.php") return "expired";
+    if (url.pathname === "/settings/account/suspended") return "suspended";
+    return null;
+  }
+  if (host === "www.bamboohr.com" && url.pathname === "/") return "not found";
+  return null;
+}
+
 export function extraCareersUrl(provider: ExtraAtsProvider, boardId: string) {
   const id = encodeURIComponent(boardId);
   if (provider === "gem") return `https://jobs.gem.com/${id}`;
