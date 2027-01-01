@@ -1,4 +1,6 @@
 /** The three most likely types of role beside a raise. It reuses the tested forecast; it is not a second model. */
+import { dayMonth } from "./home/day-month";
+import { formatAmount } from "./money";
 import { afterRaise } from "./radar/after-raise";
 import { nextRoleOf, type NextRolesForecast } from "./radar/next-roles";
 
@@ -19,12 +21,47 @@ export function commonRolesFit(roles: string[], company: { industry: string | nu
   return !company.industry || TECH_FILING.test(company.industry);
 }
 
+/** Role names as they stand in the home sentence: lower case, with AI in capitals. */
+export function hireWords(roles: string[]): string[] {
+  return roles.map((role) => role.toLowerCase().replace(/\bai\b/g, "AI"));
+}
+
+export function joinWords(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+export function roundPhrase(label: string, inferred: boolean): string {
+  const noun = label.startsWith("Series") || label === "IPO" ? label : `${label} round`;
+  const phrase = `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+  return inferred ? `${phrase} (est.)` : phrase;
+}
+
+/** The same short date form the home block used before. */
+export const raisedOn = (announcedOn: string) => dayMonth(announcedOn);
+
+export type SentencePart = { text: string; dim?: boolean; name?: boolean };
+
+export function sentenceParts(company: {
+  name: string; amountUsd: number | null; roundLabel: string; roundInferred: boolean; announcedOn: string; roles: string[];
+}): SentencePart[] {
+  const words = hireWords(company.roles);
+  const raised = company.amountUsd ? formatAmount(company.amountUsd) : "money";
+  const lead = ` raised ${raised} in ${roundPhrase(company.roundLabel, company.roundInferred)} on ${raisedOn(company.announcedOn)}. It may hire across `;
+  const parts: SentencePart[] = [{ text: company.name, name: true }, { text: lead, dim: true }];
+  words.forEach((word, index) => {
+    if (index > 0) parts.push(index === words.length - 1 ? { text: " and ", dim: true } : { text: ", " });
+    parts.push({ text: word + (index === words.length - 1 ? "." : "") });
+  });
+  return parts;
+}
+
 /** The real input of the first likely role, as a short phrase. Not written by a model. */
 export function whyLine(forecast: NextRolesForecast | null): string | null {
   const item = forecast?.roles.find((role) => role.probability >= 0.075);
   const reason = item?.reason.trim();
   if (!item || !reason) return null;
-  const role = item.role.toLowerCase().replace(/\bai\b/g, "AI");
+  const role = hireWords([item.role])[0];
   const recent = reason.match(/^It posted (\d+) job titles? of this type in the last 90 days\./);
   if (recent) {
     const count = Number(recent[1]);

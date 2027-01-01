@@ -1,7 +1,7 @@
 import Link from "@/app/components/SiteLink";
 import { env } from "cloudflare:workers";
 import { dayMonth, formatEt, getOverviewStats, type OverviewStats } from "@/lib/home/overview-stats";
-import { getNextByRound, type NextByRound } from "@/lib/home/next-by-round";
+import { getNextByRound, turnOrder, type NextByRound } from "@/lib/home/next-by-round";
 import { getRaisesBand } from "@/lib/home/raises-band";
 import { formatAmount } from "@/lib/raises-view";
 import { DayWord } from "./DayWord";
@@ -32,17 +32,16 @@ export async function MosaicSection() {
     { key: "age", tab: "Over 90 days", panel: <><h2>Listed more than 90 days ago</h2><p className="mo-big">{s.over90Pct}%</p><div className="ro-side"><p>{AGE_NOTE}</p><AgeSplit s={s} /></div></> },
   ];
   return (
-      <section className="mo" id="market" data-screen="Market" aria-label="The market in numbers">
+      <section className={`mo${next ? " mo-swap" : ""}`} id="market" data-screen="Market" aria-label="The market in numbers">
         <div className="mo-week">
           <OverviewWeekly days={s.days} weeks={s.weeks}
             families={s.families.map((f) => ({ family: f.family, count: f.count, group: f.group }))} open={s.open} since={s.weeksSince} />
         </div>
         {next ? (
           <div className="mo-raised mo-next">
-            <h2>Just raised. Likely to hire next.</h2>
-            <NextRoles rounds={next.rounds} days={next.days} />
-            <p className="mo-note">Guesses for the next 30 days, from each company&apos;s own job board. Types of role, not open jobs.</p>
-            <Link className="mo-all" href="/raises">See every raise{fresh?.count ? `: ${n(fresh.count)} companies, ${formatAmount(fresh.totalUsd)} in 14 days` : ""}</Link>
+            <NextRoles rounds={next.rounds} order={turnOrder(next.rounds)} days={next.days}>
+              <Link className="mo-all" href="/raises">See every raise</Link>
+            </NextRoles>
           </div>
         ) : fresh?.count ? (
           <div className="mo-raised">

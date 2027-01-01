@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { Miniflare } from "miniflare";
-import { likelyRoles, whyLine } from "../lib/likely-roles";
+import { hireWords, joinWords, likelyRoles, roundPhrase, raisedOn, whyLine } from "../lib/likely-roles";
 import type { RaiseRecord } from "../lib/radar/raises";
 import { persistRaises, persistTrackers } from "../lib/radar/store";
 import { forecastNextRoles, type NextRoleJob, type NextRolesForecast } from "../lib/radar/next-roles";
+import type { NextRound } from "../lib/home/next-by-round";
+import { formatAmount } from "../lib/money";
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -21,7 +23,7 @@ const hooks = registerHooks({
   },
 });
 const workers = await import("cloudflare:workers");
-const { NEXT_ROUNDS, readNextByRound } = await import("../lib/home/next-by-round");
+const { COMPANIES_PER_ROUND, NEXT_ROUNDS, readNextByRound, turnOrder } = await import("../lib/home/next-by-round");
 hooks.deregister();
 
 const now = new Date("2026-12-22T12:00:00Z");
@@ -56,6 +58,35 @@ test("whyLine gives the real input of the first likely role as a short phrase", 
   assert.equal(whyLine({ ...recent, roles: recent.roles.map((role) => ({ ...role, reason: "It posted other words." })) }), null);
 });
 
+
+test("hireWords, joinWords, roundPhrase, raisedOn", () => {
+  assert.deepEqual(hireWords(["Software engineering", "Sales", "Marketing"]), ["software engineering", "sales", "marketing"]);
+  assert.deepEqual(hireWords(["AI", "AI engineering", "AI & ML"]), ["AI", "AI engineering", "AI & ml"]);
+  assert.equal(joinWords([]), "");
+  assert.equal(joinWords(["a"]), "a");
+  assert.equal(joinWords(["a", "b"]), "a and b");
+  assert.equal(joinWords(["a", "b", "c"]), "a, b and c");
+  assert.equal(roundPhrase("Series B", false), "a Series B");
+  assert.equal(roundPhrase("Seed", false), "a Seed round");
+  assert.equal(roundPhrase("Pre-seed", false), "a Pre-seed round");
+  assert.equal(roundPhrase("IPO", false), "an IPO");
+  assert.equal(roundPhrase("Growth", false), "a Growth round");
+  assert.equal(roundPhrase("Series B", true), "a Series B (est.)");
+  assert.equal(roundPhrase("Seed", true), "a Seed round (est.)");
+  assert.equal(raisedOn("2026-12-29"), "29 Dec");
+  assert.equal(raisedOn("2026-12-29T12:00:00Z"), "29 Dec");
+});
+
+test("turnOrder goes newest by round, then the next company of each round", () => {
+  const item = (id: string) => ({ id }) as unknown as NextRound["companies"][number];
+  const rounds = [2, 0, 1, 1, 0].map((count, index) => ({
+    key: String(index), label: String(index), short: String(index), without: 0,
+    companies: Array.from({ length: count }, (_, company) => item(`${index}-${company}`)),
+  }));
+  assert.deepEqual(turnOrder(rounds), [[0, 0], [2, 0], [3, 0], [0, 1]]);
+  assert.deepEqual(turnOrder([]), []);
+});
+
 const raise = (id: string, name: string, domain: string, roundType: RaiseRecord["roundType"], announcedOn: string, over: Partial<RaiseRecord> = {}): RaiseRecord => ({
   id, companyName: name, companyDomain: domain, roundType, roundInferred: false, amountUsd: null,
   announcedOn, sourceKind: "news", sourceUrl: `https://news.example/${id}`, evidenceUrl: `https://news.example/${id}`,
@@ -70,7 +101,7 @@ const company = (db: D1Database, id: string, name: string, domain: string, slug:
   ) VALUES (?, ?, ?, ?, '', NULL, '', '', '', ?, '', '', '', 0, 0, '', NULL, '', '', 0, '')`)
     .bind(id, slug, name, domain, sector);
 
-test("next roles by round: grouping, newest three, without, scope and forecasts only", async (t) => {
+test("next roles by round: grouping, newest companies, without, scope and forecasts only", async (t) => {
   const miniflare = new Miniflare({
     modules: true, script: "export default { fetch() { return new Response('ok') } }",
     compatibilityDate: "2026-05-22", d1Databases: { DB: "next-by-round" },
@@ -130,14 +161,17 @@ test("next roles by round: grouping, newest three, without, scope and forecasts 
   ]);
 
   const seed = result.rounds.find((round) => round.key === "seed")!;
-  assert.deepEqual(seed.companies.map((item) => item.name), ["Seed Beta", "Pre Co", "Seed Alpha"]);
+  assert.deepEqual(seed.companies.map((item) => item.name), ["Seed Beta", "Pre Co", "Seed Alpha", "Seed Delta"]);
   assert.equal(seed.without, 2, "no forecast and an expired forecast count here, not foreign or older guesses");
-  assert.ok(!seed.companies.some((item) => /No Forecast|Common|Foreign|Delta/.test(item.name)));
+  assert.ok(!seed.companies.some((item) => /No Forecast|Common|Foreign/.test(item.name)));
   const pre = seed.companies.find((item) => item.name === "Pre Co")!;
   assert.deepEqual(
     { roundLabel: pre.roundLabel, roundInferred: pre.roundInferred, amountUsd: pre.amountUsd, announcedOn: pre.announcedOn, slug: pre.slug, sector: pre.sector, why: pre.why },
     { roundLabel: "Pre-seed", roundInferred: false, amountUsd: 5_000_000, announcedOn: "2026-12-15", slug: "pre-co", sector: "Financial Technology", why: whyLine(good) },
   );
+  assert.equal(COMPANIES_PER_ROUND, 5);
+  assert.equal(pre.href, "/company/pre-co");
+  assert.equal(pre.sentence.map((part) => part.text).join(""), "Pre Co raised $5M in a Pre-seed round on 15 Dec. It may hire across sales, software engineering and marketing.");
   assert.equal(pre.roles[0].role, "Sales");
   assert.equal(seed.companies.find((item) => item.name === "Seed Beta")!.roundInferred, true);
   assert.equal(seed.companies.find((item) => item.name === "Seed Beta")!.sector, null);
@@ -151,6 +185,41 @@ test("next roles by round: grouping, newest three, without, scope and forecasts 
     const index = result.rounds.findIndex((item) => item.key === key);
     assert.deepEqual([result.rounds[index].companies, result.rounds[index].without], [[], 0]);
   }
+
+  // Up to five newest companies are kept; missing slugs fall back to a raise search.
+  await db.batch([
+    company(db, "a-one", "A One", "a1.example", "a-one", "Software"),
+  ]);
+  await persistRaises(db, [
+    raise("a1", "A One", "a1.example", "series_a", "2026-12-20", { amountUsd: 5_000_000 }),
+    raise("a2", "A & Two", "a2.example", "series_a", "2026-12-19", { roundInferred: true }),
+    raise("a3", "A Three", "a3.example", "series_a", "2026-12-18", { amountUsd: 3_000_000 }),
+    raise("a4", "A Four", "a4.example", "series_a", "2026-12-17", { amountUsd: 3_000_000 }),
+    raise("a5", "A Five", "a5.example", "series_a", "2026-12-16", { amountUsd: 3_000_000 }),
+    raise("a6", "A Six", "a6.example", "series_a", "2026-12-15", { amountUsd: 3_000_000 }),
+  ], "2026-12-22T00:00:00Z");
+  const aDomains = ["a1.example", "a2.example", "a3.example", "a4.example", "a5.example", "a6.example"];
+  const aNames = ["A One", "A & Two", "A Three", "A Four", "A Five", "A Six"];
+  await persistTrackers(db, aDomains.map((companyDomain, index) => ({
+    companyDomain, companyName: aNames[index], modelVersion: "test",
+    expected: { status: "hiring" }, roles: good, ghost: { score: null },
+  })), "2026-12-22T00:00:00Z");
+  const five = (await readNextByRound(db, now))!.rounds.find((round) => round.key === "series_a")!;
+  assert.deepEqual(five.companies.map((item) => item.name), ["A One", "A & Two", "A Three", "A Four", "A Five"]);
+  const aOne = five.companies[0];
+  const aTwo = five.companies[1];
+  assert.equal(aOne.href, "/company/a-one");
+  assert.equal(aTwo.href, "/raises?q=A%20%26%20Two");
+  const words = (item: typeof aOne) => hireWords(item.roles.map((role) => role.role));
+  assert.equal(
+    aOne.sentence.map((part) => part.text).join(""),
+    `A One raised ${formatAmount(5_000_000)} in ${roundPhrase(aOne.roundLabel, aOne.roundInferred)} on ${raisedOn(aOne.announcedOn)}. It may hire across ${joinWords(words(aOne))}.`,
+  );
+  assert.equal(
+    aTwo.sentence.map((part) => part.text).join(""),
+    `A & Two raised money in ${roundPhrase(aTwo.roundLabel, aTwo.roundInferred)} on ${raisedOn(aTwo.announcedOn)}. It may hire across ${joinWords(words(aTwo))}.`,
+  );
+  assert.ok(aTwo.sentence[1].dim && aTwo.sentence[1].text.includes(" raised money in a Series A (est.) on 19 Dec."));
 
   await db.batch([db.prepare("DELETE FROM raises"), db.prepare("DELETE FROM tracker_snapshots")]);
   await persistRaises(db, [raise("r-plain", "Seed No Forecast", "nofc.example", "seed", "2026-12-20")], "2026-12-22T00:00:00Z");

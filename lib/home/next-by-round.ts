@@ -1,11 +1,13 @@
 /** Read model for the home "likely next roles by round" block. Only the tested forecast counts. */
 import { cache } from "react";
 import { ensureDatabase } from "../data";
-import { likelyRoles, whyLine } from "../likely-roles";
+import { likelyRoles, sentenceParts, whyLine, type SentencePart } from "../likely-roles";
 import { ensureRadarSchema, readNextRoles } from "../radar/store";
 import { LAST_STOP, ROUND_STOPS, roundsOf } from "../raise-rounds";
 import { ROUND_LABELS, roundRangeSql } from "../raises-view";
 import { homeCopy } from "./home-copy";
+
+export const COMPANIES_PER_ROUND = 5;
 
 export type NextCompany = {
   id: string; name: string; domain: string | null; slug: string | null;
@@ -14,6 +16,8 @@ export type NextCompany = {
   sector: string | null;
   roles: Array<{ role: string; percent: string; listedNow: boolean }>;
   why: string | null;
+  href: string;
+  sentence: SentencePart[];
 };
 export type NextRound = { key: string; label: string; short: string; companies: NextCompany[]; /** Companies of this round in the window that have no guess. */ without: number };
 export type NextByRound = { days: number; rounds: NextRound[] } | null;
@@ -80,11 +84,17 @@ export async function readNextByRound(db: D1Database, now = new Date()): Promise
         bucket.without += 1;
         continue;
       }
+      const roundLabel = ROUND_LABELS[row.round_type] || row.round_type.replaceAll("_", " ");
+      const roundInferred = Boolean(row.round_inferred);
       bucket.found.push({
         id: row.id, name: row.company_name, domain: row.company_domain, slug: row.c_slug,
-        roundLabel: ROUND_LABELS[row.round_type] || row.round_type.replaceAll("_", " "),
-        roundInferred: Boolean(row.round_inferred), amountUsd: row.amount_usd, announcedOn: row.announced_on,
+        roundLabel, roundInferred, amountUsd: row.amount_usd, announcedOn: row.announced_on,
         sector: sectorOf(row.c_sector), roles: likely.roles, why: whyLine(forecast),
+        href: row.c_slug ? `/company/${row.c_slug}` : `/raises?q=${encodeURIComponent(row.company_name)}`,
+        sentence: sentenceParts({
+          name: row.company_name, amountUsd: row.amount_usd, roundLabel, roundInferred,
+          announcedOn: row.announced_on, roles: likely.roles.map((role) => role.role),
+        }),
       });
     }
 
@@ -96,13 +106,25 @@ export async function readNextByRound(db: D1Database, now = new Date()): Promise
       const bucket = buckets.get(group.key)!;
       return {
         key: group.key, label: group.label, short: group.short,
-        companies: bucket.found.sort(byNewest).slice(0, 3), without: bucket.without,
+        companies: bucket.found.sort(byNewest).slice(0, COMPANIES_PER_ROUND), without: bucket.without,
       };
     });
     return rounds.some((round) => round.companies.length) ? { days: 30, rounds } : null;
   } catch {
     return null;
   }
+}
+
+/** Seed, A, B, C, D+ newest first, then the second newest of each, and so on. */
+export function turnOrder(rounds: NextRound[]): Array<[number, number]> {
+  const order: Array<[number, number]> = [];
+  const depth = Math.max(0, ...rounds.map((round) => round.companies.length));
+  for (let company = 0; company < depth; company += 1) {
+    rounds.forEach((round, index) => {
+      if (company < round.companies.length) order.push([index, company]);
+    });
+  }
+  return order;
 }
 
 export const getNextByRound: (db: D1Database) => Promise<NextByRound> =

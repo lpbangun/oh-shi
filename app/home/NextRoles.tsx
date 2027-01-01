@@ -1,91 +1,135 @@
 "use client";
 
 import Link from "@/app/components/SiteLink";
-import { dayMonth } from "@/lib/home/day-month";
 import type { NextRound } from "@/lib/home/next-by-round";
-import { formatAmount } from "@/lib/money";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroLogo } from "./HeroLogo";
 
-const EVERY = 7000;
+const EVERY = 8000;
+
+const sentenceText = (company: NextRound["companies"][number]) =>
+  company.sentence.reduce((sum, part) => sum + part.text.length, 0);
+const sentenceKind = (company: NextRound["companies"][number]) => {
+  const length = sentenceText(company);
+  return length < 95 ? "short" : length < 125 ? "mid" : "long";
+};
 
 /**
- * One likely next role list for a raised round at a time. It shows the next round
- * with a company every 7 seconds, waits while a person points at it, uses the
- * keyboard in it or stops the page, and stops for good after a person picks one.
+ * One likely next company at a time, as one sentence. It moves through the newest
+ * companies by round every 8 seconds, waits while a person points at it, uses the
+ * keyboard in it, opens the "i" panel or hides the page, and stops for good after
+ * a person picks a round.
  */
-export function NextRoles({ rounds, days }: { rounds: NextRound[]; days: number }) {
-  const first = Math.max(0, rounds.findIndex((round) => round.companies.length > 0));
-  const [at, setAt] = useState(first);
+export function NextRoles({ rounds, order, days, children }: {
+  rounds: NextRound[]; order: Array<[number, number]>; days: number; children?: ReactNode;
+}) {
+  const count = order.length;
+  const [at, setAt] = useState(0);
   const [picked, setPicked] = useState(false);
+  const [popOpen, setPopOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const timed = rounds.filter((round) => round.companies.length > 0).length > 1;
+  const timed = count > 1;
+  const stopped = picked || !timed;
+
   useEffect(() => {
-    if (picked || !timed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (stopped || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = setInterval(() => {
       const area = box.current?.closest(".mo-next") ?? box.current;
-      if (!document.hidden && !document.documentElement.hasAttribute("data-still") && !area?.matches(":hover, :focus-within")) {
-        setAt((value) => {
-          for (let step = 1; step <= rounds.length; step += 1) {
-            const index = (value + step) % rounds.length;
-            if (rounds[index].companies.length) return index;
-          }
-          return value;
-        });
-      }
+      if (document.hidden || document.documentElement.hasAttribute("data-still") || popOpen || area?.matches(":hover, :focus-within")) return;
+      setPopOpen(false);
+      setAt((value) => (value + 1) % count);
     }, EVERY);
     return () => clearInterval(timer);
-  }, [picked, timed, rounds]);
+  }, [stopped, count, popOpen]);
+
+  useEffect(() => {
+    const update = () => setHidden(document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
+  useEffect(() => {
+    if (!popOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setPopOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [popOpen]);
+
+  const pickRound = (roundIndex: number) => {
+    const next = order.findIndex(([round, company]) => round === roundIndex && company === 0);
+    if (next < 0) return;
+    setAt(next);
+    setPicked(true);
+    setPopOpen(false);
+  };
+
+  const shown = count ? order[Math.min(at, count - 1)] : null;
+  const roundIndex = shown?.[0] ?? -1;
+  const company = shown ? rounds[shown[0]].companies[shown[1]] : null;
 
   return (
-    <div className={`nx${picked ? " is-picked" : ""}`} ref={box}>
-      <div className="nx-tabs" role="group" aria-label="Choose a round">
-        {rounds.map((round, index) => (
-          <button key={round.key} type="button" aria-label={round.label} aria-pressed={index === at} onClick={() => { setAt(index); setPicked(true); }}>
-            <span>{round.short}</span>
-            {timed ? <i key={index === at ? `on-${at}` : "off"} /> : null}
-          </button>
-        ))}
+    <div
+      className={`nx${picked ? " is-picked" : ""}${popOpen ? " is-open" : ""}${hidden ? " is-hidden" : ""}`}
+      ref={box}
+      data-still={stopped ? "" : undefined}
+    >
+      <div className="nx-head">
+        <h2>Just raised. Likely to hire next.</h2>
+        <div className="nx-tabs" role="group" aria-label="Choose a round">
+          {rounds.map((round, index) => {
+            const selected = index === roundIndex;
+            return (
+              <button key={round.key} type="button" aria-label={round.label} aria-pressed={selected} disabled={round.companies.length === 0} onClick={() => pickRound(index)}>
+                {round.short}
+                <i key={selected ? `on-${at}` : "off"} />
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="nx-stage">
-        {rounds.map((round, index) => {
-          const companies = round.companies.slice(0, 3);
-          const size = companies.length > 1 ? " nx-many" : companies.length === 1 ? " nx-one" : "";
+        {order.map(([r, c], faceIndex) => {
+          const item = rounds[r].companies[c];
+          const on = faceIndex === Math.min(at, count - 1);
           return (
-            <div key={round.key} className={`nx-face${index === at ? " is-on" : ""}${size}`} inert={index !== at}>
-              {companies.length ? companies.map((company) => (
-                <div key={company.id} className="nx-item">
-                  <Link className="nx-co" href={company.slug ? `/company/${company.slug}` : "/raises"}>
-                    <HeroLogo domain={company.domain || ""} name={company.name} size={companies.length > 1 ? 28 : 32} />
-                    <b>{company.name}</b>
-                    <span>
-                      {company.roundLabel}{company.roundInferred ? " est." : ""}
-                      {company.amountUsd ? `, ${formatAmount(company.amountUsd)}` : ""}
-                      {`, ${dayMonth(company.announcedOn)}`}
-                    </span>
+            <div key={`${rounds[r].key}-${item.id}`} className={`nx-face${on ? " is-on" : ""}`} inert={!on}>
+              <p className="nx-say" data-len={sentenceKind(item)}>
+                {item.sentence.map((part, index) => part.name ? (
+                  <Link key={index} className="nx-co" href={item.href}>
+                    <HeroLogo domain={item.domain || ""} name={part.text} size={44} />
+                    {part.text}
                   </Link>
-                  {company.sector != null ? <p className="nx-sector">{company.sector}</p> : null}
-                  <ul className="nx-roles">
-                    {company.roles.map((role, roleIndex) => (
-                      <li key={`${role.role}-${roleIndex}`}>
-                        <b>{role.role}</b>
-                        <span>{role.percent}</span>
-                        {role.listedNow ? null : <em>no open job yet</em>}
-                      </li>
-                    ))}
-                  </ul>
-                  {company.why != null ? <p className="nx-why"><b>Why:</b> {company.why}</p> : null}
-                </div>
-              )) : (
-                <p className="nx-empty">
-                  No guess yet for a {round.key === "series_d_plus" ? "Series D or later" : round.label} raise in the last {days} days.
-                  {round.without > 0 ? ` ${round.without} ${round.without === 1 ? "company" : "companies"} raised. We know too little about their job boards.` : ""}
-                </p>
-              )}
+                ) : part.dim ? <span key={index} className="nx-dim">{part.text}</span> : <Fragment key={index}>{part.text}</Fragment>)}
+              </p>
             </div>
           );
         })}
       </div>
+      <div className="nx-foot">
+        <span className="nx-guess">
+          Our guess
+          <button
+            type="button"
+            className="nx-i"
+            aria-expanded={popOpen}
+            aria-controls="nx-pop"
+            aria-label="How we made this guess"
+            onClick={() => setPopOpen((open) => !open)}
+          >i</button>
+        </span>
+        {children}
+      </div>
+      {company ? (
+        <div id="nx-pop" className="nx-pop" hidden={!popOpen}>
+          {company.why != null ? <p>Why this guess: {company.why}.</p> : null}
+          <p>
+            {company.roles.map((role) => `${role.role} ${role.percent}${role.listedNow ? "" : " (no open job yet)"}`).join(", ")}.
+          </p>
+          <p>{`These are types of role for the next ${days} days, from the company's own job board. They are not open jobs.`}</p>
+        </div>
+      ) : null}
     </div>
   );
 }
