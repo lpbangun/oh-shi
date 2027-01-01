@@ -4,7 +4,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 import { AVIATO_ENDPOINT, aviatoConfigFromEnv, confirmAgainstRounds, confirmRaises, eligibleForConfirm, parseFundingRounds } from "../lib/radar/aviato";
 import { checkHealth, renderReport, type RunCounters } from "../lib/radar/health";
-import { RADAR_UPGRADE_COLUMNS } from "../lib/radar/schema-sql";
+import { LINKEDIN_DATES_STATEMENT, RADAR_UPGRADE_COLUMNS } from "../lib/radar/schema-sql";
 import { headcountProviderFromEnv, parseBlitzCompany, parseLinkedInJobs, parseScrapeCreatorsCompany } from "../lib/radar/linkedin";
 import { llmConfigFromEnv, memoryLlmCache, type LlmDeps } from "../lib/radar/llm";
 import { dedupeItems, headlineToRaise, NEWS_FEEDS, newsFeedsFromEnv, passesRaisePrefilter, rssItems } from "../lib/radar/news";
@@ -14,6 +14,7 @@ import { memorySpendLedger } from "../lib/radar/spend";
 import { listRecentRaises, persistLinkedInPostings, persistRaises } from "../lib/radar/store";
 import { ghostTracker, type GhostJob } from "../lib/radar/trackers";
 import { TREG_STEPS, tregConfigFromEnv, type TregDeps } from "../lib/radar/treg";
+import { contextLinkedInPostings } from "../lib/radar/context";
 import { validateRaise } from "../lib/radar/import";
 
 const now = new Date("2026-12-13T00:00:00Z");
@@ -219,6 +220,20 @@ test("confirmation fields are stored, survive a later merge, and appear in listR
   const stored = await db.prepare("SELECT reposted, first_seen_at, last_seen_at FROM linkedin_postings WHERE job_id='9'").first<{ reposted: number; last_seen_at: string }>();
   assert.equal(stored?.reposted, 1);
   assert.equal(stored?.last_seen_at, "2026-12-12T00:00:00Z");
+
+  // The same job number with a newer date: both dates stay, and it is not counted as a repost by itself.
+  const card = { jobId: "10", companyDomain: "plain.example", companyName: "Plain", title: "Designer", location: "Remote", url: "https://www.linkedin.com/jobs/view/10", reposted: false };
+  for (const [postedOn, seenAt] of [["2026-12-09", "2026-12-14"], ["2026-12-09", "2026-12-21"], [null, "2026-12-28"], ["2026-12-31", "2027-01-04"]] as const) {
+    await persistLinkedInPostings(db, [{ ...card, postedOn }], `${seenAt}T00:00:00Z`);
+  }
+  const dates = await db.prepare("SELECT posted_on, first_seen_at FROM linkedin_posting_dates WHERE job_id='10' ORDER BY posted_on").all();
+  assert.deepEqual(dates.results.map((item) => ({ ...item })), [
+    { posted_on: "2026-12-09", first_seen_at: "2026-12-14T00:00:00Z" }, { posted_on: "2026-12-31", first_seen_at: "2027-01-04T00:00:00Z" }]);
+  const kept = (await contextLinkedInPostings(db, 0, 10) as Array<LinkedInRepostRow & { datesSeen: number }>).filter((item) => item.jobId === "10");
+  assert.equal(kept[0].datesSeen, 2);
+  assert.deepEqual(findLinkedInReposts(kept, new Date("2027-01-05")), []);
+  const sql = await readFile("drizzle/0042_linkedin_posting_dates.sql", "utf8");
+  assert.ok(sql.includes(LINKEDIN_DATES_STATEMENT));
 });
 
 // --------------------------------------------------------------- Headcount
