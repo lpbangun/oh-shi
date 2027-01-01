@@ -156,6 +156,10 @@ test("the alarm sees a dead provider, an old board, a full site and a stopped ti
   assert.deepEqual(boardProblems(five("gem", null).slice(1), now), [], "too few boards to tell");
   assert.match(boardProblems([board("ashby", 1, old, 6), board("ashby", 2, today)], now)[0], /7 days.*ashby:1\.$/);
   assert.deepEqual(boardProblems([board("ashby", 1, "2026-12-24T08:00:00Z", 6)], now), []);
+  const waits = { ...board("ashby", 1, old, 6), lastCheckedAt: "2026-12-26T08:00:00Z" };
+  assert.deepEqual(boardProblems([waits, board("ashby", 2, today)], now), [], "its next check closes the jobs");
+  assert.match(boardProblems([{ ...waits, lastCheckedAt: "2026-12-27T09:00:00Z" }, board("ashby", 2, today)], now)[0], /ashby:1/, "a check after the week did not close them");
+  assert.match(boardProblems([waits, board("ashby", 2, "2026-12-31T08:00:00Z")], Date.parse("2026-12-31T12:00:00Z"))[0], /ashby:1/, "the check never came");
   assert.deepEqual(roomProblems(23_432, 25_000), []);
   assert.match(roomProblems(24_990, 25_000)[0], /25000 open jobs/);
   assert.deepEqual(timerProblems({ boards: "2026-12-28T11:50:00Z", discovery: "2026-12-28T11:45:00Z" }, now), []);

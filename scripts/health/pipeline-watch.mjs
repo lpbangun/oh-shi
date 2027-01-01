@@ -169,7 +169,8 @@ export function timerProblems(last, nowMs = now) {
     .map(([, work]) => `The Worker's timer for ${work} did not finish a run for more than 2 h. The GitHub refresh still does the work, more slowly.`);
 }
 
-const FEWEST_BOARDS = 5, BOARD_DAYS = 7;
+// A failing board is checked at least every 3.5 days, so 4 more days always hold one check.
+const FEWEST_BOARDS = 5, BOARD_DAYS = 7, NEXT_CHECK_DAYS = 4;
 /**
  * Boards that we can't read. One bad board is normal and is tried again; a provider that
  * gives nothing for a day, or a board with old jobs for a week, is not.
@@ -187,8 +188,11 @@ export function boardProblems(boards, nowMs = now) {
   }
   // A board whose provider says it is gone and that has no open jobs left has no stale jobs to report.
   // A missing openJobCount (an older Worker) keeps the board, so the alarm never gets weaker.
+  // The first check after the week closes the jobs of a gone board: until then there is nothing to repair.
+  const checkedSince = (board) => !board.lastCheckedAt || since(board.lastSuccessfulAt) - since(board.lastCheckedAt) > BOARD_DAYS * 24
+    || since(board.lastSuccessfulAt) > (BOARD_DAYS + NEXT_CHECK_DAYS) * 24;
   const old = read.filter((board) => !outage.has(board.provider) && board.consecutiveFailures > 0
-    && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24
+    && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24 && checkedSince(board)
     && !(board.openJobCount === 0 && isGoneBoardError(board.lastError)));
   if (old.length) problems.push(`Boards with no good read for more than ${BOARD_DAYS} days, which still show jobs or wait for a check: ${old.map((board) => board.sourceId).sort().join(", ")}.`);
   return problems;

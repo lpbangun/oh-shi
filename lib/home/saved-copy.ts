@@ -10,7 +10,8 @@
  */
 /** One new copy of all home figures reads about 1 million rows: at 5 minutes that was 300 million a day. */
 export const FRESH_MS = 30 * 60_000;
-export const OLD_MS = 3 * 60 * 60_000;
+/** A day: on a quiet day, no visitor should wait for a new copy (8 seconds on 1 January) when one from this morning is there. */
+export const OLD_MS = 24 * 60 * 60_000;
 /** One request makes the new copy. After this time another one may try. */
 const CLAIM_MS = 60_000;
 /** Raise it when the shape of a saved value changes, so a new release never reads an old shape. */
