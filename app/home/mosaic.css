@@ -60,7 +60,7 @@
 .ro-age .st-age i:nth-child(4) { background: #141313; }
 /* When the next-roles block is shown on a computer, the two places trade the large and small slots. */
 @media (min-width: 1000px) and (min-height: 720px), (min-width: 1161px) {
-  .mo.mo-swap { grid-template-rows: minmax(0, 1fr) minmax(0, 1.12fr); }
+  .mo.mo-swap { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .mo-swap .mo-week { order: 0; grid-column: span 7; }
   .mo-swap .ro { order: 1; grid-column: span 5; }
   .mo-swap .mo-top { order: 2; grid-column: span 5; }
