@@ -9,3 +9,4 @@ greenhouse:capellaspace,its job posts call it an IonQ company (NYSE: IONQ)
 greenhouse:nebius,on a stock market (NASDAQ: NBIS)
 greenhouse:recordedfuture,part of Mastercard (NYSE: MA)
 greenhouse:rvohealth,joint venture of Red Ventures and UnitedHealth's Optum (NYSE: UNH)
+ashby:spotlight,services firm; discovery would also take the Greenhouse board of another Spotlight
