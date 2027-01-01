@@ -15,7 +15,7 @@
 .lo-places { background: #2d4ae6; color: #fff; }
 .lo-all { display: block; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .lo-all b { display: block; font: 500 clamp(64px, min(8vw, 14svh), 132px)/.9 var(--font-display); letter-spacing: -.06em; font-variant-numeric: normal; }
-.lo-all span { display: block; max-width: 15em; margin-top: 14px; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
+.lo-all > span { display: block; max-width: 15em; margin-top: 14px; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
 .lo-all u { display: inline-block; margin-top: 10px; font-size: 16px; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .lo-all:hover u { text-decoration-thickness: 2px; }
 .lo-pic { flex: 1; display: grid; align-content: center; min-height: 0; }
@@ -52,7 +52,7 @@
 .lo-fact { text-wrap: balance; font-size: 15px; text-align: right; }
 .lo-list .sg-remove a + a { margin-left: 16px; }
 @media (min-width: 721px) { .lo-list li { grid-template-columns: 34px minmax(0, 1fr) 250px; } }
-@media (max-height: 760px) and (min-width: 901px) { .lo-all span { margin-top: 8px; font-size: 18px; } .lo-all u { margin-top: 4px; } .lo-share i { aspect-ratio: 1.5; } .lo-days { height: 100px; } .lo-block { padding-bottom: 8px; } }
+@media (max-height: 760px) and (min-width: 901px) { .lo-all b { font-size: clamp(64px, min(8vw, 10svh), 132px); } .lo-all > span { margin-top: 8px; font-size: 18px; } .lo-all u { margin-top: 4px; } .lo-share i { aspect-ratio: 1.5; } .lo-days { height: 100px; } .lo-block { padding-bottom: 8px; } }
 @media (max-height: 760px) and (min-width: 901px) and (max-width: 1100px) { .lo-text p { font-size: 15px; line-height: 1.4; } .sec-head .lo-when { font-size: 14px; } }
 @media (max-width: 720px) {
   .lo-when a { margin-left: 0; display: block; width: max-content; margin-top: 4px; }
@@ -78,7 +78,7 @@
   .lo-block { gap: 0; padding: 16px 14px 14px 18px; }
   .lo-all { height: 100%; }
   .lo-all b { font-size: 54px; }
-  .lo-all span { margin-top: 8px; font-size: 15px; line-height: 1.25; text-wrap: pretty; }
+  .lo-all > span { margin-top: 8px; font-size: 15px; line-height: 1.25; text-wrap: pretty; }
   .lo-all u { margin-top: 8px; padding: 6px 0; font-size: 15px; }
   .lo-pic, .lo-item { display: none; }
   #companies .nj-nav > .a-btn { display: none; }

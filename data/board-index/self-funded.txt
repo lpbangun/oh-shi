@@ -93,3 +93,5 @@ ashby:pinecone,pinecone.io
 greenhouse:cockroachlabs,cockroachlabs.com
 ashby:plaid,plaid.com
 ashby:Crusoe,crusoe.ai
+# Startup with investors, read by hand on 1 Jan 2027: the company page of netic.ai links to this board.
+ashby:netic,netic.ai

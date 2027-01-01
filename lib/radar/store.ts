@@ -7,7 +7,7 @@ import { shownStatements } from "../home/people-hiring-pick";
 import { isPublicSource, withoutRemoved } from "../people/links";
 import { ensurePeopleSchema, handleHash, NOT_REMOVED, POST_DAYS, readStatements } from "../people/store";
 import type { ForecastScore, FrozenForecast, ModelScore, NextRolesForecast } from "./next-roles";
-import { NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
+import { LINKEDIN_DATES_STATEMENT, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, RADAR_SCHEMA_STATEMENTS, RADAR_UPGRADE_COLUMNS } from "./schema-sql";
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import { likelyRoles } from "../likely-roles";
 import { QUIET_RAISE } from "../quiet-raise";
@@ -25,7 +25,7 @@ const ready = new WeakSet<object>();
 
 export async function ensureRadarSchema(db: D1Database) {
   if (ready.has(realDatabase(db))) return;
-  await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT].map((statement) => db.prepare(statement)));
+  await db.batch([...RADAR_SCHEMA_STATEMENTS, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_STATEMENT, LINKEDIN_DATES_STATEMENT].map((statement) => db.prepare(statement)));
   for (const table of new Set(RADAR_UPGRADE_COLUMNS.map((item) => item.table))) {
     const info = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
     const have = new Set(info.results.map((row) => row.name));
@@ -175,6 +175,10 @@ export async function persistXPosts(db: D1Database, rows: Array<{ post: XPost; l
   return statements.length;
 }
 
+/** Keeps every posted date of a job number: linkedin_postings holds only the newest one. */
+const keepLinkedInDate = (db: D1Database, jobId: string, postedOn: string, seenAt: string) =>
+  db.prepare("INSERT OR IGNORE INTO linkedin_posting_dates (job_id, posted_on, first_seen_at) VALUES (?, ?, ?)").bind(jobId, postedOn, seenAt);
+
 export async function persistLinkedInPostings(db: D1Database, rows: Array<LinkedInPosting & { companyDomain: string }>, now = new Date().toISOString()) {
   await ensureRadarSchema(db);
   const statements = rows.map((row) => db.prepare(`INSERT INTO linkedin_postings (
@@ -186,7 +190,8 @@ export async function persistLinkedInPostings(db: D1Database, rows: Array<Linked
     row.jobId, row.companyDomain, row.companyName, row.title, row.location, row.postedOn, row.url, now, now,
     row.reposted === undefined || row.reposted === null ? null : row.reposted ? 1 : 0,
   ));
-  for (const group of chunks(statements, 50)) await db.batch(group);
+  const dates = rows.flatMap((row) => row.postedOn ? [keepLinkedInDate(db, row.jobId, row.postedOn, now)] : []);
+  for (const group of chunks([...statements, ...dates], 50)) await db.batch(group);
   return statements.length;
 }
 

@@ -17,6 +17,11 @@ export const PAGE_SIZE = 25;
 
 const ALL_ROUNDS = roundsOf({ from: 0, to: LAST_STOP });
 
+/** SQL condition and binds for a round range; a guessed round for a known stage is left out. */
+export function roundRangeSql(rounds: string[]): { sql: string; binds: string[] } {
+  return { sql: `r.round_type IN (${rounds.map(() => "?").join(",")}) AND NOT ${WRONG_GUESS}`, binds: rounds };
+}
+
 export type HiringStatus =
   | { kind: "hiring"; openRoles: number | null }
   | { kind: "expected"; start: string; end: string }
@@ -118,10 +123,9 @@ export async function listRaisesView(db: D1Database, options: {
   const rangeWhere = [...where];
   const rangeBinds = [...binds];
   if (options.rounds) {
-    const rounds = roundsOf(options.rounds);
-    rangeWhere.push(`r.round_type IN (${rounds.map(() => "?").join(",")})`);
-    rangeBinds.push(...rounds);
-    rangeWhere.push(`NOT ${WRONG_GUESS}`);
+    const range = roundRangeSql(roundsOf(options.rounds));
+    rangeWhere.push(range.sql);
+    rangeBinds.push(...range.binds);
   }
   const filter = `WHERE ${rangeWhere.join(" AND ")}`;
   const [rows, counts, noRoundCount] = await Promise.all([

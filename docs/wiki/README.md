@@ -6,7 +6,7 @@ How OH SHI works, in short pages. You can check each rule: the page names the fi
 | --- | --- |
 | [Jobs](jobs.md) | Where do jobs come from, and when does a job open or close? |
 | [Early signals: people who say they are hiring](hiring-posts.md) | Which public posts do we show, and what do we delete? |
-| [Raises](raises.md) | How do we find funding rounds, and which facts are estimates? |
+| [Raises](raises.md) | How do we find funding rounds, which facts are estimates, and which roles may come next? |
 | [Numbers and scores](numbers.md) | How do we count, and what is in each score? |
 | [What AI does](what-ai-does.md) | Which steps use AI, and what does AI never decide? |
 | [What runs each day](daily-jobs.md) | Which jobs run by themselves, at what time, and who sees a failure? |
