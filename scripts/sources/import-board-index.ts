@@ -156,8 +156,11 @@ const reviewedKeys = new Set(reviewed.map(([key]) => key.toLowerCase()));
 // A website from this file is a lead: the homepage must name the company.
 for (const [key, website] of reviewed) if (website && !listedWebsites.has(key.toLowerCase())) listedWebsites.set(key.toLowerCase(), { website, from: "job_text" });
 const also = (await extraBoards("--also")).map(([key]) => key);
+// --waiting <file>: startups that found no room (or no money for the check) in an earlier run. Written again below.
+const waited = (await extraBoards("--waiting")).map(([key]) => key);
+if (waited.length) console.log(`Boards that waited since an earlier run: ${waited.length}.`);
 if (reviewed.length || also.length) console.log(`Reviewed startups to check: ${reviewed.length}; boards that say they are self-funded: ${also.length}.`);
-const boards = [...new Set([...reviewed.map(([key]) => key), ...first, ...also, ...others])].slice(0, limit).map((key) => {
+const boards = [...new Set([...reviewed.map(([key]) => key), ...first, ...waited, ...also, ...others])].slice(0, limit).map((key) => {
   const [provider, ...rest] = key.split(":");
   return { provider: provider as AtsProvider, boardId: rest.join(":") };
 });
@@ -408,6 +411,12 @@ for (let index = 0; index < records.length; index += 250) {
 // --record <file>: add every board checked in this run (not the startups that wait for room), so that the next daily
 // run takes new boards. Delete the file to check all boards again (after a
 // rule change).
+const waitingIndex = args.indexOf("--waiting");
+if (waitingIndex >= 0) {
+  const read = new Set(results.map((item) => item.board.toLowerCase()));
+  const next = [...waiting, ...waited.filter((key) => !read.has(key.toLowerCase()))];
+  await writeFile(args[waitingIndex + 1], next.join("\n") + "\n");
+}
 const recordIndex = args.indexOf("--record");
 if (recordIndex >= 0) {
   const { appendFile } = await import("node:fs/promises");

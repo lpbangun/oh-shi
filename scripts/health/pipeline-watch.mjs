@@ -10,6 +10,7 @@
 import { appendFileSync } from "node:fs";
 import { SITE_URL } from "../../lib/connect-agent.ts";
 import { quietDays, scanRests } from "../../lib/people/season.ts";
+import { isGoneBoardError } from "../../lib/refresh-schedule.ts";
 import { ownJob } from "../own-job.mjs";
 
 const base = (process.env.OH_SHI_BASE_URL || "https://ohshi.lpbangun.workers.dev").replace(/\/$/, "");
@@ -184,8 +185,11 @@ export function boardProblems(boards, nowMs = now) {
     outage.add(provider);
     problems.push(`No ${provider} board could be read for 24 h.`);
   }
+  // A board whose provider says it is gone and that has no open jobs left has no stale jobs to report.
+  // A missing openJobCount (an older Worker) keeps the board, so the alarm never gets weaker.
   const old = read.filter((board) => !outage.has(board.provider) && board.consecutiveFailures > 0
-    && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24);
+    && board.lastSuccessfulAt && since(board.lastSuccessfulAt) > BOARD_DAYS * 24
+    && !(board.openJobCount === 0 && isGoneBoardError(board.lastError)));
   if (old.length) problems.push(`Boards with no good read for more than ${BOARD_DAYS} days, which still show jobs or wait for a check: ${old.map((board) => board.sourceId).sort().join(", ")}.`);
   return problems;
 }

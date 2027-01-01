@@ -13,6 +13,7 @@ import type { AtsProvider } from "./source-registry";
 import { fetchStructuredCareerSource } from "./structured-career-page";
 import { iso } from "./ats-values";
 import {
+  bamboohrEndedAccount,
   EXTRA_ATS_HOST_URL_SOURCE,
   extraCareersUrl,
   extraDetectionFromUrl,
@@ -1320,6 +1321,13 @@ export async function fetchCanonicalBoard(
     },
     signal: AbortSignal.timeout(timeoutMs),
   });
+  if (provider === "bamboohr") {
+    const ended = bamboohrEndedAccount(boardId, response.url);
+    if (ended) {
+      await discardResponseBody(response);
+      throw new Error(`bamboohr board ${boardId} account ${ended}`);
+    }
+  }
   if (!response.ok) {
     const retryAfterMs = retryAfterMilliseconds(response);
     await discardResponseBody(response);

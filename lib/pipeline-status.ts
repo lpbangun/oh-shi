@@ -121,28 +121,34 @@ export type PublicBoard = {
   nextCheckAt: string | null;
   consecutiveFailures: number;
   lastError: string | null;
+  /** Open observations from this board, even when another source keeps the job open. */
+  openJobCount: number;
   scheduled: boolean;
 };
 
 /** All boards, or only those of these companies. */
 export async function listPublicBoards(database: D1Database, companyIds?: string[]): Promise<PublicBoard[]> {
   const scheduled = new Set<string>(SCHEDULED_PROVIDERS);
-  const statement = database.prepare(`SELECT id AS sourceId, company_id AS companyId,
-    provider, board_id AS boardId, enabled, discovery_status AS status,
-    check_tier AS checkTier, last_attempted_at AS lastCheckedAt,
-    last_successful_at AS lastSuccessfulAt, last_changed_at AS lastChangedAt,
-    next_check_at AS nextCheckAt, consecutive_failures AS consecutiveFailures,
-    last_error AS lastError
-    FROM company_sources${companyIds ? " WHERE company_id IN (SELECT value FROM json_each(?))" : ""}
-    ORDER BY company_id, id`);
-  const rows = await (companyIds ? statement.bind(JSON.stringify(companyIds)) : statement).all<Omit<PublicBoard, "enabled" | "scheduled"> & {
+  const statement = database.prepare(`SELECT s.id AS sourceId, s.company_id AS companyId,
+    s.provider, s.board_id AS boardId, s.enabled, s.discovery_status AS status,
+    s.check_tier AS checkTier, s.last_attempted_at AS lastCheckedAt,
+    s.last_successful_at AS lastSuccessfulAt, s.last_changed_at AS lastChangedAt,
+    s.next_check_at AS nextCheckAt, s.consecutive_failures AS consecutiveFailures,
+    s.last_error AS lastError,
+    (SELECT COUNT(*) FROM job_observations o
+      WHERE o.provider=s.provider AND o.source_id=s.id AND o.status='verified_open') AS openJobCount
+    FROM company_sources s${companyIds ? " WHERE s.company_id IN (SELECT value FROM json_each(?))" : ""}
+    ORDER BY s.company_id, s.id`);
+  const rows = await (companyIds ? statement.bind(JSON.stringify(companyIds)) : statement).all<Omit<PublicBoard, "enabled" | "scheduled" | "openJobCount"> & {
       enabled: number;
+      openJobCount: number;
     }>();
   return rows.results.map((row) => ({
     ...row,
     enabled: Number(row.enabled) === 1,
     consecutiveFailures: Number(row.consecutiveFailures || 0),
     lastError: row.lastError ? row.lastError.slice(0, 300) : null,
+    openJobCount: Number(row.openJobCount || 0),
     scheduled: scheduled.has(row.provider),
   }));
 }

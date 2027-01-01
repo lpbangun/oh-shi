@@ -83,6 +83,17 @@ export function isRateLimitedError(error: string | null | undefined) {
   return /\b429\b/.test(error || "");
 }
 
+/**
+ * The provider's own statement that a board no longer exists: an HTTP 404 or
+ * 410, or a BambooHR account page for an expired, suspended or unknown
+ * account. Plain 401/403, rate limits, other HTML and network faults do not count.
+ */
+export function isGoneBoardError(error: string | null | undefined) {
+  const message = error || "";
+  return / returned (404|410)$/.test(message) ||
+    /^bamboohr board \S+ account (?:expired|suspended|not found)$/.test(message);
+}
+
 export function nextCheckAfterFailure(
   consecutiveFailures: number,
   sourceId: string,

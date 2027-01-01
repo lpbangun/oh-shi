@@ -15,7 +15,7 @@ flowchart LR
 
 A raise stays on the list also when we find no website or no job board.
 
-Almost all raises come from funding news and SEC filings. A few old ones came from public posts or funding lists. We list a raise only when we can link to a public source that is not a person's post.
+Almost all raises come from funding news and SEC filings. A few old ones came from public posts or funding lists. We list a raise only when we can link to a public source that is not a person's post. A raise that only a social post states (Instagram, TikTok, Reddit and similar) stays hidden until another source proves it.
 
 An SEC filing here is a Form D: a notice that a US company sends to the Securities and Exchange Commission, a government agency, when it sells shares privately.
 

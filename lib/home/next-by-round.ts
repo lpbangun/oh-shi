@@ -5,6 +5,7 @@ import { likelyRoles, sentenceParts, shortTitle, whyLine, type SentencePart } fr
 import { nextRoleOf } from "../radar/next-roles";
 import { ensureRadarSchema, readNextRoles } from "../radar/store";
 import { singleRoleSql } from "../posting-kind";
+import { ONLY_A_POST } from "../raise-jobs";
 import { LAST_STOP, ROUND_STOPS, roundsOf } from "../raise-rounds";
 import { ROUND_LABELS, roundRangeSql } from "../raises-view";
 import { homeCopy } from "./home-copy";
@@ -43,7 +44,7 @@ type Row = {
   t_roles: string | null; c_slug: string | null; c_sector: string | null;
 };
 
-const SCOPE = "(r.country IS NULL OR r.country IN ('US','CA'))";
+const SCOPE = `(r.country IS NULL OR r.country IN ('US','CA')) AND NOT ${ONLY_A_POST}`;
 const NOT_REAL_SECTORS = new Set(["", "Not published", "Other", "Unknown"]);
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 

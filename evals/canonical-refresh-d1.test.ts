@@ -7,7 +7,7 @@ import {
   persistCanonicalSource,
   type CanonicalCompanySource,
 } from "../lib/canonical-refresh-store";
-import type { NormalizedJob } from "../lib/ats-adapters";
+import { fetchCanonicalBoard, type NormalizedJob } from "../lib/ats-adapters";
 import { prepareSeedJobStatement } from "../lib/job-store";
 import type { Job } from "../lib/types";
 
@@ -177,6 +177,18 @@ async function boardDatabase(t: { after(work: () => Promise<void>): void }) {
     "2026-07-29T00:00:00.000Z"
   ).run();
   return database;
+}
+
+async function addSource(
+  database: D1Database, id: string, provider: CanonicalCompanySource["provider"], boardId: string, careersUrl: string
+): Promise<CanonicalCompanySource> {
+  const added: CanonicalCompanySource = { id, companyId: source.companyId, provider, boardId };
+  await database.prepare(`INSERT INTO company_sources (
+    id, company_id, provider, board_id, careers_url, discovery_status, first_discovered_at
+  ) VALUES (?, ?, ?, ?, ?, 'active', ?)`).bind(
+    added.id, added.companyId, added.provider, added.boardId, careersUrl, "2026-07-01T00:00:00.000Z"
+  ).run();
+  return added;
 }
 
 test("D1 quarantine prevents mutation, recovers, and later permits a narrow closure", async (t) => {
@@ -901,6 +913,83 @@ test("a board that the provider no longer knows closes its jobs after a week, an
   assert.equal((await fail("2026-08-11T00:00:00.000Z", gone)).closed, 0);
   // The board comes back: its jobs open again.
   assert.equal((await persistCanonicalSource(database, source, [job("one")], "2026-08-12T00:00:00.000Z", "run-back")).opened, 1);
+});
+
+test("an expired BambooHR account closes its jobs after a week, and only then", async (t) => {
+  const database = await boardDatabase(t);
+  const bamboo = await addSource(
+    database, "bamboohr:integration-board", "bamboohr", "integration-board",
+    "https://integration-board.bamboohr.com/careers"
+  );
+  const bambooJob = (externalId: string): NormalizedJob => ({
+    ...job(externalId),
+    canonicalUrl: `https://integration-board.bamboohr.com/careers/${externalId}`,
+  });
+  await persistCanonicalSource(database, bamboo, [bambooJob("one"), bambooJob("two")], "2026-08-01T00:00:00.000Z", "run-0");
+  const fetcher = (async () => Object.defineProperty(
+    new Response("<!DOCTYPE html>", { status: 200, headers: { "content-type": "text/html" } }),
+    "url", { value: "https://integration-board.bamboohr.com/settings/account/expired.php" }
+  )) as typeof fetch;
+  const fail = async (now: string) => {
+    const error = await fetchCanonicalBoard("bamboohr", bamboo.boardId, fetcher).then(() => null, (caught) => caught);
+    assert.ok(error instanceof Error);
+    return persistCanonicalFailure(database, bamboo, now, `run-${now}`, error);
+  };
+  for (const day of ["02", "04", "06"]) assert.equal((await fail(`2026-08-${day}T00:00:00.000Z`)).closed, 0);
+  assert.equal((await fail("2026-08-07T23:59:59.000Z")).closed, 0, "six days");
+  const closed = await fail("2026-08-08T00:00:01.000Z");
+  assert.deepEqual([closed.status, closed.closed], ["failed", 2]);
+  assert.equal(
+    (await database.prepare("SELECT last_error AS error FROM company_sources WHERE id=?").bind(bamboo.id)
+      .first<{ error: string }>())?.error,
+    "bamboohr board integration-board account expired"
+  );
+  assert.equal(
+    Number((await database.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open'")
+      .first<{ n: number }>())?.n),
+    0
+  );
+});
+
+test("other BambooHR failures never close jobs, even after a week of failures", async (t) => {
+  const database = await boardDatabase(t);
+  const bamboo = await addSource(
+    database, "bamboohr:integration-board", "bamboohr", "integration-board",
+    "https://integration-board.bamboohr.com/careers"
+  );
+  const bambooJob = (externalId: string): NormalizedJob => ({
+    ...job(externalId),
+    canonicalUrl: `https://integration-board.bamboohr.com/careers/${externalId}`,
+  });
+  await persistCanonicalSource(database, bamboo, [bambooJob("one"), bambooJob("two")], "2026-08-01T00:00:00.000Z", "run-0");
+  await database.prepare(`UPDATE company_sources SET last_successful_at='2026-08-01T00:00:00.000Z',
+    consecutive_failures=10 WHERE id=?`).bind(bamboo.id).run();
+  const boardUrl = "https://integration-board.bamboohr.com/careers/list";
+  const page = (finalUrl: string, status = 200, body = "<html>not a board</html>") => Object.defineProperty(
+    new Response(body, { status, headers: { "content-type": "text/html" } }),
+    "url", { value: finalUrl }
+  );
+  const cases: Array<[string, typeof fetch]> = [
+    ["plain 401", (async () => page(boardUrl, 401, "")) as typeof fetch],
+    ["plain 403", (async () => page(boardUrl, 403, "")) as typeof fetch],
+    ["rate limit", (async () => page(boardUrl, 429, "")) as typeof fetch],
+    ["other HTML", (async () => page(boardUrl, 200, "<html>Maintenance</html>")) as typeof fetch],
+    ["login page", (async () => page("https://integration-board.bamboohr.com/login.php", 200, "<html>Sign in</html>")) as typeof fetch],
+    ["maintenance page", (async () => page("https://integration-board.bamboohr.com/maintenance", 503, "<html>Back soon</html>")) as typeof fetch],
+    ["network fault", (async () => { throw new TypeError("network down"); }) as typeof fetch],
+  ];
+  const now = "2026-08-10T00:00:00.000Z";
+  for (const [name, fetcher] of cases) {
+    const error = await fetchCanonicalBoard("bamboohr", bamboo.boardId, fetcher).then(() => null, (caught) => caught);
+    assert.ok(error instanceof Error, name);
+    const result = await persistCanonicalFailure(database, bamboo, now, `run-${name}`, error);
+    assert.equal(result.closed, 0, name);
+  }
+  assert.equal(
+    Number((await database.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status='verified_open'")
+      .first<{ n: number }>())?.n),
+    2
+  );
 });
 
 test("a job that did not change is written once with the time of the check, and ends up the same as after a full write", async (t) => {

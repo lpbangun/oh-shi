@@ -19,6 +19,19 @@ export const HAS_JOBS = `EXISTS (SELECT 1 FROM companies c CROSS JOIN jobs j ON 
 export const WRONG_GUESS = `(r.round_inferred = 1 AND EXISTS (SELECT 1 FROM companies g WHERE g.domain = r.company_domain
     AND (g.stage LIKE 'Series %' OR g.stage IN ('Pre-seed', 'Seed', 'Growth'))))`;
 
+/** Sites where anyone can post. A post there can tell us about a raise, but it does not prove it. */
+const POST_SITES = ["instagram.com", "facebook.com", "tiktok.com", "threads.net", "threads.com", "reddit.com", "youtube.com", "x.com", "twitter.com", "linkedin.com"];
+export const onPostSite = (link: string) => URL.canParse(link) && POST_SITES.some((site) => `.${new URL(link).hostname}`.endsWith(`.${site}`));
+const IS_POST = `(${POST_SITES.map((site) => `e.value LIKE 'https://${site}/%' OR e.value LIKE 'https://%.${site}/%'`).join(" OR ")})`;
+
+/**
+ * A raise "r" that only a social post states, and that no check confirmed. We keep the row, so that a real
+ * source can prove it later, but we show it nowhere and count it in no total.
+ */
+export const ONLY_A_POST = `(COALESCE(r.confirm_status, '') <> 'confirmed'
+  AND EXISTS (SELECT 1 FROM json_each(r.evidence_json) e WHERE ${IS_POST})
+  AND NOT EXISTS (SELECT 1 FROM json_each(r.evidence_json) e WHERE NOT ${IS_POST}))`;
+
 export async function addOpenJobs<T extends { companyDomain: string | null }>(db: D1Database, raises: T[]): Promise<Array<T & { jobs: OpenJobs }>> {
   const none = raises.map((raise) => ({ ...raise, jobs: { count: 0, newest: [] } }));
   const domains = [...new Set(raises.map((raise) => raise.companyDomain).filter((domain): domain is string => Boolean(domain)))];

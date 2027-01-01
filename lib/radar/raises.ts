@@ -3,6 +3,8 @@
  * so a Form D filing, a TechCrunch story and a founder's X post about the same
  * round become a single raise with several pieces of evidence.
  */
+import { onPostSite } from "../raise-jobs";
+
 export type RaiseSourceKind = "form_d" | "news" | "x" | "treg_feed";
 
 export type RoundType =
@@ -97,6 +99,8 @@ export function raiseDedupeKey(raise: Pick<RaiseRecord, "companyName" | "company
 
 const SOURCE_RANK: Record<RaiseSourceKind, number> = { form_d: 3, news: 2, treg_feed: 2, x: 1 };
 
+const fromPost = (record: RaiseRecord) => record.sourceKind === "x" || onPostSite(record.sourceUrl);
+
 /**
  * Merge raises that describe the same round. The earliest date wins, a known
  * round label beats an inferred one, and the higher-ranked source supplies
@@ -128,11 +132,11 @@ export function mergeRaises(records: RaiseRecord[]) {
     }
     const current = merged.get(existingKey)!;
     // A post can point to a raise, but it never changes what a filing or a news story says about it, and those replace the facts of a post.
-    if (record.sourceKind === "x" && current.sourceKind !== "x") {
+    if (fromPost(record) && !fromPost(current)) {
       if (!current.evidence.includes(record.evidenceUrl)) current.evidence.push(record.evidenceUrl);
       continue;
     }
-    const onlyPost = record.sourceKind !== "x" && current.sourceKind === "x";
+    const onlyPost = !fromPost(record) && fromPost(current);
     if (onlyPost) {
       current.sourceKind = record.sourceKind;
       current.sourceUrl = record.sourceUrl;

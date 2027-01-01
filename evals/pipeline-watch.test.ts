@@ -131,6 +131,20 @@ test("the alarm sees when the public address stops showing our site", async () =
   assert.deepEqual(await check("new", null), [], "the other checks report a Worker that does not answer");
 });
 
+test("a gone board with no open jobs leaves the alarm; one with open jobs stays", async () => {
+  const { boardProblems } = await import("../scripts/health/pipeline-watch.mjs");
+  const now = Date.parse("2027-01-01T08:00:00Z");
+  const gone = {
+    sourceId: "bamboohr:fablewick", provider: "bamboohr", enabled: true, scheduled: true,
+    lastSuccessfulAt: "2026-12-20T08:00:00Z", consecutiveFailures: 6,
+    lastError: "bamboohr board fablewick account expired", openJobCount: 0,
+  };
+  assert.deepEqual(boardProblems([gone], now), [], "closed jobs leave nothing to report");
+  assert.match(boardProblems([{ ...gone, openJobCount: 2 }], now)[0], /bamboohr:fablewick\.$/, "jobs still open keep the alarm");
+  assert.match(boardProblems([{ ...gone, openJobCount: undefined }], now)[0], /bamboohr:fablewick\.$/, "a boards answer without the count keeps the alarm");
+  assert.match(boardProblems([{ ...gone, lastError: "bamboohr board fablewick returned 401" }], now)[0], /bamboohr:fablewick\.$/, "a plain 401 is not a gone board");
+});
+
 test("the alarm sees a dead provider, an old board, a full site and a stopped timer", async () => {
   const { boardProblems, roomProblems, timerProblems } = await import("../scripts/health/pipeline-watch.mjs");
   const now = Date.parse("2026-12-28T12:00:00Z");

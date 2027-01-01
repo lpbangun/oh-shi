@@ -11,7 +11,7 @@ import { LINKEDIN_DATES_STATEMENT, NEXT_ROLE_SCHEMA_STATEMENT, NEXT_ROLE_SCORES_
 import { companyKey, mergeRaises, normalizeCompanyName, type RaiseRecord } from "./raises";
 import { likelyRoles } from "../likely-roles";
 import { QUIET_RAISE } from "../quiet-raise";
-import { WRONG_GUESS } from "../raise-jobs";
+import { ONLY_A_POST, WRONG_GUESS } from "../raise-jobs";
 import { roundsOf, type RoundRange } from "../raise-rounds";
 import { addChecks } from "./raise-checks";
 import type { XPost, XPostClass } from "./x-signals";
@@ -125,7 +125,7 @@ export async function listRecentRaises(db: D1Database, options: { days: number; 
   await ensureRadarSchema(db);
   const now = options.now || new Date();
   const since = new Date(now.getTime() - options.days * 86_400_000).toISOString().slice(0, 10);
-  const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))"];
+  const where = ["r.announced_on >= ?", "(r.country IS NULL OR r.country IN ('US','CA'))", `NOT ${ONLY_A_POST}`];
   const binds: Array<string | number> = [since];
   if (options.quiet) where.push(QUIET_RAISE);
   if (options.named) where.push("r.round_inferred = 0");

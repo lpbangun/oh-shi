@@ -18,6 +18,7 @@ import {
   type CanonicalJobCandidate,
 } from "./job-canonicalization";
 import { retainCanonicalPostingBody } from "./job-normalization";
+import { isGoneBoardError } from "./refresh-schedule";
 import type { AtsProvider } from "./source-registry";
 import { batchInChunks } from "./d1-batch";
 
@@ -36,7 +37,8 @@ export function missConfirmGapMs(provider: string) {
 // accepted by itself when complete reads over three days all miss the same jobs.
 export const HOLD_ACCEPT_AFTER_MS = 72 * 3_600_000;
 export const HOLD_MIN_READS = 3;
-// The provider says that the board does not exist (404 or 410): after a week of only such
+// The provider says that the board does not exist (404 or 410, or BambooHR's
+// expired, suspended or unknown account page): after a week of only such
 // answers, the employer no longer lists its jobs there.
 export const GONE_ACCEPT_AFTER_MS = 7 * 86_400_000;
 export const GONE_MIN_FAILURES = 4;
@@ -630,7 +632,7 @@ async function closeJobsOfGoneBoard(
   database: D1Database, source: CanonicalCompanySource, now: string, runId: string, message: string
 ) {
   // A career page can move inside the same site, so only the provider's own answer counts.
-  if (source.provider === "structured" || !/ returned (404|410)$/.test(message)) return 0;
+  if (source.provider === "structured" || !isGoneBoardError(message)) return 0;
   const board = await database.prepare(`SELECT last_successful_at AS good, consecutive_failures AS failures
     FROM company_sources WHERE id=?`).bind(source.id).first<{ good: string | null; failures: number }>();
   if (!board?.good || board.failures + 1 < GONE_MIN_FAILURES ||
