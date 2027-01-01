@@ -85,13 +85,46 @@ test("hybrid roles are not labelled remote, and companies get a board status", a
     sourceId: "s", companyId: "c", provider: "ashby", boardId: "b", enabled: true,
     status: "active", checkTier: null, lastCheckedAt: null, lastSuccessfulAt: null,
     lastChangedAt: null, nextCheckAt: null, consecutiveFailures: 0, lastError: null,
-    scheduled: true, ...over,
+    openJobCount: 1, scheduled: true, ...over,
   });
   assert.equal(deriveDiscoveryStatus([]), "no_board");
   assert.equal(deriveDiscoveryStatus([board({ lastSuccessfulAt: NOW })]), "board_active");
   assert.equal(deriveDiscoveryStatus([board({ lastSuccessfulAt: NOW, consecutiveFailures: 3 })]), "board_failing");
   assert.equal(deriveDiscoveryStatus([board({ status: "quarantined", lastSuccessfulAt: NOW })]), "board_quarantined");
   assert.equal(deriveDiscoveryStatus([board({})]), "board_pending");
+});
+
+test("the public boards list says how many open jobs each board still shows", async (t) => {
+  const miniflare = new Miniflare({
+    modules: true, script: "export default { fetch() { return new Response('ok') } }",
+    compatibilityDate: "2026-05-22", d1Databases: { DB: "public-boards-open-jobs" },
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB") as unknown as D1Database;
+  await database.batch([
+    database.prepare(`CREATE TABLE company_sources (
+      id TEXT PRIMARY KEY, company_id TEXT NOT NULL, provider TEXT NOT NULL, board_id TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1, discovery_status TEXT NOT NULL DEFAULT 'active',
+      check_tier TEXT, last_attempted_at TEXT, last_successful_at TEXT, last_changed_at TEXT,
+      next_check_at TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0, last_error TEXT
+    )`),
+    database.prepare(`CREATE TABLE job_observations (
+      id TEXT PRIMARY KEY, provider TEXT NOT NULL, source_id TEXT NOT NULL, status TEXT NOT NULL
+    )`),
+    database.prepare(`INSERT INTO company_sources (id, company_id, provider, board_id, last_successful_at, consecutive_failures, last_error)
+      VALUES ('bamboohr:fablewick', 'c1', 'bamboohr', 'fablewick', '2026-12-20T00:00:00Z', 5, 'bamboohr board fablewick account expired'),
+             ('ashby:other', 'c1', 'ashby', 'other', '2026-12-28T00:00:00Z', 0, NULL)`),
+    database.prepare(`INSERT INTO job_observations VALUES
+      ('o1', 'bamboohr', 'bamboohr:fablewick', 'verified_closed'),
+      ('o2', 'bamboohr', 'bamboohr:fablewick', 'verified_closed'),
+      ('o3', 'ashby', 'ashby:other', 'verified_open')`),
+  ]);
+  const { listPublicBoards } = await import("../lib/pipeline-status");
+  const boards = await listPublicBoards(database);
+  assert.deepEqual(
+    boards.map((board) => [board.sourceId, board.openJobCount]),
+    [["ashby:other", 1], ["bamboohr:fablewick", 0]]
+  );
 });
 
 test("the test canary switches on for 24 hours and then off by itself", async (t) => {

@@ -65,7 +65,7 @@ stateDiagram-v2
 - For a careers page on a company's own website, the two misses are at least 24 hours apart.
 - A failed or incomplete read is not a miss.
 - If a board with 20 or more jobs loses more than half of them at once, and at least 10, we wait. We close them only after 3 or more reads over 3 days all miss the same jobs.
-- If the board itself no longer exists, we wait 7 days.
+- If the board itself no longer exists (the provider says the board or account is gone, expired, suspended or unknown), we wait 7 days. When its jobs are closed, the alarm stops naming that board.
 
 Closed jobs stay in the history with their dates.
 

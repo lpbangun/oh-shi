@@ -78,6 +78,27 @@ test("rate-limited boards (429) never back off past 12 hours", () => {
   assert.equal(isRateLimitedError("greenhouse board x returned 404"), false);
 });
 
+test("only the provider's own gone answer counts as a gone board", async () => {
+  const { isGoneBoardError } = await import("../lib/refresh-schedule");
+  for (const message of [
+    "ashby board x returned 404",
+    "ashby board x returned 410",
+    "bamboohr board x account expired",
+    "bamboohr board x account suspended",
+    "bamboohr board x account not found",
+  ]) assert.equal(isGoneBoardError(message), true, message);
+  for (const message of [
+    "ashby board x returned 401",
+    "ashby board x returned 403",
+    "ashby board x returned 429",
+    "ashby board x returned 503",
+    "bamboohr board x returned 401",
+    "bamboohr board x account expired extra",
+    "Unexpected token '<' is not valid JSON",
+    "",
+  ]) assert.equal(isGoneBoardError(message), false, message);
+});
+
 test("content hash ignores order but sees any written field change", () => {
   const a = [job("1"), job("2")];
   assert.equal(boardContentHash(a), boardContentHash([job("2"), job("1")]));
