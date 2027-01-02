@@ -32,6 +32,13 @@ export const ONLY_A_POST = `(COALESCE(r.confirm_status, '') <> 'confirmed'
   AND EXISTS (SELECT 1 FROM json_each(r.evidence_json) e WHERE ${IS_POST})
   AND NOT EXISTS (SELECT 1 FROM json_each(r.evidence_json) e WHERE NOT ${IS_POST}))`;
 
+/** The same rule for a record that is already read. */
+export function isOnlyAPost(raise: { confirmStatus?: string | null; evidenceJson?: string | null }) {
+  if (raise.confirmStatus === "confirmed" || !raise.evidenceJson) return false;
+  const links = JSON.parse(raise.evidenceJson) as string[];
+  return links.length > 0 && links.every(onPostSite);
+}
+
 export async function addOpenJobs<T extends { companyDomain: string | null }>(db: D1Database, raises: T[]): Promise<Array<T & { jobs: OpenJobs }>> {
   const none = raises.map((raise) => ({ ...raise, jobs: { count: 0, newest: [] } }));
   const domains = [...new Set(raises.map((raise) => raise.companyDomain).filter((domain): domain is string => Boolean(domain)))];
