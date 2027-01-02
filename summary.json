@@ -1,0 +1,70 @@
+{
+ "updated": "2027-01-02T08:23:27.080Z",
+ "boards": 19667,
+ "byProvider": {
+  "ashby": {
+   "boards": 4935,
+   "hiring": 3442,
+   "abroad": 655,
+   "empty": 558,
+   "gone": 280,
+   "unchecked": 0,
+   "usCaJobs": 45526,
+   "usCaNew7d": 2427
+  },
+  "greenhouse": {
+   "boards": 8346,
+   "hiring": 5641,
+   "abroad": 1114,
+   "empty": 1183,
+   "gone": 408,
+   "unchecked": 0,
+   "usCaJobs": 141105,
+   "usCaNew7d": 6892
+  },
+  "lever": {
+   "boards": 2697,
+   "hiring": 1658,
+   "abroad": 265,
+   "empty": 476,
+   "gone": 298,
+   "unchecked": 0,
+   "usCaJobs": 46112,
+   "usCaNew7d": 4629
+  },
+  "gem": {
+   "boards": 992,
+   "hiring": 703,
+   "abroad": 117,
+   "empty": 166,
+   "gone": 5,
+   "unchecked": 1,
+   "usCaJobs": 4068,
+   "usCaNew7d": 71
+  },
+  "rippling": {
+   "boards": 2697,
+   "hiring": 1984,
+   "abroad": 155,
+   "empty": 534,
+   "gone": 24,
+   "unchecked": 0,
+   "usCaJobs": 17707,
+   "usCaNew7d": 0
+  }
+ },
+ "usefulBoards": 13428,
+ "usCaJobs": 254518,
+ "usCaNew7d": 14019,
+ "thisRun": {
+  "checked": 13443,
+  "failed": 1,
+  "namesAsked": 15,
+  "foundByName": 0,
+  "changes": 10,
+  "websitesAsked": 0,
+  "allNewJobs": 973,
+  "startupRoles": 170
+ },
+ "websites": 6217
+}

@@ -1,0 +1,16 @@
+ashby:true-talent-solutions-partners
+gem:atomica
+ashby:bettermoney
+ashby:lucidcomputing
+gem:aoniclife
+lever:destinationknot
+lever:aogarciaagency
+rippling:family-resource-group-inc
+greenhouse:turing
+greenhouse:andurilindustries
+greenhouse:californiainstituteofartsandtechnology
+greenhouse:coreweave
+greenhouse:latitude
+lever:carelinks-aba
+lever:recordpoint
+lever:restaurant365
