@@ -3,6 +3,7 @@
  * snapshot per company. Pure, so the runner and the evals share it.
  */
 import { isSingleRole } from "../posting-kind";
+import { isOnlyAPost } from "../raise-jobs";
 import { roundTypeFromText, type RoundType } from "./raises";
 import { forecastNextRoles } from "./next-roles";
 import { findLinkedInReposts, type LinkedInRepost, type LinkedInRepostRow } from "./reposts";
@@ -25,7 +26,7 @@ export type ContextJob = {
   /** First 220 characters of the posting; helps to choose the sector. */
   summary?: string | null;
 };
-export type ContextRaise = { companyDomain: string | null; roundType: RoundType; announcedOn: string; industry: string | null };
+export type ContextRaise = { companyDomain: string | null; roundType: RoundType; announcedOn: string; industry: string | null; confirmStatus?: string | null; evidenceJson?: string | null };
 
 function postedAt(job: ContextJob) {
   const published = job.publishedAt ? Date.parse(job.publishedAt) : NaN;
@@ -36,7 +37,7 @@ function postedAt(job: ContextJob) {
 export function latestRaises(companies: ContextCompany[], raises: ContextRaise[]) {
   const latest = new Map<string, { announcedOn: string; roundType: RoundType }>();
   for (const raise of raises) {
-    if (!raise.companyDomain) continue;
+    if (!raise.companyDomain || isOnlyAPost(raise)) continue;
     const current = latest.get(raise.companyDomain);
     if (!current || raise.announcedOn > current.announcedOn) latest.set(raise.companyDomain, { announcedOn: raise.announcedOn, roundType: raise.roundType });
   }

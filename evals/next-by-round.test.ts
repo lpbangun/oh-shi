@@ -25,7 +25,7 @@ const hooks = registerHooks({
 const workers = await import("cloudflare:workers");
 const { COMPANIES_PER_ROUND, NEXT_ROUNDS, readNextByRound, turnOrder } = await import("../lib/home/next-by-round");
 const { readRaisesBand } = await import("../lib/home/raises-band");
-const { listRaisesView } = await import("../lib/raises-view");
+const { getCompanyOutlook, listRaisesView } = await import("../lib/raises-view");
 hooks.deregister();
 
 const now = new Date("2026-12-22T12:00:00Z");
@@ -297,8 +297,10 @@ test("next roles by round: grouping, newest companies, without, scope and foreca
   const band = async () => (await readRaisesBand(db, now))!.fresh.totalUsd;
   assert.equal(await readNextByRound(db, now), null);
   assert.deepEqual([await view(), await api(), await band()], [0, 0, 0]);
+  assert.equal((await getCompanyOutlook(db, "alpha.example")).raise, null, "the company page does not show it");
   await persistRaises(db, [{ ...billion, id: undefined, amountUsd: 12_000_000, sourceUrl: "https://news.example/alpha", evidenceUrl: "https://news.example/alpha" }], "2026-12-22T01:00:00Z");
   assert.equal((await readNextByRound(db, now))?.rounds[0].companies[0].name, "Seed Alpha");
   assert.deepEqual([await view(), await api(), await band()], [1, 1, 12_000_000], "the news story replaces the amount of the post");
+  assert.equal((await getCompanyOutlook(db, "alpha.example")).raise?.amountUsd, 12_000_000);
   assert.equal(await readNextByRound({ prepare: () => { throw new Error("offline"); } } as unknown as D1Database, now), null);
 });
